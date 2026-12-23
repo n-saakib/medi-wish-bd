@@ -15,7 +15,8 @@ export default defineConfig({
   use: { baseURL: frontendUrl, trace: 'off', video: 'off', screenshot: 'off' },
   projects: [
     { name: 'chrome', use: { channel: 'chrome' } },
-    { name: 'msedge', use: { channel: 'msedge' } },
+    // A server rule or a stubbed failure cannot differ between two Chromium browsers, so those cases run once.
+    { name: 'msedge', use: { channel: 'msedge' }, grepInvert: /@chrome-only/ },
   ],
   webServer: {
     command: `npm run build && npm run start -- --hostname 127.0.0.1 --port ${new URL(frontendUrl).port}`,

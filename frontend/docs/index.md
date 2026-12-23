@@ -160,7 +160,6 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/browser/addresses.spec.ts`](../tests/browser/addresses.spec.ts) | [`tests/browser/addresses.spec.ts.md`](tests/browser/addresses.spec.ts.md) — Ticket 12 browser validation, privacy, authentication and malformed-mutation recovery, keyboard and layouts |
 | [`tests/browser/addressesApi.spec.ts`](../tests/browser/addressesApi.spec.ts) | [`tests/browser/addressesApi.spec.ts.md`](tests/browser/addressesApi.spec.ts.md) — Ticket 12 submitted-value API contracts, normalization, privacy, unexpired revocation and concurrent outcomes |
 | [`tests/browser/addressesDatabase.spec.ts`](../tests/browser/addressesDatabase.spec.ts) | [`tests/browser/addressesDatabase.spec.ts.md`](tests/browser/addressesDatabase.spec.ts.md) — rollback-only PostgreSQL constraints and snapshot boundary |
-| [`tests/browser/addressesDemo.spec.ts`](../tests/browser/addressesDemo.spec.ts) | [`tests/browser/addressesDemo.spec.ts.md`](tests/browser/addressesDemo.spec.ts.md) — optional ten-step reviewer demo with isolated per-run artifacts |
 
 ## Commands and environment
 
@@ -241,7 +240,6 @@ The integrated Ticket 14/15/16 journey in E2E-16-14 retains listed image identit
 | --- | --- |
 | [tests/browser/discountApi.spec.ts](../tests/browser/discountApi.spec.ts) | [tests/browser/discountApi.spec.ts.md](tests/browser/discountApi.spec.ts.md) |
 | [tests/browser/discountDatabase.spec.ts](../tests/browser/discountDatabase.spec.ts) | [tests/browser/discountDatabase.spec.ts.md](tests/browser/discountDatabase.spec.ts.md) |
-| [tests/browser/discountDemo.spec.ts](../tests/browser/discountDemo.spec.ts) | [tests/browser/discountDemo.spec.ts.md](tests/browser/discountDemo.spec.ts.md) (real list forwarding and settled-manager reload) |
 | [tests/browser/discountSupport.ts](../tests/browser/discountSupport.ts) | [tests/browser/discountSupport.ts.md](tests/browser/discountSupport.ts.md) |
 | [tests/browser/discountUi.spec.ts](../tests/browser/discountUi.spec.ts) | [tests/browser/discountUi.spec.ts.md](tests/browser/discountUi.spec.ts.md) (real list forwarding, Product-table readiness, focused polite stale warning and padded-cell scrolling with full target visibility) |
 
@@ -297,7 +295,6 @@ E2E-17-06 compares each seeded Product's public API image order and first catego
 | [tests/browser/storefrontA11y.spec.ts](../tests/browser/storefrontA11y.spec.ts) | [tests/browser/storefrontA11y.spec.ts.md](tests/browser/storefrontA11y.spec.ts.md) |
 | [tests/browser/storefrontOutage.spec.ts](../tests/browser/storefrontOutage.spec.ts) | [tests/browser/storefrontOutage.spec.ts.md](tests/browser/storefrontOutage.spec.ts.md) |
 | [tests/browser/storefrontServer.ts](../tests/browser/storefrontServer.ts) | [tests/browser/storefrontServer.ts.md](tests/browser/storefrontServer.ts.md) |
-| [tests/browser/storefrontDemo.spec.ts](../tests/browser/storefrontDemo.spec.ts) | [tests/browser/storefrontDemo.spec.ts.md](tests/browser/storefrontDemo.spec.ts.md) |
 
 ## Ticket 18 acceptance tests
 
@@ -335,7 +332,6 @@ Written test-first on 2026-12-01; Ticket 19 is now implemented. See [coverage an
 | [tests/browser/searchSmoke.spec.ts](../tests/browser/searchSmoke.spec.ts) | [tests/browser/searchSmoke.spec.ts.md](tests/browser/searchSmoke.spec.ts.md) |
 | [tests/browser/searchA11y.spec.ts](../tests/browser/searchA11y.spec.ts) | [tests/browser/searchA11y.spec.ts.md](tests/browser/searchA11y.spec.ts.md) |
 | [tests/browser/searchResources.spec.ts](../tests/browser/searchResources.spec.ts) | [tests/browser/searchResources.spec.ts.md](tests/browser/searchResources.spec.ts.md) |
-| [tests/browser/searchDemo.spec.ts](../tests/browser/searchDemo.spec.ts) | [tests/browser/searchDemo.spec.ts.md](tests/browser/searchDemo.spec.ts.md) |
 
 ## Ticket 19 Product search
 
@@ -441,7 +437,6 @@ Ticket 13 keeps Roles as the default Admin user mode, adds explicit body-only pr
 | `tests/adminProfiles.integration.test.ts` | [tests/adminProfiles.integration.test.ts](tests/adminProfiles.integration.test.ts.md) |
 | `tests/browser/adminProfiles.spec.ts` | [tests/browser/adminProfiles.spec.ts](tests/browser/adminProfiles.spec.ts.md) |
 | `tests/browser/adminProfilesApi.spec.ts` | [tests/browser/adminProfilesApi.spec.ts](tests/browser/adminProfilesApi.spec.ts.md) |
-| `tests/browser/adminProfilesDemo.spec.ts` | [tests/browser/adminProfilesDemo.spec.ts](tests/browser/adminProfilesDemo.spec.ts.md) |
 | `tests/browser/adminProfileSupport.ts` | [tests/browser/adminProfileSupport.ts](tests/browser/adminProfileSupport.ts.md) |
 
 T5 adds E2E-13-01–07 and E2E-13-11 with `@t13-T5` plus the documented cross-story/regression tags. E2E-13-DEMO is opt-in under `@t13-demo` and runs in T8. The accepted E2E-08-45 amendment retains `@t08`/`@t08-T6` and adds `@cross-08-13`; only the opened target's two displayed contact values are exempted from detail-text privacy checks. T5/T7 and final T8 live gates passed on 2026-10-25/26 at 505299c plus working changes; helper units remain separate evidence.
@@ -465,7 +460,6 @@ Browser tests and how to run them: [ticket-21-e2e.md](ticket-21-e2e.md).
 | [`tests/browser/catalogImportDatabase.spec.ts`](../tests/browser/catalogImportDatabase.spec.ts) | [`tests/browser/catalogImportDatabase.spec.ts.md`](tests/browser/catalogImportDatabase.spec.ts.md) — E2E-21-13 table and guards |
 | [`tests/browser/catalogImportApi.spec.ts`](../tests/browser/catalogImportApi.spec.ts) | [`tests/browser/catalogImportApi.spec.ts.md`](tests/browser/catalogImportApi.spec.ts.md) — E2E-21-01 … 12 and 24 API contract |
 | [`tests/browser/catalogImportUi.spec.ts`](../tests/browser/catalogImportUi.spec.ts) | [`tests/browser/catalogImportUi.spec.ts.md`](tests/browser/catalogImportUi.spec.ts.md) — E2E-21-14 … 23 and 25 Import page |
-| [`tests/browser/catalogImportDemo.spec.ts`](../tests/browser/catalogImportDemo.spec.ts) | [`tests/browser/catalogImportDemo.spec.ts.md`](tests/browser/catalogImportDemo.spec.ts.md) — E2E-21-26 opt-in demonstration |
 
 ## Ticket 22 catalog export
 
@@ -598,7 +592,6 @@ Browser, helper and integration tests for the signed-in Order history and Order 
 | `tests/browser/accountOrdersRegression.spec.ts` | [tests/browser/accountOrdersRegression.spec.ts](tests/browser/accountOrdersRegression.spec.ts.md) — E2E-33-10, 12, 15, 16 |
 | `tests/browser/accountOrdersSmoke.spec.ts` | [tests/browser/accountOrdersSmoke.spec.ts](tests/browser/accountOrdersSmoke.spec.ts.md) — E2E-33-20 smoke |
 | `tests/browser/accountOrdersA11y.spec.ts` | [tests/browser/accountOrdersA11y.spec.ts](tests/browser/accountOrdersA11y.spec.ts.md) — E2E-33-21 accessibility and layout |
-| `tests/browser/accountOrdersDemo.spec.ts` | [tests/browser/accountOrdersDemo.spec.ts](tests/browser/accountOrdersDemo.spec.ts.md) — E2E-33-30 opt-in demonstration |
 | `tests/orders.integration.test.ts` | [Order history against the real API](tests/orders.integration.test.ts.md) — anonymous `401`, placed Order listed and read, unknown id `404` |
 | `docs/ticket-33-e2e.md` | [ticket-33-e2e.md](ticket-33-e2e.md) — coverage map, commands and verification record |
 
@@ -615,7 +608,6 @@ Browser, helper and integration tests for viewing one guest Order by Tracking Nu
 | `tests/browser/guestTrackingSecurity.spec.ts` | [tests/browser/guestTrackingSecurity.spec.ts](tests/browser/guestTrackingSecurity.spec.ts.md) — E2E-30-11–14 |
 | `tests/browser/guestTrackingSmoke.spec.ts` | [tests/browser/guestTrackingSmoke.spec.ts](tests/browser/guestTrackingSmoke.spec.ts.md) — E2E-30-20 smoke |
 | `tests/browser/guestTrackingA11y.spec.ts` | [tests/browser/guestTrackingA11y.spec.ts](tests/browser/guestTrackingA11y.spec.ts.md) — E2E-30-21 accessibility and layout |
-| `tests/browser/guestTrackingDemo.spec.ts` | [tests/browser/guestTrackingDemo.spec.ts](tests/browser/guestTrackingDemo.spec.ts.md) — E2E-30-30 opt-in demonstration |
 | `tests/guestTracking.integration.test.ts` | [Guest tracking against the real API](tests/guestTracking.integration.test.ts.md) — mismatch, open, read without `id`, end |
 | `docs/ticket-30-e2e.md` | [ticket-30-e2e.md](ticket-30-e2e.md) — contract, coverage map, commands and status |
 
@@ -632,7 +624,6 @@ E2E test plan for the Admin and Moderator guest-Order list filtered by checkout 
 | `tests/browser/guestOrdersRegression.spec.ts` | [tests/browser/guestOrdersRegression.spec.ts](tests/browser/guestOrdersRegression.spec.ts.md) — E2E-44-10–14 |
 | `tests/browser/guestOrdersSmoke.spec.ts` | [tests/browser/guestOrdersSmoke.spec.ts](tests/browser/guestOrdersSmoke.spec.ts.md) — E2E-44-20 smoke |
 | `tests/browser/guestOrdersA11y.spec.ts` | [tests/browser/guestOrdersA11y.spec.ts](tests/browser/guestOrdersA11y.spec.ts.md) — E2E-44-21 accessibility and layout |
-| `tests/browser/guestOrdersDemo.spec.ts` | [tests/browser/guestOrdersDemo.spec.ts](tests/browser/guestOrdersDemo.spec.ts.md) — E2E-44-30 opt-in demonstration |
 | `tests/staffGuestOrders.integration.test.ts` | [Guest Order search against the real API](tests/staffGuestOrders.integration.test.ts.md) — N-44-01 Customer `403`, find by mobile and Tracking Number, bounded `400` |
 
 ## Ticket 45 guest password regeneration acceptance tests
@@ -648,7 +639,6 @@ E2E test plan for Admin and Moderator regenerating one guest Order's password af
 | `tests/browser/guestPasswordRegression.spec.ts` | [tests/browser/guestPasswordRegression.spec.ts](tests/browser/guestPasswordRegression.spec.ts.md) — E2E-45-10–15 |
 | `tests/browser/guestPasswordSmoke.spec.ts` | [tests/browser/guestPasswordSmoke.spec.ts](tests/browser/guestPasswordSmoke.spec.ts.md) — E2E-45-20 smoke |
 | `tests/browser/guestPasswordA11y.spec.ts` | [tests/browser/guestPasswordA11y.spec.ts](tests/browser/guestPasswordA11y.spec.ts.md) — E2E-45-21 accessibility and layout |
-| `tests/browser/guestPasswordDemo.spec.ts` | [tests/browser/guestPasswordDemo.spec.ts](tests/browser/guestPasswordDemo.spec.ts.md) — E2E-45-30 opt-in demonstration |
 | `tests/staffGuestPassword.integration.test.ts` | [Guest password against the real API](tests/staffGuestPassword.integration.test.ts.md) — N-45-01 Customer `403`, regenerate, replay, not verified, bounded errors |
 
 ## Ticket 32 guest password email acceptance tests
@@ -675,7 +665,6 @@ E2E test plan for the Admin and Moderator Order queue and the `Placed → Confir
 | `tests/browser/staffOrdersRegression.spec.ts` | [tests/browser/staffOrdersRegression.spec.ts](tests/browser/staffOrdersRegression.spec.ts.md) — E2E-34-10–16 |
 | `tests/browser/staffOrdersSmoke.spec.ts` | [tests/browser/staffOrdersSmoke.spec.ts](tests/browser/staffOrdersSmoke.spec.ts.md) — E2E-34-20 smoke |
 | `tests/browser/staffOrdersA11y.spec.ts` | [tests/browser/staffOrdersA11y.spec.ts](tests/browser/staffOrdersA11y.spec.ts.md) — E2E-34-21 accessibility and layout |
-| `tests/browser/staffOrdersDemo.spec.ts` | [tests/browser/staffOrdersDemo.spec.ts](tests/browser/staffOrdersDemo.spec.ts.md) — E2E-34-30 opt-in demonstration |
 | `tests/staffOrders.integration.test.ts` | [Staff Orders against the real API](tests/staffOrders.integration.test.ts.md) — N-34-01 anonymous `401`, Customer `403`, find, confirm, re-read and stale `409` |
 
 ## Ticket 23 guest cart implementation
@@ -882,7 +871,6 @@ The end-to-end test plan for support-assisted Customer recovery: an Admin recove
 | `tests/browser/accountRecoveryRegression.spec.ts` | [tests/browser/accountRecoveryRegression.spec.ts](tests/browser/accountRecoveryRegression.spec.ts.md) — T6 regression, secrets, double submit, lost responses |
 | `tests/browser/accountRecoverySmoke.spec.ts` | [tests/browser/accountRecoverySmoke.spec.ts](tests/browser/accountRecoverySmoke.spec.ts.md) — T7 smoke |
 | `tests/browser/accountRecoveryA11y.spec.ts` | [tests/browser/accountRecoveryA11y.spec.ts](tests/browser/accountRecoveryA11y.spec.ts.md) — T7 accessibility and widths |
-| `tests/browser/accountRecoveryDemo.spec.ts` | [tests/browser/accountRecoveryDemo.spec.ts](tests/browser/accountRecoveryDemo.spec.ts.md) — T8 opt-in demonstration |
 | [`src/app/(auth)/recover-access/page.tsx`](../src/app/(auth)/recover-access/page.tsx) | [`src/app/(auth)/recover-access/page.tsx.md`](src/app/(auth)/recover-access/page.tsx.md) — the `/recover-access` page |
 | `src/admin/AccountRecoveryCard.tsx` | [src/admin/AccountRecoveryCard.tsx](src/admin/AccountRecoveryCard.tsx.md) — eligibility, issued-code chip and check history on the Admin user page |
 | `src/admin/AccountRecoveryDialog.tsx` | [src/admin/AccountRecoveryDialog.tsx](src/admin/AccountRecoveryDialog.tsx.md) — recovery check dialog with password re-entry and the one-time code view |
@@ -944,7 +932,6 @@ E2E test plan for Admin and Moderator approval or reasoned rejection of Orders t
 | `tests/browser/manualReviewRegression.spec.ts` | [tests/browser/manualReviewRegression.spec.ts](tests/browser/manualReviewRegression.spec.ts.md) — E2E-37-11–16 |
 | `tests/browser/manualReviewSmoke.spec.ts` | [tests/browser/manualReviewSmoke.spec.ts](tests/browser/manualReviewSmoke.spec.ts.md) — E2E-37-20 smoke |
 | `tests/browser/manualReviewA11y.spec.ts` | [tests/browser/manualReviewA11y.spec.ts](tests/browser/manualReviewA11y.spec.ts.md) — E2E-37-21 accessibility and layout |
-| `tests/browser/manualReviewDemo.spec.ts` | [tests/browser/manualReviewDemo.spec.ts](tests/browser/manualReviewDemo.spec.ts.md) — E2E-37-30 opt-in demonstration |
 | `tests/manualReview.integration.test.ts` | [Manual review against the real API](tests/manualReview.integration.test.ts.md) — N-37-01 anonymous `401`, Customer `403`, blank reason `400`, approve and stale `409` |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 37: Review filter, `CANCELLED`, `reviews`, approve and reject routes, expected review and version |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 37 unit rows; negatives use `SHIPPED`/`ON_HOLD` |
@@ -993,7 +980,6 @@ E2E test plan for staff recording the actual cash collected on a Delivered COD O
 | `tests/browser/codCollectionRegression.spec.ts` | [tests/browser/codCollectionRegression.spec.ts](tests/browser/codCollectionRegression.spec.ts.md) — E2E-42-11, 13, 14, 15 |
 | `tests/browser/codCollectionSmoke.spec.ts` | [tests/browser/codCollectionSmoke.spec.ts](tests/browser/codCollectionSmoke.spec.ts.md) — E2E-42-20 smoke |
 | `tests/browser/codCollectionA11y.spec.ts` | [tests/browser/codCollectionA11y.spec.ts](tests/browser/codCollectionA11y.spec.ts.md) — E2E-42-21 accessibility and layout |
-| `tests/browser/codCollectionDemo.spec.ts` | [tests/browser/codCollectionDemo.spec.ts](tests/browser/codCollectionDemo.spec.ts.md) — E2E-42-30 opt-in demonstration |
 | `tests/codCollection.integration.test.ts` | [Cash collection against the real API](tests/codCollection.integration.test.ts.md) — N-42-01 anonymous `401`, Customer `403`, staff-only record `403`/`200`/replay `409` |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 42: Cash to record tab, `collection=DUE`, `expectPayment` |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 42 unit rows |
@@ -1022,21 +1008,18 @@ E2E test plan for a Customer or guest asking for a refund on a collected Order a
 | `tests/browser/refundsSmoke.spec.ts` | [tests/browser/refundsSmoke.spec.ts](tests/browser/refundsSmoke.spec.ts.md) — E2E-35-20 smoke |
 | `tests/browser/refundsA11y.spec.ts` | [tests/browser/refundsA11y.spec.ts](tests/browser/refundsA11y.spec.ts.md) — E2E-35-21 accessibility and layout |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 35: `reviewChip` scoped beside the h1 |
-| `tests/browser/refundsDemo.spec.ts` | [tests/browser/refundsDemo.spec.ts](tests/browser/refundsDemo.spec.ts.md) — E2E-35-30 opt-in demonstration |
 | `docs/ticket-36-e2e.md` | [ticket-36-e2e.md](ticket-36-e2e.md) — in-app browser walk-through record of the manual Refund record (Ticket 36) |
 | `tests/browser/refundRecordApi.spec.ts` | [tests/browser/refundRecordApi.spec.ts](tests/browser/refundRecordApi.spec.ts.md) — API-36-01-03 record contract, guest and refusal matrix |
 | `tests/browser/refundRecordPages.spec.ts` | [tests/browser/refundRecordPages.spec.ts](tests/browser/refundRecordPages.spec.ts.md) — E2E-36-01-03 |
 | `tests/browser/refundRecordRegression.spec.ts` | [tests/browser/refundRecordRegression.spec.ts](tests/browser/refundRecordRegression.spec.ts.md) — E2E-36-04, 10-13 |
 | `tests/browser/refundRecordSmoke.spec.ts` | [tests/browser/refundRecordSmoke.spec.ts](tests/browser/refundRecordSmoke.spec.ts.md) — E2E-36-20 smoke |
 | `tests/browser/refundRecordA11y.spec.ts` | [tests/browser/refundRecordA11y.spec.ts](tests/browser/refundRecordA11y.spec.ts.md) — E2E-36-21 accessibility and layout |
-| `tests/browser/refundRecordDemo.spec.ts` | [tests/browser/refundRecordDemo.spec.ts](tests/browser/refundRecordDemo.spec.ts.md) — E2E-36-30 opt-in demonstration |
 | `tests/refund.integration.test.ts` | [Refund requests against the real API](tests/refund.integration.test.ts.md) — N-35-01 anonymous `401`, Customer `404`/`403`, account request and approval, guest CSRF, excess request and withdrawal |
 | `src/orders/RefundPanel.tsx` | [Customer refund block and request dialog](src/orders/RefundPanel.tsx.md) — Ticket 35 A6, A9 |
 | `src/staffOrders/RefundSection.tsx` | [Staff Refund section, review and record dialogs](src/staffOrders/RefundSection.tsx.md) — Ticket 35 A3, A7, A9; Ticket 36 A2, A5, A8 |
 | `tests/RefundPanel.test.tsx` | [Refund panel units](tests/RefundPanel.test.tsx.md) — U-F2 |
 | `tests/RefundSection.test.tsx` | [Refund section units](tests/RefundSection.test.tsx.md) — U-F4 |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 35: `payment` key and the status chip scoped beside the h1 |
-| `tests/browser/codCollectionDemo.spec.ts` | [tests/browser/codCollectionDemo.spec.ts](tests/browser/codCollectionDemo.spec.ts.md) — Ticket 35: refund expectations and the guest's excess request chip |
 | `tests/fixtures/refundContract.json` | [Refund contract examples](tests/fixtures/refundContract.json.md) — A2 to A7 (W1) |
 
 
@@ -1053,13 +1036,12 @@ E2E test plan for the assignee recording Delivered or a failed attempt with a no
 | `tests/browser/deliveryOutcomeRegression.spec.ts` | [tests/browser/deliveryOutcomeRegression.spec.ts](tests/browser/deliveryOutcomeRegression.spec.ts.md) — E2E-41-11, 13, 14, 15 |
 | `tests/browser/deliveryOutcomeSmoke.spec.ts` | [tests/browser/deliveryOutcomeSmoke.spec.ts](tests/browser/deliveryOutcomeSmoke.spec.ts.md) — E2E-41-20 smoke |
 | `tests/browser/deliveryOutcomeA11y.spec.ts` | [tests/browser/deliveryOutcomeA11y.spec.ts](tests/browser/deliveryOutcomeA11y.spec.ts.md) — E2E-41-21 accessibility and layout |
-| `tests/browser/deliveryOutcomeDemo.spec.ts` | [tests/browser/deliveryOutcomeDemo.spec.ts](tests/browser/deliveryOutcomeDemo.spec.ts.md) — E2E-41-30 opt-in demonstration |
 | `tests/deliveryOutcomes.integration.test.ts` | [Delivery outcomes against the real API](tests/deliveryOutcomes.integration.test.ts.md) — N-41-01 anonymous `401`, Customer `403`, assignee-only Delivered `404`/`200`/replay `409` |
 | `tests/browser/dispatchSupport.ts` | [tests/browser/dispatchSupport.ts](tests/browser/dispatchSupport.ts.md) — Ticket 41: outcome statuses, `previousAttempt`, To deliver copy, `settle`, extra command kinds |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 41: Failed delivery, Delivered and Returned statuses, History notes |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 41 unit rows |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 41: Delivered, Delivery attempt failed and Returned |
-| `tests/browser/dispatchPages.spec.ts`, `dispatchRegression.spec.ts`, `dispatchSmoke.spec.ts`, `dispatchA11y.spec.ts`, `dispatchDemo.spec.ts` | [dispatchPages](tests/browser/dispatchPages.spec.ts.md), [dispatchRegression](tests/browser/dispatchRegression.spec.ts.md), [dispatchSmoke](tests/browser/dispatchSmoke.spec.ts.md), [dispatchA11y](tests/browser/dispatchA11y.spec.ts.md), [dispatchDemo](tests/browser/dispatchDemo.spec.ts.md) — Ticket 41: select the Ready tab explicitly (default is To deliver) |
+| `tests/browser/dispatchPages.spec.ts`, `dispatchRegression.spec.ts`, `dispatchSmoke.spec.ts`, `dispatchA11y.spec.ts` | [dispatchPages](tests/browser/dispatchPages.spec.ts.md), [dispatchRegression](tests/browser/dispatchRegression.spec.ts.md), [dispatchSmoke](tests/browser/dispatchSmoke.spec.ts.md), [dispatchA11y](tests/browser/dispatchA11y.spec.ts.md) — Ticket 41: select the Ready tab explicitly (default is To deliver) |
 | `tests/browser/accountOrdersPages.spec.ts`, `tests/browser/guestTrackingPages.spec.ts` | [accountOrdersPages](tests/browser/accountOrdersPages.spec.ts.md), [guestTrackingPages](tests/browser/guestTrackingPages.spec.ts.md) — Ticket 41: the "no progress tracker" assertion no longer matches `.progress` |
 
 ## Ticket 41 delivery outcomes frontend
@@ -1091,7 +1073,6 @@ E2E test plan for staff marking a Confirmed Order ready for an eligible Delivery
 | `tests/browser/dispatchRegression.spec.ts` | [tests/browser/dispatchRegression.spec.ts](tests/browser/dispatchRegression.spec.ts.md) — E2E-40-11–15 |
 | `tests/browser/dispatchSmoke.spec.ts` | [tests/browser/dispatchSmoke.spec.ts](tests/browser/dispatchSmoke.spec.ts.md) — E2E-40-20 smoke |
 | `tests/browser/dispatchA11y.spec.ts` | [tests/browser/dispatchA11y.spec.ts](tests/browser/dispatchA11y.spec.ts.md) — E2E-40-21 accessibility and layout |
-| `tests/browser/dispatchDemo.spec.ts` | [tests/browser/dispatchDemo.spec.ts](tests/browser/dispatchDemo.spec.ts.md) — E2E-40-30 opt-in demonstration |
 | `tests/deliveryOrders.integration.test.ts` | [Dispatch against the real API](tests/deliveryOrders.integration.test.ts.md) — N-40-01 anonymous `401`, Customer `403`, gated pickup `404`/`409`/`200`/replay `409` |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 40: Ready and Out statuses, Ready tab, `deliveryPerson`, `assignments`, derived version |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 40 unit rows for the Ready tab and dispatch details |
@@ -1141,7 +1122,6 @@ Test-first browser, API and Node tests for staff seeing failed customer notifica
 | `tests/browser/notificationFailuresRegression.spec.ts` | [tests/browser/notificationFailuresRegression.spec.ts](tests/browser/notificationFailuresRegression.spec.ts.md) — E2E-52-11–14 |
 | `tests/browser/notificationFailuresSmoke.spec.ts` | [tests/browser/notificationFailuresSmoke.spec.ts](tests/browser/notificationFailuresSmoke.spec.ts.md) — E2E-52-20 smoke |
 | `tests/browser/notificationFailuresA11y.spec.ts` | [tests/browser/notificationFailuresA11y.spec.ts](tests/browser/notificationFailuresA11y.spec.ts.md) — E2E-52-21 accessibility and layout |
-| `tests/browser/notificationFailuresDemo.spec.ts` | [tests/browser/notificationFailuresDemo.spec.ts](tests/browser/notificationFailuresDemo.spec.ts.md) — E2E-52-30 opt-in demonstration |
 | `tests/notificationFailures.integration.test.ts` | [tests/notificationFailures.integration.test.ts](tests/notificationFailures.integration.test.ts.md) — N-52-01 failure path (sanity) |
 | `docs/ticket-52-e2e.md` | [ticket-52-e2e.md](ticket-52-e2e.md) — cases, commands, environment notes and the verification record |
 
@@ -1172,7 +1152,6 @@ E2E test plan for customer, guest and staff cancellation under the Admin cutoff 
 | `tests/browser/cancellationRegression.spec.ts` | [tests/browser/cancellationRegression.spec.ts](tests/browser/cancellationRegression.spec.ts.md) — E2E-38-11–15 |
 | `tests/browser/cancellationSmoke.spec.ts` | [tests/browser/cancellationSmoke.spec.ts](tests/browser/cancellationSmoke.spec.ts.md) — E2E-38-20 smoke |
 | `tests/browser/cancellationA11y.spec.ts` | [tests/browser/cancellationA11y.spec.ts](tests/browser/cancellationA11y.spec.ts.md) — E2E-38-21 accessibility and layout |
-| `tests/browser/cancellationDemo.spec.ts` | [tests/browser/cancellationDemo.spec.ts](tests/browser/cancellationDemo.spec.ts.md) — E2E-38-30 opt-in demonstration |
 | `tests/cancellation.integration.test.ts` | [tests/cancellation.integration.test.ts](tests/cancellation.integration.test.ts.md) — N-38-01 anonymous `401`, Customer `403`, owner-only cancel `404`/`200`/replay `409` |
 | `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, `guestPasswordEmailPages.spec.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [guestPasswordEmailPages](tests/browser/guestPasswordEmailPages.spec.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
 | `tests/orderHelpers.test.ts`, `guestHelpers.test.ts`, `staffOrdersSupport.test.ts` | [orderHelpers](tests/orderHelpers.test.ts.md), [guestHelpers](tests/guestHelpers.test.ts.md), [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md) — Ticket 38 cases |
@@ -1190,7 +1169,6 @@ Implementation (the `/account/closure` page and client) and the E2E test plan fo
 | `tests/browser/accountClosureRegression.spec.ts` | [tests/browser/accountClosureRegression.spec.ts](tests/browser/accountClosureRegression.spec.ts.md) - E2E-46-10-13 |
 | `tests/browser/accountClosureSmoke.spec.ts` | [tests/browser/accountClosureSmoke.spec.ts](tests/browser/accountClosureSmoke.spec.ts.md) - E2E-46-20 smoke |
 | `tests/browser/accountClosureA11y.spec.ts` | [tests/browser/accountClosureA11y.spec.ts](tests/browser/accountClosureA11y.spec.ts.md) - E2E-46-21 accessibility and layout |
-| `tests/browser/accountClosureDemo.spec.ts` | [tests/browser/accountClosureDemo.spec.ts](tests/browser/accountClosureDemo.spec.ts.md) - E2E-46-30 demonstration |
 | `tests/accountClosure.integration.test.ts` | [tests/accountClosure.integration.test.ts](tests/accountClosure.integration.test.ts.md) - N-46-01 |
 | `src/lib/accountClosure.ts` | [src/lib/accountClosure.ts](src/lib/accountClosure.ts.md) - closure view projection, `loadClosure`, `requestClosure` |
 | `src/account/AccountClosure.tsx` | [src/account/AccountClosure.tsx](src/account/AccountClosure.tsx.md) - the closure form and closing warning |
@@ -1212,7 +1190,6 @@ Frontend tests, written test-first on 2026-12-19, for completing account closure
 | `tests/browser/accountClosureCompletionRegression.spec.ts` | [tests/browser/accountClosureCompletionRegression.spec.ts](tests/browser/accountClosureCompletionRegression.spec.ts.md) - E2E-47-10-13 |
 | `tests/browser/accountClosureCompletionSmoke.spec.ts` | [tests/browser/accountClosureCompletionSmoke.spec.ts](tests/browser/accountClosureCompletionSmoke.spec.ts.md) - E2E-47-20 smoke |
 | `tests/browser/accountClosureCompletionA11y.spec.ts` | [tests/browser/accountClosureCompletionA11y.spec.ts](tests/browser/accountClosureCompletionA11y.spec.ts.md) - E2E-47-21 accessibility and layout |
-| `tests/browser/accountClosureCompletionDemo.spec.ts` | [tests/browser/accountClosureCompletionDemo.spec.ts](tests/browser/accountClosureCompletionDemo.spec.ts.md) - E2E-47-30 demonstration |
 | `tests/accountClosureCompletion.integration.test.ts` | [tests/accountClosureCompletion.integration.test.ts](tests/accountClosureCompletion.integration.test.ts.md) - N-47-01 |
 | `tests/sessionRedirect.test.ts` | [sessionRedirect](tests/sessionRedirect.test.ts.md) - U-F3 |
 | `tests/browser/testApi.ts`, `playwright.config.ts`, `tests/testApi.test.ts` | [testApi](tests/browser/testApi.ts.md), [playwright.config](playwright.config.ts.md), [testApi units](tests/testApi.test.ts.md) - sweep opt-in `closureSweepSettings` |
@@ -1244,7 +1221,6 @@ E2E test plan for coordinating cancellation after dispatch and recording the rea
 | `tests/browser/cancellationRequestRegression.spec.ts` | [tests/browser/cancellationRequestRegression.spec.ts](tests/browser/cancellationRequestRegression.spec.ts.md) - E2E-43-12-14 |
 | `tests/browser/cancellationRequestSmoke.spec.ts` | [tests/browser/cancellationRequestSmoke.spec.ts](tests/browser/cancellationRequestSmoke.spec.ts.md) - E2E-43-20 smoke |
 | `tests/browser/cancellationRequestA11y.spec.ts` | [tests/browser/cancellationRequestA11y.spec.ts](tests/browser/cancellationRequestA11y.spec.ts.md) - E2E-43-21 accessibility and layout |
-| `tests/browser/cancellationRequestDemo.spec.ts` | [tests/browser/cancellationRequestDemo.spec.ts](tests/browser/cancellationRequestDemo.spec.ts.md) - E2E-43-30 demonstration |
 | `tests/cancellationRequest.integration.test.ts` | [tests/cancellationRequest.integration.test.ts](tests/cancellationRequest.integration.test.ts.md) - N-43-01 |
 
 ## Ticket 39 revision acceptance tests
@@ -1260,7 +1236,6 @@ E2E test plan for support-agreed Product removals and quantity reductions (`POST
 | `tests/browser/revisionRegression.spec.ts` | [tests/browser/revisionRegression.spec.ts](tests/browser/revisionRegression.spec.ts.md) - E2E-39-11-15 |
 | `tests/browser/revisionSmoke.spec.ts` | [tests/browser/revisionSmoke.spec.ts](tests/browser/revisionSmoke.spec.ts.md) - E2E-39-20 smoke |
 | `tests/browser/revisionA11y.spec.ts` | [tests/browser/revisionA11y.spec.ts](tests/browser/revisionA11y.spec.ts.md) - E2E-39-21 accessibility and layout |
-| `tests/browser/revisionDemo.spec.ts` | [tests/browser/revisionDemo.spec.ts](tests/browser/revisionDemo.spec.ts.md) - E2E-39-30 opt-in demonstration |
 | `tests/revision.integration.test.ts` | [tests/revision.integration.test.ts](tests/revision.integration.test.ts.md) - N-39-01 anonymous `401`, Customer `403`, Moderator `200` |
 | `tests/browser/staffOrdersSupport.ts`, `orderHistorySupport.ts`, `dispatchSupport.ts`, `guestTrackingSupport.ts`, `cancellationSupport.ts` | [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [dispatchSupport](tests/browser/dispatchSupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [cancellationSupport](tests/browser/cancellationSupport.ts.md) - revision keys and `quantities` options |
 | `tests/fakeApi.ts`, `tests/fixtures/codCollectionContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [fakeApi](tests/fakeApi.ts.md), [codCollectionContract](tests/fixtures/codCollectionContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) - revision fields |
@@ -1343,7 +1318,6 @@ Merged into `dev` as `e856719c` after the date-input layout fix `0b5dc15d`; post
 | `tests/browser/reportsRegression.spec.ts` | [tests/browser/reportsRegression.spec.ts](tests/browser/reportsRegression.spec.ts.md) — E2E-50-10 to 16 |
 | `tests/browser/reportsSmoke.spec.ts` | [tests/browser/reportsSmoke.spec.ts](tests/browser/reportsSmoke.spec.ts.md) — E2E-50-20 smoke |
 | `tests/browser/reportsA11y.spec.ts` | [tests/browser/reportsA11y.spec.ts](tests/browser/reportsA11y.spec.ts.md) — E2E-50-21 and 22 accessibility and layout |
-| `tests/browser/reportsDemo.spec.ts` | [tests/browser/reportsDemo.spec.ts](tests/browser/reportsDemo.spec.ts.md) — E2E-50-30 opt-in demonstration |
 | `tests/StaffHome.test.ts` | [tests/StaffHome.test.ts](tests/StaffHome.test.ts.md) — Ticket 50: the Reports link |
 
 Frontend implementation (Ticket 50):
@@ -1370,7 +1344,6 @@ Test-first cases for **Download CSV** on `/staff/reports` and `GET /api/staff/re
 | `tests/browser/reportsPages.spec.ts` | [tests/browser/reportsPages.spec.ts](tests/browser/reportsPages.spec.ts.md) — E2E-50-04 allows the new control |
 | `tests/browser/reportsSmoke.spec.ts` | [tests/browser/reportsSmoke.spec.ts](tests/browser/reportsSmoke.spec.ts.md) — E2E-51-20 smoke |
 | `tests/browser/reportsA11y.spec.ts` | [tests/browser/reportsA11y.spec.ts](tests/browser/reportsA11y.spec.ts.md) — E2E-51-21 accessibility and layout |
-| `tests/browser/reportsDemo.spec.ts` | [tests/browser/reportsDemo.spec.ts](tests/browser/reportsDemo.spec.ts.md) — E2E-51-30 opt-in demonstration |
 
 ## Ticket 48 work-queue dashboard tests
 
@@ -1390,7 +1363,6 @@ Test-first cases for the staff `/staff/dashboard` page and `GET /api/staff/work-
 | `tests/browser/dashboardRegression.spec.ts` | [tests/browser/dashboardRegression.spec.ts](tests/browser/dashboardRegression.spec.ts.md) — E2E-48-10 to 16 |
 | `tests/browser/dashboardSmoke.spec.ts` | [tests/browser/dashboardSmoke.spec.ts](tests/browser/dashboardSmoke.spec.ts.md) — E2E-48-20 smoke |
 | `tests/browser/dashboardA11y.spec.ts` | [tests/browser/dashboardA11y.spec.ts](tests/browser/dashboardA11y.spec.ts.md) — E2E-48-21 and 22 |
-| `tests/browser/dashboardDemo.spec.ts` | [tests/browser/dashboardDemo.spec.ts](tests/browser/dashboardDemo.spec.ts.md) — E2E-48-30 opt-in demonstration |
 | `tests/StaffHome.test.ts`, `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/browser/staffRoles.spec.ts` | Ticket 48: Dashboard link, `staffOrderFilterParam`, `initialFilter` |
 
 Frontend implementation (Ticket 48):
@@ -1428,7 +1400,6 @@ The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports
 | `tests/browser/mostSoldOutage.spec.ts` | [tests/browser/mostSoldOutage.spec.ts](tests/browser/mostSoldOutage.spec.ts.md) — E2E-49-42 |
 | `tests/browser/mostSoldSmoke.spec.ts` | [tests/browser/mostSoldSmoke.spec.ts](tests/browser/mostSoldSmoke.spec.ts.md) — E2E-49-47 |
 | `tests/browser/mostSoldA11y.spec.ts` | [tests/browser/mostSoldA11y.spec.ts](tests/browser/mostSoldA11y.spec.ts.md) — E2E-49-48 |
-| `tests/browser/mostSoldDemo.spec.ts` | [tests/browser/mostSoldDemo.spec.ts](tests/browser/mostSoldDemo.spec.ts.md) — E2E-49-60 |
 | `tests/storefront.test.ts`, `tests/catalogVersion.test.ts`, `tests/catalogHelpers.test.ts`, `tests/ReportsView.test.tsx`, `tests/StorefrontComponents.test.tsx`, `tests/testApi.test.ts` | Ticket 49 sections of their pages: public projection and fifth cached read, Reports card, rank badge, the two API settings |
 | `tests/browser/testApi.ts`, `storefrontSupport.ts`, `reportsSupport.ts`, `catalogCacheSupport.ts`, `homeOffersPages.spec.ts`, `homeOffersA11y.spec.ts`, `catalogCacheRegression.spec.ts`, `catalogCacheApi.spec.ts`, `catalogCachePages.spec.ts` | Ticket 49 sections of their pages: run settings and outage port, card lists, the Reports "absent" list, the `mostSold` request kind |
 
