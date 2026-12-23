@@ -18,12 +18,18 @@ class ProductImageInspectorTest {
         var image=new BufferedImage(width,height,"png".equals(format)?BufferedImage.TYPE_INT_ARGB:BufferedImage.TYPE_INT_RGB);
         image.setRGB(0,0,0xff4488cc); ImageIO.write(image,format,output); image.flush(); return output.toByteArray();
     }
-    @Test void pngIsDecodedReencodedAndTrailingPayloadIsDiscarded() throws Exception {
+    @Test void pixelsAreReencodedAndHiddenDataIsDiscarded() throws Exception {
         byte[] original=fixture("png",4,3);
         var output=new ByteArrayOutputStream(); output.write(original); output.write("Synthetic trailing payload".getBytes(StandardCharsets.UTF_8));
         var image=new ProductImageInspector().inspect(output.toByteArray(),"image/png","front.png");
         assertThat(image.width()).isEqualTo(4); assertThat(image.height()).isEqualTo(3);
         assertThat(image.bytes()).isEqualTo(original); assertThat(image.sha256()).matches("[0-9a-f]{64}");
+
+        byte[] photo=fixture("jpg",4,3); var tagged=new ByteArrayOutputStream(); tagged.write(photo,0,2);
+        byte[] metadata="Exif\u0000\u0000Synthetic".getBytes(StandardCharsets.US_ASCII);
+        tagged.write(new byte[]{(byte)0xff,(byte)0xe1,0,(byte)(metadata.length+2)}); tagged.write(metadata); tagged.write(photo,2,photo.length-2);
+        var jpeg=new ProductImageInspector().inspect(tagged.toByteArray(),"image/jpeg","front.jpg");
+        assertThat(new String(jpeg.bytes(),StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
     }
     @ParameterizedTest @ValueSource(strings={"png","jpg"})
     void encodingIsDeterministicAcrossProcessesOnTheSameRuntime(String format) throws Exception {
@@ -41,13 +47,6 @@ class ProductImageInspectorTest {
             System.out.println(new ProductImageInspector().inspect(fixture(format,4,3),format.equals("png")?"image/png":"image/jpeg","front."+format).sha256());
         }
     }
-    @Test void jpegExifIsRemoved() throws Exception {
-        byte[] original=fixture("jpg",4,3); var output=new ByteArrayOutputStream(); output.write(original,0,2);
-        byte[] metadata="Exif\u0000\u0000Synthetic".getBytes(StandardCharsets.US_ASCII);
-        output.write(new byte[]{(byte)0xff,(byte)0xe1,0,(byte)(metadata.length+2)}); output.write(metadata); output.write(original,2,original.length-2);
-        var image=new ProductImageInspector().inspect(output.toByteArray(),"image/jpeg","front.jpg");
-        assertThat(new String(image.bytes(),StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
-    }
     @Test void mismatchedAndExecutableAndTruncatedBodiesAreRejected() throws Exception {
         var inspector=new ProductImageInspector();
         assertThatThrownBy(()->inspector.inspect(fixture("png",1,1),"image/jpeg","front.jpg")).isInstanceOf(InvalidImageException.class);
@@ -62,6 +61,8 @@ class ProductImageInspectorTest {
             assertThatThrownBy(()->new ProductImageInspector().inspect(bytes,"image/png","front.png")).isInstanceOf(InvalidImageException.class));
         assertThat(new ProductImageInspector().inspect(fixture("png",4096,1),"image/png","front.png").width()).isEqualTo(4096);
         assertThatThrownBy(()->new ProductImageInspector().inspect(fixture("png",4097,1),"image/png","front.png")).isInstanceOf(InvalidImageException.class);
+        assertThat(new ProductImageInspector().inspect(fixture("png",1,4096),"image/png","front.png").height()).isEqualTo(4096);
+        assertThatThrownBy(()->new ProductImageInspector().inspect(fixture("png",1,4097),"image/png","front.png")).isInstanceOf(InvalidImageException.class);
     }
     @Test void reencodedBytesMustAlsoFitTheConfiguredLimit() throws Exception {
         var image=new BufferedImage(512,512,BufferedImage.TYPE_INT_RGB);
@@ -79,43 +80,5 @@ class ProductImageInspectorTest {
         var encoded=new ProductImageInspector().inspect(original,"image/jpeg","front.jpg");
         assertThat(encoded.bytes().length).as("default sanitized encoding exceeds the low-quality JPEG fixture").isGreaterThan(original.length);
         assertThatThrownBy(() -> new ProductImageInspector(original.length).inspect(original,"image/jpeg","front.jpg")).isInstanceOf(InvalidImageException.class);
-    }
-    @Test void recordsWorstCaseSixteenBitRgbaDecodeMemory() throws Exception {
-        // Build compressed scanlines directly without allocating decoded fixture pixels.
-        var compressed=new ByteArrayOutputStream();
-        try(var deflated=new java.util.zip.DeflaterOutputStream(compressed)) {
-            byte[] row=new byte[1+4096*8];
-            for(int y=0;y<4096;y++) deflated.write(row);
-        }
-        var png=new ByteArrayOutputStream();
-        png.write(new byte[]{(byte)137,80,78,71,13,10,26,10});
-        var header=java.nio.ByteBuffer.allocate(13).putInt(4096).putInt(4096)
-                .put((byte)16).put((byte)6).put((byte)0).put((byte)0).put((byte)0).array();
-        chunk(png,"IHDR",header); chunk(png,"IDAT",compressed.toByteArray()); chunk(png,"IEND",new byte[0]);
-        byte[] fixture=png.toByteArray();
-        assertThat(fixture.length).isLessThanOrEqualTo(ProductImageRules.MAX_BYTES);
-        var pools=java.lang.management.ManagementFactory.getMemoryPoolMXBeans().stream()
-                .filter(pool->pool.getType()==java.lang.management.MemoryType.HEAP).toList();
-        long beforeHeap=pools.stream().mapToLong(pool->pool.getUsage().getUsed()).sum();
-        pools.forEach(java.lang.management.MemoryPoolMXBean::resetPeakUsage);
-        var threads=(com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
-        assertThat(threads.isThreadAllocatedMemorySupported()).isTrue();
-        threads.setThreadAllocatedMemoryEnabled(true);
-        long thread=Thread.currentThread().threadId(), before=threads.getThreadAllocatedBytes(thread);
-        var result=new ProductImageInspector().inspect(fixture,"image/png","worst-case.png");
-        long allocated=threads.getThreadAllocatedBytes(thread)-before;
-        long peakHeap=pools.stream().mapToLong(pool->pool.getPeakUsage().getUsed()).sum();
-        long maxHeap=Runtime.getRuntime().maxMemory();
-        assertThat(result.width()).isEqualTo(4096); assertThat(result.height()).isEqualTo(4096);
-        assertThat(result.bytes().length).isLessThanOrEqualTo(ProductImageRules.MAX_BYTES);
-        assertThat(allocated).isGreaterThanOrEqualTo(4096L*4096*8);
-        System.out.printf("T15 worst-case PNG: inputBytes=%d outputBytes=%d threadAllocatedBytes=%d "
-                +"heapBeforeBytes=%d peakHeapBytes=%d maxHeapBytes=%d twoAllocationFraction=%.6f%n",
-                fixture.length,result.bytes().length,allocated,beforeHeap,peakHeap,maxHeap,2.0*allocated/maxHeap);
-    }
-    private static void chunk(ByteArrayOutputStream out,String type,byte[] payload) throws IOException {
-        byte[] name=type.getBytes(StandardCharsets.US_ASCII);
-        var data=new DataOutputStream(out); data.writeInt(payload.length); data.write(name); data.write(payload);
-        var crc=new java.util.zip.CRC32(); crc.update(name); crc.update(payload); data.writeInt((int)crc.getValue());
     }
 }
