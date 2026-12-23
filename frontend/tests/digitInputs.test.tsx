@@ -11,13 +11,14 @@ import { ProductList } from '../src/catalog/ProductList';
 import { GuestOrderList } from '../src/staffOrders/GuestOrderList';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
 import { apiRoutes, restoredStaff, staffOrderBody } from './fakeApi';
-import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
+import { createSessionSource, renderWithSession, requiredElement, settle, submitForm, unmountAll } from './renderWithSession';
 
 /*
  * Ticket 65 U-F13 (plan 4.4): typed numeric fields show and send Latin digits when Bengali digits are typed, an open IME
  * composition is never interrupted, and passwords, usernames, emails and search text are never altered.
- * The field list of plan 4.4 is a table (`normalising`) that every mountable field runs through: Bengali typing shows the Latin
- * value, an open composition is not interrupted, blur ends it in Latin, and a digit typed mid-field keeps the caret.
+ * Every mountable field of plan 4.4 shows the Latin value after Bengali typing, is left alone during an open composition and
+ * ends it in Latin on compositionend or blur: in the `normalising` table, or in the field's own test below, which also
+ * reads what is sent. The caret rule of the shared handler is read on one field (digits.test.ts owns it).
  * Not mounted here (the heavier forms; E2E-65-08 proves them in the browser): the checkout, address and profile mobiles, the
  * Product price, Discount value and refund amount.
  */
@@ -96,6 +97,17 @@ const blur = (target: HTMLElement) => act(async () => {
   target.dispatchEvent(new FocusEvent('blur'));
 });
 
+/** A composition that the browser never closes: the field holds `text` until it loses focus. */
+async function blurComposing(target: HTMLInputElement, text: string) {
+  await act(async () => {
+    target.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    valueSetter(target).call(target, text);
+    target.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+  });
+  expect(target.value).toBe(text);
+  await blur(target);
+}
+
 function labelled(view: HTMLElement, label: string): HTMLInputElement & HTMLTextAreaElement {
   const named = [...view.querySelectorAll('label')].find((item) => item.textContent === label);
   return requiredElement(view, `#${named?.htmlFor}`);
@@ -138,16 +150,6 @@ async function typeAt(target: HTMLInputElement, value: string, caret: number) {
   });
 }
 
-async function openGuestOrderField(label: string): Promise<HTMLInputElement> {
-  const source = createSessionSource({
-    restoreSession: vi.fn().mockResolvedValue(restoredStaff),
-    authenticatedFetch: async (_path, _init, read) => read(Response.json({ items: [], page: 0, size: 20, totalItems: 0 })),
-  });
-  const view = await renderWithSession(createElement(GuestOrderList), source);
-  await settle();
-  return labelled(view, label);
-}
-
 async function openReviseQuantity(): Promise<HTMLInputElement> {
   params.orderId = base.id;
   const source = createSessionSource({
@@ -164,19 +166,12 @@ async function openReviseQuantity(): Promise<HTMLInputElement> {
 }
 
 /**
- * Every client field of plan 4.4 that can be mounted cheaply: `open` mounts the screen and returns the field, `latin` is
- * what it must hold after the Bengali-digit form is typed. The same four behaviours are asserted for each row.
+ * The fields of plan 4.4 that no other test below types into: `open` mounts the screen and returns the field, `latin` is
+ * what it must hold after the Bengali-digit form is typed.
  */
 const normalising: { name: string; open: () => Promise<HTMLInputElement>; latin: string }[] = [
   { name: 'registration mobile', latin: latinMobile,
     open: async () => requiredElement(await renderWithSession(createElement(RegistrationForm)), '#register-mobile') },
-  { name: 'add-to-cart quantity', latin: '12',
-    open: async () => requiredElement(await renderWithSession(createElement(AddToCartForm, { productId: '7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e01',
-      name: 'Glucosense', saleUnit: 'Box of 50 strips', price: '1150.00' })), 'input') },
-  { name: 'guest Tracking Number', latin: 'MW-7K3Q-92XD',
-    open: async () => labelled(await renderWithSession(createElement(TrackOrder)), 'Tracking Number') },
-  { name: 'staff guest-order checkout mobile', latin: latinMobile, open: () => openGuestOrderField('Checkout mobile') },
-  { name: 'staff guest-order Tracking Number', latin: 'MW-TEST-0001', open: () => openGuestOrderField('Tracking Number') },
   { name: 'Order revision quantity', latin: '1', open: openReviseQuantity },
   { name: 'cash collection amount', latin: '1040.50', open: async () => labelled(await openRecord(), 'Cash received (৳)') },
 ];
@@ -192,41 +187,31 @@ describe.each(normalising)('U-F13 table: $name', ({ open, latin }) => {
     await type(field, bengali);
     expect(field.value).toBe(typedLatin);
     expect(field.value).toBe(latin);
-  });
-
-  it('does not touch the text during a composition and ends Latin on compositionend', async () => {
-    const field = await open();
+    // An open composition is not touched and ends Latin, on compositionend or else on blur.
+    await type(field, '');
     await compose(field, [bengali.slice(0, 1), bengali], bengali);
     expect(field.value).toBe(latin);
-  });
-
-  it('ends Latin on blur when the browser never sends compositionend', async () => {
-    const field = await open();
-    await act(async () => {
-      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
-      valueSetter(field).call(field, bengali);
-      field.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
-    });
-    expect(field.value).toBe(bengali);
-    await blur(field);
+    await type(field, '');
+    await blurComposing(field, bengali);
     expect(field.value).toBe(latin);
   });
+});
+
+describe('U-F13 table: registration mobile', () => {
+  const bengali = bengaliOf(latinMobile);
+  const at = latinMobile.length - 2;
+  const mixed = latinMobile.slice(0, at) + bengaliOf(latinMobile[at]) + latinMobile.slice(at + 1);
+  const open = async () => requiredElement<HTMLInputElement>(await renderWithSession(createElement(RegistrationForm)), '#register-mobile');
 
   it('keeps the caret where it was when a Bengali digit is typed in the middle of a filled field', async () => {
     const field = await open();
-    const digits = [...latin].flatMap((char, index) => (/[0-9]/.test(char) ? [index] : []));
-    const at = digits.at(-2) ?? digits[0];
-    const mixed = latin.slice(0, at) + bengaliOf(latin[at]) + latin.slice(at + 1);
     await typeAt(field, mixed, at + 1);
-    expect(field.value).toBe(latin);
+    expect(field.value).toBe(latinMobile);
     expect([field.selectionStart, field.selectionEnd]).toEqual([at + 1, at + 1]);
   });
 
   it('keeps the caret and the composed text when a composition is open in the middle of a filled field', async () => {
     const field = await open();
-    const digits = [...latin].flatMap((char, index) => (/[0-9]/.test(char) ? [index] : []));
-    const at = digits.at(-2) ?? digits[0];
-    const mixed = latin.slice(0, at) + bengaliOf(latin[at]) + latin.slice(at + 1);
     await act(async () => {
       field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
       valueSetter(field).call(field, mixed);
@@ -235,8 +220,8 @@ describe.each(normalising)('U-F13 table: $name', ({ open, latin }) => {
     });
     expect(field.value, 'the IME text is left alone while the composition is open').toBe(mixed);
     expect(field.selectionStart).toBe(at + 1);
-    await act(async () => { field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: bengaliOf(latin[at]) })); });
-    expect(field.value).toBe(latin);
+    await act(async () => { field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: bengali[at] })); });
+    expect(field.value).toBe(latinMobile);
     expect(field.selectionStart, 'the caret survives the end of the composition').toBe(at + 1);
   });
 });
@@ -263,11 +248,24 @@ describe('U-F13 the staff guest-order filters send the Latin values', () => {
     const control = bodies.at(-1);
     await type(labelled(view, 'Checkout mobile'), bengaliMobile);
     await type(labelled(view, 'Tracking Number'), 'MW-TEST-০০০১');
+    expect([labelled(view, 'Checkout mobile').value, labelled(view, 'Tracking Number').value]).toEqual([latinMobile, 'MW-TEST-0001']);
     await submit();
 
     expect(control).toMatchObject({ mobile: expect.any(String), trackingNumber: 'MW-TEST-0001' });
     expect(bodies.at(-1)).toEqual(control);
     expect(view.querySelector('.field-error')).toBeNull();
+
+    // In both fields an open composition is not touched and ends Latin, on compositionend or else on blur.
+    for (const [label, latin] of [['Checkout mobile', latinMobile], ['Tracking Number', 'MW-TEST-0001']]) {
+      const field = labelled(view, label);
+      const bengali = bengaliOf(latin);
+      await type(field, '');
+      await compose(field, [bengali.slice(0, 1), bengali], bengali);
+      expect(field.value, label).toBe(latin);
+      await type(field, '');
+      await blurComposing(field, bengali);
+      expect(field.value, label).toBe(latin);
+    }
   });
 });
 
@@ -278,68 +276,15 @@ describe('U-F13 mobile in the registration form', () => {
     return fetch;
   }
 
-  it('shows the Latin mobile after a Bengali-digit typing, with no field error, and sends it Latin', async () => {
-    const fetch = stubRegistration();
-    const form = await renderWithSession(createElement(RegistrationForm));
-    await type(requiredElement(form, '#register-username'), 'sana');
-    await type(requiredElement(form, '#register-mobile'), bengaliMobile);
-    await type(requiredElement(form, '#register-password'), 'synthetic-password');
-
-    expect(requiredElement<HTMLInputElement>(form, '#register-mobile').value).toBe(latinMobile);
-    await act(async () => { requiredElement<HTMLFormElement>(form, 'form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
-    await settle();
-
-    expect(form.querySelector('.field-error')).toBeNull();
-    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({ username: 'sana', mobile: latinMobile });
-  });
-
-  it('behaves exactly like the Latin typing: the same state for the same digits', async () => {
-    const form = await renderWithSession(createElement(RegistrationForm));
-    const mobile = requiredElement<HTMLInputElement>(form, '#register-mobile');
-    await type(mobile, latinMobile);
-    const latin = mobile.value;
-    await type(mobile, '');
-    await type(mobile, bengaliMobile);
-    expect(mobile.value).toBe(latin);
-  });
-
-  it('keeps a 10-digit Bengali mobile Latin and refuses it as short, like its Latin counterpart', async () => {
-    const form = await renderWithSession(createElement(RegistrationForm));
-    await type(requiredElement(form, '#register-username'), 'sana');
-    await type(requiredElement(form, '#register-mobile'), '০১৭১২৩৪৫৬৭');
-    await type(requiredElement(form, '#register-password'), 'synthetic-password');
-    expect(requiredElement<HTMLInputElement>(form, '#register-mobile').value).toBe('0171234567');
-    await act(async () => { requiredElement<HTMLFormElement>(form, 'form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
-    expect(requiredElement(form, '#register-mobile-error').textContent).toBeTruthy();
-  });
-
-  it('does not interrupt a composition and ends Latin on compositionend', async () => {
-    const form = await renderWithSession(createElement(RegistrationForm));
-    const mobile = requiredElement<HTMLInputElement>(form, '#register-mobile');
-    await compose(mobile, ['০', '০১', '০১৭'], '০১৭');
-    expect(mobile.value).toBe('017');
-  });
-
-  it('ends Latin on blur when a browser skips compositionend', async () => {
-    const form = await renderWithSession(createElement(RegistrationForm));
-    const mobile = requiredElement<HTMLInputElement>(form, '#register-mobile');
-    await act(async () => {
-      mobile.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
-      valueSetter(mobile).call(mobile, '০১৭');
-      mobile.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
-    });
-    expect(mobile.value).toBe('০১৭');
-    await blur(mobile);
-    expect(mobile.value).toBe('017');
-  });
-
   it('keeps a field error on blur and compositionend while the value is unchanged, and clears it when the value changes', async () => {
     const form = await renderWithSession(createElement(RegistrationForm));
     const mobile = requiredElement<HTMLInputElement>(form, '#register-mobile');
     await type(requiredElement(form, '#register-username'), 'sana');
-    await type(mobile, '0171234567');
+    // A ten-digit Bengali mobile is shown Latin and refused as short, like its Latin form.
+    await type(mobile, '০১৭১২৩৪৫৬৭');
+    expect(mobile.value).toBe('0171234567');
     await type(requiredElement(form, '#register-password'), 'synthetic-password');
-    await act(async () => { requiredElement<HTMLFormElement>(form, 'form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    await submitForm(form);
     expect(requiredElement(form, '#register-mobile-error').textContent).toBeTruthy();
     expect(mobile.getAttribute('aria-invalid')).toBe('true');
 
@@ -350,24 +295,13 @@ describe('U-F13 mobile in the registration form', () => {
 
     await type(mobile, '01712345678');
     expect(form.querySelector('#register-mobile-error'), 'an edit clears it').toBeNull();
-  });
 
-  it('still maps and clears the error when a Bengali value ends on blur', async () => {
-    const form = await renderWithSession(createElement(RegistrationForm));
-    const mobile = requiredElement<HTMLInputElement>(form, '#register-mobile');
-    await type(requiredElement(form, '#register-username'), 'sana');
     await type(mobile, '0171234567');
-    await type(requiredElement(form, '#register-password'), 'synthetic-password');
-    await act(async () => { requiredElement<HTMLFormElement>(form, 'form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    await submitForm(form);
     expect(form.querySelector('#register-mobile-error')).not.toBeNull();
-    await act(async () => {
-      mobile.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
-      valueSetter(mobile).call(mobile, '০১৭১২৩৪৫৬৭৮');
-      mobile.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
-    });
-    await blur(mobile);
+    await blurComposing(mobile, bengaliMobile);
     expect(mobile.value).toBe(latinMobile);
-    expect(form.querySelector('#register-mobile-error')).toBeNull();
+    expect(form.querySelector('#register-mobile-error'), 'a Bengali value that ends on blur clears it').toBeNull();
   });
 
   it('never alters the password, the username or the email, and sends the password as typed', async () => {
@@ -387,9 +321,12 @@ describe('U-F13 mobile in the registration form', () => {
     await type(requiredElement(form, '#register-username'), 'sana');
     await type(requiredElement(form, '#register-email'), '');
     await type(requiredElement(form, '#register-mobile'), bengaliMobile);
-    await act(async () => { requiredElement<HTMLFormElement>(form, 'form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    expect(requiredElement<HTMLInputElement>(form, '#register-mobile').value).toBe(latinMobile);
+    await submitForm(form);
     await settle();
-    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({ mobile: latinMobile, password: '১২৩৪৫৬' });
+    expect(form.querySelector('.field-error')).toBeNull();
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)))
+      .toMatchObject({ username: 'sana', mobile: latinMobile, password: '১২৩৪৫৬' });
   });
 });
 
@@ -399,17 +336,16 @@ describe('U-F13 quantity in the add-to-cart form', () => {
   it('shows a Latin quantity after a Bengali-digit typing and adds that quantity', async () => {
     const view = await renderWithSession(createElement(AddToCartForm, product));
     const quantity = requiredElement<HTMLInputElement>(view, 'input');
+    // An open composition is not touched and ends Latin, on compositionend or else on blur.
+    await compose(quantity, ['১', '১২'], '১২');
+    expect(quantity.value).toBe('12');
+    await type(quantity, '');
+    await blurComposing(quantity, '১২');
+    expect(quantity.value).toBe('12');
     await type(quantity, '২');
     expect(quantity.value).toBe('2');
     await act(async () => [...view.querySelectorAll('button')].find((item) => item.textContent === 'Add to cart')!.click());
     expect(readCart()).toEqual([expect.objectContaining({ productId: product.productId, quantity: 2 })]);
-  });
-
-  it('keeps the composition and ends Latin', async () => {
-    const view = await renderWithSession(createElement(AddToCartForm, product));
-    const quantity = requiredElement<HTMLInputElement>(view, 'input');
-    await compose(quantity, ['১', '১২'], '১২');
-    expect(quantity.value).toBe('12');
   });
 });
 
@@ -425,6 +361,13 @@ describe('U-F13 the guest Tracking Number and password', () => {
     const guestPassword = labelled(view, 'Password');
     const bengaliPassword = 'H4F7-PQ2M-X৯QZ';
 
+    // An open composition is not touched and ends Latin, on compositionend or else on blur.
+    await compose(tracking, ['MW-7K3Q-', 'MW-7K3Q-৯', 'MW-7K3Q-৯২XD']);
+    expect(tracking.value).toBe(trackingNumber);
+    await type(tracking, '');
+    await blurComposing(tracking, bengaliOf(trackingNumber));
+    expect(tracking.value).toBe(trackingNumber);
+    await type(tracking, '');
     await type(tracking, 'MW-7K3Q-৯২XD');
     await type(guestPassword, bengaliPassword);
     expect(tracking.value).toBe(trackingNumber);
@@ -448,29 +391,6 @@ describe('U-F13 the guest Tracking Number and password', () => {
     await act(async () => requiredElement<HTMLButtonElement>(view, 'button[type="submit"]').click());
     expect(requiredElement(view, '#track-trackingNumber-error').textContent).toBeTruthy();
     expect(api.requests.some((request) => request.url.endsWith('/lookup'))).toBe(false);
-  });
-
-  it('ends a Tracking Number composition in Latin', async () => {
-    const view = await renderWithSession(createElement(TrackOrder));
-    const tracking = labelled(view, 'Tracking Number');
-    await compose(tracking, ['MW-7K3Q-', 'MW-7K3Q-৯', 'MW-7K3Q-৯২XD']);
-    expect(tracking.value).toBe(trackingNumber);
-  });
-});
-
-describe('U-F13 the money amount of the cash collection dialog', () => {
-  it('shows the amount Latin after a Bengali-digit typing', async () => {
-    const dialog = await openRecord();
-    const amount = labelled(dialog, 'Cash received (৳)');
-    await type(amount, '১০৪০.৫০');
-    expect(amount.value).toBe('1040.50');
-  });
-
-  it('keeps a composition and ends Latin', async () => {
-    const dialog = await openRecord();
-    const amount = labelled(dialog, 'Cash received (৳)') as HTMLInputElement;
-    await compose(amount, ['১', '১০', '১০৪০.৫০']);
-    expect(amount.value).toBe('1040.50');
   });
 });
 

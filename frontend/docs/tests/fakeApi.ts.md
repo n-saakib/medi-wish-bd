@@ -25,7 +25,7 @@ Used by `session.test.ts`, `user.test.ts`, `testApi.test.ts`, `SessionProvider.t
 
 ## Ticket 35
 
-`unpaidCustomerPayment()` and `refundFields(collected)` build the new payments: `orderDetailBody` carries `payment: {paid: null, canRequestRefund: false, refund: null}` and `staffOrderBody` the six A7 refund keys (nothing completed or open, `refundable` the collected amount, `minApproval` null, `ownOrder` false, no requests). The exported `StaffRefundBody` type describes one request entry.
+`unpaidCustomerPayment()` (module-local) and `refundFields(collected)` build the new payments: `orderDetailBody` carries `payment: {paid: null, canRequestRefund: false, refund: null}` and `staffOrderBody` the six A7 refund keys (nothing completed or open, `refundable` the collected amount, `minApproval` null, `ownOrder` false, no requests). The exported `StaffRefundBody` type describes one request entry.
 
 ## Verification
 

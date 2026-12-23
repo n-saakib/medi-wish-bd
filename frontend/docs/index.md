@@ -1391,7 +1391,7 @@ Test-first cases for the staff `/staff/dashboard` page and `GET /api/staff/work-
 | `tests/browser/dashboardSmoke.spec.ts` | [tests/browser/dashboardSmoke.spec.ts](tests/browser/dashboardSmoke.spec.ts.md) — E2E-48-20 smoke |
 | `tests/browser/dashboardA11y.spec.ts` | [tests/browser/dashboardA11y.spec.ts](tests/browser/dashboardA11y.spec.ts.md) — E2E-48-21 and 22 |
 | `tests/browser/dashboardDemo.spec.ts` | [tests/browser/dashboardDemo.spec.ts](tests/browser/dashboardDemo.spec.ts.md) — E2E-48-30 opt-in demonstration |
-| `tests/StaffHome.test.ts`, `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/browser/staffRoles.spec.ts` | Ticket 48 sections of their pages: Dashboard link, `staffOrderFilterParam`, `initialFilter` |
+| `tests/StaffHome.test.ts`, `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/browser/staffRoles.spec.ts` | Ticket 48: Dashboard link, `staffOrderFilterParam`, `initialFilter` |
 
 Frontend implementation (Ticket 48):
 
