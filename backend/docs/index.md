@@ -1105,10 +1105,8 @@ Changeset `046-account-closure-requested-at` adds `users.closure_requested_at` a
 | Changed main mirrors | [`User.java.md`](src/main/java/bd/mediwish/user/User.java.md), [`AccountState.java.md`](src/main/java/bd/mediwish/user/AccountState.java.md), [`SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md), [`CurrentPasswordConfirmation.java.md`](src/main/java/bd/mediwish/auth/CurrentPasswordConfirmation.java.md), [`db.changelog-master.yaml.md`](src/main/resources/db/changelog/db.changelog-master.yaml.md) |
 | Unit tests U-B1 to U-B3, U-B5, U-B6 | [`UserTest.java.md`](src/test/java/bd/mediwish/user/UserTest.java.md), [`OpenOrderWorkTest.java.md`](src/test/java/bd/mediwish/order/OpenOrderWorkTest.java.md), [`AccountClosureServiceTest.java.md`](src/test/java/bd/mediwish/closure/AccountClosureServiceTest.java.md), [`AccountClosureControllerTest.java.md`](src/test/java/bd/mediwish/closure/AccountClosureControllerTest.java.md), [`RouteSecurityTest.java.md`](src/test/java/bd/mediwish/web/RouteSecurityTest.java.md) |
 | IT helper | [`AccountClosureTestApi.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureTestApi.java.md) |
-| IT-46-01, IT-46-02, IT-46-08 contract and restrictions | [`AccountClosureIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureIT.java.md) |
+| IT-46-01, 02, 04, 05, 08 request, restrictions, roles and classification | [`AccountClosureIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureIT.java.md) |
 | IT-46-03 concurrency and recovery | [`AccountClosureConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureConcurrencyIT.java.md) |
-| IT-46-04 regression | [`AccountClosureRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureRegressionIT.java.md) |
-| IT-46-05 security | [`AccountClosureSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureSecurityIT.java.md) |
 | IT-46-06 performance | [`AccountClosurePerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosurePerformanceIT.java.md) |
 | IT-46-07 migration | [`StaffRoleMigrationIT.java.md`](src/test/java/bd/mediwish/auth/StaffRoleMigrationIT.java.md) |
 

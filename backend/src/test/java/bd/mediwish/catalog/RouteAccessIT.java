@@ -317,6 +317,10 @@ class RouteAccessIT {
                 .containsExactlyInAnyOrder("health", "metrics");
         // Tickets 35, 38, 46: there is no separate mobile-change route.
         softly.assertThat(mapped).as("routes").noneMatch(row -> row.contains("mobile"));
+        // Tickets 46, 47: the closure routes are the Customer's own request and progress; no route completes a closure.
+        softly.assertThat(mapped.stream().filter(row -> row.matches("(?i).*(closure|closed|sweep).*")).toList())
+                .as("closure routes")
+                .containsExactlyInAnyOrder("GET /api/user/me/closure", "POST /api/user/me/closure");
         softly.assertAll();
     }
 

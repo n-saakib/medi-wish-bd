@@ -534,6 +534,20 @@ final class AccountClosureTestApi {
                 null);
     }
 
+    /**
+     * What no answer and no log line may hold of a closing fixture: the password, the tokens and refresh cookies of both
+     * sessions, the mobile, the email, the Tracking Numbers and the address line.
+     */
+    List<String> secretsOf(Fixture f) throws Exception {
+        var secrets = new ArrayList<String>(List.of(f.s1().password(), f.k().token(), f.s2().actor().token(),
+                f.s1().refreshToken(), f.s2().refreshToken(), f.mobile()));
+        for (var order : f.orders()) secrets.add(order.tracking());
+        var email = profile(f.k()).get("email");
+        if (email != null) secrets.add(String.valueOf(email));
+        secrets.add(CheckoutApi.address().get("addressLine").toString());
+        return secrets;
+    }
+
     // ---- Recovery (Ticket 07 routes, raw HTTP) ----
 
     /** An Admin with a known password, for the recovery check (its own password is the command's confirmation). */
