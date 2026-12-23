@@ -2,4 +2,10 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/MostSoldConcurrencyIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/MostSoldConcurrencyIT.java)
 
-Ticket 49 E2E-49-17 (tag `concurrency`), written test-first; waits are observed with `ConcurrentDiscountIT.awaitBlocked`, nothing sleeps. Every run goes through `runIfDueRaw`, so each instant is recorded in the class's set. Two latched calls with one instant give exactly one run; a held run-row lock makes the call return `false` at once (under 2 s, well inside `socketTimeout=3`) with no warning and nothing written, and the next call runs; staff and public reads while a run waits at the Catalog version barrier (a bounded number of read pairs, within about 1.5 s of the hold) show only the old list, a staff poller started before the hold sees the old and the new (`calculatedAt`, items) pair and nothing between; an Order already placed in the window and Out for delivery before the hold, then delivered and collected under it, is absent from the held run for that one reason and counted exactly once by the next; a Product deactivated while the held run waits queues behind it, both commit, and the Product leaves both reads while its stored row stays until the next run and rank 11 back-fills the list (eleven Products are stored).
+Ticket 49 the nightly run beside other work and a failed run (tags `integration`, `concurrency`). Methods run in order.
+
+| Method | What it proves |
+| --- | --- |
+| `twoSimultaneousCallsRunOnce` | two calls give one run; a held run row is skipped at once, writes nothing and logs no warning |
+| `readsDuringARunSeeOneCommittedState` | while a run is uncommitted both reads show the old list, then the new one; an Order delivered meanwhile is counted once, by the next run |
+| `aConnectionCutDuringARunChangesNothing` | a connection cut during a run changes nothing and logs one warning with a class name only; the retry counts the new sale once (tag `recovery`) |

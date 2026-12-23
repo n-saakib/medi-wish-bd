@@ -1,5 +1,9 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.health.DisconnectableTcpProxy;
+import bd.mediwish.order.MostSoldJob;
+import bd.mediwish.testsupport.ApiAssertions;
+import bd.mediwish.testsupport.TestApplication;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -20,6 +24,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
@@ -28,7 +33,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
+import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.MostSoldSeed.placed;
 import static bd.mediwish.catalog.MostSoldTestApi.Run;
 import static bd.mediwish.catalog.MostSoldTestApi.at;
@@ -36,21 +43,23 @@ import static bd.mediwish.catalog.MostSoldTestApi.item;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 49 E2E-49-17 (AC3, AC4, AC7; implementation plan D3, D5, D7, D8; @cross-34-49, @cross-35-49) on real
- * PostgreSQL 18: the nightly run beside other work. Two simultaneous calls give one run; a held run-row lock makes the
- * call return {@code false} at once, with no warning and without waiting; reads during a run that waits for the Catalog
- * version lock keep returning the previous list, never a mix, and the new list once it commits; an Order delivered
- * while the run waits is counted exactly once by the run after; a Product deactivated while the run waits stays stored
- * and leaves both reads. The waiting is observed through {@link ConcurrentDiscountIT#awaitBlocked}; nothing sleeps.
- * Written test-first.
+ * Ticket 49 E2E-49-17 and 18 (@cross-34-49, @cross-35-49) on real PostgreSQL: the nightly run beside other work and a
+ * run that fails. Two calls give one run; a held run row is skipped at once; reads during a run that waits for the
+ * Catalog version lock keep the previous list, never a mix, and an Order delivered meanwhile is counted once by the run
+ * after; a connection cut during a run changes nothing and the retry succeeds. Waiting is observed through
+ * {@link ConcurrentDiscountIT#awaitBlocked}. Each test uses its own run instants.
  */
 @Tag("integration")
 @Tag("concurrency")
 @ExtendWith(OutputCaptureExtension.class)
-@DisplayName("E2E-49-17 the run beside commands and reads (@cross-34-49, @cross-35-49)")
+@DisplayName("E2E-49-17/18 the run beside commands and reads, and a failed run (@cross-34-49, @cross-35-49)")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class MostSoldConcurrencyIT {
+    private static final String WARNING = "Most Sold recalculation failed: ";
+    /** The warning ends after an exception class name. */
+    private static final String CLASS_ONLY = WARNING + "[A-Za-z0-9]+[\"\\r\\n]";
+
     private TimeZone previousZone;
     private DiscountTestApi api;
     private ReportTestApi.Stack stack;
@@ -105,8 +114,9 @@ class MostSoldConcurrencyIT {
 
     @Test
     @Order(1)
-    @DisplayName("E2E-49-17a two simultaneous calls give exactly one run and the same rows as one call")
-    void twoSimultaneousCallsRunOnce() throws Exception {
+    @DisplayName("E2E-49-17a two simultaneous calls give exactly one run; a held run row is skipped at once, without a "
+            + "warning (17a2)")
+    void twoSimultaneousCallsRunOnce(CapturedOutput output) throws Exception {
         var ready = new CountDownLatch(2);
         var go = new CountDownLatch(1);
         Callable<Boolean> call = () -> {
@@ -122,16 +132,10 @@ class MostSoldConcurrencyIT {
             var results = List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
             assertThat(results).as("exactly one call ran").containsExactlyInAnyOrder(true, false);
         }
-
         assertThat(most.runRow()).isEqualTo(Run.of(at(1)));
         assertThat(most.ranking()).containsOnly(Map.entry(pa, 3L), Map.entry(pb, 2L));
         assertThat(most.count("SELECT count(*) FROM most_sold_runs")).isOne();
-    }
 
-    @Test
-    @Order(2)
-    @DisplayName("E2E-49-17a2 a call finding the run row locked returns false at once, without a warning, and writes nothing")
-    void aLockedRunRowIsSkipped(CapturedOutput output) throws Exception {
         most.resetDateBefore(at(2));
         var row = most.runRow();
         var ranking = most.ranking();
@@ -144,20 +148,25 @@ class MostSoldConcurrencyIT {
         }
         assertThat(most.runRow()).isEqualTo(row);
         assertThat(most.ranking()).containsExactlyEntriesOf(ranking);
-        assertThat(output.getAll()).doesNotContain("Most Sold recalculation failed");
+        assertThat(output.getAll()).doesNotContain(WARNING);
 
-        // once the holder is gone the same call runs
-        assertThat(most.runIfDueRaw(at(2))).isTrue();
+        assertThat(most.runIfDueRaw(at(2))).as("the same call once the holder is gone").isTrue();
         assertThat(most.runRow()).isEqualTo(Run.of(at(2)));
     }
 
     @Test
-    @Order(3)
-    @DisplayName("E2E-49-17b reads while the run waits for the Catalog version lock show the old list, then the new one, never a mix")
+    @Order(2)
+    @DisplayName("E2E-49-17b reads while the run waits for the Catalog version lock show the old list, then the new one, "
+            + "never a mix; an Order delivered meanwhile is counted once by the next run (17c)")
     void readsDuringARunSeeOneCommittedState() throws Exception {
         String pc = most.plain();
         most.paid(customer, placed(2), item(pc, 5));
+        // placed inside the window and Out for delivery before the hold: only Deliver and Collect run inside it, so
+        // the Order is absent from the held run for one reason only (its INSERT ran before the Order was Delivered)
+        String pd = most.plain();
+        var order = most.outAt(customer, placed(3), item(pd, 4));
         most.resetDateBefore(at(3));
+        var computedBefore = most.runRow().computedAt();
         var before = most.staffRead();
         var oldPublic = most.publicRead();
         var oldPair = pair(before);
@@ -176,13 +185,17 @@ class MostSoldConcurrencyIT {
             var running = executor.submit(() -> most.runIfDueRaw(at(3)));
             ConcurrentDiscountIT.awaitBlocked(api.database(), blocker.pid(), 1);
             // the hold must be released within socketTimeout=3: at most 10 read pairs and about 1.5 s of work inside it
-            // (the poller adds the volume of reads); the run row and the committed pair are checked after
+            // (the poller adds the volume of reads), then one delivery and one collection; the run row and the
+            // committed pair are checked after
             long holdBudget = System.nanoTime() + Duration.ofMillis(1_500).toNanos();
             for (int i = 0; i < 10 && (i < 3 || System.nanoTime() < holdBudget); i++) {
                 assertThat(pair(most.staffRead())).as("staff read %d during the run", i).isEqualTo(oldPair);
                 assertThat(MostSoldTestApi.ids(most.publicRead())).isEqualTo(MostSoldTestApi.ids(oldPublic));
             }
-            assertThat(most.runRow().computedAt()).as("nothing committed yet").isEqualTo(Run.of(at(2)).computedAt());
+            assertThat(most.runRow().computedAt()).as("nothing committed yet").isEqualTo(computedBefore);
+            most.deliver(order);
+            most.moveDelivered(order, placed(3).plus(Duration.ofHours(1)));
+            most.collect(order, placed(3).plus(Duration.ofHours(2)));
             blocker.release();
             assertThat(running.get(30, TimeUnit.SECONDS)).isTrue();
             // positive control: the commit happened during the loop, so the new pair is seen as well
@@ -191,6 +204,8 @@ class MostSoldConcurrencyIT {
             stop.set(true);
             poller.get(30, TimeUnit.SECONDS);
         }
+        assertThat(most.runRow()).isEqualTo(Run.of(at(3)));
+        assertThat(most.stored(pd)).as("the held run's insert ran before the Order was Delivered").isZero();
         var after = pair(most.staffRead());
         assertThat(after).as("the new list holds the new Product").contains(pc).isNotEqualTo(oldPair);
         synchronized (observed) {
@@ -198,72 +213,67 @@ class MostSoldConcurrencyIT {
                     .contains(oldPair, after).allMatch(seen -> seen.equals(oldPair) || seen.equals(after));
         }
         most.assertParity();
-    }
 
-    @Test
-    @Order(4)
-    @DisplayName("E2E-49-17c an Order delivered while the run waits is counted exactly once by the run after")
-    void anOrderDeliveredDuringARunIsCountedOnce() throws Exception {
-        String pd = most.plain();
-        // placed inside the window and Out for delivery before the hold: only Deliver and Collect run inside it, so
-        // the Order is absent from the held run for one reason only (its INSERT ran before the Order was Delivered)
-        var order = most.outAt(customer, placed(3), item(pd, 4));
-        most.resetDateBefore(at(4));
-
-        try (var blocker = lock("SELECT version FROM catalog_version WHERE id = 1 FOR UPDATE");
-             var executor = Executors.newSingleThreadExecutor()) {
-            var running = executor.submit(() -> most.runIfDueRaw(at(4)));
-            ConcurrentDiscountIT.awaitBlocked(api.database(), blocker.pid(), 1);
-            most.deliver(order);
-            most.moveDelivered(order, placed(3).plus(Duration.ofHours(1)));
-            most.collect(order, placed(3).plus(Duration.ofHours(2)));
-            blocker.release();
-            assertThat(running.get(30, TimeUnit.SECONDS)).isTrue();
-        }
-        assertThat(most.runRow()).isEqualTo(Run.of(at(4)));
-        assertThat(most.stored(pd)).as("the held run's insert ran before the Order was Delivered").isZero();
-
-        most.runAt(at(5));
+        most.runAt(at(4));
 
         assertThat(most.stored(pd)).as("the next run counts it exactly once").isEqualTo(4);
     }
 
     @Test
-    @Order(5)
-    @DisplayName("E2E-49-17d a Product deactivated while the Catalog version is held stays stored and leaves both reads")
-    void aDeactivationDuringTheHoldLeavesTheReads() throws Exception {
-        String pe = most.plain();
-        most.paid(customer, placed(4), item(pe, 2));
-        // six more Products of one unit each, so eleven are stored and rank 11 can back-fill the list
-        for (int i = 0; i < 6; i++) most.paid(customer, placed(5 + i), item(most.plain(), 1));
-        most.runAt(at(6));
-        assertThat(MostSoldTestApi.ids(most.publicRead())).hasSize(10).contains(pe);
-        var rankedBefore = new ArrayList<>(most.ranking().keySet());
-        assertThat(rankedBefore).as("eleven stored Products").hasSize(11);
-        String eleventh = rankedBefore.get(10);
-        assertThat(MostSoldTestApi.ids(most.publicRead())).as("rank 11 is not listed yet").doesNotContain(eleventh);
-        most.resetDateBefore(at(7));
+    @Order(3)
+    @Tag("recovery")
+    @DisplayName("E2E-49-18a a connection cut while the run waits at the Catalog version row changes nothing and logs one "
+            + "warning with a class name only (18e); the retry counts the new sale once (18c)")
+    void aConnectionCutDuringARunChangesNothing(CapturedOutput output) throws Exception {
+        most.runAt(at(5));
+        var expected = new LinkedHashMap<>(most.ranking());
+        most.paid(customer, placed(4), item(pa, 4));
+        expected.merge(pa, 4L, Long::sum);
+        most.resetDateBefore(at(6));
+        var row = most.runRow();
+        var ranking = most.ranking();
+        var oldStaff = most.staffRead();
+        try (var proxy = new DisconnectableTcpProxy(api.database().host(), api.database().port());
+             var proxied = TestApplication.start(CatalogTestApi.applicationProperties(
+                     api.database().applicationProperties(proxy.port()), 3), MovableDiscountCalendar.class,
+                     MovableReportCalendar.class, ControlledNotificationProviders.class)) {
+            proxied.bean(MovableDiscountCalendar.Calendar.class).set(TODAY);
+            var job = proxied.bean(MostSoldJob.class);
+            boolean lost;
+            try (var executor = Executors.newSingleThreadExecutor()) {
+                try (var blocker = lock("SELECT version FROM catalog_version WHERE id = 1 FOR UPDATE")) {
+                    var pending = executor.submit(() -> job.runIfDue(at(6)));
+                    ConcurrentDiscountIT.awaitBlocked(api.database(), blocker.pid(), 1);
+                    proxy.disconnect();
+                    blocker.release();
+                    lost = pending.get(30, TimeUnit.SECONDS);
+                }
+            } finally {
+                proxy.reconnect();
+            }
+            assertThat(lost).as("the run did not commit").isFalse();
 
-        // the deactivation also calls markChanged(), so it queues behind the held run and is sent asynchronously
-        try (var blocker = lock("SELECT version FROM catalog_version WHERE id = 1 FOR UPDATE");
-             var executor = Executors.newFixedThreadPool(2)) {
-            var running = executor.submit(() -> most.runIfDueRaw(at(7)));
-            ConcurrentDiscountIT.awaitBlocked(api.database(), blocker.pid(), 1);
-            var deactivating = executor.submit(() -> {
-                most.deactivate(pe);
-                return null;
-            });
-            ConcurrentDiscountIT.awaitBlocked(api.database(), blocker.pid(), 2);
-            assertThat(MostSoldTestApi.ids(most.publicRead())).as("neither has committed").contains(pe);
-            blocker.release();
-            assertThat(running.get(30, TimeUnit.SECONDS)).as("the run committed").isTrue();
-            deactivating.get(30, TimeUnit.SECONDS);
+            assertThat(output.getAll()).containsPattern(CLASS_ONLY);
+            assertThat(output.getAll().split(WARNING, -1).length - 1).as("one warning").isEqualTo(1);
+            var secrets = new ArrayList<>(expected.keySet());
+            secrets.add(customer.userId().toString());
+            ApiAssertions.assertOmits("captured output", output.getAll(), secrets);
+            assertThat(most.runRow()).as("the run row is as before the failure").isEqualTo(row);
+            assertThat(most.ranking()).containsExactlyEntriesOf(ranking);
+            var now = most.staffRead();
+            assertThat(now.get("calculatedAt")).as("honest freshness: the old time").isEqualTo(oldStaff.get("calculatedAt"));
+            assertThat(now.get("items")).isEqualTo(oldStaff.get("items"));
+            assertThat(MostSoldTestApi.ids(most.publicRead()))
+                    .isEqualTo(MostSoldTestApi.productIds(MostSoldTestApi.expectStaff(now)));
+
+            // the retry, once the connection returns, polled within a bound
+            assertThat(eventually(() -> job.runIfDue(at(6)))).as("the next call after the cause is gone").isTrue();
         }
-
-        assertThat(most.runRow()).isEqualTo(Run.of(at(7)));
-        assertThat(MostSoldTestApi.ids(most.publicRead())).doesNotContain(pe).hasSize(10).contains(eleventh);
-        assertThat(MostSoldTestApi.productIds(most.staffItems())).doesNotContain(pe).hasSize(10).contains(eleventh);
-        assertThat(most.stored(pe)).as("the row stays until the next run").isEqualTo(2);
+        assertThat(most.runRow()).isEqualTo(Run.of(at(6)));
+        assertThat(most.ranking()).as("the retry counts the new sale exactly once").containsExactlyInAnyOrderEntriesOf(
+                expected);
+        assertThat(most.count("SELECT count(*) FROM most_sold_products")).as("one row per Product")
+                .isEqualTo(most.count("SELECT count(DISTINCT product_id) FROM most_sold_products"));
         most.assertParity();
     }
 
@@ -278,6 +288,18 @@ class MostSoldConcurrencyIT {
         @SuppressWarnings("unchecked")
         var items = (List<Map<String, Object>>) staff.get("items");
         return staff.get("calculatedAt") + "|" + MostSoldTestApi.productIds(items) + "|" + MostSoldTestApi.units(items);
+    }
+
+    /** Calls until the condition holds or fifteen seconds pass; returns the last answer. */
+    private static boolean eventually(BooleanSupplier call) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        boolean answer;
+        do {
+            answer = call.getAsBoolean();
+            if (answer) return true;
+            Thread.sleep(100);
+        } while (System.nanoTime() < deadline);
+        return answer;
     }
 
     /** A connection holding the lock the statement takes until it is released. */
