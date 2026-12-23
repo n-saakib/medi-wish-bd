@@ -283,6 +283,14 @@ class StaffRoleMigrationIT {
         refused(softly, "an address change without a time",
                 () -> db.update("INSERT INTO saved_address_changes(id, user_id) VALUES (?, ?)", UUID.randomUUID(),
                         first), "23502", "changed_at");
+        UUID change = UUID.randomUUID();
+        String insertChange = "INSERT INTO saved_address_changes(id, user_id, changed_at) VALUES (?, ?, now())";
+        db.update(insertChange, change, first);
+        refused(softly, "a second address change with the same id",
+                () -> db.update(insertChange, change, first), "23505", "pk_saved_address_changes");
+        refused(softly, "an address change of an unknown User",
+                () -> db.update(insertChange, UUID.randomUUID(), UUID.randomUUID()), "23503",
+                "fk_saved_address_changes_user");
         softly.assertAll();
     }
 
