@@ -18,32 +18,44 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import static bd.mediwish.catalog.CatalogVersionIT.version;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** PostgreSQL-observed overlap for stale writes, unique ids/names, and lost responses. */
+/**
+ * PostgreSQL-observed overlap for stale and identical writes, unique ids/names, and lost responses. The socket timeout is
+ * 15 s, so a catalog version counter held for longer than a commit still fails the run (Ticket 20 V-8).
+ */
 @Tag("integration")
 @Tag("regression")
 class ConcurrentCatalogIT {
+    private static final int ROUNDS = 5;
+    private static final String LOCK_PRODUCT = "SELECT id FROM products WHERE id = ? FOR UPDATE";
+
+    /** Five rounds. The loser is stale, and only the winner's write bumps the catalog version (V-8). */
     @Test
     void twoCatalogEditsAtTheSameVersionHaveOneWinner() throws Exception {
         try (var api = CatalogTestApi.start(15)) {
             var admin = api.actor("ADMIN");
             UUID categoryId = UUID.fromString((String) api.category(admin, "Race " + UUID.randomUUID()).get("id"));
-            var product = api.medicine(admin, categoryId);
-            UUID id = UUID.fromString((String) product.get("id"));
-            var first = CatalogTestApi.catalogBody(product, Map.of("name", "First winner"));
-            var second = CatalogTestApi.catalogBody(product, Map.of("name", "Second winner"));
-            var replies = raceUnderLock(api, "SELECT id FROM products WHERE id = ? FOR UPDATE", List.of(id),
-                    () -> api.send("PUT", "/api/staff/products/" + id, admin, first),
-                    () -> api.send("PUT", "/api/staff/products/" + id, admin, second));
-            assertOneSuccessAndOneStale(replies);
-            var stored = api.get(admin, id);
-            assertThat(stored.get("name")).isIn("First winner", "Second winner");
-            assertThat(stored).containsEntry("version", 1);
-            assertThat(api.database().single("SELECT count(*) FROM product_changes WHERE product_id = ?",
-                    Long.class, id)).isEqualTo(2);
+            for (int round = 0; round < ROUNDS; round++) {
+                var product = api.medicine(admin, categoryId);
+                UUID id = UUID.fromString((String) product.get("id"));
+                var first = CatalogTestApi.catalogBody(product, Map.of("name", "First winner"));
+                var second = CatalogTestApi.catalogBody(product, Map.of("name", "Second winner"));
+                long before = version(api.application());
+                var replies = raceUnderLock(api, LOCK_PRODUCT, List.of(id),
+                        () -> api.send("PUT", "/api/staff/products/" + id, admin, first),
+                        () -> api.send("PUT", "/api/staff/products/" + id, admin, second));
+                assertOneSuccessAndOneStale(replies);
+                var stored = api.get(admin, id);
+                assertThat(stored.get("name")).isIn("First winner", "Second winner");
+                assertThat(stored).containsEntry("version", 1);
+                assertThat(api.database().single("SELECT count(*) FROM product_changes WHERE product_id = ?",
+                        Long.class, id)).isEqualTo(2);
+                assertThat(version(api.application())).isEqualTo(before + 1);
+            }
         }
     }
 
@@ -57,7 +69,7 @@ class ConcurrentCatalogIT {
             UUID id = UUID.fromString((String) priced.get("id"));
             var priceUpdate = Map.of("sellingPrice", "8.00", "mrp", "10.00", "version", priced.get("version"));
             var activation = CatalogTestApi.catalogBody(priced, Map.of("active", true));
-            var replies = raceUnderLock(api, "SELECT id FROM products WHERE id = ? FOR UPDATE", List.of(id),
+            var replies = raceUnderLock(api, LOCK_PRODUCT, List.of(id),
                     () -> api.send("PUT", "/api/staff/products/" + id + "/pricing", admin, priceUpdate),
                     () -> api.send("PUT", "/api/staff/products/" + id, moderator, activation));
             assertOneSuccessAndOneStale(replies);
@@ -137,6 +149,29 @@ class ConcurrentCatalogIT {
         }
     }
 
+    /** Five rounds (V-8). */
+    @Test
+    void identicalTwinsBothSucceedBecauseTheSecondIsANoOpAndBumpOnce() throws Exception {
+        try (var api = CatalogTestApi.start(15)) {
+            var admin = api.actor("ADMIN");
+            UUID categoryId = UUID.fromString((String) api.category(admin, "Version race " + UUID.randomUUID()).get("id"));
+            for (int round = 0; round < ROUNDS; round++) {
+                var product = api.equipment(admin, categoryId);
+                String path = "/api/staff/products/" + product.get("id");
+                var edit = CatalogTestApi.catalogBody(product, Map.of("name", "Twin " + UUID.randomUUID()));
+                long before = version(api.application());
+
+                var replies = raceUnderLock(api, LOCK_PRODUCT, List.of(UUID.fromString((String) product.get("id"))),
+                        () -> api.send("PUT", path, admin, edit), () -> api.send("PUT", path, admin, edit));
+
+                assertThat(replies).extracting(HttpResponse::statusCode).containsExactly(200, 200);
+                assertThat(api.get(admin, product.get("id"))).containsEntry("name", edit.get("name"))
+                        .containsEntry("version", 1);
+                assertThat(version(api.application())).isEqualTo(before + 1);
+            }
+        }
+    }
+
     private static String blockerInsertProduct() {
         return "INSERT INTO products (id, kind, name, brand_name, generic_name, manufacturer, dosage_form, "
                 + "sale_unit, description, category_id, require_validation, created_at, updated_at) "
@@ -167,8 +202,8 @@ class ConcurrentCatalogIT {
     }
 
     /**
-     * Both requests must be observed in this transaction's lock queue before it is rolled back. Also used by
-     * {@code ConcurrentCatalogVersionIT}: both calls wait on one held PostgreSQL row lock.
+     * Both requests must be observed in this transaction's lock queue before it is rolled back. Both calls wait
+     * on one held PostgreSQL row lock.
      */
     static List<HttpResponse<String>> raceUnderLock(CatalogTestApi api, String blockerSql,
             List<?> blockerParameters, Callable<HttpResponse<String>> first, Callable<HttpResponse<String>> second)
@@ -201,7 +236,7 @@ class ConcurrentCatalogIT {
 
     /**
      * Waits until {@code requests} application backends wait, directly or transitively, on the blocker's locks.
-     * Also used by {@code ConcurrentCatalogVersionIT} to pause one import mid-transaction.
+     * Also used by {@code ConcurrentCatalogImportIT} to pause one import mid-transaction.
      */
     static void awaitBlocked(CatalogTestApi api, int blockerPid, int requests) throws Exception {
         long deadline = System.nanoTime() + Duration.ofSeconds(7).toNanos();

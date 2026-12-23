@@ -1,3 +1,0 @@
-# `CatalogQueryCountIT.java`
-
-Ticket 20 T7. On the Ticket 19 synthetic catalog (one Category, 500 listed Products; one image, one Product and one Category Discount added), it records Hibernate prepared-statement counts for the version read and the four cached public reads, each with and without `cv`. Asserts only that the version read is one statement, every read is positive and `cv` changes no count; no latency SLA (Q23/Ticket 59). None of the four reads or the version read runs SQL outside Hibernate (the only `JdbcTemplate` use in `src/main` is the write-side bump in `CatalogVersion`), so the Hibernate count misses no statement. Recorded 2026-12-04: version 1, categories 1, Category page 5, details 3, discounted Products 3. Tag `integration`.

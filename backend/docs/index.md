@@ -99,11 +99,8 @@ Staff catalog routes use strict local request binding, typed public projections,
 | `src/test/java/bd/mediwish/catalog/CatalogTestApi.java` | [CatalogTestApi](src/test/java/bd/mediwish/catalog/CatalogTestApi.java.md) |
 | `src/test/java/bd/mediwish/catalog/CatalogTestApiTest.java` | [CatalogTestApiTest](src/test/java/bd/mediwish/catalog/CatalogTestApiTest.java.md) |
 | `src/test/java/bd/mediwish/catalog/StaffCatalogIT.java` | [StaffCatalogIT](src/test/java/bd/mediwish/catalog/StaffCatalogIT.java.md) |
-| `src/test/java/bd/mediwish/catalog/StaffCategoryIT.java` | [StaffCategoryIT](src/test/java/bd/mediwish/catalog/StaffCategoryIT.java.md) |
-| `src/test/java/bd/mediwish/catalog/CatalogRegressionIT.java` | [CatalogRegressionIT](src/test/java/bd/mediwish/catalog/CatalogRegressionIT.java.md) |
 | `src/test/java/bd/mediwish/catalog/ConcurrentCatalogIT.java` | [ConcurrentCatalogIT](src/test/java/bd/mediwish/catalog/ConcurrentCatalogIT.java.md) |
 | `src/test/java/bd/mediwish/catalog/CatalogMigrationIT.java` | [CatalogMigrationIT](src/test/java/bd/mediwish/catalog/CatalogMigrationIT.java.md) — preserves all legacy session fields across additive018 and separately checks the null replacement binding |
-| `src/test/java/bd/mediwish/catalog/CatalogQueriesIT.java` | [CatalogQueriesIT](src/test/java/bd/mediwish/catalog/CatalogQueriesIT.java.md) |
 | `src/main/java/bd/mediwish/catalog/CatalogController.java` | [CatalogController](src/main/java/bd/mediwish/catalog/CatalogController.java.md) |
 | `src/main/java/bd/mediwish/catalog/CatalogRequests.java` | [CatalogRequests](src/main/java/bd/mediwish/catalog/CatalogRequests.java.md) |
 | `src/test/java/bd/mediwish/web/CatalogSecurityTest.java` | [CatalogSecurityTest](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md) |
@@ -509,11 +506,9 @@ The storefront caches the four public catalog reads keyed by the committed catal
 | Image fan-out units (changed) | [`ProductImageServiceTest.java.md`](src/test/java/bd/mediwish/catalog/ProductImageServiceTest.java.md) |
 | Version route in the security chain (changed) | [`CatalogSecurityTest.java.md`](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md) |
 | Migration | [`CatalogVersionMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionMigrationIT.java.md) |
-| Bump per command, restart safety and contract | [`CatalogVersionIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionIT.java.md) |
-| Failed bump rolls back an edit, image upload or import | [`CatalogVersionFailureIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionFailureIT.java.md) |
+| Bump per command, restart safety, contract, statement counts and a failed edit | [`CatalogVersionIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionIT.java.md) |
+| Failed bump rolls back an image upload | [`CatalogVersionFailureIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionFailureIT.java.md) |
 | Dhaka midnight | [`CatalogVersionMidnightIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionMidnightIT.java.md) |
-| Concurrency (V-8), commit-time bump while an import waits | [`ConcurrentCatalogVersionIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentCatalogVersionIT.java.md) |
-| Statement counts | [`CatalogQueryCountIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogQueryCountIT.java.md) |
 | Counter excluded from unrelated-table fingerprints, +3 asserted (changed) | [`DiscountRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java.md) |
 | `raceUnderLock` and `awaitBlocked` shared (changed) | [`ConcurrentCatalogIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentCatalogIT.java.md) |
 
