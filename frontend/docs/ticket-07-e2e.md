@@ -394,7 +394,7 @@ Existing tests expected to change in place when the feature lands, each recorded
 
 ## Outside this plan
 
-Backend and unit coverage that the browser cannot prove (plan §5), listed so it is not duplicated: U1 rules (decision matrix, expiry boundary, fifth-wrong-code boundary, normalization); `AccountRecoveryMigrationIT`; `AccountRecoveryIT` (restart persistence and replay after restart); `AccountRecoveryRegressionIT`; `ConcurrentAccountRecoveryIT` (parallel completions, same-`commandId` commands, completion racing a role change, with barriers); overview query counts; frontend units for projections, one `commandId` per dialog opening and the form states.
+Backend and unit coverage that the browser cannot prove (plan §5), listed so it is not duplicated: U1 rules (decision matrix, expiry boundary, fifth-wrong-code boundary, normalization); `StaffRoleMigrationIT`; `AccountRecoveryIT` (restart persistence and replay after restart); `AccountRecoveryRegressionIT`; `ConcurrentAccountRecoveryIT` (parallel completions, same-`commandId` commands, completion racing a role change, with barriers); overview query counts; frontend units for projections, one `commandId` per dialog opening and the form states.
 
 ## Commands
 

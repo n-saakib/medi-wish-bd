@@ -48,10 +48,10 @@ Changeset `013-catalog` appends category, Product and Product-history tables wit
 
 ## Verification
 
-`HealthIT` checks that the changelog is applied, survives an application restart and does not reapply when existing data is present. `LegacyUserMigrationIT` migrates legacy rows through 009 and proves that duplicate legacy emails halt 009 with the rows unchanged; `RegistrationIT` and `SignInIT` exercise the unique index. `DependencyCompatibilityIT` repeats the migration and restart check with the optional integrations enabled.
+`HealthIT` checks that the changelog is applied, survives an application restart and does not reapply when existing data is present. `StaffRoleMigrationIT` upgrades legacy rows and `ChangelogMigrationIT` proves that duplicate legacy emails halt 009 with the rows unchanged; `RegistrationIT` and `SignInIT` exercise the unique index. `DependencyCompatibilityIT` repeats the migration and restart check with the optional integrations enabled.
 
 Changeset `011-staff-role-changes` first halts on unknown role values. It retains each User's highest role and fills CUSTOMER for roleless legacy rows, replaces the composite role primary key with user_id alone and checks the four names. Deferred constraint triggers on User insertion/id change and role deletion/user-id change ensure every committed User has a role, while allowing transactional delete/insert replacement and cascading User deletion. The trigger's error names only user_role_required. It adds roles_version default zero and the bounded old/new-role audit table with nullable actor/target foreign keys ON DELETE SET NULL, unequal valid-role checks and a target/time descending index. Conversion leaves sessions, bootstrap and existing audit untouched. StaffRoleMigrationIT exercises real upgrade fixtures, halt safety and commit-time constraints; StaffRoleMappingIT verifies compatibility with Hibernate's collection replacement.
-`ProfileMigrationIT` verifies the Ticket 11 defaults on existing Users, and the account-state check after 012. `UserProfileIT` and `ConcurrentProfileIT` exercise the version and duplicate-contact boundaries against PostgreSQL.
+`ChangelogMigrationIT` verifies the Ticket 11 defaults on existing Users and `StaffRoleMigrationIT` the account-state check. `UserProfileIT` and `ConcurrentProfileIT` exercise the version and duplicate-contact boundaries against PostgreSQL.
 
 Appended `013-catalog-finite-money` preserves applied `013-catalog` history and adds upper bounds to nullable Product prices. Combined with the original positive checks, these guards permit finite `0.01`–`9999999.99` values and reject PostgreSQL numeric NaN; null remains permitted for unpriced Products. Keeping the lower-bound constraints preserves specific zero/negative refusal diagnostics. `CatalogMigrationIT` verified NaN refusals, the maximum finite positive control and unchanged pre-catalog User/session snapshots in the 2026-10-07 guarded gate; final cumulative verification remains pending.
 
@@ -67,7 +67,7 @@ Changeset 017-saved-addresses adds owner-scoped saved addresses and owner/time-o
 
 Appends admin_profile_access_events for successful Admin profile views/searches. It records only UUID identities, time, kind/data-group/filter-kind enums, result count and request correlation; no contact or search text. Nullable actor/subject foreign keys use ON DELETE SET NULL and each has a supporting time index. Checks bound view/search row shapes and count 0–50.
 
-The existing migration history is unchanged. The schema is additive and forward-only: a prior jar remains compatible; fixes use another changeset rather than deleting audit evidence. AdminProfileReadIT proves startup/Hibernate mapping and committed rows; T5 AdminProfileMigrationIT owns complete fresh/upgrade/constraint/FK proofs.
+The existing migration history is unchanged. The schema is additive and forward-only: a prior jar remains compatible; fixes use another changeset rather than deleting audit evidence. AdminProfileReadIT proves startup/Hibernate mapping and committed rows; `ChangelogMigrationIT` covers fresh install and upgrade, `StaffRoleMigrationIT` the constraints and foreign keys.
 
 ## Ticket 19 search extension (021)
 
@@ -88,7 +88,7 @@ All columns except `seen_price` are `NOT NULL`. The 50-line limit is enforced by
 
 ## Ticket 07 account recovery (024)
 
-`024-account-recovery` creates `account_recovery_checks`: one row per Admin identity check, which while `code_hash` is set is also the Customer's live recovery code. Columns: `id` UUID primary key, `command_id` (`uq_account_recovery_checks_command`), `occurred_at`, nullable `actor_user_id` and `target_user_id` (`ON DELETE SET NULL`, so history outlives deleted Users), `method` (`VIDEO_CALL`/`IN_PERSON`), `outcome` (`VERIFIED`/`NOT_VERIFIED`), `request_id`, `code_hash CHAR(64)` (lowercase SHA-256 hex), `code_expires_at`, `wrong_codes SMALLINT` 0–5 and `completed_at`. Checks forbid self-recovery, keep `NOT_VERIFIED` rows code-free, require a `VERIFIED` expiry after `occurred_at`, and require a completed row to have no hash. The partial unique index `uq_account_recovery_checks_live_code` on `target_user_id WHERE code_hash IS NOT NULL` allows one live code per Customer; `ix_account_recovery_checks_target (target_user_id, occurred_at DESC)` serves the 20-row history. No plaintext code, contact or password is stored. Additive and forward-only; earlier tables are unchanged. `AccountRecoveryMigrationIT` proves the fresh and upgrade paths, every constraint and the `SET NULL` foreign keys.
+`024-account-recovery` creates `account_recovery_checks`: one row per Admin identity check, which while `code_hash` is set is also the Customer's live recovery code. Columns: `id` UUID primary key, `command_id` (`uq_account_recovery_checks_command`), `occurred_at`, nullable `actor_user_id` and `target_user_id` (`ON DELETE SET NULL`, so history outlives deleted Users), `method` (`VIDEO_CALL`/`IN_PERSON`), `outcome` (`VERIFIED`/`NOT_VERIFIED`), `request_id`, `code_hash CHAR(64)` (lowercase SHA-256 hex), `code_expires_at`, `wrong_codes SMALLINT` 0–5 and `completed_at`. Checks forbid self-recovery, keep `NOT_VERIFIED` rows code-free, require a `VERIFIED` expiry after `occurred_at`, and require a completed row to have no hash. The partial unique index `uq_account_recovery_checks_live_code` on `target_user_id WHERE code_hash IS NOT NULL` allows one live code per Customer; `ix_account_recovery_checks_target (target_user_id, occurred_at DESC)` serves the 20-row history. No plaintext code, contact or password is stored. Additive and forward-only; earlier tables are unchanged. `ChangelogMigrationIT` proves the fresh and upgrade paths, `StaffRoleMigrationIT` every constraint and the `SET NULL` foreign keys.
 
 ## Ticket 25 orders (025)
 
@@ -194,7 +194,7 @@ Ticket 46 changeset `046-account-closure-requested-at` (appended last, after `04
 - `ck_users_closure_requested`: `closure_requested_at IS NULL OR account_state <> 'ACTIVE'`, so a request time on an `ACTIVE` account is impossible. The reverse is allowed (a closing account set by SQL has a null time), so older fixtures stay valid.
 - `ck_users_account_state` and changeset `012-user-profile` are untouched.
 
-Additive; rollback is a forward fix. Covered by `AccountClosureMigrationIT` and the users-snapshot migration ITs, which compare `users` without this column.
+Additive; rollback is a forward fix. Covered by `ChangelogMigrationIT` (rows kept through the change set) and `StaffRoleMigrationIT` (constraints).
 
 Ticket 47 changeset `047-account-closed` (appended last, after `046-account-closure-requested-at`; `splitStatements: true`):
 

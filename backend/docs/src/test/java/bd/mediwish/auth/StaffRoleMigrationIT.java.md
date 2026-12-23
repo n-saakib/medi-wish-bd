@@ -1,9 +1,24 @@
-# StaffRoleMigrationIT
+# `StaffRoleMigrationIT.java`
 
-Uses a run-owned PostgreSQL schema and finds all changesets before reserved 011 at runtime. Synthetic fixtures cover seven legacy role combinations, including no role. Upgrade keeps each highest role, fills Customer for roleless accounts, sets version zero, writes no role audit and preserves the owner pointer and existing session/refresh rows. An unknown role halts before changing data.
+Source: [`src/test/java/bd/mediwish/auth/StaffRoleMigrationIT.java`](../../../../../../../src/test/java/bd/mediwish/auth/StaffRoleMigrationIT.java)
 
-Commit-time integrity cases cover inserting a User without a role, deleting their only role, deleting then changing the User id, retaining the role during an id change (foreign-key refusal, no role-required error), replacing the role within one transaction, rejecting a second/unknown role and cascading User deletion.
+## Purpose
 
-The legacy owner's preserved refresh cookie is exercised through the real API after upgrade. It rotates successfully; after application restart, its access token still reaches the staff profile with exactly ADMIN and the retained owner marker. Fixtures use a real usable synthetic Argon2 verifier.
+Users across the changelog, on run-owned schemas with synthetic rows. Tags: `integration`, `regression`, `migration`.
 
-A search-path case writes from a session whose search path is only `pg_catalog`, as an operator's SQL session might be, using schema-qualified names. A roleless User insert and deleting the only role are refused with `every User needs a role` (SQLState 23514), a delete-then-insert role replacement commits, and the function's stored configuration is `search_path=<run schema>, pg_temp` (changeset 014). Without 014 the same SQL fails with `relation "users" does not exist`.
+- **Upgrade of real old rows:** `003` Customers, a signed-in session, every legacy role combination (including none), a bootstrap owner and an audit row are seeded at their own points of the changelog, then the application is started. Each User keeps identity, verifier and highest role with `roles_version` 0 and no role audit; bootstrap, sessions, tokens and audit rows are unchanged; the one case-insensitive email index exists. The old passwords sign in, both preserved refresh cookies rotate, and the owner still reaches the staff profile with exactly ADMIN after a restart. An unknown legacy role halts `011` with nothing changed.
+- **One role at commit:** a User without a role, or losing the only one, is refused, also from a session whose search path is only `pg_catalog` (`014`); a second or unknown role is refused.
+- **Constraints:** profile, closure, recovery-check, address, attempt-limit, admin-access and audit rows, each refused by SQLState and constraint name.
+- **Deleting a User** keeps access events, recovery checks and audit rows without the User, and removes what belongs to the User.
+
+All tests but the first and third share one migrated schema and create their own Users.
+
+## Running it alone
+
+```powershell
+.\mvnw.cmd -o test-compile failsafe:integration-test@default failsafe:verify@default "-Dit.test=StaffRoleMigrationIT"
+```
+
+## Verification
+
+Ticket 68 (2026-12-23): 8/8 passed on cluster 55433. Also carries the constraint and upgrade cases of the former address, admin profile, account recovery, staff bootstrap, legacy User, profile and account closure migration tests.

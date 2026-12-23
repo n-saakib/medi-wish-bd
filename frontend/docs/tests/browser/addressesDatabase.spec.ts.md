@@ -11,4 +11,4 @@ Each raw SQL probe uses `rolledBackSql`, so accepted and refused fixtures leave 
 
 E2E-12-82 also rejects duplicate defaults across null/non-null label combinations and initial/advanced versions. These behavioral fixtures catch an index that silently stops protecting edited or labelled rows without depending on PostgreSQL's predicate formatting.
 
-Tags select `@t12`, T2 migration/data guarantees and regression boundary coverage. Every case first becomes executable after T2 installs the migration. Empty-database installation and pre-017 upgrade checks remain backend `AddressMigrationIT`; this suite exercises the schema installed by the real browser harness.
+Tags select `@t12`, T2 migration/data guarantees and regression boundary coverage. Every case first becomes executable after T2 installs the migration. Empty-database installation and pre-017 upgrade checks remain backend `ChangelogMigrationIT`; this suite exercises the schema installed by the real browser harness.
