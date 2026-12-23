@@ -1132,7 +1132,7 @@ Changeset `047-account-closed` adds the terminal state `CLOSED` and `users.close
 | IT-47-08 migration | [`ApplicationUpgradeMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/ApplicationUpgradeMigrationIT.java.md) |
 | IT-47-10 retention and former staff; classification | [`AccountClosureCompletionRetentionIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureCompletionRetentionIT.java.md), [`ClosureRetentionClassification.java.md`](src/test/java/bd/mediwish/catalog/ClosureRetentionClassification.java.md) |
 | Helpers | [`AccountClosureTestApi.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureTestApi.java.md), [`NotificationTestApi.java.md`](src/test/java/bd/mediwish/catalog/NotificationTestApi.java.md), [`TestDatabase.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) |
-| Ticket 46 tests changed by immediate completion | `AccountClosureIT`, `AccountClosurePerformanceIT`, `AccountClosureConcurrencyIT`, `AccountClosureMigrationIT` (stops at 046), `AdminProfileRegressionIT` (three states), the tail pins `CodCollectionMigrationIT`, `RefundMigrationIT`, `RefundRecordMigrationIT` and the `users` snapshot ITs (they also ignore `closed_at`); each page carries a "Ticket 47 change" note |
+| Ticket 46 tests changed by immediate completion | `AccountClosureIT`, `AccountClosurePerformanceIT`, `AccountClosureConcurrencyIT`, `AccountClosureMigrationIT` (stops at 046), `AdminProfileRegressionIT` (three states), the tail pins `CodCollectionMigrationIT`, `RefundMigrationIT`, `RefundRecordMigrationIT` and the `users` snapshot ITs (they also ignore `closed_at`) |
 
 ## Ticket 51: report CSV export
 
