@@ -88,25 +88,15 @@ class NotificationStatusControllerTest {
     @Test
     void nonAsciiIsRefusedBeforeUpperCasing() throws Exception {
         // U+017F (long s) upper-cases to 'S' and U+00DF (sharp s) to "SS"; both would reach a valid Tracking Number.
-        for (String value : new String[] {"mw-7k2d-9qxſ", "MW-7K2D-9Qß", " MW-7K2D-9QXA", "MW-7K2D-9QXA "}) {
+        // Ticket 65 U-B8, negative site: no screen calls this staff route, so it is not a typed numeric field and keeps
+        // refusing every non-ASCII character, Bengali digits included (the last row writes 7, 2 and 9 in them).
+        for (String value : new String[] {"mw-7k2d-9qxſ", "MW-7K2D-9Qß", " MW-7K2D-9QXA", "MW-7K2D-9QXA ",
+                "MW-\u09EDK\u09E8D-\u09EFQXA"}) {
             var response = perform("{\"trackingNumber\":\"" + value + "\"}", MediaType.APPLICATION_JSON_VALUE);
             assertThat(response.getStatus()).as(value).isEqualTo(400);
-            assertThat(JSON.readTree(response.getContentAsString()).get("code").asString()).isEqualTo("INVALID_REQUEST");
+            assertThat(JSON.readTree(response.getContentAsString()).get("code").asString()).as(value)
+                    .isEqualTo("INVALID_REQUEST");
         }
-        verifyNoInteractions(repository);
-    }
-
-    /**
-     * Ticket 65 U-B8, negative site: no screen calls this staff route, so it is not a typed numeric field and keeps
-     * refusing every non-ASCII character, Bengali digits included.
-     */
-    @Test
-    void aBengaliDigitTrackingNumberIsStillRefused() throws Exception {
-        // MW-7K2D-9QXA with 7, 2 and 9 written in Bengali digits.
-        var response = perform("{\"trackingNumber\":\"MW-\u09EDK\u09E8D-\u09EFQXA\"}", MediaType.APPLICATION_JSON_VALUE);
-
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(JSON.readTree(response.getContentAsString()).get("code").asString()).isEqualTo("INVALID_REQUEST");
         verifyNoInteractions(repository);
     }
 

@@ -12,8 +12,8 @@ Ticket 41 adds `ORDER_DELIVERED`, `ORDER_DELIVERY_FAILED` and `ORDER_RETURNED` (
 
 Ticket 38 adds `ORDER_CANCELLED`, written by the customer and staff cancellations (not by a Ticket 37 rejection, which keeps `ORDER_REJECTED`).
 
-Ticket 39: adds `ORDER_REVISED`, mirroring the widened `ck_outbox_events_type`; one value is written per accepted revision, so an Order may hold up to 20. Covered by `NotificationEventTypeParityTest` and `CustomerMessageRequestsTest`.
+Ticket 39: adds `ORDER_REVISED`, mirroring the widened `ck_outbox_events_type`; one value is written per accepted revision, so an Order may hold up to 20. Covered by `CustomerMessageRequestsTest`.
 
 Ticket 35: adds `REFUND_REQUESTED`, `REFUND_APPROVED` and `REFUND_REJECTED` after Ticket 38's `ORDER_CANCELLED` (eleven types before Ticket 39). The merged order is `ORDER_CANCELLED`, `ORDER_REVISED`, `REFUND_REQUESTED`, `REFUND_APPROVED`, `REFUND_REJECTED`.
 
-Ticket 36: the thirteenth constant `REFUND_COMPLETED`, last (the enum order is the contract fixture's order, which `NotificationEventTypeParityTest` ties). The database list `ck_outbox_events_type` (rebuilt last by `036-refund-records`, after `039-order-revisions`) carries all thirteen.
+Ticket 36: the thirteenth constant `REFUND_COMPLETED`, last (the enum order is the contract fixture's order, which `CustomerMessageRequestsTest` ties). The database list `ck_outbox_events_type` (rebuilt last by `036-refund-records`, after `039-order-revisions`) carries all thirteen.

@@ -18,25 +18,20 @@ class NotificationSignalsTest {
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     @Test
-    void theHeartbeatStartsEmptyAndRecordsTheSignalsCreationInstant() {
-        var worker = signals(true).worker();
-
+    void theHeartbeatStartsEmptyAndNeverMovesBackwards() {
+        var signals = signals(true);
+        var worker = signals.worker();
         assertThat(worker.enabled()).isTrue();
         assertThat(worker.lastPassAt()).isNull();
         assertThat(worker.createdAt()).isEqualTo(NOW);
         assertThat(signals(false).worker().enabled()).isFalse();
-    }
-
-    @Test
-    void theHeartbeatKeepsTheLaterPassAndNeverMovesBackwards() {
-        var signals = signals(true);
 
         signals.passCompleted(NOW.minusSeconds(30));
-        signals.passCompleted(NOW.minusSeconds(60));
         assertThat(signals.worker().lastPassAt()).isEqualTo(NOW.minusSeconds(30));
-
         signals.passCompleted(NOW.minusSeconds(5));
-        assertThat(signals.worker().lastPassAt()).isEqualTo(NOW.minusSeconds(5));
+        assertThat(signals.worker().lastPassAt()).as("a later pass is kept").isEqualTo(NOW.minusSeconds(5));
+        signals.passCompleted(NOW.minusSeconds(60));
+        assertThat(signals.worker().lastPassAt()).as("an older pass is ignored").isEqualTo(NOW.minusSeconds(5));
     }
 
     @Test
