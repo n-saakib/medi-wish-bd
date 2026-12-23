@@ -254,7 +254,7 @@ class CiWorkflowPolicyTest {
                     "path: frontend/playwright-output*.log", "path: ~/.m2/settings.xml", "cache/artifact target path"));
     }
 
-    /** A renamed, moved or deleted class would drop out of the compatibility run without failing it. */
+    /** A renamed or deleted class would drop out of the compatibility run without failing it; a move must be noticed too. */
     @ParameterizedTest
     @FieldSource("bd.mediwish.build.CiWorkflowPolicy#COMPATIBILITY_TESTS")
     void aMissingCompatibilityClassIsRejected(String file) throws IOException {
