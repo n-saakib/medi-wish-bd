@@ -7,6 +7,7 @@ import org.springframework.context.support.ResourceBundleMessageSource;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.ResourceBundle;
 
 import static bd.mediwish.monitoring.OperationalAlert.DATABASE_UNAVAILABLE;
@@ -30,62 +31,36 @@ class AlertMessagesTest {
             List.of(RECIPIENT), Duration.ofMinutes(5), Duration.ofMinutes(15), Duration.ofHours(1), 10);
     private final AlertMessages messages = new AlertMessages(source(), PROPERTIES, DeploymentEnvironment.PRODUCTION);
 
+    // Ticket 54 E5: the subject label is the deployment identity, so a testing process never says production.
     @Test
     void aFiringEmailHasThePinnedSubjectAndBody() {
-        var email = messages.email(notice(NOTIFICATIONS_OVERDUE, AlertBook.State.FIRING, "PT16M"));
+        for (var environment : DeploymentEnvironment.values()) {
+            var email = new AlertMessages(source(), PROPERTIES, environment)
+                    .email(notice(NOTIFICATIONS_OVERDUE, AlertBook.State.FIRING, "PT16M"));
+            String label = environment == DeploymentEnvironment.PRODUCTION ? "production" : "testing";
 
-        assertThat(email.to()).isEqualTo(RECIPIENT);
-        assertThat(email.dedupeKey()).isEqualTo("key-1");
-        assertThat(email.subject()).isEqualTo("Medi Wish production: " + title(NOTIFICATIONS_OVERDUE) + " FIRING");
-        assertThat(email.body().lines()).containsExactly("Alert: NOTIFICATIONS_OVERDUE", "State: FIRING",
-                "Since: 2026-12-09T08:15:00Z", "Value: PT16M", "Details: GET /actuator/health (Admin or Moderator).");
-    }
-
-    /** Ticket 54 E5: the subject label is the deployment identity, so a testing process never says production. */
-    @Test
-    void theSubjectNamesTheDeploymentIdentity() {
-        var testing = new AlertMessages(source(), PROPERTIES, DeploymentEnvironment.TESTING)
-                .email(notice(NOTIFICATIONS_OVERDUE, AlertBook.State.FIRING, "PT16M"));
-
-        assertThat(testing.subject()).isEqualTo("Medi Wish testing: " + title(NOTIFICATIONS_OVERDUE) + " FIRING");
-    }
-
-    @Test
-    void everyAlertHasATitleAndItsValue() {
-        for (var alert : OperationalAlert.values()) {
-            assertThat(title(alert)).as("title of %s", alert).isNotBlank();
-            String value = alert == DATABASE_UNAVAILABLE ? "n/a" : "3";
-            var email = messages.email(notice(alert, AlertBook.State.FIRING, value));
-            assertThat(email.subject()).isEqualTo("Medi Wish production: " + title(alert) + " FIRING");
-            assertThat(email.body().lines()).contains("Alert: " + alert, "Value: " + value);
+            assertThat(email.to()).as(label).isEqualTo(RECIPIENT);
+            assertThat(email.dedupeKey()).as(label).isEqualTo("key-1");
+            assertThat(email.subject()).as(label)
+                    .isEqualTo("Medi Wish " + label + ": " + title(NOTIFICATIONS_OVERDUE) + " FIRING");
+            assertThat(email.body().lines()).as(label).containsExactly("Alert: NOTIFICATIONS_OVERDUE",
+                    "State: FIRING", "Since: 2026-12-09T08:15:00Z", "Value: PT16M",
+                    "Details: GET /actuator/health (Admin or Moderator).");
         }
     }
 
     @Test
-    void aResolvedEmailCarriesNoMeasuredValue() {
-        for (var alert : List.of(DATABASE_UNAVAILABLE, NOTIFICATIONS_OVERDUE)) {
-            var email = messages.email(notice(alert, AlertBook.State.RESOLVED, "PT16M"));
-            assertThat(email.subject()).isEqualTo("Medi Wish production: " + title(alert) + " RESOLVED");
-            assertThat(email.body().lines()).containsExactly("Alert: " + alert, "State: RESOLVED",
-                    "Since: 2026-12-09T08:15:00Z", "Value: n/a", "Details: GET /actuator/health (Admin or Moderator).");
-        }
-    }
-
-    @Test
-    void aWindowBasedAlertResolvesWithNoneInTheLastWindow() {
-        var email = messages.email(notice(NOTIFICATIONS_EXHAUSTED, AlertBook.State.RESOLVED, "2"));
-
-        assertThat(email.body().lines()).containsExactly("Alert: NOTIFICATIONS_EXHAUSTED", "State: RESOLVED",
-                "Since: 2026-12-09T08:15:00Z", "Value: none in the last PT1H",
-                "Details: GET /actuator/health (Admin or Moderator).");
-    }
-
-    @Test
-    void theEmailHoldsOnlyTheAllowedFields() {
-        var email = messages.email(notice(NOTIFICATIONS_OVERDUE, AlertBook.State.FIRING, "PT16M"));
-
-        assertThat(email.body().lines()).hasSize(5).allMatch(line ->
-                line.matches("(Alert|State|Since|Value|Details): .+"));
+    void aResolvedEmailShowsNoMeasuredValueButTheWindowForTheExhaustedAlert() {
+        var shown = Map.of(DATABASE_UNAVAILABLE, "n/a", NOTIFICATIONS_OVERDUE, "n/a",
+                NOTIFICATIONS_EXHAUSTED, "none in the last PT1H");
+        shown.forEach((alert, value) -> {
+            var email = messages.email(notice(alert, AlertBook.State.RESOLVED, "2"));
+            assertThat(email.subject()).as(alert.name())
+                    .isEqualTo("Medi Wish production: " + title(alert) + " RESOLVED");
+            assertThat(email.body().lines()).as(alert.name()).containsExactly("Alert: " + alert, "State: RESOLVED",
+                    "Since: 2026-12-09T08:15:00Z", "Value: " + value,
+                    "Details: GET /actuator/health (Admin or Moderator).");
+        });
     }
 
     private static AlertBook.Notice notice(OperationalAlert alert, AlertBook.State state, String value) {
@@ -119,8 +94,11 @@ class AlertMessagesTest {
                 assertThat(underBangla).isNotBlank().doesNotContainPattern("[\\u0980-\\u09FF]");
                 // The root English bundle is the source of every title.
                 for (var alert : OperationalAlert.values()) {
-                    assertThat(underBangla).contains(ResourceBundle.getBundle("messages", Locale.ROOT)
-                            .getString("monitoring.alert." + alert + ".title"));
+                    assertThat(title(alert)).as("title of %s", alert).isNotBlank();
+                    String value = alert == DATABASE_UNAVAILABLE ? "n/a" : "3";
+                    assertThat(underBangla.split("\n----\n")).as(alert.name()).anySatisfy(email ->
+                            assertThat(email.lines()).contains("Medi Wish production: " + title(alert) + " FIRING",
+                                    "Alert: " + alert, "State: FIRING", "Value: " + value));
                 }
             }
         } finally {
