@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -32,258 +33,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("regression")
 class ConcurrentDiscountIT {
     @Test
-    void differentEditsWithOneVersionHaveOneWinnerAndOneStaleLoser() throws Exception {
+    void racingCreatesWithOneIdStoreOneDiscountAndOneAudit() throws Exception {
         try (var api = DiscountTestApi.start(15)) {
             var firstAdmin = api.actor("ADMIN");
             var secondAdmin = api.actor("ADMIN");
-            var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
-            var discount = api.discount(firstAdmin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
-            UUID discountId = id(discount);
-            var replies = raceUnderLock(api, "SELECT id FROM discounts WHERE id = ? FOR UPDATE", List.of(discountId),
-                    () -> api.send("PUT", "/api/staff/discounts/" + discountId, firstAdmin,
-                            DiscountTestApi.updateBody(discount, Map.of("value", "20"))),
-                    () -> api.send("PUT", "/api/staff/discounts/" + discountId, secondAdmin,
-                            DiscountTestApi.updateBody(discount, Map.of("value", "30"))));
-            assertOneWinner(replies);
-            // raceUnderLock preserves callable order; derive the intent from the successful request, not its body.
-            boolean firstWon = replies.getFirst().statusCode() == 200;
-            var successfulReply = firstWon ? replies.getFirst() : replies.getLast();
-            var winningActor = firstWon ? firstAdmin : secondAdmin;
-            int winningPercent = firstWon ? 20 : 30;
-            var winner = json(successfulReply);
-            assertThat(winner).containsEntry("id", discountId.toString()).containsEntry("targetType", "PRODUCT")
-                    .containsEntry("targetId", product.get("id")).containsEntry("kind", "PERCENTAGE")
-                    .containsEntry("value", Integer.toString(winningPercent)).containsEntry("startsOn", TODAY.toString())
-                    .containsEntry("endsOn", null).containsEntry("status", "ACTIVE").containsEntry("version", 1)
-                    .containsEntry("updatedByUsername", winningActor.username());
-            assertThat(api.database().single("SELECT count(*) FROM discounts WHERE id = ? "
-                    + "AND target_type = 'PRODUCT' AND product_id = ? AND category_id IS NULL "
-                    + "AND kind = 'PERCENTAGE' AND percent = ? AND amount IS NULL AND starts_on = ? "
-                    + "AND ends_on IS NULL AND ended_at IS NULL AND version = 1 AND updated_by = ?",
-                    Long.class, discountId, id(product), winningPercent, TODAY, winningActor.userId())).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
-                    + "AND change_type = 'UPDATED'", Long.class, discountId)).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
-                    + "AND change_type = 'UPDATED' AND actor_user_id = ? AND kind = 'PERCENTAGE' AND percent = ? "
-                    + "AND amount IS NULL AND starts_on = ? AND ends_on IS NULL AND occurred_at = ?::timestamptz "
-                    + "AND request_id = ?", Long.class, discountId, winningActor.userId(), winningPercent, TODAY,
-                    winner.get("updatedAt"), successfulReply.headers().firstValue("X-Request-ID").orElseThrow())).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ?",
-                    Long.class, discountId)).isEqualTo(2);
-            assertThat(api.get(firstAdmin, product.get("id"))).containsEntry("effectivePrice", firstWon ? "80.00" : "70.00");
+            sameBodyCreates(api, firstAdmin, secondAdmin);
+            otherBodyCreates(api, firstAdmin, secondAdmin);
         }
     }
 
     @Test
-    void simultaneousIdenticalCreateCommitsExactlyOneDiscountAndOneCreatedAudit() throws Exception {
+    void racingEditsAtOneVersionWriteOneChangeAndIdenticalOnesReplay() throws Exception {
         try (var api = DiscountTestApi.start(15)) {
             var firstAdmin = api.actor("ADMIN");
             var secondAdmin = api.actor("ADMIN");
-            var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
-            UUID discountId = UUID.randomUUID();
-            var body = DiscountTestApi.createBody(discountId, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
-            // A rolled-back insert holds both API insert attempts on the same unique-id decision.
-            var replies = raceUnderLock(api, "INSERT INTO discounts "
-                            + "(id,target_type,product_id,kind,percent,starts_on,created_at,updated_at) "
-                            + "VALUES (?, 'PRODUCT', ?, 'PERCENTAGE', 10, ?, now(), now())",
-                    List.of(discountId, id(product), TODAY),
-                    () -> api.send("POST", "/api/staff/discounts", firstAdmin, body),
-                    () -> api.send("POST", "/api/staff/discounts", secondAdmin, body));
-            assertThat(replies.stream().map(HttpResponse::statusCode)).containsExactlyInAnyOrder(201, 200);
-            assertThat(json(replies.getFirst())).isEqualTo(json(replies.getLast()));
-            assertThat(api.database().single("SELECT count(*) FROM discounts WHERE id = ?", Long.class, discountId)).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
-                    + "AND change_type = 'CREATED'", Long.class, discountId)).isOne();
+            differentEdits(api, firstAdmin, secondAdmin);
+            identicalEdits(api, firstAdmin, secondAdmin);
         }
     }
 
     @Test
-    void simultaneousDifferentCreatesWithOneIdPersistOnlyTheWinningPayload() throws Exception {
+    void racingEndsWriteOneAuditAndAnEditAtTheSameVersionIsStale() throws Exception {
         try (var api = DiscountTestApi.start(15)) {
             var firstAdmin = api.actor("ADMIN");
             var secondAdmin = api.actor("ADMIN");
-            var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
-            UUID discountId = UUID.randomUUID();
-            var replies = raceUnderLock(api, "INSERT INTO discounts "
-                            + "(id,target_type,product_id,kind,percent,starts_on,created_at,updated_at) "
-                            + "VALUES (?, 'PRODUCT', ?, 'PERCENTAGE', 10, ?, now(), now())",
-                    List.of(discountId, id(product), TODAY),
-                    () -> api.send("POST", "/api/staff/discounts", firstAdmin,
-                            DiscountTestApi.createBody(discountId, "PRODUCT", id(product), "PERCENTAGE", "20", TODAY, null)),
-                    () -> api.send("POST", "/api/staff/discounts", secondAdmin,
-                            DiscountTestApi.createBody(discountId, "PRODUCT", id(product), "PERCENTAGE", "30", TODAY, null)));
-            assertThat(replies.stream().map(HttpResponse::statusCode)).containsExactlyInAnyOrder(201, 409);
-            assertError(replies.stream().filter(reply -> reply.statusCode() == 409).findFirst().orElseThrow(),
-                    409, "ID_CONFLICT");
-            boolean firstWon = replies.getFirst().statusCode() == 201;
-            var successfulReply = firstWon ? replies.getFirst() : replies.getLast();
-            var winningActor = firstWon ? firstAdmin : secondAdmin;
-            int winningPercent = firstWon ? 20 : 30;
-            var winner = json(successfulReply);
-            assertThat(winner).containsOnlyKeys("id", "targetType", "targetId", "targetName", "productCount", "kind",
-                            "value", "startsOn", "endsOn", "status", "version", "updatedAt", "updatedByUsername")
-                    .containsEntry("id", discountId.toString()).containsEntry("targetType", "PRODUCT")
-                    .containsEntry("targetId", product.get("id")).containsEntry("targetName", product.get("name"))
-                    .containsEntry("productCount", null).containsEntry("kind", "PERCENTAGE")
-                    .containsEntry("value", Integer.toString(winningPercent)).containsEntry("startsOn", TODAY.toString())
-                    .containsEntry("endsOn", null).containsEntry("status", "ACTIVE").containsEntry("version", 0)
-                    .containsEntry("updatedByUsername", winningActor.username());
-            assertThat(api.database().single("SELECT count(*) FROM discounts WHERE id = ?", Long.class, discountId)).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discounts WHERE id = ? "
-                    + "AND target_type = 'PRODUCT' AND product_id = ? AND category_id IS NULL "
-                    + "AND kind = 'PERCENTAGE' AND percent = ? AND amount IS NULL AND starts_on = ? "
-                    + "AND ends_on IS NULL AND ended_at IS NULL AND version = 0 AND created_by = ? AND updated_by = ? "
-                    + "AND created_at = ?::timestamptz AND updated_at = ?::timestamptz", Long.class,
-                    discountId, id(product), winningPercent, TODAY, winningActor.userId(), winningActor.userId(),
-                    winner.get("updatedAt"), winner.get("updatedAt"))).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ?",
-                    Long.class, discountId)).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
-                    + "AND change_type = 'CREATED' AND actor_user_id = ? AND kind = 'PERCENTAGE' AND percent = ? "
-                    + "AND amount IS NULL AND starts_on = ? AND ends_on IS NULL AND occurred_at = ?::timestamptz "
-                    + "AND request_id = ?", Long.class, discountId, winningActor.userId(), winningPercent, TODAY,
-                    winner.get("updatedAt"), successfulReply.headers().firstValue("X-Request-ID").orElseThrow())).isOne();
-            StaffDiscountIT.assertPrice(api.get(firstAdmin, product.get("id")), firstWon ? "80.00" : "70.00",
-                    discountId.toString());
-        }
-    }
-
-    @Test
-    void simultaneousIdenticalEditsReplayDespiteOriginalVersionAndWriteOneAudit() throws Exception {
-        try (var api = DiscountTestApi.start(15)) {
-            var firstAdmin = api.actor("ADMIN");
-            var secondAdmin = api.actor("ADMIN");
-            var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
-            var discount = api.discount(firstAdmin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
-            UUID discountId = id(discount);
-            var body = DiscountTestApi.updateBody(discount, Map.of("value", "20"));
-            var replies = raceUnderLock(api, "SELECT id FROM discounts WHERE id = ? FOR UPDATE", List.of(discountId),
-                    () -> api.send("PUT", "/api/staff/discounts/" + discountId, firstAdmin, body),
-                    () -> api.send("PUT", "/api/staff/discounts/" + discountId, secondAdmin, body));
-            assertThat(replies.stream().map(HttpResponse::statusCode)).containsExactly(200, 200);
-            assertThat(json(replies.getFirst())).isEqualTo(json(replies.getLast()))
-                    .containsEntry("version", 1).containsEntry("value", "20");
-            assertThat(api.database().single("SELECT percent::integer FROM discounts WHERE id = ?", Integer.class,
-                    discountId)).isEqualTo(20);
-            assertThat(api.database().single("SELECT version FROM discounts WHERE id = ?", Long.class, discountId)).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
-                    + "AND change_type = 'UPDATED'", Long.class, discountId)).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ?",
-                    Long.class, discountId)).isEqualTo(2);
-        }
-    }
-
-    @Test
-    void simultaneousIdenticalEndsReplayAndWriteOneAuditAndOneVersionIncrement() throws Exception {
-        try (var api = DiscountTestApi.start(15)) {
-            var firstAdmin = api.actor("ADMIN");
-            var secondAdmin = api.actor("ADMIN");
-            var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
-            var discount = api.discount(firstAdmin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
-            UUID discountId = id(discount);
-            var body = Map.of("version", discount.get("version"));
-            var replies = raceUnderLock(api, "SELECT id FROM discounts WHERE id = ? FOR UPDATE", List.of(discountId),
-                    () -> api.send("POST", "/api/staff/discounts/" + discountId + "/end", firstAdmin, body),
-                    () -> api.send("POST", "/api/staff/discounts/" + discountId + "/end", secondAdmin, body));
-            assertThat(replies.stream().map(HttpResponse::statusCode)).containsExactly(200, 200);
-            assertThat(json(replies.getFirst())).isEqualTo(json(replies.getLast()))
-                    .containsEntry("version", 1).containsEntry("status", "ENDED");
-            assertThat(api.database().single("SELECT ended_at IS NOT NULL FROM discounts WHERE id = ?", Boolean.class,
-                    discountId)).isTrue();
-            assertThat(api.database().single("SELECT version FROM discounts WHERE id = ?", Long.class, discountId)).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
-                    + "AND change_type = 'ENDED'", Long.class, discountId)).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ?",
-                    Long.class, discountId)).isEqualTo(2);
-            StaffDiscountIT.assertPrice(api.get(firstAdmin, product.get("id")), "100.00", null);
-        }
-    }
-
-    @Test
-    void endAndChangedEditAtOneVersionHaveOneSuccessAndOnlyAStaleFailure() throws Exception {
-        try (var api = DiscountTestApi.start(15)) {
-            var firstAdmin = api.actor("ADMIN");
-            var secondAdmin = api.actor("ADMIN");
-            var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
-            var discount = api.discount(firstAdmin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
-            UUID discountId = id(discount);
-            var replies = raceUnderLock(api, "SELECT id FROM discounts WHERE id = ? FOR UPDATE", List.of(discountId),
-                    () -> api.send("POST", "/api/staff/discounts/" + discountId + "/end", firstAdmin,
-                            Map.of("version", discount.get("version"))),
-                    () -> api.send("PUT", "/api/staff/discounts/" + discountId, secondAdmin,
-                            DiscountTestApi.updateBody(discount, Map.of("value", "20"))));
-            assertOneWinner(replies);
-            boolean endWon = replies.getFirst().statusCode() == 200;
-            var successfulReply = endWon ? replies.getFirst() : replies.getLast();
-            var winningActor = endWon ? firstAdmin : secondAdmin;
-            int winningPercent = endWon ? 10 : 20;
-            String winningChange = endWon ? "ENDED" : "UPDATED";
-            var winner = json(successfulReply);
-            assertThat(winner).containsOnlyKeys("id", "targetType", "targetId", "targetName", "productCount", "kind",
-                            "value", "startsOn", "endsOn", "status", "version", "updatedAt", "updatedByUsername")
-                    .containsEntry("id", discountId.toString()).containsEntry("targetType", "PRODUCT")
-                    .containsEntry("targetId", product.get("id")).containsEntry("targetName", product.get("name"))
-                    .containsEntry("productCount", null).containsEntry("kind", "PERCENTAGE")
-                    .containsEntry("value", Integer.toString(winningPercent)).containsEntry("startsOn", TODAY.toString())
-                    .containsEntry("endsOn", null).containsEntry("status", endWon ? "ENDED" : "ACTIVE")
-                    .containsEntry("version", 1).containsEntry("updatedByUsername", winningActor.username());
-            assertThat(api.database().single("SELECT count(*) FROM discounts WHERE id = ? "
-                    + "AND target_type = 'PRODUCT' AND product_id = ? AND category_id IS NULL "
-                    + "AND kind = 'PERCENTAGE' AND percent = ? AND amount IS NULL AND starts_on = ? "
-                    + "AND ends_on IS NULL AND version = 1 AND updated_by = ? AND updated_at = ?::timestamptz "
-                    + "AND (ended_at IS NULL) = ? AND (ended_at IS NULL OR ended_at = updated_at)",
-                    Long.class, discountId, id(product), winningPercent, TODAY, winningActor.userId(),
-                    winner.get("updatedAt"), !endWon)).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ?",
-                    Long.class, discountId)).isEqualTo(2);
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
-                    + "AND change_type = ? AND actor_user_id = ? AND kind = 'PERCENTAGE' AND percent = ? "
-                    + "AND amount IS NULL AND starts_on = ? AND ends_on IS NULL AND occurred_at = ?::timestamptz "
-                    + "AND request_id = ?", Long.class, discountId, winningChange, winningActor.userId(), winningPercent,
-                    TODAY, winner.get("updatedAt"), successfulReply.headers().firstValue("X-Request-ID").orElseThrow())).isOne();
-            StaffDiscountIT.assertPrice(api.get(firstAdmin, product.get("id")), endWon ? "100.00" : "80.00",
-                    endWon ? null : discountId.toString());
-        }
-    }
-
-    @Test
-    void priceReadWhileWriterIsBlockedSeesCommittedOldTupleThenNewTupleAfterCommit() throws Exception {
-        try (var api = DiscountTestApi.start(15); var executor = Executors.newSingleThreadExecutor();
-             Connection blocker = api.database().connect()) {
-            var admin = api.actor("ADMIN");
-            var product = api.activeProduct(admin, id(api.category(admin)), "100.00");
-            var discount = api.discount(admin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
-            blocker.setAutoCommit(false);
-            try (var statement = blocker.prepareStatement("SELECT id FROM discounts WHERE id = ? FOR UPDATE")) {
-                statement.setObject(1, id(discount));
-                statement.execute();
-            }
-            int blockerPid;
-            try (var statement = blocker.createStatement(); var result = statement.executeQuery("SELECT pg_backend_pid()")) {
-                result.next();
-                blockerPid = result.getInt(1);
-            }
-            var updated = executor.submit(() -> api.send("PUT", "/api/staff/discounts/" + discount.get("id"), admin,
-                    DiscountTestApi.updateBody(discount, Map.of("value", "20"))));
-            try {
-                awaitBlocked(api.database(), blockerPid, 1);
-                // The mutation is demonstrably in flight; an MVCC read must see the complete committed old value.
-                var old = api.send("GET", "/api/products/" + product.get("id") + "/price", null, null);
-                assertThat(old.statusCode()).isEqualTo(200);
-                var value = json(old);
-                assertThat(value).containsEntry("sellingPrice", "100.00").containsEntry("price", "90.00")
-                        .containsEntry("saving", "10.00");
-                assertThat(DiscountTestApi.object(value.get("discount"))).containsEntry("value", "10");
-            } finally {
-                blocker.rollback();
-            }
-            assertThat(updated.get(12, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
-            var fresh = json(api.send("GET", "/api/products/" + product.get("id") + "/price", null, null));
-            assertThat(fresh).containsEntry("price", "80.00").containsEntry("saving", "20.00");
-            assertThat(DiscountTestApi.object(fresh.get("discount"))).containsEntry("value", "20");
-            assertThat(api.database().single("SELECT version FROM discounts WHERE id = ?", Long.class, id(discount))).isOne();
-            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
-                    + "AND change_type = 'UPDATED'", Long.class, id(discount))).isOne();
+            identicalEnds(api, firstAdmin, secondAdmin);
+            endAgainstAnEdit(api, firstAdmin, secondAdmin);
         }
     }
 
@@ -292,6 +67,8 @@ class ConcurrentDiscountIT {
         try (var api = DiscountTestApi.start(15, PausedPriceConfiguration.class);
              var executor = Executors.newSingleThreadExecutor()) {
             var admin = api.actor("ADMIN");
+            // First, with no paused read: a writer blocked on the Discount row does not make the price route wait.
+            aBlockedWriterNeverDelaysOrTearsThePriceRead(api, admin, executor);
             var oldCategory = api.category(admin);
             var newCategory = api.category(admin);
             var product = api.activeProduct(admin, id(oldCategory), "100.00");
@@ -383,6 +160,237 @@ class ConcurrentDiscountIT {
     static final class ReadGate {
         final CountDownLatch productLoaded = new CountDownLatch(1);
         final CountDownLatch continueRead = new CountDownLatch(1);
+    }
+
+    private static void sameBodyCreates(DiscountTestApi api, CatalogTestApi.Actor firstAdmin,
+            CatalogTestApi.Actor secondAdmin) throws Exception {
+        var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
+        UUID discountId = UUID.randomUUID();
+        var body = DiscountTestApi.createBody(discountId, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
+        // A rolled-back insert holds both API insert attempts on the same unique-id decision.
+        var replies = raceUnderLock(api, "INSERT INTO discounts "
+                        + "(id,target_type,product_id,kind,percent,starts_on,created_at,updated_at) "
+                        + "VALUES (?, 'PRODUCT', ?, 'PERCENTAGE', 10, ?, now(), now())",
+                List.of(discountId, id(product), TODAY),
+                () -> api.send("POST", "/api/staff/discounts", firstAdmin, body),
+                () -> api.send("POST", "/api/staff/discounts", secondAdmin, body));
+        assertThat(replies.stream().map(HttpResponse::statusCode)).containsExactlyInAnyOrder(201, 200);
+        assertThat(json(replies.getFirst())).isEqualTo(json(replies.getLast()));
+        assertThat(api.database().single("SELECT count(*) FROM discounts WHERE id = ?", Long.class, discountId)).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
+                + "AND change_type = 'CREATED'", Long.class, discountId)).isOne();
+    }
+
+    private static void otherBodyCreates(DiscountTestApi api, CatalogTestApi.Actor firstAdmin,
+            CatalogTestApi.Actor secondAdmin) throws Exception {
+        var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
+        UUID discountId = UUID.randomUUID();
+        var replies = raceUnderLock(api, "INSERT INTO discounts "
+                        + "(id,target_type,product_id,kind,percent,starts_on,created_at,updated_at) "
+                        + "VALUES (?, 'PRODUCT', ?, 'PERCENTAGE', 10, ?, now(), now())",
+                List.of(discountId, id(product), TODAY),
+                () -> api.send("POST", "/api/staff/discounts", firstAdmin,
+                        DiscountTestApi.createBody(discountId, "PRODUCT", id(product), "PERCENTAGE", "20", TODAY, null)),
+                () -> api.send("POST", "/api/staff/discounts", secondAdmin,
+                        DiscountTestApi.createBody(discountId, "PRODUCT", id(product), "PERCENTAGE", "30", TODAY, null)));
+        assertThat(replies.stream().map(HttpResponse::statusCode)).containsExactlyInAnyOrder(201, 409);
+        assertError(replies.stream().filter(reply -> reply.statusCode() == 409).findFirst().orElseThrow(),
+                409, "ID_CONFLICT");
+        boolean firstWon = replies.getFirst().statusCode() == 201;
+        var successfulReply = firstWon ? replies.getFirst() : replies.getLast();
+        var winningActor = firstWon ? firstAdmin : secondAdmin;
+        int winningPercent = firstWon ? 20 : 30;
+        var winner = json(successfulReply);
+        assertThat(winner).containsOnlyKeys("id", "targetType", "targetId", "targetName", "productCount", "kind",
+                        "value", "startsOn", "endsOn", "status", "version", "updatedAt", "updatedByUsername")
+                .containsEntry("id", discountId.toString()).containsEntry("targetType", "PRODUCT")
+                .containsEntry("targetId", product.get("id")).containsEntry("targetName", product.get("name"))
+                .containsEntry("productCount", null).containsEntry("kind", "PERCENTAGE")
+                .containsEntry("value", Integer.toString(winningPercent)).containsEntry("startsOn", TODAY.toString())
+                .containsEntry("endsOn", null).containsEntry("status", "ACTIVE").containsEntry("version", 0)
+                .containsEntry("updatedByUsername", winningActor.username());
+        assertThat(api.database().single("SELECT count(*) FROM discounts WHERE id = ?", Long.class, discountId)).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discounts WHERE id = ? "
+                + "AND target_type = 'PRODUCT' AND product_id = ? AND category_id IS NULL "
+                + "AND kind = 'PERCENTAGE' AND percent = ? AND amount IS NULL AND starts_on = ? "
+                + "AND ends_on IS NULL AND ended_at IS NULL AND version = 0 AND created_by = ? AND updated_by = ? "
+                + "AND created_at = ?::timestamptz AND updated_at = ?::timestamptz", Long.class,
+                discountId, id(product), winningPercent, TODAY, winningActor.userId(), winningActor.userId(),
+                winner.get("updatedAt"), winner.get("updatedAt"))).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ?",
+                Long.class, discountId)).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
+                + "AND change_type = 'CREATED' AND actor_user_id = ? AND kind = 'PERCENTAGE' AND percent = ? "
+                + "AND amount IS NULL AND starts_on = ? AND ends_on IS NULL AND occurred_at = ?::timestamptz "
+                + "AND request_id = ?", Long.class, discountId, winningActor.userId(), winningPercent, TODAY,
+                winner.get("updatedAt"), successfulReply.headers().firstValue("X-Request-ID").orElseThrow())).isOne();
+        StaffDiscountIT.assertPrice(api.get(firstAdmin, product.get("id")), firstWon ? "80.00" : "70.00",
+                discountId.toString());
+    }
+
+    private static void differentEdits(DiscountTestApi api, CatalogTestApi.Actor firstAdmin,
+            CatalogTestApi.Actor secondAdmin) throws Exception {
+        var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
+        var discount = api.discount(firstAdmin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
+        UUID discountId = id(discount);
+        var replies = raceUnderLock(api, "SELECT id FROM discounts WHERE id = ? FOR UPDATE", List.of(discountId),
+                () -> api.send("PUT", "/api/staff/discounts/" + discountId, firstAdmin,
+                        DiscountTestApi.updateBody(discount, Map.of("value", "20"))),
+                () -> api.send("PUT", "/api/staff/discounts/" + discountId, secondAdmin,
+                        DiscountTestApi.updateBody(discount, Map.of("value", "30"))));
+        assertOneWinner(replies);
+        // raceUnderLock preserves callable order; derive the intent from the successful request, not its body.
+        boolean firstWon = replies.getFirst().statusCode() == 200;
+        var successfulReply = firstWon ? replies.getFirst() : replies.getLast();
+        var winningActor = firstWon ? firstAdmin : secondAdmin;
+        int winningPercent = firstWon ? 20 : 30;
+        var winner = json(successfulReply);
+        assertThat(winner).containsEntry("id", discountId.toString()).containsEntry("targetType", "PRODUCT")
+                .containsEntry("targetId", product.get("id")).containsEntry("kind", "PERCENTAGE")
+                .containsEntry("value", Integer.toString(winningPercent)).containsEntry("startsOn", TODAY.toString())
+                .containsEntry("endsOn", null).containsEntry("status", "ACTIVE").containsEntry("version", 1)
+                .containsEntry("updatedByUsername", winningActor.username());
+        assertThat(api.database().single("SELECT count(*) FROM discounts WHERE id = ? "
+                + "AND target_type = 'PRODUCT' AND product_id = ? AND category_id IS NULL "
+                + "AND kind = 'PERCENTAGE' AND percent = ? AND amount IS NULL AND starts_on = ? "
+                + "AND ends_on IS NULL AND ended_at IS NULL AND version = 1 AND updated_by = ?",
+                Long.class, discountId, id(product), winningPercent, TODAY, winningActor.userId())).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
+                + "AND change_type = 'UPDATED'", Long.class, discountId)).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
+                + "AND change_type = 'UPDATED' AND actor_user_id = ? AND kind = 'PERCENTAGE' AND percent = ? "
+                + "AND amount IS NULL AND starts_on = ? AND ends_on IS NULL AND occurred_at = ?::timestamptz "
+                + "AND request_id = ?", Long.class, discountId, winningActor.userId(), winningPercent, TODAY,
+                winner.get("updatedAt"), successfulReply.headers().firstValue("X-Request-ID").orElseThrow())).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ?",
+                Long.class, discountId)).isEqualTo(2);
+        assertThat(api.get(firstAdmin, product.get("id"))).containsEntry("effectivePrice", firstWon ? "80.00" : "70.00");
+    }
+
+    private static void identicalEdits(DiscountTestApi api, CatalogTestApi.Actor firstAdmin,
+            CatalogTestApi.Actor secondAdmin) throws Exception {
+        var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
+        var discount = api.discount(firstAdmin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
+        UUID discountId = id(discount);
+        var body = DiscountTestApi.updateBody(discount, Map.of("value", "20"));
+        var replies = raceUnderLock(api, "SELECT id FROM discounts WHERE id = ? FOR UPDATE", List.of(discountId),
+                () -> api.send("PUT", "/api/staff/discounts/" + discountId, firstAdmin, body),
+                () -> api.send("PUT", "/api/staff/discounts/" + discountId, secondAdmin, body));
+        assertThat(replies.stream().map(HttpResponse::statusCode)).containsExactly(200, 200);
+        assertThat(json(replies.getFirst())).isEqualTo(json(replies.getLast()))
+                .containsEntry("version", 1).containsEntry("value", "20");
+        assertThat(api.database().single("SELECT percent::integer FROM discounts WHERE id = ?", Integer.class,
+                discountId)).isEqualTo(20);
+        assertThat(api.database().single("SELECT version FROM discounts WHERE id = ?", Long.class, discountId)).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
+                + "AND change_type = 'UPDATED'", Long.class, discountId)).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ?",
+                Long.class, discountId)).isEqualTo(2);
+    }
+
+    private static void identicalEnds(DiscountTestApi api, CatalogTestApi.Actor firstAdmin,
+            CatalogTestApi.Actor secondAdmin) throws Exception {
+        var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
+        var discount = api.discount(firstAdmin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
+        UUID discountId = id(discount);
+        var body = Map.of("version", discount.get("version"));
+        var replies = raceUnderLock(api, "SELECT id FROM discounts WHERE id = ? FOR UPDATE", List.of(discountId),
+                () -> api.send("POST", "/api/staff/discounts/" + discountId + "/end", firstAdmin, body),
+                () -> api.send("POST", "/api/staff/discounts/" + discountId + "/end", secondAdmin, body));
+        assertThat(replies.stream().map(HttpResponse::statusCode)).containsExactly(200, 200);
+        assertThat(json(replies.getFirst())).isEqualTo(json(replies.getLast()))
+                .containsEntry("version", 1).containsEntry("status", "ENDED");
+        assertThat(api.database().single("SELECT ended_at IS NOT NULL FROM discounts WHERE id = ?", Boolean.class,
+                discountId)).isTrue();
+        assertThat(api.database().single("SELECT version FROM discounts WHERE id = ?", Long.class, discountId)).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
+                + "AND change_type = 'ENDED'", Long.class, discountId)).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ?",
+                Long.class, discountId)).isEqualTo(2);
+        StaffDiscountIT.assertPrice(api.get(firstAdmin, product.get("id")), "100.00", null);
+    }
+
+    private static void endAgainstAnEdit(DiscountTestApi api, CatalogTestApi.Actor firstAdmin,
+            CatalogTestApi.Actor secondAdmin) throws Exception {
+        var product = api.activeProduct(firstAdmin, id(api.category(firstAdmin)), "100.00");
+        var discount = api.discount(firstAdmin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
+        UUID discountId = id(discount);
+        var replies = raceUnderLock(api, "SELECT id FROM discounts WHERE id = ? FOR UPDATE", List.of(discountId),
+                () -> api.send("POST", "/api/staff/discounts/" + discountId + "/end", firstAdmin,
+                        Map.of("version", discount.get("version"))),
+                () -> api.send("PUT", "/api/staff/discounts/" + discountId, secondAdmin,
+                        DiscountTestApi.updateBody(discount, Map.of("value", "20"))));
+        assertOneWinner(replies);
+        boolean endWon = replies.getFirst().statusCode() == 200;
+        var successfulReply = endWon ? replies.getFirst() : replies.getLast();
+        var winningActor = endWon ? firstAdmin : secondAdmin;
+        int winningPercent = endWon ? 10 : 20;
+        String winningChange = endWon ? "ENDED" : "UPDATED";
+        var winner = json(successfulReply);
+        assertThat(winner).containsOnlyKeys("id", "targetType", "targetId", "targetName", "productCount", "kind",
+                        "value", "startsOn", "endsOn", "status", "version", "updatedAt", "updatedByUsername")
+                .containsEntry("id", discountId.toString()).containsEntry("targetType", "PRODUCT")
+                .containsEntry("targetId", product.get("id")).containsEntry("targetName", product.get("name"))
+                .containsEntry("productCount", null).containsEntry("kind", "PERCENTAGE")
+                .containsEntry("value", Integer.toString(winningPercent)).containsEntry("startsOn", TODAY.toString())
+                .containsEntry("endsOn", null).containsEntry("status", endWon ? "ENDED" : "ACTIVE")
+                .containsEntry("version", 1).containsEntry("updatedByUsername", winningActor.username());
+        assertThat(api.database().single("SELECT count(*) FROM discounts WHERE id = ? "
+                + "AND target_type = 'PRODUCT' AND product_id = ? AND category_id IS NULL "
+                + "AND kind = 'PERCENTAGE' AND percent = ? AND amount IS NULL AND starts_on = ? "
+                + "AND ends_on IS NULL AND version = 1 AND updated_by = ? AND updated_at = ?::timestamptz "
+                + "AND (ended_at IS NULL) = ? AND (ended_at IS NULL OR ended_at = updated_at)",
+                Long.class, discountId, id(product), winningPercent, TODAY, winningActor.userId(),
+                winner.get("updatedAt"), !endWon)).isOne();
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ?",
+                Long.class, discountId)).isEqualTo(2);
+        assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
+                + "AND change_type = ? AND actor_user_id = ? AND kind = 'PERCENTAGE' AND percent = ? "
+                + "AND amount IS NULL AND starts_on = ? AND ends_on IS NULL AND occurred_at = ?::timestamptz "
+                + "AND request_id = ?", Long.class, discountId, winningChange, winningActor.userId(), winningPercent,
+                TODAY, winner.get("updatedAt"), successfulReply.headers().firstValue("X-Request-ID").orElseThrow())).isOne();
+        StaffDiscountIT.assertPrice(api.get(firstAdmin, product.get("id")), endWon ? "100.00" : "80.00",
+                endWon ? null : discountId.toString());
+    }
+
+    /** A second connection holds the Discount row {@code FOR UPDATE} while an update of it waits. */
+    private static void aBlockedWriterNeverDelaysOrTearsThePriceRead(DiscountTestApi api,
+            CatalogTestApi.Actor admin, ExecutorService executor) throws Exception {
+        var product = api.activeProduct(admin, id(api.category(admin)), "100.00");
+        var discount = api.discount(admin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
+        try (Connection blocker = api.database().connect()) {
+            blocker.setAutoCommit(false);
+            try (var statement = blocker.prepareStatement("SELECT id FROM discounts WHERE id = ? FOR UPDATE")) {
+                statement.setObject(1, id(discount));
+                statement.execute();
+            }
+            int blockerPid;
+            try (var statement = blocker.createStatement(); var result = statement.executeQuery("SELECT pg_backend_pid()")) {
+                result.next();
+                blockerPid = result.getInt(1);
+            }
+            var updated = executor.submit(() -> api.send("PUT", "/api/staff/discounts/" + discount.get("id"), admin,
+                    DiscountTestApi.updateBody(discount, Map.of("value", "20"))));
+            try {
+                awaitBlocked(api.database(), blockerPid, 1);
+                // The mutation is demonstrably in flight; an MVCC read must see the complete committed old value.
+                var old = api.send("GET", "/api/products/" + product.get("id") + "/price", null, null);
+                assertThat(old.statusCode()).isEqualTo(200);
+                var value = json(old);
+                assertThat(value).containsEntry("sellingPrice", "100.00").containsEntry("price", "90.00")
+                        .containsEntry("saving", "10.00");
+                assertThat(DiscountTestApi.object(value.get("discount"))).containsEntry("value", "10");
+            } finally {
+                blocker.rollback();
+            }
+            assertThat(updated.get(12, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+            var fresh = json(api.send("GET", "/api/products/" + product.get("id") + "/price", null, null));
+            assertThat(fresh).containsEntry("price", "80.00").containsEntry("saving", "20.00");
+            assertThat(DiscountTestApi.object(fresh.get("discount"))).containsEntry("value", "20");
+            assertThat(api.database().single("SELECT version FROM discounts WHERE id = ?", Long.class, id(discount))).isOne();
+            assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ? "
+                    + "AND change_type = 'UPDATED'", Long.class, id(discount))).isOne();
+        }
     }
 
     private static void assertOneWinner(List<HttpResponse<String>> replies) {

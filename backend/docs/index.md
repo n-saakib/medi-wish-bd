@@ -214,8 +214,6 @@ Implemented Discount behavior passed final native, compatibility, concurrency an
 | [src/test/java/bd/mediwish/catalog/ConcurrentDiscountIT.java](../src/test/java/bd/mediwish/catalog/ConcurrentDiscountIT.java) | [src/test/java/bd/mediwish/catalog/ConcurrentDiscountIT.java.md](src/test/java/bd/mediwish/catalog/ConcurrentDiscountIT.java.md) |
 | [src/test/java/bd/mediwish/catalog/DiscountCalendarTest.java](../src/test/java/bd/mediwish/catalog/DiscountCalendarTest.java) | [src/test/java/bd/mediwish/catalog/DiscountCalendarTest.java.md](src/test/java/bd/mediwish/catalog/DiscountCalendarTest.java.md) |
 | [src/test/java/bd/mediwish/catalog/DiscountMigrationIT.java](../src/test/java/bd/mediwish/catalog/DiscountMigrationIT.java) | [src/test/java/bd/mediwish/catalog/DiscountMigrationIT.java.md](src/test/java/bd/mediwish/catalog/DiscountMigrationIT.java.md) |
-| [src/test/java/bd/mediwish/catalog/DiscountQueriesIT.java](../src/test/java/bd/mediwish/catalog/DiscountQueriesIT.java) | [src/test/java/bd/mediwish/catalog/DiscountQueriesIT.java.md](src/test/java/bd/mediwish/catalog/DiscountQueriesIT.java.md) |
-| [src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java](../src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java) | [src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java.md](src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java.md) |
 | [src/test/java/bd/mediwish/catalog/DiscountTestApi.java](../src/test/java/bd/mediwish/catalog/DiscountTestApi.java) | [src/test/java/bd/mediwish/catalog/DiscountTestApi.java.md](src/test/java/bd/mediwish/catalog/DiscountTestApi.java.md) |
 | [src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java](../src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java) | [src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java.md](src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java.md) |
 | [src/test/java/bd/mediwish/catalog/EffectivePriceTest.java](../src/test/java/bd/mediwish/catalog/EffectivePriceTest.java) | [src/test/java/bd/mediwish/catalog/EffectivePriceTest.java.md](src/test/java/bd/mediwish/catalog/EffectivePriceTest.java.md) |
@@ -256,7 +254,7 @@ Implemented Discount behavior passed final native, compatibility, concurrency an
 | [PublicPriceControllerTest.java.md](src/test/java/bd/mediwish/catalog/PublicPriceControllerTest.java.md) | src/test/java/bd/mediwish/catalog/PublicPriceControllerTest.java |
 | [DiscountSecurityTest.java.md](src/test/java/bd/mediwish/web/DiscountSecurityTest.java.md) | src/test/java/bd/mediwish/web/DiscountSecurityTest.java |
 
-Ticket 16 review corrections: [calculator contract and examples](src/main/java/bd/mediwish/catalog/PriceCalculator.java.md), [typed target-name lookup](src/main/java/bd/mediwish/catalog/DiscountService.java.md), [shared-UUID API regression](src/test/java/bd/mediwish/catalog/DiscountQueriesIT.java.md), [immutable snapshot contract](src/main/java/bd/mediwish/catalog/EffectivePrice.java.md), and [derived history contract](src/main/java/bd/mediwish/catalog/DiscountHistory.java.md).
+Ticket 16 review corrections: [calculator contract and examples](src/main/java/bd/mediwish/catalog/PriceCalculator.java.md), [typed target-name lookup](src/main/java/bd/mediwish/catalog/DiscountService.java.md), [shared-UUID unit regression](src/test/java/bd/mediwish/catalog/DiscountServiceTest.java.md), [immutable snapshot contract](src/main/java/bd/mediwish/catalog/EffectivePrice.java.md), and [derived history contract](src/main/java/bd/mediwish/catalog/DiscountHistory.java.md).
 
 Review verification on 2026-10-14 at HEAD 34e3240 plus the uncommitted backend review fixes: mvnw.cmd -o verify passed 894 unit tests and 254 integration tests; the optional DependencyCompatibilityIT was skipped by the default profile (255 integration cases total, zero failures/errors). The dedicated compatibility profile was not rerun in this review. The backend source remained unchanged through final verification on 2026-10-15. The disposable database role was removed and the owned PostgreSQL server stopped. Temporary review execution logs are removed at the user's request.
 Ticket 12 saved delivery addresses:
@@ -507,7 +505,7 @@ The storefront caches the four public catalog reads keyed by the committed catal
 | Bump per command, restart safety, contract, statement counts and a failed edit | [`CatalogVersionIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionIT.java.md) |
 | Failed bump rolls back an image upload | [`ProductImagesIT.java.md`](src/test/java/bd/mediwish/catalog/ProductImagesIT.java.md) |
 | Dhaka midnight | [`CatalogVersionMidnightIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionMidnightIT.java.md) |
-| Counter excluded from unrelated-table fingerprints, +3 asserted (changed) | [`DiscountRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java.md) |
+| Counter excluded from unrelated-table fingerprints, +3 asserted (changed) | [`StaffDiscountIT.java.md`](src/test/java/bd/mediwish/catalog/StaffDiscountIT.java.md) |
 | `raceUnderLock` and `awaitBlocked` shared (changed) | [`ConcurrentCatalogIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentCatalogIT.java.md) |
 
 ## Ticket 23: guest cart quote
