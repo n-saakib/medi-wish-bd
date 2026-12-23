@@ -22,7 +22,7 @@ The form sends the values as typed; the API applies the same normalization, so t
 
 ## Verification
 
-`tests/guestTracking.test.ts` (U-F2) and the Node integration test [`tests/guestTracking.integration.test.ts`](../../tests/guestTracking.integration.test.ts.md).
+`tests/guestTracking.test.ts` (U-F2) and the Node integration test [`tests/guestOrders.integration.test.ts`](../../tests/guestOrders.integration.test.ts.md).
 
 ## Ticket 38
 
