@@ -125,7 +125,10 @@ describe('Product Images card',()=>{
  it('confirms removal, closes before sending and focuses the next surviving identity',async()=>{
   const second={...image,id:'9a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b',url:'/api/public/product-images/9a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b.png',position:1};let removed=false;
   const {calls,session}=source((_path,init)=>{
-   if(init.method==='DELETE'){expect(document.querySelector('dialog[open]')).toBeNull();removed=true;return new Response(null,{status:204});}
+   if(init.method==='DELETE'){
+    // The browser reports the close while the removal is pending; the dialog stays closed.
+    requiredElement(document,'dialog').dispatchEvent(new Event('close'));
+    expect(document.querySelector('dialog[open]')).toBeNull();removed=true;return new Response(null,{status:204});}
    return Response.json({images:removed?[{...second,position:0}]:[image,second],maxImages:8});
   });
   const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
@@ -150,6 +153,20 @@ describe('Product Images card',()=>{
   expect(JSON.parse(String(calls.find(c=>c.init.method==='PUT')?.init.body))).toEqual({altText,version:0});expect(requiredElement<HTMLDialogElement>(view,'dialog').open).toBe(false);
   expect(document.activeElement).toBe(requiredElement(view,'button.thumb'));expect(requiredElement(view,'button.thumb').getAttribute('aria-label')).toBe(`Image 1: ${altText}`);
   expect(requiredElement<HTMLImageElement>(view,'button.thumb img').alt).toBe(altText);
+ });
+ it('reopens the dialog when the browser closes it during a save, shows the failure, and still closes when idle',async()=>{
+  const held=deferred<Response>();const {session}=source((_path,init)=>init.method==='PUT'?held.promise:Response.json({images:[image],maxImages:8}));
+  const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
+  const thumb=requiredElement<HTMLButtonElement>(view,'button.thumb');const dialog=requiredElement<HTMLDialogElement>(view,'dialog');
+  // The browser can close a modal without a cancel event that the page could refuse.
+  const closeNatively=async()=>{await act(async()=>{dialog.open=false;dialog.dispatchEvent(new Event('close'));});await settle();};
+  await act(async()=>thumb.click());await click(view,'Save description');await closeNatively();
+  expect(dialog.open).toBe(true);
+  await act(async()=>held.resolve(Response.json({code:'SERVICE_UNAVAILABLE'},{status:503})));await settle();
+  expect(dialog.open).toBe(true);expect(document.activeElement).toBe(requiredElement(dialog,'[role="alert"]'));
+  await closeNatively();
+  expect(dialog.open).toBe(false);expect(document.activeElement).toBe(thumb);
+  await act(async()=>thumb.click());expect(dialog.open).toBe(true);
  });
  it('focuses repeated identical file precheck refusals without sending a request',async()=>{
   const {calls,session}=source(()=>Response.json({images:[],maxImages:8}));

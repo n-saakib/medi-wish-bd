@@ -127,6 +127,19 @@ it('holds one command and prevents Escape, Cancel and repeated form submits unti
   expect(calls).toHaveLength(2); expect(view.querySelector('dialog')).not.toBeNull(); expect([...view.querySelectorAll('dialog button')].every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
   await act(async () => held.resolve(Response.json({ ...emptyBook, items: [saved] }, { status: 201 }))); expect(view.querySelector('dialog')).toBeNull();
 });
+it('reopens the dialog when the browser closes it during a save, shows the failure, and still closes when idle', async () => {
+  const { act } = await import('react'); const { deferred } = await import('./fakeApi'); const held = deferred<Response>();
+  const { view } = await mount((method) => method === 'GET' ? Response.json({ ...emptyBook, items: [saved] }) : held.promise);
+  // The browser can close a modal without a cancel event that the page could refuse.
+  const closeNatively = () => act(async () => { const dialog = view.querySelector('dialog')!; dialog.removeAttribute('open'); dialog.dispatchEvent(new Event('close')); });
+  const edit = view.querySelector<HTMLButtonElement>('article button')!; edit.focus();
+  await click(view, 'Edit'); view.querySelector<HTMLInputElement>('#address-city')!.focus(); await closeNatively();
+  expect(view.querySelector('dialog')).toBeNull(); expect(document.activeElement).toBe(edit);
+  await click(view, 'Edit'); await save(view); await closeNatively();
+  expect(view.querySelector('dialog')?.open).toBe(true);
+  await act(async () => held.resolve(Response.json({ code: 'SERVICE_UNAVAILABLE' }, { status: 503 })));
+  expect(view.querySelector('dialog')?.open).toBe(true); expect(document.activeElement).toBe(view.querySelector('dialog [role=alert]')); expect(document.activeElement).not.toBeNull();
+});
 it('full notes and count use the returned cap', async () => {
   const { view } = await mount(() => Response.json({ ...emptyBook, limit: 1, items: [saved] })); expect(view.textContent).toContain('1 of 1'); expect(view.textContent).toContain("You've saved 1 of 1 addresses; remove one to add another."); expect(view.querySelector('button.empty-slot')).toBeNull();
 });
