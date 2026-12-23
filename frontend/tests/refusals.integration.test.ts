@@ -19,6 +19,7 @@ import type { SessionClient } from '../src/lib/session';
 import { fetchStaffAccess } from '../src/lib/staff';
 import { loadStaffOrderPage } from '../src/lib/staffOrders';
 import { saveCancellationCutoff, saveGuestPasswordEmailSetting } from '../src/lib/storeSettings';
+import { loadUserProfile } from '../src/lib/user';
 import { loadWorkQueues } from '../src/lib/workQueues';
 import {
   anonymousSession, apiBase, expectEnvelope, freshUser, guestSession, recordingFetch, refusal, signedIn,
@@ -58,6 +59,8 @@ type Anonymous = {
 const anonymous: Anonymous[] = [
   // N-46-01, N-47-01, ticket 46, ticket 47
   { client: 'accountClosure.loadClosure', call: loadClosure },
+  // story 06
+  { client: 'user.loadUserProfile', call: loadUserProfile },
   // story 08
   { client: 'adminUsers.listUsers', call: (session) => listUsers(session) },
   // ticket 11

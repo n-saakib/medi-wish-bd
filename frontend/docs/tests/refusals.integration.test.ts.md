@@ -8,7 +8,7 @@ One real refusal per frontend client. Each row makes the client's own call, requ
 
 | Table | Rows | Extra checks |
 | --- | --- | --- |
-| Without a session, `401 AUTHENTICATION_REQUIRED` | closure, User search, profile, Order history, account placement, staff Product list, report export, catalog export, catalog import, image upload | The placement is not echoed; `WWW-Authenticate: Bearer` on the catalog export, import and upload; no attachment on a refused export; the exact English message on import and upload |
+| Without a session, `401 AUTHENTICATION_REQUIRED` | closure, own User, User search, profile, Order history, account placement, staff Product list, report export, catalog export, catalog import, image upload | The placement is not echoed; `WWW-Authenticate: Bearer` on the catalog export, import and upload; no attachment on a refused export; the exact English message on import and upload |
 | A Customer, `403 ACCESS_DENIED` | import preview, Admin profile search, both store settings writes, staff Order queue, Order messages, work queues, staff Most Sold, staff access, Discounts | The Order id of the messages read is not echoed |
 | Without its proof | guest binding with a forged CSRF token (`403`), password email for an unknown Order (`401 AUTHENTICATION_FAILED`), recovery with an unusable code (`400 RECOVERY_CODE_INVALID`) | The forged token is not echoed and no `MW_GUEST_CHECKOUT` cookie is set |
 
