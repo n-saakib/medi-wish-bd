@@ -427,7 +427,7 @@ No schema change: no changeset, table, column or index. The history reads run in
 
 ## Ticket 30 guest credential version
 
-`027-guest-order-credential-version` adds `orders.guest_credential_version INTEGER NOT NULL DEFAULT 1` (`ck_orders_guest_credential_version >= 1`). A guest lookup reads `id, guest_password_verifier, guest_credential_version` by `tracking_number` with `customer_user_id IS NULL` (`uk_orders_tracking`, one statement); a read takes the Order by primary key, `customer_user_id IS NULL` and the token's version, then its `order_lines` (two statements, the same for 1 and 50 lines, `GuestOrderPerformanceIT`). No new index or table; limiter state is not stored.
+`027-guest-order-credential-version` adds `orders.guest_credential_version INTEGER NOT NULL DEFAULT 1` (`ck_orders_guest_credential_version >= 1`). A guest lookup reads `id, guest_password_verifier, guest_credential_version` by `tracking_number` with `customer_user_id IS NULL` (`uk_orders_tracking`, one statement); a read takes the Order by primary key, `customer_user_id IS NULL` and the token's version, then its `order_lines` (two statements, the same for 1 and 50 lines, `GuestOrderTrackingIT`). No new index or table; limiter state is not stored.
 
 ## Ticket 34 Order confirmation
 

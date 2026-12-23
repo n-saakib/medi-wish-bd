@@ -78,8 +78,9 @@ class NotificationLanguageIT {
     }
 
     @Test
-    @DisplayName("IT-65-02 an account Order placed, confirmed, made ready and picked up with bn sends English notices")
-    void accountOrderNoticesAreEnglish() throws Exception {
+    @DisplayName("IT-65-02 account notices, the guest SMS and the password email asked for with bn are English")
+    void customerMessagesAreEnglish() throws Exception {
+        // An account Order placed, confirmed, made ready and picked up.
         var customer = notifications.customer(true);
         var lines = List.of(line(product, 1));
         checkout.fillCart(customer.actor(), lines);
@@ -109,15 +110,10 @@ class NotificationLanguageIT {
         assertSubject(tracking, "ORDER_CONFIRMED", "notification.ORDER_CONFIRMED.email.subject", tracking);
         assertSubject(tracking, "ORDER_OUT_FOR_DELIVERY", "notification.ORDER_OUT_FOR_DELIVERY.email.subject",
                 tracking);
-        assertNoBengali();
-    }
 
-    @Test
-    @DisplayName("IT-65-02 a guest Order placed with bn sends the English SMS and the password email is English")
-    void guestOrderAndPasswordEmailAreEnglish() throws Exception {
+        // A guest Order and its password email.
         var guest = checkout.guest();
-        var lines = List.of(line(product, 1));
-        var body = checkout.body(UUID.randomUUID(), lines);
+        body = checkout.body(UUID.randomUUID(), lines);
         String email = GuestPasswordEmailIT.email();
         body.put("email", email);
         var headers = new HashMap<>(CheckoutApi.csrfHeaders(guest.csrf(), guest.binding()));
@@ -125,25 +121,25 @@ class NotificationLanguageIT {
         headers.put("Accept-Language", BANGLA);
         var answer = CheckoutApi.placed(api.application().send("POST", CheckoutApi.GUEST_ORDERS, headers,
                 encode(body)), 201, true);
-        String tracking = CheckoutApi.trackingNumber(answer);
+        String guestTracking = CheckoutApi.trackingNumber(answer);
         String password = (String) answer.get("guestPassword");
-        String total = (String) object(object(answer.get("order")).get("summary")).get("total");
+        String guestTotal = (String) object(object(answer.get("order")).get("summary")).get("total");
 
         var sendHeaders = new HashMap<>(CheckoutApi.csrfHeaders(guest.csrf(), guest.binding()));
         sendHeaders.put("Content-Type", "application/json");
         sendHeaders.put("Accept-Language", BANGLA);
         var sent = api.application().send("POST", CheckoutApi.PASSWORD_EMAIL, sendHeaders,
-                encode(CheckoutApi.passwordEmail(UUID.randomUUID(), tracking, password)));
+                encode(CheckoutApi.passwordEmail(UUID.randomUUID(), guestTracking, password)));
         assertThat(sent.statusCode()).as("password email request").isEqualTo(200);
         deliverNow();
 
-        assertSent(tracking, "ORDER_PLACED", "SMS", "notification.ORDER_PLACED.sms", tracking, total);
+        assertSent(guestTracking, "ORDER_PLACED", "SMS", "notification.ORDER_PLACED.sms", guestTracking, guestTotal);
         var passwordEmails = GuestPasswordEmailIT.emailCalls().stream()
                 .filter(call -> call.subject().equals(ENGLISH.getString("guestPasswordEmail.subject"))).toList();
         assertThat(passwordEmails).singleElement().satisfies(call -> {
             assertThat(call.recipient()).isEqualTo(email.toLowerCase(Locale.ROOT));
             assertThat(call.text()).isEqualTo(MessageFormat.format(ENGLISH.getString("guestPasswordEmail.body"),
-                    tracking, password));
+                    guestTracking, password));
         });
         assertNoBengali();
     }

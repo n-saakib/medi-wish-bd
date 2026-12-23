@@ -71,43 +71,43 @@ class StaffOrderPerformanceIT {
         var customer = api.actor("CUSTOMER");
         String oneLine = place(customer, fifty.subList(0, 1));
         assertThat(queue(checkout.staffQueue(moderator, "")).get("totalItems")).isEqualTo(1);
-        statements("warm-up", () -> checkout.staffQueue(moderator, ""));
-        long one = statements("queue of 1", () -> checkout.staffQueue(moderator, ""));
+        statements("warm-up", 200, () -> checkout.staffQueue(moderator, ""));
+        long one = statements("queue of 1", 200, () -> checkout.staffQueue(moderator, ""));
 
         String fiftyLines = place(customer, fifty);
         for (int i = 2; i < 25; i++) place(customer, fifty.subList(0, 1));
         assertThat(items(queue(checkout.staffQueue(moderator, "")), "items")).hasSize(20);
-        long twenty = statements("queue of 25 (page 0)", () -> checkout.staffQueue(moderator, ""));
-        long placed = statements("Placed tab (page 1)", () -> checkout.staffQueue(moderator, "?status=PLACED&page=1"));
-        long past = statements("queue past the end", () -> checkout.staffQueue(moderator, "?page=9"));
+        long twenty = statements("queue of 25 (page 0)", 200, () -> checkout.staffQueue(moderator, ""));
+        long placed = statements("Placed tab (page 1)", 200, () -> checkout.staffQueue(moderator, "?status=PLACED&page=1"));
+        long past = statements("queue past the end", 200, () -> checkout.staffQueue(moderator, "?page=9"));
         assertThat(twenty).as("a page of 20 costs as a page of 1").isEqualTo(one);
         assertThat(placed).isEqualTo(one);
         assertThat(past).as("past the end skips the page query").isEqualTo(one - 1);
 
         String small = orderId(oneLine);
         String large = orderId(fiftyLines);
-        long detailOne = statements("detail of 1 line", () -> checkout.staffDetail(moderator, small));
-        long detailFifty = statements("detail of 50 lines", () -> checkout.staffDetail(moderator, large));
+        long detailOne = statements("detail of 1 line", 200, () -> checkout.staffDetail(moderator, small));
+        long detailFifty = statements("detail of 50 lines", 200, () -> checkout.staffDetail(moderator, large));
         assertThat(items(detail(checkout.staffDetail(moderator, large)), "lines")).hasSize(MAX_LINES);
         assertThat(detailFifty).as("fifty lines cost as one").isEqualTo(detailOne);
         String unknown = UUID.randomUUID().toString();
-        long missing = statements("detail not found", () -> checkout.staffDetail(moderator, unknown));
+        long missing = statements("detail not found", 404, () -> checkout.staffDetail(moderator, unknown));
         // Ticket 37 adds the reviews read, Ticket 40 the assignments read, Ticket 42 the collections read, Ticket 39
         // the REVISIONS and REVISION_CHANGES reads and Ticket 35 the refund requests read, which a missing Order skips
         // too.
         assertThat(missing).as("not found skips the lines, history, reviews, assignments, collections, revisions and "
                 + "refunds queries").isEqualTo(detailOne - 8);
 
-        long account = statements("confirm, account with email",
+        long account = statements("confirm, account with email", 200,
                 () -> checkout.staffConfirm(moderator, large, Map.of("version", 0)));
         assertThat(account).as("lock, update, audit, outbox, then the detail").isEqualTo(detailOne + 4);
         var lines = fifty.subList(0, 1);
         String guest = orderId(trackingNumber(placed(checkout.placeGuest(checkout.guest(), CheckoutApi.body(
                 UUID.randomUUID(), lines, CheckoutApi.address(), checkout.expectedTotal(lines))), 201, true)));
-        long guestConfirm = statements("confirm, guest",
+        long guestConfirm = statements("confirm, guest", 200,
                 () -> checkout.staffConfirm(moderator, guest, Map.of("version", 0)));
         assertThat(guestConfirm).as("no outbox row for a guest").isEqualTo(detailOne + 3);
-        long stale = statements("confirm refused (stale)",
+        long stale = statements("confirm refused (stale)", 409,
                 () -> checkout.staffConfirm(moderator, guest, Map.of("version", 0)));
         System.out.printf("Ticket 34 IT-34-06 refused confirm: %d statements%n", stale);
     }
@@ -123,21 +123,21 @@ class StaffOrderPerformanceIT {
         for (int i = 1; i < 25; i++) place(large, fifty.subList(0, 1));
         assertThat(items(OrderHistoryIT.page(checkout.history(large, "")), "items")).hasSize(20);
 
-        statements("warm-up", () -> checkout.history(small, ""));
-        long one = statements("list of 1", () -> checkout.history(small, ""));
-        long twentyFive = statements("list of 25 (page 0)", () -> checkout.history(large, ""));
-        long last = statements("list of 25 (page 1)", () -> checkout.history(large, "?page=1"));
-        long past = statements("list past the end", () -> checkout.history(large, "?page=9"));
+        statements("warm-up", 200, () -> checkout.history(small, ""));
+        long one = statements("list of 1", 200, () -> checkout.history(small, ""));
+        long twentyFive = statements("list of 25 (page 0)", 200, () -> checkout.history(large, ""));
+        long last = statements("list of 25 (page 1)", 200, () -> checkout.history(large, "?page=1"));
+        long past = statements("list past the end", 200, () -> checkout.history(large, "?page=9"));
         assertThat(twentyFive).as("a page of 20 of 25 costs as a page of 1").isEqualTo(one);
         assertThat(last).isEqualTo(one);
         assertThat(past).as("past the end skips the page query").isEqualTo(one - 1);
 
-        long detailOne = statements("detail of 1 line", () -> checkout.detail(small, orderId(oneLine)));
-        long detailFifty = statements("detail of 50 lines", () -> checkout.detail(large, orderId(fiftyLines)));
+        long detailOne = statements("detail of 1 line", 200, () -> checkout.detail(small, orderId(oneLine)));
+        long detailFifty = statements("detail of 50 lines", 200, () -> checkout.detail(large, orderId(fiftyLines)));
         assertThat(items(OrderHistoryIT.detail(checkout.detail(large, orderId(fiftyLines))), "lines")).hasSize(MAX_LINES);
         assertThat(detailFifty).as("fifty lines cost as one").isEqualTo(detailOne);
         String unknown = UUID.randomUUID().toString();
-        long missing = statements("detail not found", () -> checkout.detail(small, unknown));
+        long missing = statements("detail not found", 404, () -> checkout.detail(small, unknown));
         // Ticket 38 adds the cutoff read and Ticket 35 the active collection and the latest visible refund request
         // reads (the customer payment), which a missing Order skips too. Ticket 39 adds no statement to a customer read.
         assertThat(missing).as("not found skips the lines, cutoff, collection and refund queries")
@@ -158,7 +158,7 @@ class StaffOrderPerformanceIT {
             for (var lines : List.of(fifty.subList(0, 1), fifty.subList(0, 1), fifty)) {      // warm-up, one, fifty
                 if (!asGuest) checkout.fillCart(customer, lines);
                 var body = checkout.body(UUID.randomUUID(), lines);
-                counts[run++] = statements(mode + " placement", () -> {
+                counts[run++] = statements(mode + " placement", 201, () -> {
                     var response = asGuest ? checkout.placeGuest(guest, body) : checkout.placeAccount(customer, body);
                     placed(response, 201, asGuest);
                     return response;
@@ -179,12 +179,12 @@ class StaffOrderPerformanceIT {
         return api.database().single("SELECT id::text FROM orders WHERE tracking_number = ?", String.class, tracking);
     }
 
-    /** Statements prepared while one request is answered. */
-    private long statements(String label, Callable<HttpResponse<String>> request) throws Exception {
+    /** Statements prepared while one request is answered with exactly {@code status}. */
+    private long statements(String label, int status, Callable<HttpResponse<String>> request) throws Exception {
         statistics.clear();
         var response = request.call();
         long count = statistics.getPrepareStatementCount();
-        assertThat(response.statusCode()).as(label).isIn(200, 201, 404, 409);
+        assertThat(response.statusCode()).as(label).isEqualTo(status);
         return count;
     }
 }

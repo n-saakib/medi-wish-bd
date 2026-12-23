@@ -16,7 +16,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,8 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 26 IT-26-08 (AC7): {@code runOnce} costs a fixed overhead plus a constant per delivery, fan-out and claims are
  * bounded by {@code batch-size}, a status read costs the same for one or two deliveries, placement never waits for a
  * provider, and the fan-out scan does not grow per processed event. Counts are Hibernate statements as in
- * {@code StaffOrderPerformanceIT}; timings are printed for information only (Ticket 59 owns load). This class has its own
- * instance, so no other class's rows change its counts.
+ * {@code StaffOrderPerformanceIT}; the {@code runOnce} durations are printed for information only (Ticket 59 owns load).
+ * This class has its own instance, so no other class's rows change its counts.
  */
 @Tag("integration")
 @Tag("performance")
@@ -64,9 +63,9 @@ class OrderNotificationPerformanceIT {
     @AfterEach
     void drain() throws Exception { notifications.drain(); }
 
-    // IT-26-08a
+    // IT-26-08a, IT-26-08c, IT-26-08f
     @Test
-    @DisplayName("IT-26-08a runOnce over 1, 2 and 9 deliveries is a fixed overhead plus a constant per delivery")
+    @DisplayName("IT-26-08a/c/f runOnce is a fixed overhead plus a constant per delivery, whatever was processed before")
     void runOnceCostsAFixedOverheadPlusAConstantPerDelivery() throws Exception {
         assertThat(notifications.properties().batchSize()).as("every measurement stays below batch-size")
                 .isGreaterThan(9);
@@ -76,6 +75,21 @@ class OrderNotificationPerformanceIT {
         assertThat(two).as("a delivery's statements are counted (worker SQL goes through Hibernate)")
                 .isGreaterThan(one);
         assertThat(nine).as("linear prediction from 1 and 2 (no N+1)").isEqualTo(one + 8 * (two - one));
+
+        // A status read costs the same for one and for two deliveries.
+        var guest = notifications.guestOrder();
+        var account = notifications.accountOrder(notifications.customer(true).actor());
+        notifications.runOnce(t0());
+        notifications.status(moderator, guest.tracking());                                  // warm-up
+        long oneDeliveryRead = readStatements(guest.tracking());
+        assertThat(readStatements(account.tracking())).as("status read: account (2 deliveries) vs guest (1 delivery)")
+                .isEqualTo(oneDeliveryRead);
+
+        // The fan-out scan costs the same after 200 processed events.
+        notifications.guestOrders(200);
+        notifications.drain();
+        assertThat(measure("1 delivery after 200 processed events", 1))
+                .as("one NOT EXISTS scan, never a per-event lookup").isEqualTo(one);
     }
 
     // IT-26-08b
@@ -100,20 +114,6 @@ class OrderNotificationPerformanceIT {
                 + "AND d.state = 'SENT'", Long.class, customer.actor().userId())).isEqualTo(120L);
     }
 
-    // IT-26-08c
-    @Test
-    @DisplayName("IT-26-08c a status read costs the same for one and for two deliveries")
-    void aStatusReadCostsTheSameForOneAndTwoDeliveries() throws Exception {
-        var guest = notifications.guestOrder();
-        var account = notifications.accountOrder(notifications.customer(true).actor());
-        notifications.runOnce(t0());
-        notifications.status(moderator, guest.tracking());                                  // warm-up
-
-        long one = readStatements(guest.tracking());
-        long two = readStatements(account.tracking());
-        assertThat(two).as("account (2 deliveries) vs guest (1 delivery)").isEqualTo(one);
-    }
-
     // IT-26-08d
     @Test
     @DisplayName("IT-26-08d a placement never waits for a held provider")
@@ -124,22 +124,20 @@ class OrderNotificationPerformanceIT {
                     "app.notifications.poll-interval", "PT0.5S"));
             own.today(TODAY);
 
-            var baseline = new ArrayList<Long>();
             var accepted = new ArrayList<NotificationTestApi.Placed>();
-            for (int i = 0; i < 10; i++) accepted.add(timed(ownNotifications, baseline));
+            for (int i = 0; i < 10; i++) accepted.add(ownNotifications.guestOrder());
             long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
             while (!allSent(ownNotifications, accepted) && System.nanoTime() < deadline) Thread.sleep(100);
             assertThat(allSent(ownNotifications, accepted)).as("baseline SENT within 15 s").isTrue();
 
-            var held = new ArrayList<Long>();
             var heldOrders = new ArrayList<NotificationTestApi.Placed>();
             try {
                 var steps = new ControlledNotificationProviders.Step[20];
                 Arrays.fill(steps, HOLD);
                 ControlledNotificationProviders.script("SMS", steps);
-                heldOrders.add(timed(ownNotifications, held));
+                heldOrders.add(ownNotifications.guestOrder());
                 assertThat(ControlledNotificationProviders.awaitHeld(Duration.ofSeconds(10))).as("worker held").isTrue();
-                for (int i = 1; i < 10; i++) heldOrders.add(timed(ownNotifications, held));   // each asserted 201
+                for (int i = 1; i < 10; i++) heldOrders.add(ownNotifications.guestOrder());   // each asserted 201
 
                 // Still held: every placement above returned while the provider call had not completed.
                 assertThat(ownNotifications.delivery(heldOrders.getFirst().tracking(), "SMS").state())
@@ -153,23 +151,7 @@ class OrderNotificationPerformanceIT {
             } finally {
                 ControlledNotificationProviders.release();
             }
-            System.out.printf("Ticket 26 IT-26-08d placement ms: ACCEPT p50 %d p95 %d; HOLD p50 %d p95 %d%n",
-                    percentile(baseline, 50), percentile(baseline, 95), percentile(held, 50), percentile(held, 95));
         }
-    }
-
-    // IT-26-08f
-    @Test
-    @DisplayName("IT-26-08f the fan-out scan costs the same after 200 processed events")
-    void theFanOutScanDoesNotGrowWithProcessedEvents() throws Exception {
-        long baseline = measure("1 delivery before 200 processed events", 1);
-        notifications.guestOrders(200);
-        long started = System.nanoTime();
-        notifications.drain();
-        System.out.printf("Ticket 26 IT-26-08f 200 Orders processed in %d ms%n", (System.nanoTime() - started) / 1_000_000);
-
-        long after = measure("1 delivery after 200 processed events", 1);
-        assertThat(after).as("one NOT EXISTS scan, never a per-event lookup").isEqualTo(baseline);
     }
 
     /**
@@ -212,15 +194,6 @@ class OrderNotificationPerformanceIT {
                 + "AND d.state = 'PENDING'", Long.class, customer);
     }
 
-    /** Places one guest Order (asserted {@code 201}) and records its latency in milliseconds. */
-    private static NotificationTestApi.Placed timed(NotificationTestApi notifications, List<Long> latencies)
-            throws Exception {
-        long started = System.nanoTime();
-        var order = notifications.guestOrder();
-        latencies.add((System.nanoTime() - started) / 1_000_000);
-        return order;
-    }
-
     private static boolean allSent(NotificationTestApi notifications, List<NotificationTestApi.Placed> orders)
             throws Exception {
         for (var order : orders) {
@@ -228,11 +201,5 @@ class OrderNotificationPerformanceIT {
             if (deliveries.size() != 1 || !deliveries.getFirst().state().equals("SENT")) return false;
         }
         return true;
-    }
-
-    private static long percentile(List<Long> values, int percent) {
-        var sorted = new ArrayList<>(values);
-        Collections.sort(sorted);
-        return sorted.get(Math.max(0, (int) Math.ceil(percent / 100.0 * sorted.size()) - 1));
     }
 }
