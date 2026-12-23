@@ -98,7 +98,7 @@ All columns except `seen_price` are `NOT NULL`. The 50-line limit is enforced by
 - `order_lines`: primary key `(order_id, line_number 1..50)`, FK `orders`, `uk_order_lines_item (order_id, item_type, item_id)`; the item reference (`PRODUCT` only, no FK to `products`), name, generic name, sale unit, `require_validation`, `quantity 1..99`, `selling_price > 0`, `mrp`, `unit_price > 0`, `unit_saving >= 0` with `unit_price + unit_saving = selling_price`, the Discount columns all null or all set, and `line_total = unit_price * quantity`.
 - `outbox_events`: `id` primary key, `event_type` (`ORDER_PLACED` only), `order_id` FK `orders`, `created_at`, `uk_outbox_events_order (order_id, event_type)`.
 
-No raw binding cookie value or plain guest password is stored. `OrderMigrationIT` proves the empty and upgrade paths, a no-op rerun and every constraint.
+No raw binding cookie value or plain guest password is stored. `ChangelogMigrationIT` proves the empty and upgrade paths and a no-op rerun, `OrderMigrationIT` every constraint.
 
 ## Ticket 26 notification deliveries (026)
 
@@ -108,11 +108,11 @@ No raw binding cookie value or plain guest password is stored. `OrderMigrationIT
 - `ck_notification_deliveries_shape` ties columns to state: `PENDING` has a due time and no lease; `SENDING` a lease, no due time and at least one attempt; `SENT` no outcome; `FAILED` an outcome; `UNKNOWN` only `PROVIDER_UNKNOWN` or `INTERRUPTED`; terminal states have neither due time nor lease.
 - Partial indexes `ix_notification_deliveries_due (next_attempt_at) WHERE state = 'PENDING'` and `ix_notification_deliveries_lease (claimed_until) WHERE state = 'SENDING'` serve the claim and lease recovery.
 
-No recipient, message text or rendered payload is stored. `OrderNotificationMigrationIT` proves the empty and upgrade paths and the constraints.
+No recipient, message text or rendered payload is stored. `ChangelogMigrationIT` proves the empty path, `ApplicationUpgradeMigrationIT` the upgrade and `OrderMigrationIT` the constraints.
 
 ## Ticket 30 guest credential version (027)
 
-`027-guest-order-credential-version` (raw SQL, after `026`) adds `orders.guest_credential_version INTEGER NOT NULL DEFAULT 1` with `ck_orders_guest_credential_version CHECK (guest_credential_version >= 1)`. Existing Orders get `1`. A guest access token carries the version and the read requires it, so a future regeneration (Ticket 45) revokes derived access by incrementing it. No index: lookups use `uk_orders_tracking`, reads the primary key. `GuestOrderCredentialMigrationIT` proves the upgrade and a no-op rerun.
+`027-guest-order-credential-version` (raw SQL, after `026`) adds `orders.guest_credential_version INTEGER NOT NULL DEFAULT 1` with `ck_orders_guest_credential_version CHECK (guest_credential_version >= 1)`. Existing Orders get `1`. A guest access token carries the version and the read requires it, so a future regeneration (Ticket 45) revokes derived access by incrementing it. No index: lookups use `uk_orders_tracking`, reads the primary key. `ChangelogMigrationIT` proves the upgrade and a no-op rerun.
 
 ## Ticket 34 Order confirmation (034)
 
@@ -122,11 +122,11 @@ No recipient, message text or rendered payload is stored. `OrderNotificationMigr
 - `outbox_events`: `ck_outbox_events_type` widened to `ORDER_PLACED`, `ORDER_CONFIRMED`; the existing `uk_outbox_events_order (order_id, event_type)` makes at most one confirmation intent per Order a database fact.
 - `order_status_changes`: one audit row per transition. `id` UUID primary key; `order_id` FK `orders`; `from_status`, `to_status` (`ck_order_status_changes_transition`: only `PLACED` to `CONFIRMED`; later tickets widen it); `order_version` (the version after the change, `> 0`, `uk_order_status_changes_version (order_id, order_version)`); `actor_user_id` FK `users` `ON DELETE SET NULL`; `occurred_at`; `request_id VARCHAR(64)`. No note or reason column.
 
-`OrderConfirmationMigrationIT` proves the empty and upgrade paths, a no-op rerun and every constraint.
+`ChangelogMigrationIT` proves the empty and upgrade paths and a no-op rerun, `OrderMigrationIT` every constraint.
 
 ## Ticket 44 guest Order lookup (044)
 
-`044-guest-order-lookup` (raw SQL, after `034-order-confirmation`) adds one partial index, `ix_orders_guest_mobile ON orders (mobile, placed_at, id) WHERE customer_user_id IS NULL`, so a mobile-filtered guest page is index-ordered as guest Orders grow. No column or constraint changes and no row is touched; the Tracking Number filter uses `uk_orders_tracking`. `GuestOrderSearchMigrationIT` proves the empty and 034-upgrade paths.
+`044-guest-order-lookup` (raw SQL, after `034-order-confirmation`) adds one partial index, `ix_orders_guest_mobile ON orders (mobile, placed_at, id) WHERE customer_user_id IS NULL`, so a mobile-filtered guest page is index-ordered as guest Orders grow. No column or constraint changes and no row is touched; the Tracking Number filter uses `uk_orders_tracking`. `ChangelogMigrationIT` proves the empty and upgrade paths, `OrderMigrationIT` the index.
 
 ## Ticket 45 guest password regeneration (045)
 
@@ -149,7 +149,7 @@ Ticket 40, changeset `040-dispatch` (appended after `054-environment-identity`):
 - `ck_order_status_changes_transition` adds `CONFIRMED -> READY_FOR_DELIVERY`, `READY_FOR_DELIVERY -> OUT_FOR_DELIVERY` and `READY_FOR_DELIVERY -> CANCELLED`; `ck_outbox_events_type` adds `ORDER_OUT_FOR_DELIVERY`.
 - New table `order_assignments` (Order; delivery person and actor `ON DELETE SET NULL`; `order_version > 0`, time, request id, unique per Order and version).
 
-Changeset `041-delivery-outcomes` (Ticket 41, after `040-dispatch`): widens `ck_orders_status`, `ck_orders_assignee` and `ck_orders_dispatch` to `FAILED_DELIVERY`, `DELIVERED`, `RETURNED` (assignee and dispatched snapshot required); adds `order_status_changes.note VARCHAR(500)` with `ck_order_status_changes_note` (required exactly for `FAILED_DELIVERY`, never blank); widens `ck_order_status_changes_transition` to Ticket 40's six pairs plus Out→Delivered, Out→Failed, Failed→Out, Failed→Returned; widens `ck_outbox_events_type`; replaces the `uk_outbox_events_order` constraint by a partial unique index excluding `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED`, and adds `ix_outbox_events_order (order_id)`. Covered by `DeliveryOutcomeMigrationIT`.
+Changeset `041-delivery-outcomes` (Ticket 41, after `040-dispatch`): widens `ck_orders_status`, `ck_orders_assignee` and `ck_orders_dispatch` to `FAILED_DELIVERY`, `DELIVERED`, `RETURNED` (assignee and dispatched snapshot required); adds `order_status_changes.note VARCHAR(500)` with `ck_order_status_changes_note` (required exactly for `FAILED_DELIVERY`, never blank); widens `ck_order_status_changes_transition` to Ticket 40's six pairs plus Out→Delivered, Out→Failed, Failed→Out, Failed→Returned; widens `ck_outbox_events_type`; replaces the `uk_outbox_events_order` constraint by a partial unique index excluding `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED`, and adds `ix_outbox_events_order (order_id)`. Covered by `ChangelogMigrationIT` and `OrderMigrationIT`.
 
 Ticket 52, changeset `052-notification-follow-up` (appended after `041-delivery-outcomes`):
 
@@ -175,7 +175,7 @@ Ticket 39 changeset `039-order-revisions` (appended after `035-refund-requests`;
 - `order_revision_lines` (the full line snapshot of each revision: previous and new quantity, `line_total`), keyed by Order, revision and line, referencing both its revision and the stored `order_lines` row.
 - `ck_outbox_events_type` widened with `ORDER_REVISED`, so it lists twelve types with Ticket 35's three `REFUND_*` kept; `uk_outbox_events_order` is recreated as a partial unique index that also excludes `ORDER_REVISED` (beside `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERY_FAILED` and the three `REFUND_*` types), so an Order may hold many revision notices.
 
-Covered by `OrderRevisionMigrationIT`.
+Covered by `ChangelogMigrationIT` and `OrderMigrationIT`.
 
 Ticket 36: changeset `036-refund-records` (appended last, after `039-order-revisions`, because development databases may already hold 039; `splitStatements: true`). It rebuilds `ck_refund_requests_state` (adds `COMPLETED`) and `ck_refund_requests_decision` (the decision columns are required for `APPROVED` and `COMPLETED`, so an approval stays on a completed request), adds `ix_refund_requests_approved (decided_at, order_id) WHERE state = 'APPROVED'` for the Refunds to send queue, and creates the insert-only `refunds` table: `id`, `order_id`, `refund_request_id` (unique, `uk_refunds_request`), `amount` (`ck_refunds_amount`, scale 2), `refunded_on` (DATE, the money date), `reference` (`ck_refunds_reference`, 1 to 100 units), `note` (`ck_refunds_note`, null or 1 to 500), `recorded_by_user_id` (`ON DELETE SET NULL`), `recorded_at`, `order_version` (`ck_refunds_version`) and `request_id`; plus `ix_refunds_order`. It rebuilds `ck_outbox_events_type` (thirteen types: Ticket 39's `ORDER_REVISED` kept, `REFUND_COMPLETED` added), `ck_outbox_events_refund` (the link is required exactly for the four `REFUND_*` types) and `uk_outbox_events_order` (also excludes `ORDER_REVISED` and `REFUND_COMPLETED`). No backfill: R = 0 for every existing Order. Additive; rollback is a forward fix. Covered by `RefundRecordMigrationIT`.
 
@@ -186,7 +186,7 @@ Ticket 43 changeset `043-cancellation-requests` (appended last, after `036-refun
 - `ck_order_status_changes_transition` is dropped and re-added widened by `OUT_FOR_DELIVERY` to `RETURNED` only (staff Returned from Out when a request exists); the Ticket 41 list is otherwise unchanged.
 - No `orders`, money, line, review, assignment or `outbox_events` column or type changes, and no backfill.
 
-Additive; rollback is a forward fix. Covered by `CancellationRequestMigrationIT`, `RefundMigrationIT`, `CodCollectionMigrationIT` and `DeliveryOutcomeMigrationIT`.
+Additive; rollback is a forward fix. Covered by `ChangelogMigrationIT` and `OrderMigrationIT`.
 
 Ticket 46 changeset `046-account-closure-requested-at` (appended last, after `043-cancellation-requests`; `splitStatements: true`):
 

@@ -390,7 +390,7 @@ Invariants:
 - **Transactions and locks:** pricing reads Products and Discounts in one read-only `REPEATABLE_READ` snapshot; the write is `READ_COMMITTED`. An account placement locks `users` first, then reads `cart_lines` and `saved_addresses`, inserts `orders`, `order_lines` and `outbox_events`, and deletes the User's `cart_lines`. A guest placement takes no row lock; the unique indexes settle a race.
 - **Retention:** account Orders reference `users` without cascade; closure erasure belongs to Ticket 47.
 
-`OrderMigrationIT` proves the fresh and upgrade paths, a no-op rerun and every constraint.
+`ChangelogMigrationIT` proves the fresh and upgrade paths and a no-op rerun, `OrderMigrationIT` every constraint.
 
 ## Ticket 26 notification deliveries
 
