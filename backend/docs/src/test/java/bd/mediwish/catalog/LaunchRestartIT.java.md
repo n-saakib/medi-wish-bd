@@ -12,3 +12,7 @@ Ticket 56 IT-56-01 (AC3; tags `integration`, `regression`, `recovery`): one rest
 6. **Drained.** The test's own loop calls `NotificationTestApi.runOnce` at advancing times until `openWork()` is zero (a pass fans out at most `batch-size` events and sends at most `batch-size` deliveries, so more than one pass is needed). Every delivery is `SENT`, the provider calls carry each stored dedupe key exactly once (read from `ControlledNotificationProviders.calls()`, never `drain()`, which clears the record), and one extra pass sends nothing.
 
 Not covered here: provider-failure, disconnect and concurrency cases, which stay in the `*RecoveryIT` and `*ConcurrencyIT` files of their tickets.
+
+## Broken-rule proof
+
+2026-12-23, `ticket-56-launch-verify` at `9e25c9b8`, cluster 55433, run-owned role dropped afterwards. Temporary test-side mutation: the post-restart assertion `assertThat(deliveryRows()).as("the restart sent nothing").isZero()` (line 160) was changed to `.isEqualTo(1L)`. `.\mvnw.cmd -o verify "-Dit.test=LaunchRestartIT" "-Dtest=NONE" ...` failed as intended: `LaunchRestartIT.aRestartKeepsEveryStageAndEveryOrderFinishes:160 [the restart sent nothing] expected: 1L but was: 0L` (1 run, 1 failure). The file was restored with `git checkout`; `git diff` was empty.

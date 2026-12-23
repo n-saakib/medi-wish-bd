@@ -15,3 +15,7 @@ Actuator contributes `/actuator/health`, `/actuator/health/**` (only the livenes
 **Deviation from the plan:** the plan asked for one anonymous request per non-public row and one oversized body on one representative command. The class also asks every non-public row as the actor one level below (`403`) and sends the oversized body to every limited row, because the table already holds each row's level and limit position.
 
 A new route fails IT-56-02a until it has a row; the row's level and limit position are then proven by IT-56-02b and IT-56-02c. Unknown-field refusal is not a global rule and is not asserted. Multipart and no-body routes carry no JSON limit; the reason is the `Body` value.
+
+## Broken-rule proof
+
+2026-12-23, `ticket-56-launch-verify` at `9e25c9b8`, cluster 55433, run-owned role dropped afterwards. Temporary test-side mutation: the inventory row `GET /api/staff/me` was given the wrong level (`Level.MODERATOR` -> `Level.ADMIN`). `.\mvnw.cmd -o verify "-Dit.test=ReleaseRouteInventoryIT#accessLevelsAreEnforced" "-Dtest=NONE" ...` failed as intended in IT-56-02b: `ReleaseRouteInventoryIT.accessLevelsAreEnforced:290 expected: 403 but was: 200` (the Moderator, one level below the wrongly named Admin row, was let in). The file was restored with `git checkout`; `git diff` was empty.

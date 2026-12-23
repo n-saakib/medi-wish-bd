@@ -1327,4 +1327,4 @@ Written before the implementation (test-first); **T4 has landed and these pass**
 | IT-56-02 route inventory, access levels and body limit | [`ReleaseRouteInventoryIT.java.md`](src/test/java/bd/mediwish/catalog/ReleaseRouteInventoryIT.java.md) |
 | Test support | [`NotificationTestApi.java.md`](src/test/java/bd/mediwish/catalog/NotificationTestApi.java.md) (`openWork()` is package-private) |
 
-No product code, route, error code or log statement changed.
+No product code, route, error code or log statement changed. Each of the two ITs was shown able to fail by one temporary test-side mutation on 2026-12-23 (see the "Broken-rule proof" section of each mirror and the [frontend Ticket 56 page](../../frontend/docs/ticket-56-e2e.md)).

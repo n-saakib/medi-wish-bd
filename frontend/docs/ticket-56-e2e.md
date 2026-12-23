@@ -52,3 +52,17 @@ Round-5 re-run, 2026-12-23, branch `ticket-56-launch-verify` on base `c7d1ad53` 
 - Edge was not re-run after the round-5 edits; its earlier result (`--grep "E2E-56-01|E2E-56-02|A-56-01"`, 8 passed on the previous revision of the specs) predates them.
 - X-56-01 can fail: with `k.password` temporarily written to the console before the E2E-56-02 gate, the gate failed with "a secret appears in a URL, title, storage or the console" (Chrome, `--grep "E2E-56-02"`; earlier run, before the gate read all contexts' pages and polled first); the line was removed and the spec restored.
 - No product defect found.
+
+## Broken-rule proofs
+
+2026-12-23, branch `ticket-56-launch-verify` at `9e25c9b8`, cluster 55433 under the machine lock, run-owned database role dropped afterwards. Each new Ticket 56 test was run once against one temporary test-side mutation (a wrong expectation, fixture row or injected element; no product code) and had to fail for the intended reason; the file was then restored with `git checkout -- <file>` (`git status --short` and `git diff` empty after each). The Maven and browser runs stopped at the mutated assertion; none of the failures is a timeout or an environment block.
+
+| Test | Mutation (temporary) | Observed failure | Restored |
+| --- | --- | --- | --- |
+| U-56-01 | `releaseBaseline.json`: story 1's `E2E-25-01` renamed to the invented `E2E-25-99` | "points every test at an existing, non-demo file that has a case title naming its id": `E2E-25-99 appears in frontend/tests/browser/checkoutPages.spec.ts: expected false to be true` (1 failed, 6 passed) | yes |
+| E2E-56-01 | `launchJourney.spec.ts:411` expected guest Order total `95.25` -> `95.26` | failed at the placement-total assertion (line 411, inside the step opening at line 401); 0 passed, 1 failed | yes |
+| E2E-56-02 | `launchJourney.spec.ts:640` "no code field on registration" `toHaveCount(0)` -> `toHaveCount(1)` | failed at line 640 (inside the step opening at line 632); 0 passed, 1 failed | yes |
+| E2E-56-04 | `launchJourney.spec.ts:876` expected Bangla dialog title built with `tn + 'X'` | failed at the dialog-title assertion (line 877, inside the step opening at line 864); 0 passed, 1 failed | yes |
+| A-56-01 | `launchA11y.spec.ts` guest tracking page (`en`): a 20 x 20 px `button` injected into `main` through `page.evaluate` before `expectTargetSizes` | `expectTargets` failed on the target height (`cartSupport.ts:575`, below 44 px); 0 passed, 1 failed | yes |
+
+Chrome runs: `node tools/browser-test.ts --project=chrome <file> --grep <id>` (for A-56-01 `--grep "guest tracking page \(en\)"`); the unit run: `npx vitest run --project unit tests/releaseBaseline.test.ts`. The backend proofs are recorded in the [backend index](../../backend/docs/index.md#ticket-56-launch-journeys-and-failure-recovery-backend-tests). The X-56-01 proof is in the verification record above.
