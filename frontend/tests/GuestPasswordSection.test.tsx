@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../src/lib/api';
 import { GuestPasswordSection } from '../src/staffOrders/GuestPasswordSection';
 import { apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
@@ -154,7 +155,7 @@ describe('Guest password section (Ticket 45)', () => {
   });
 
   it.each([
-    ['a lost answer', () => Promise.reject(new TypeError('network'))],
+    ['a lost answer', () => Promise.reject(new ApiError('REQUEST_FAILED', 0))],
     ['a 500', () => apiErrorResponse(500, 'INTERNAL_ERROR')],
     ['an unreadable answer', () => Response.json({})],
   ])('keeps the dialog after %s and retries with the same command id', async (_, fail) => {

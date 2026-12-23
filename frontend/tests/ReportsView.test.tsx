@@ -752,6 +752,11 @@ describe('U-51-F2 Download CSV', () => {
     expect(download().disabled).toBe(true);
     await advance(2 * interval + 1000);
     expect(calls).toHaveLength(2);
+    // Returning to the tab does not start the polling again.
+    await changeVisibility('hidden');
+    await changeVisibility('visible');
+    await advance(interval);
+    expect(calls).toHaveLength(2);
     expect(files.saveFile).not.toHaveBeenCalled();
   });
 

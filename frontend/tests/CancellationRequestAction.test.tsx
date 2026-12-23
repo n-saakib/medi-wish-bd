@@ -286,13 +286,16 @@ describe('Cancellation request card and coordination notes (Ticket 43 U-F2, U-F3
   });
 
   it.each([
-    ['a 409 with another user\'s note last', () => requested(adminUser.username, [entry('Hold it', 'mod.other')]), 'This order changed after you opened it.'],
-    ['a 409 with another note last', () => requested(adminUser.username, [entry('Else')]), 'This order changed after you opened it.'],
-    ['a 409 with this user\'s note followed by another user\'s', () => requested(adminUser.username, [entry('Hold it'), entry('Else', 'mod.other')]),
-      'Your note went through.'],
-  ])('reloads once after %s', async (_, reloaded, copy) => {
+    ['a lost answer showing this user\'s new note', 'LOST', () => requested(adminUser.username, [entry('Hold it')]), 'Your note went through.'],
+    ['a 409 with another user\'s note last', 'STALE', () => requested(adminUser.username, [entry('Hold it', 'mod.other')]),
+      'This order changed after you opened it.'],
+    ['a 409 with another note last', 'STALE', () => requested(adminUser.username, [entry('Else')]), 'This order changed after you opened it.'],
+    ['a 409 with this user\'s note followed by another user\'s', 'STALE',
+      () => requested(adminUser.username, [entry('Hold it'), entry('Else', 'mod.other')]), 'Your note went through.'],
+  ])('reloads once after %s', async (_, kind, reloaded, copy) => {
     let reads = 0;
-    const { view, requests } = await mount(() => Response.json(reads++ === 0 ? requested() : reloaded()), () => apiErrorResponse(409, 'STALE_UPDATE'));
+    const { view, requests } = await mount(() => Response.json(reads++ === 0 ? requested() : reloaded()),
+      () => { if (kind === 'LOST') throw new TypeError('offline'); return apiErrorResponse(409, 'STALE_UPDATE'); });
     await click(button(card(view)!, 'Add coordination note')!);
     await type(field(view), 'Hold it');
     await click(button(openDialog(view), 'Save note')!);

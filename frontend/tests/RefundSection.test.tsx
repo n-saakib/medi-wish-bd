@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../src/lib/api';
 import { formatDateTime } from '../src/lib/dateTime';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
 import {
@@ -369,14 +370,17 @@ describe('Review refund dialog (Ticket 35 U-F4)', () => {
     expect(requests.map((sent) => sent.method)).toEqual(['GET', 'POST']);
   });
 
-  it('keeps the dialog when the lost answer\'s reload shows the same version', async () => {
-    const { view, requests } = await mount(server(pending(), lost, () => pending()));
+  it.each([
+    ['lost answer', () => Promise.reject(new ApiError('REQUEST_FAILED', 0)), 'The request could not be completed.'],
+    ['unreadable answer', () => Response.json({}), 'The service returned an invalid response.'],
+  ])('keeps the dialog when the %s\'s reload shows the same version', async (_, answer, message) => {
+    const { view, requests } = await mount(server(pending(), answer, () => pending()));
     const dialog = await openReview(view);
     await choose(dialog, 'Reject');
     await type(reasonField(dialog), 'Seal intact.');
     await click(primary(dialog));
     expect(openDialog(view)).toBe(dialog);
-    expect(alerts(dialog)).toEqual(['The request could not be completed.']);
+    expect(alerts(dialog)).toEqual([message]);
     expect(requests.map((sent) => sent.method)).toEqual(['GET', 'POST', 'GET']);
     expect(primary(dialog).disabled).toBe(false);
   });

@@ -115,14 +115,20 @@ describe('Order placed view (U-F11)', () => {
 });
 
 describe('My orders link (Ticket 33 U-F4)', () => {
-  it('links an account new Order to My orders beside Continue shopping, the only primary', async () => {
-    await mount({ kind: 'placed', order, guestPassword: null, passwordEmail: false }, false);
+  it.each<[string, PlacementResult]>([
+    ['new', { kind: 'placed', order, guestPassword: null, passwordEmail: false }],
+    ['replay', { kind: 'replayed', order }],
+    ['conflict', { kind: 'conflict', trackingNumber: 'MW-AAAA-BBBB' }],
+  ])('links an account %s Order to My orders beside Continue shopping, the only primary', async (kind, result) => {
+    await mount(result, false);
     expect(myOrders().map((link) => [link.getAttribute('href'), link.className])).toEqual([['/account/orders', 'btn btn-secondary']]);
     expect([...container.querySelectorAll('.btn-primary')].map((link) => link.textContent)).toEqual(['Continue shopping']);
-    // A new account Order has no password to show.
+    // An account Order has no password to show, and the support and emptied-cart wording is for guests only.
     expect(container.querySelectorAll('.secret-value')).toHaveLength(1);
     expect(text()).not.toContain('shown only once');
-    expect(text()).not.toContain('already placed');
+    expect(text().includes('already placed')).toBe(kind !== 'new');
+    expect(text()).not.toContain('Contact Medi Wish support');
+    expect(text()).not.toContain('Your cart was emptied.');
   });
 });
 
@@ -242,6 +248,8 @@ describe('Email it to me (Ticket 32 D11)', () => {
 
   it.each([
     ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a 5xx', () => apiErrorResponse(503, 'UNAVAILABLE')],
+    ['an unreadable answer', () => Response.json({ commandId: 'other', outcome: 'SENT', replayed: false, extra: 1 })],
   ] as [string, SendAnswer][])('treats %s as uncertain: Try again sends the same command id', async (_, first) => {
     await mountEmail((body) => (sends.length === 1 ? first(body) : outcome(body.commandId, 'SENT', true)));
     await press('Email it to me');
@@ -252,10 +260,8 @@ describe('Email it to me (Ticket 32 D11)', () => {
     expect(alertText()).toEqual([['status', 'We emailed your Tracking Number and password to the address you gave.']]);
   });
 
-  it.each([
-    [409, 'PASSWORD_EMAIL_UNAVAILABLE'],
-  ])('ends the offer on %i %s with the unavailable alert and no button', async (status, code) => {
-    await mountEmail(() => apiErrorResponse(status, code));
+  it('ends the offer on 409 PASSWORD_EMAIL_UNAVAILABLE with the unavailable alert and no button', async () => {
+    await mountEmail(() => apiErrorResponse(409, 'PASSWORD_EMAIL_UNAVAILABLE'));
     await press('Email it to me');
     expect(alertText()).toEqual([['status', "Email isn't available for this order now. Copy your password before leaving."]]);
     expect(container.querySelectorAll('.secret button')).toHaveLength(2);

@@ -352,10 +352,14 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
   });
 
   it('after a lost answer says it went through for this user\'s active entry at a higher version, else stale', async () => {
-    for (const [reloaded, copy] of [[() => withCollections([entry()]), wentThrough],
-      [() => withCollections([entry({ actor: 'mod.one' })]), stale],
-      [() => withCollections([voidedEntry({ voidedBy: adminUser.username })]), stale]] as const) {
-      const { view } = await mount(server(delivered, () => Promise.reject(new ApiError('NETWORK', 0)), reloaded));
+    const lost = () => Promise.reject(new ApiError('NETWORK', 0));
+    for (const [answer, reloaded, copy] of [[lost, () => withCollections([entry()]), wentThrough],
+      [lost, () => withCollections([entry({ actor: 'mod.one' })]), stale],
+      [lost, () => withCollections([voidedEntry({ voidedBy: adminUser.username })]), stale],
+      // A server failure and an unreadable answer may hide a committed record too.
+      [() => apiErrorResponse(500, 'INTERNAL_ERROR'), () => withCollections([entry()]), wentThrough],
+      [() => Response.json({}), () => withCollections([entry()]), wentThrough]] as const) {
+      const { view } = await mount(server(delivered, answer, reloaded));
       await submit(await openRecord(view), 'Record collection');
       expect(openDialog(view)).toBeNull();
       expect(requiredElement(view, '[role="alert"]').textContent).toBe(copy);
@@ -459,6 +463,9 @@ describe('Void collection (Ticket 42 U-F3)', () => {
     expect(send.disabled).toBe(true);
     await act(async () => { send.click(); });
     expect(commands(requests)).toHaveLength(1);
+    // A browser may close the dialog without a cancel event while the answer is held.
+    await act(async () => dialog.close());
+    expect(dialog.open).toBe(true);
     await act(async () => pending.reject(new ApiError('NETWORK', 0)));
     await settle();
     expect(alerts(dialog)).toEqual(['The request could not be completed.']);

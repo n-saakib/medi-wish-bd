@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import messages from '../messages/en.json';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
 import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
+import { ApiError } from '../src/lib/api';
 import {
   createSessionSource, renderWithSession, requiredElement, settle, SignOutProbe, startSignOut, unmountAll,
 } from './renderWithSession';
@@ -170,18 +171,20 @@ describe('Staff Order details (U-F3)', () => {
   });
 
   it.each([
-    ['went through when this user confirmed', () => confirmedBy(adminUser.username), 'Your confirmation went through.', ['Mark ready for delivery', 'Reduce or remove', 'Cancel order']],
-    ['changed when another user confirmed', () => confirmedBy('mod.one'), 'This order changed after you opened it. The latest version is shown.',
-      ['Mark ready for delivery', 'Reduce or remove', 'Cancel order']],
-  ])('reloads once after a lost answer and says it %s', async (_, reloaded, copy, controls) => {
+    ['a lost answer', 'went through when this user confirmed', () => Promise.reject(new TypeError('network')),
+      () => confirmedBy(adminUser.username), 'Your confirmation went through.'],
+    ['a lost answer', 'changed when another user confirmed', () => Promise.reject(new ApiError('REQUEST_FAILED', 0)),
+      () => confirmedBy('mod.one'), 'This order changed after you opened it. The latest version is shown.'],
+    ['an unreadable answer', 'went through when this user confirmed', () => Response.json({}),
+      () => confirmedBy(adminUser.username), 'Your confirmation went through.'],
+  ])('reloads once after %s and says it %s', async (_, __, answer, reloaded, copy) => {
     let reads = 0;
-    const { view, requests } = await mount(order.id, server(
-      () => Response.json(++reads === 1 ? order : reloaded()), () => Promise.reject(new TypeError('network'))));
+    const { view, requests } = await mount(order.id, server(() => Response.json(++reads === 1 ? order : reloaded()), answer));
     await confirm(view);
     expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET']);
     expect(requiredElement(view, '[role="alert"]').textContent).toBe(copy);
     expect(view.textContent).not.toContain('Order confirmed.');
-    expect(buttons(view)).toEqual(controls);
+    expect(buttons(view)).toEqual(['Mark ready for delivery', 'Reduce or remove', 'Cancel order']);
     expect(view.querySelector('dialog[open]')).toBeNull();
   });
 
@@ -243,7 +246,7 @@ describe('Review state on the Order details (Ticket 37 U-F5)', () => {
   const card = (view: HTMLElement) => view.querySelector('#manual-review-heading');
   const chips = (view: HTMLElement) => [...view.querySelectorAll('.page-head .chip')].map((chip) => [chip.textContent, chip.className]);
 
-  it('offers the Manual review card for a pending Confirmed Order: true', async () => {
+  it('offers the Manual review card for a pending Confirmed Order', async () => {
     const { view } = await mount(order.id, server(() => Response.json({ ...confirmedBy('mod.one'), review: 'PENDING' }),
       () => Response.json({})));
     expect(card(view)).not.toBeNull();
@@ -482,10 +485,13 @@ describe('Cancel order on the Order details (Ticket 38 U-F6)', () => {
     expect([...again.view.querySelectorAll('details li')].at(-1)?.textContent).toBe('Cancelled · 6 Dec 2026, 6:00 pm · owner.admin');
   });
 
-  it('reloads once after a lost answer and says it went through when this user cancelled', async () => {
+  it.each([
+    ['a 409', () => apiErrorResponse(409, 'STALE_UPDATE')],
+    ['a lost answer', () => { throw new TypeError('offline'); }],
+  ])('reloads once after %s and says it went through when this user cancelled', async (_, refusal) => {
     let reads = 0;
     const { view, requests } = await mount(order.id, serveCancel(() => Response.json(++reads === 1 ? order
-      : cancelledBy(entry('CANCELLED', adminUser.username, 'Out of stock'), order)), () => { throw new TypeError('offline'); }));
+      : cancelledBy(entry('CANCELLED', adminUser.username, 'Out of stock'), order)), refusal));
     await click(cancelAction(view));
     await type(reasonField(view), 'Out of stock');
     await click(button(openDialog(view), 'Cancel order'));

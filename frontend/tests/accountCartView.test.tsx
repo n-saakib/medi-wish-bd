@@ -6,6 +6,7 @@ import { AccountCartSync } from '../src/cart/AccountCartSync';
 import { AddToCartButton } from '../src/cart/AddToCartButton';
 import { AddToCartForm } from '../src/cart/AddToCartForm';
 import { readAccountCart, resetAccountCart } from '../src/cart/accountCartStore';
+import { CartLink } from '../src/cart/CartLink';
 import { CartView } from '../src/cart/CartView';
 import type { ApiFetch } from '../src/lib/api';
 import { addToCart, readMergeId, resetCartForTests } from '../src/cart/cartStore';
@@ -106,6 +107,17 @@ describe('signed-in cards, form and header (T24 U-F29–U-F31)', () => {
     const add = button('Add Napa to cart');
     expect(add.disabled).toBe(true);
     expect(add.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('T24 U-F31 the header counts the account cart, 0 until it has loaded', async () => {
+    const held = deferred<Response>();
+    server.intercept = () => held.promise;
+    await mount(createElement(CartLink));
+    const link = requiredElement(container, 'a.cart-link');
+    expect(link.getAttribute('aria-label')).toBe('Cart, 0 Products');
+    held.resolve(server.answer('GET', '/api/user/me/cart', undefined));
+    await settle();
+    expect(link.getAttribute('aria-label')).toBe('Cart, 1 Product');
   });
 
   it('T24 U-F30 the Product page form waits while loading and caps an add at 99', async () => {

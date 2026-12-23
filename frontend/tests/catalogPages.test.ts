@@ -618,10 +618,10 @@ describe('catalog lists', () => {
   });
 
   it('distinguishes an empty catalog from no filter matches and retries a failed read', async () => {
-    let fail = false;
+    let fail: { code: string; status: number } | null = null;
     const reply: Reply = (path, init) => {
       if (path.startsWith('/api/staff/products?')) return fail
-        ? Response.json({ code: 'REQUEST_FAILED' }, { status: 500 })
+        ? Response.json({ code: fail.code }, { status: fail.status })
         : Response.json({ items: [], page: 0, size: 20, totalItems: 0 });
       return fixture()(path, init);
     };
@@ -631,12 +631,15 @@ describe('catalog lists', () => {
     setInputValue(page, '#product-search', 'missing');
     await submitForm(page);
     expect(page.textContent).toContain('No products match these filters.');
-    fail = true;
-    await act(async () => requiredElement<HTMLFormElement>(page, 'form').dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true })));
+    fail = { code: 'REQUEST_FAILED', status: 500 };
+    await submitForm(page);
     await settle();
     expect(page.textContent).toContain('The request could not be completed.');
-    fail = false;
+    fail = { code: 'ACCESS_DENIED', status: 403 };
+    await submitForm(page);
+    await settle();
+    expect(page.textContent).toContain('You don’t have permission to do that.');
+    fail = null;
     await act(async () => [...page.querySelectorAll('button')].find((button) => button.textContent === 'Try again')!.click());
     await settle();
     expect(page.textContent).toContain('No products match these filters.');

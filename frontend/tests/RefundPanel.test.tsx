@@ -229,8 +229,11 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
     expect(dialogOf(view)).toBeNull();
   });
 
-  it('treats a 200 with the same state but another reason as stale', async () => {
-    const other = withPayment({ refund: refund({ reason: 'Somebody else wrote this' }) });
+  it.each([
+    ['the same state but another reason', refund({ reason: 'Somebody else wrote this' }), 'Your reason: Somebody else wrote this'],
+    ['the same reason but an answered request', refund({ state: 'APPROVED', amount: '71.25' }), 'Your reason: Box arrived damaged'],
+  ])('treats a 200 with %s as stale', async (_, answered, line) => {
+    const other = withPayment({ refund: answered });
     const { view } = await mount(mayAsk, () => Response.json(other));
     const dialog = await open(view);
     await type(reasonField(dialog), 'Box arrived damaged');
@@ -238,13 +241,13 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
     expect(dialogOf(view)).toBeNull();
     expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
     expect([...(section(view) as HTMLElement).querySelectorAll('p.review-reason')].map((line) => line.textContent))
-      .toEqual(['Your reason: Somebody else wrote this']);
+      .toEqual([line]);
     expect(view.textContent).not.toContain('Refund request sent.');
   });
 
-  it.each([[404, 'NOT_FOUND']])('rereads the Order after a %i and shows the stale alert', async (status, code) => {
+  it('rereads the Order after a 404 and shows the stale alert', async () => {
     const reloaded = withPayment({ refund: refund({ reason: 'Placed from another tab' }) });
-    const { view, requests } = await mount(mayAsk, () => apiErrorResponse(status, code), () => reloaded);
+    const { view, requests } = await mount(mayAsk, () => apiErrorResponse(404, 'NOT_FOUND'), () => reloaded);
     const dialog = await open(view);
     await type(reasonField(dialog), 'Box arrived damaged');
     await click(button(dialog, 'Submit'));

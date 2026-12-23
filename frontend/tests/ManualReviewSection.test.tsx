@@ -2,6 +2,7 @@
 import { act, createElement } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
+import { ApiError } from '../src/lib/api';
 import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
@@ -224,12 +225,22 @@ describe('Manual review card (Ticket 37 U-F3)', () => {
     expect(card(view)).toBeNull();
   });
 
+  const lost = () => Promise.reject(new TypeError('network'));
+  const noStatus = () => Promise.reject(new ApiError('REQUEST_FAILED', 0));
+  const unreadable = () => Response.json({});
+
   it.each([
-    ['approve', 'went through when the reload shows this user\'s approval', () => approvedBy(adminUser.username), 'Your decision went through.'],
-    ['approve', 'changed when another user approved', () => approvedBy('mod.one'), stale],
-    ['reject', 'changed when this user\'s approval is shown instead', () => approvedBy(adminUser.username), stale],
-  ] as const)('after a lost %s answer, says it %s', async (kind, _, reloaded, copy) => {
-    const { view, requests } = await mount(server(pending, () => Promise.reject(new TypeError('network')), reloaded));
+    ['a lost approve answer', 'went through when the reload shows this user\'s approval', 'approve', lost,
+      () => approvedBy(adminUser.username), 'Your decision went through.'],
+    ['a lost approve answer', 'changed when another user approved', 'approve', lost, () => approvedBy('mod.one'), stale],
+    ['a lost reject answer', 'went through when the reload shows this user\'s rejection', 'reject', lost,
+      () => rejectedBy(adminUser.username), 'Your decision went through.'],
+    ['a lost reject answer', 'changed when this user\'s approval is shown instead', 'reject', noStatus,
+      () => approvedBy(adminUser.username), stale],
+    ['an unreadable approve answer', 'went through when the reload shows this user\'s approval', 'approve', unreadable,
+      () => approvedBy(adminUser.username), 'Your decision went through.'],
+  ] as const)('after %s, says it %s', async (_, __, kind, answer, reloaded, copy) => {
+    const { view, requests } = await mount(server(pending, answer, reloaded));
     await (kind === 'approve' ? approve(view) : reject(view));
     expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET']);
     expect(requiredElement(view, '[role="alert"]').textContent).toBe(copy);

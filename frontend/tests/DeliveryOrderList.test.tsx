@@ -2,6 +2,7 @@
 import { act, createElement, Fragment } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DeliveryOrderList } from '../src/delivery/DeliveryOrderList';
+import { ApiError } from '../src/lib/api';
 import { formatDateTime } from '../src/lib/dateTime';
 import { apiErrorResponse, deferred, deliveryOrderBody, signedInUser } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, SignOutProbe, startSignOut, unmountAll } from './renderWithSession';
@@ -363,9 +364,10 @@ describe('To deliver (Ticket 41 U-F3)', () => {
     expect(view.textContent).toContain('Nothing to deliver.');
   });
 
-  it.each(['Delivered', 'Couldn\'t deliver'])('closes %s on Back or Escape without a request and returns focus to its card button', async (name) => {
-    const { view, requests } = await mount({ READY_FOR_DELIVERY: () => [], OUT_FOR_DELIVERY: () => [outFirst] },
-      undefined, rider, 'out');
+  it.each([['Picked up', 'ready'], ['Delivered', 'out'], ['Couldn\'t deliver', 'out']] as const)(
+    'closes %s on Back or Escape without a request and returns focus to its card button', async (name, tab) => {
+    const { view, requests } = await mount({ READY_FOR_DELIVERY: () => [first], OUT_FOR_DELIVERY: () => [outFirst] },
+      undefined, rider, tab);
     await click(button(cards(view)[0], name));
     await click(button(openDialog(view)!, 'Back'));
     expect(openDialog(view)).toBeNull();
@@ -447,8 +449,12 @@ describe('To deliver (Ticket 41 U-F3)', () => {
         (out: Item[]) => other(out, { ...outFirst, version: 5 }), 'This order changed. Check it and try again.'],
       ['a lost answer once the Order left the list', () => Promise.reject(new TypeError('network')), gone,
         'This order was already updated.'],
-      ['a lost answer with a retry already back out', () => Promise.reject(new TypeError('network')),
+      ['a lost answer with a retry already back out', () => Promise.reject(new ApiError('REQUEST_FAILED', 0)),
         (out: Item[]) => other(out, { ...outFirst, version: 7, previousAttempt: attempt }), 'This order changed. Check it and try again.'],
+      // A server failure and an unreadable answer may hide a committed command too.
+      ['a server failure once the Order left the list', () => apiErrorResponse(500, 'INTERNAL_ERROR'), gone,
+        'This order was already updated.'],
+      ['an unreadable answer once the Order left the list', () => Response.json({}), gone, 'This order was already updated.'],
     ])('tells the outcome politely and sends no second command after %s', async (__, answer, change, copy) => {
       const out = [outFirst];
       const { view, requests } = await mountPaged([], out, () => { change(out); return answer(); }, [], 'out');

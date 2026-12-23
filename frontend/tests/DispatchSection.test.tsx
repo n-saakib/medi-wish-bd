@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../src/lib/api';
 import { formatDateTime } from '../src/lib/dateTime';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
 import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
@@ -166,11 +167,15 @@ describe('Mark ready for delivery (Ticket 40 U-F3)', () => {
       `Ready for delivery · 6 Dec 2026, 4:30 pm · ${adminUser.username} (to rider.one)`]);
   });
 
+  const mine = 'went through when this user marked it ready';
   it.each([
-    ['went through when this user marked it ready', () => readyBy(adminUser.username), 'Your change went through.'],
-    ['changed when another user marked it ready', () => readyBy('mod.one'), stale],
-  ])('reloads once after a lost answer and says it %s', async (_, reloaded, copy) => {
-    const { view, requests } = await mount(server(confirmed, () => Promise.reject(new TypeError('network')), reloaded));
+    ['a lost answer', mine, () => Promise.reject(new TypeError('network')), () => readyBy(adminUser.username), 'Your change went through.'],
+    ['a lost answer', 'changed when another user marked it ready', () => Promise.reject(new ApiError('REQUEST_FAILED', 0)),
+      () => readyBy('mod.one'), stale],
+    ['a server failure', mine, () => apiErrorResponse(500, 'INTERNAL_ERROR'), () => readyBy(adminUser.username), 'Your change went through.'],
+    ['an unreadable answer', mine, () => Response.json({}), () => readyBy(adminUser.username), 'Your change went through.'],
+  ])('reloads once after %s and says it %s', async (_, __, answer, reloaded, copy) => {
+    const { view, requests } = await mount(server(confirmed, answer, reloaded));
     await markReady(view);
     expect(requests.map((request) => request.method)).toEqual(['GET', 'GET', 'POST', 'GET']);
     expect(requiredElement(view, '[role="alert"]').textContent).toBe(copy);

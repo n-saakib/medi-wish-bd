@@ -170,8 +170,10 @@ describe('CartView loading and empty states', () => {
   });
 
   it('U-F35 an empty cart shows the empty state with Start shopping and sends no quote', async () => {
+    const listen = vi.spyOn(document, 'addEventListener');
     await render();
     await advance(1000);
+    expect(listen.mock.calls.filter(([type]) => type === 'visibilitychange'), 'no tab listener re-quotes an empty cart').toEqual([]);
     const heading = container.querySelector('h2');
     expect(heading?.textContent).toBe('Your cart is empty');
     expect(heading?.getAttribute('tabindex')).toBe('-1');

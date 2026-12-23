@@ -79,6 +79,7 @@ describe('UserRoleForm permissions and failures', () => {
   it.each([
     ['self', true, true, 'You can’t change your own role.'],
     ['Super Admin', false, true, 'The Super Admin’s role can’t be changed.'],
+    ['another Admin', false, false, 'Only the Super Admin can change the Admin role.'],
   ])('locks the %s record and shows the appropriate reason', async (_, self, superAdmin, note) => {
     const api = roleApi({ [`/api/admin/users/${detail.id}`]: () => Response.json({ ...detail,
       role: 'ADMIN', self, superAdmin, assignableRoles: [] }) });
