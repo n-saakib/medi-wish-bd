@@ -36,7 +36,7 @@ The feature is built: `/account` has the **Close account** link, `/account/closu
 
 ## Commands
 
-From `frontend/`: `npx tsc --noEmit -p .`, `npx eslint tests`, `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npx vitest run --project unit tests/accountClosureSupport.test.ts`, `npx playwright test --list --grep @t46`. Browser specs run against ports 18115/3115 through the shared harness; the demo needs `MEDI_WISH_DEMO_DIR` set to an absolute path outside the repository. Never run `npm run verify` and Playwright together.
+From `frontend/`: `npx tsc --noEmit -p .`, `npx eslint tests`, `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npx vitest run --project unit tests/accountHelpers.test.ts`, `npx playwright test --list --grep @t46`. Browser specs run against ports 18115/3115 through the shared harness; the demo needs `MEDI_WISH_DEMO_DIR` set to an absolute path outside the repository. Never run `npm run verify` and Playwright together.
 
 ## Verification
 

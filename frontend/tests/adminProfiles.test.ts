@@ -49,13 +49,15 @@ describe('profile summary and page projections', () => {
     ['page -1', { ...page, page: -1 }],
     ['size 0', { ...page, size: 0 }],
     ['size 51', { ...page, size: 51 }],
+    ['a text size', { ...page, size: '20' }],
+    ['no total', { ...page, totalItems: undefined }],
     ['a total below the items', { ...page, totalItems: 0 }],
     ['more items than the size', { ...page, items: Array(21).fill(summary) }],
     ['a malformed item', { ...page, items: [{}] }],
     ['null items', { ...page, items: null }],
-  ])('rejects malformed pages', async (label, body) => {
+  ])('rejects malformed pages: %s', async (_, body) => {
     const { projectProfilePage } = await import('../src/lib/adminProfiles');
-    expect(projectProfilePage(body), label).toBeUndefined();
+    expect(projectProfilePage(body)).toBeUndefined();
   });
 });
 

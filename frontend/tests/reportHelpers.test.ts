@@ -439,6 +439,8 @@ describe('reportsSupport', () => {
       }
       const cases: [string, (body: Record<string, unknown>) => Record<string, unknown>][] = [
         ['a missing key', (body) => { const { refunded, ...rest } = body; void refunded; return rest; }],
+        ['an extra key', (body) => ({ ...body, extra: 1 })],
+        ['keys in another order', (body) => { const { period, ...rest } = body; return { ...rest, period }; }],
         ['a net that is not collected minus refunded', (body) => ({ ...body, netCollections: '39765.01' })],
         ['money at another scale', (body) => ({ ...body, collected: '41905.0' })],
         ['a negative collected', (body) => ({ ...body, collected: '-1.00', netCollections: '-2141.00' })],

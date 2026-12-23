@@ -527,18 +527,10 @@ describe('notificationStatus', () => {
       vi.setSystemTime(0);
     });
 
-    /**
-     * The status route answers queued until `sentAt` (fake ms), then the SMS delivery as `sentState`; returns every read
-     * with its fake time and Authorization header.
-     */
+    /** The status route answers queued until `sentAt` (fake ms), then the SMS delivery as `sentState`. */
     function statusUntil(sentAt: number, sentState: object = sent) {
-      const reads: { at: number; authorization: string }[] = [];
-      vi.stubGlobal('fetch', vi.fn((_url: URL, init: RequestInit) => {
-        reads.push({ at: Date.now(), authorization: (init.headers as Record<string, string>).Authorization });
-        return Promise.resolve(new Response(JSON.stringify(Date.now() >= sentAt ? statusWith([sentState]) : queued),
-          { status: 200 }));
-      }));
-      return reads;
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(
+        JSON.stringify(Date.now() >= sentAt ? statusWith([sentState]) : queued), { status: 200 }))));
     }
 
     it('fails at the deadline, naming only the channel and the states', async () => {

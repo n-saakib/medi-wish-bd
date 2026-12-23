@@ -2,7 +2,7 @@
 
 Source: [`tests/fixtures/deliveryOutcomeContract.json`](../../../tests/fixtures/deliveryOutcomeContract.json)
 
-The plan section 4 examples of Ticket 41 as one JSON file (C1): a delivery item with and without `previousAttempt`, the Delivered and Failed answers (next version), a staff detail whose History carries a failure note and a retry, and the five command bodies of 4.4. Read by the `Contract examples` tests of [`staffOrders.test.ts`](../staffOrders.test.ts.md) and [`deliveryOrders.test.ts`](../deliveryOrders.test.ts.md). All values are synthetic.
+The plan section 4 examples of Ticket 41 as one JSON file (C1): a delivery item with and without `previousAttempt`, the Delivered and Failed answers (next version), and a staff detail whose History carries a failure note and a retry. Read by the `Contract examples` tests of [`staffOrders.test.ts`](../staffOrders.test.ts.md) and [`deliveryOrders.test.ts`](../deliveryOrders.test.ts.md). All values are synthetic.
 
 ## Ticket 42
 

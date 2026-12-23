@@ -184,11 +184,9 @@ describe('guestPasswordEmailSupport', () => {
       await expect(check({ ...sent, outcome: 'UNKNOWN' })).rejects.toThrow();
       await expect(check({ ...sent, replayed: true })).rejects.toThrow();
       await expect(check(sent, { 'cache-control': 'private' })).rejects.toThrow();
-      try {
-        await check({ ...sent, to: email });
-      } catch (error) {
-        expect(String(error)).not.toContain(email);
-      }
+      const error: unknown = await check({ ...sent, to: email }).then(() => undefined, (reason: unknown) => reason);
+      expect(error, 'an unmasked address is refused').toBeInstanceOf(Error);
+      expect(String(error)).not.toContain(email);
     });
 
     it('checks a recorded send body has exactly commandId, trackingNumber and password', () => {

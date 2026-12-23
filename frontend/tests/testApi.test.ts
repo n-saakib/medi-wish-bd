@@ -123,7 +123,7 @@ describe('portShift', () => {
       expect(portShift(value)).toBe(shift);
     });
 
-  it.each(['1001', 'abc'])('refuses %j', (value) => {
+  it.each(['1001', 'abc', '-1', '1.5'])('refuses %j', (value) => {
     expect(() => portShift(value)).toThrow('MEDI_WISH_TEST_PORT_SHIFT must be a whole number from 0 to 1000');
   });
 });
@@ -133,13 +133,13 @@ describe('closureSweepSettings (Ticket 47 D13)', () => {
     expect(closureSweepSettings(value)).toEqual({ APP_CLOSURE_SWEEP_ENABLED: 'false' });
   });
 
-  it.each(['P1DT2H3M4.5S'])(
+  it.each(['P1DT2H3M4.5S', 'PT1S', 'P1D'])(
     'switches the sweep on with the interval %j', (value) => {
       expect(closureSweepSettings(value)).toEqual({ APP_CLOSURE_SWEEP_ENABLED: 'true', APP_CLOSURE_SWEEP_INTERVAL: value });
     });
 
   it.each([
-    'P1DT', '-PT1S', 'PT1S ', `PT${'9'.repeat(60)}S`,
+    'P1DT', 'P0D', '-PT1S', 'PT1S ', `PT${'9'.repeat(60)}S`,
   ])('refuses %j, which is not a positive ISO duration, naming the variable', (value) => {
     expect(() => closureSweepSettings(value)).toThrow(`${closureSweepVariable} must be a positive ISO-8601 duration`);
   });
@@ -533,6 +533,9 @@ describe('the other SQL helpers', () => {
       ['a schema that is not a run schema', 'public', undefined, 'helper needs the schema'],
       ['a run schema with a wrong suffix', 'mw_browser_0123456789AB', undefined, 'helper needs the schema'],
       ['a username with a quote', schema, "x' OR '1'='1", 'helper accepts only synthetic usernames'],
+      ['an upper-case username', schema, 'Name', 'helper accepts only synthetic usernames'],
+      ['a too-short username', schema, 'ab', 'helper accepts only synthetic usernames'],
+      ['a too-long username', schema, 'a'.repeat(51), 'helper accepts only synthetic usernames'],
     ])('refuses %s, naming the helper', (_, value, username, message) => {
       vi.stubEnv(testSchemaVariable, value);
 
