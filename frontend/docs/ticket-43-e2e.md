@@ -14,7 +14,7 @@ Coordinate cancellation after dispatch and record the real outcome. Worktree `wo
 | E2E-43-20 | [`cancellationRequestSmoke.spec.ts`](tests/browser/cancellationRequestSmoke.spec.ts.md) | smoke (Sanity) |
 | E2E-43-21 | [`cancellationRequestA11y.spec.ts`](tests/browser/cancellationRequestA11y.spec.ts.md) | keyboard, labels, announcements, 44 px targets, 375/1280 px |
 | E2E-43-30 | [`cancellationRequestDemo.spec.ts`](tests/browser/cancellationRequestDemo.spec.ts.md) | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-43-01 | [`cancellationRequest.integration.test.ts`](tests/cancellationRequest.integration.test.ts.md) | both halves of the Node failure path |
+| N-43-01 | [`cancellation.integration.test.ts`](tests/cancellation.integration.test.ts.md) | the Moderator's request; the anonymous `401` and the `403`s are now `RouteAccessIT` |
 
 Helpers: [`cancellationRequestSupport.ts`](tests/browser/cancellationRequestSupport.ts.md), unit-checked by [`orderHelpers.test.ts`](tests/orderHelpers.test.ts.md); fixture [`cancellationRequestContract.json`](tests/fixtures/cancellationRequestContract.json.md). Edited for Ticket 43: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md), [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md) and the unit tests [`staffOrdersSupport.test.ts`](tests/staffOrdersSupport.test.ts.md), [`deliveryHelpers.test.ts`](tests/deliveryHelpers.test.ts.md), [`orderHelpers.test.ts`](tests/orderHelpers.test.ts.md). Every spec is tagged `@t43` and a task tag (`@t43-T5` to `@t43-T8`); cross-story tags follow plan section 9.
 

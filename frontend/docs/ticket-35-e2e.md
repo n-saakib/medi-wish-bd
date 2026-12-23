@@ -26,7 +26,7 @@ Submit and review refund obligations without sending money. Worktree `worktrees\
 | E2E-35-20 | [`refundsSmoke.spec.ts`](tests/browser/refundsSmoke.spec.ts.md) | `@t35-T7 @smoke` | smoke (Sanity) |
 | E2E-35-21 | [`refundsA11y.spec.ts`](tests/browser/refundsA11y.spec.ts.md) | `@t35-T7 @a11y @compat` | keyboard, labels, announcements, 44 px targets, 375/1280 px |
 | E2E-35-30 | [`refundsDemo.spec.ts`](tests/browser/refundsDemo.spec.ts.md) | `@t35-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-35-01 | [`refund.integration.test.ts`](tests/refund.integration.test.ts.md) | Vitest `integration` | anonymous `401`, the Customer `404` and `403`; under the harness the account request and approval, the guest request with its CSRF refusal, and the excess request and its withdrawal |
+| N-35-01 | [`refund.integration.test.ts`](tests/refund.integration.test.ts.md) | Vitest `integration` | under the harness the account refund from request to sent, the guest request with its CSRF refusal, and the excess request and its withdrawal; the anonymous `401` and the role refusals are now `RouteAccessIT` |
 
 Helpers: [`refundSupport.ts`](tests/browser/refundSupport.ts.md), unit-checked by [`refundSupport.test.ts`](tests/refundSupport.test.ts.md). Edited for Ticket 35: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (the Refunds tab, `?refund=PENDING`, the refund keys on every staff `payment` with a no-request default), [`codCollectionSupport.ts`](tests/browser/codCollectionSupport.ts.md) (an optional `refund` check) and [`staffOrdersSupport.test.ts`](tests/staffOrdersSupport.test.ts.md).
 

@@ -314,7 +314,7 @@ Runs: flagged, mixed and plain Orders; the Review tab; a Moderator approval surv
 
 ## 10. Node integration test
 
-**N-37-01** (Sanity, failure path), `frontend/tests/manualReview.integration.test.ts`, explicit `120_000` ms timeout (as N-34-01).
+**N-37-01** (Sanity, failure path), now in `frontend/tests/staffOrders.integration.test.ts`, explicit `120_000` ms timeout (as N-34-01). Steps as first written; the anonymous `401` and Customer `403` are now `RouteAccessIT`, and the second-approve `409` is `ManualReviewIT`.
 1. Harness-free: the approve route for a well-formed random Order id without a Bearer → `401 AUTHENTICATION_REQUIRED` (the positive control: before the route exists and is CSRF-exempt, CSRF answers `403`); secondary, a fresh Customer on the same call → `403 ACCESS_DENIED` (passes today through CSRF too, so it is not the control).
 2. Under the harness (`it.skipIf` without `MEDI_WISH_TEST_SCHEMA`): a Moderator (`grantRole`) finds a flagged Order placed through the API by a fresh Customer without an email (`placeOrderAsCustomer` pattern, its Product draft overridden to `requireValidation: true`), rejects with a whitespace-only reason → `400 INVALID_REQUEST` (nothing echoed, still `PENDING`), then approves → `200 APPROVED`; a second approve with the old version → `409 STALE_UPDATE`.
 
@@ -409,7 +409,7 @@ npx playwright test --project=chrome --grep "@t37-T5"
 npx playwright test --grep "@t37"
 npx playwright test --grep "@cross-(03|08|14|25|26|30|33|34|44)-37"
 npx playwright test --grep "E2E-37-20"                         # sanity
-node --input-type=module -e "import { execSync } from 'node:child_process'; const { default: startTestApi, apiUrl } = await import('./tests/browser/testApi.ts'); const stop = await startTestApi(); try { execSync('npx vitest run --project integration tests/manualReview.integration.test.ts -t N-37-01 && npm run probe', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); } finally { await stop(); }"
+node --input-type=module -e "import { execSync } from 'node:child_process'; const { default: startTestApi, apiUrl } = await import('./tests/browser/testApi.ts'); const stop = await startTestApi(); try { execSync('npx vitest run --project integration tests/staffOrders.integration.test.ts -t N-37-01 && npm run probe', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); } finally { await stop(); }"
 npx tsc --noEmit; npx eslint tests --max-warnings 0
 ```
 

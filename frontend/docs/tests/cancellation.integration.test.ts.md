@@ -2,8 +2,16 @@
 
 Source: [`../../tests/cancellation.integration.test.ts`](../../tests/cancellation.integration.test.ts)
 
-**N-38-01**, Ticket 38's Node Sanity failure path against the real API in plain `fetch`. Harness-free: a customer cancel of a random Order id without a Bearer token is the bounded `401`, and a cutoff `PUT` by a fresh Customer is the bounded `403`. Under the harness (`it.skipIf` without `MEDI_WISH_TEST_SCHEMA`): a fresh Customer K places a plain Order; another Customer's cancel is `404`; K's cancel is `200` `CANCELLED` with option `NONE` and no `version`; a replay is `409 STALE_UPDATE`. The stored version is read with `psql` and `checkedTarget` from `browser/testApi.ts` (no `@playwright/test` import). Timeout 120 s. Written test-first on 2026-12-13.
+## Purpose and behavior
 
-## Running
+The Customer's cancel, the staff cancellation request and the cutoff setting through the real clients against the packaged jar. Every case needs the [test API](browser/testApi.ts.md) harness (skipped without `MEDI_WISH_TEST_SCHEMA`) and has a 120-second limit.
 
-From `frontend/`, use the harness command in [`browser/testApi.ts`](browser/testApi.ts.md#running-the-other-live-checks) with `tests/cancellation.integration.test.ts`.
+- `N-38-01` (owner): another Customer's cancel of a Placed Order is `notFound` (a `404` on the wire); the owner's cancel answers `CANCELLED` with option `NONE`, `no-store` and no `version`.
+- `N-43-01`: on an Order out for delivery a Moderator records a cancellation request (still Out for delivery at the next version), then adds a coordination note, which carries its text and the Moderator.
+- `N-38-01` (cutoff): an Admin changes the cancellation cutoff; the newest change names the old value, the new value and the Admin, and a second read is equal. The setting is global, so the first value is put back, also after a failure.
+
+The refusal of a Customer's cutoff write is in [`refusals.integration.test.ts`](refusals.integration.test.ts.md).
+
+## Verification
+
+Run it with `npm run test:integration` against the test API, as described on the [test API page](browser/testApi.ts.md). All three cases passed there on 2026-12-24.
