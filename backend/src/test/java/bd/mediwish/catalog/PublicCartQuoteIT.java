@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.function.Executable;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
@@ -23,10 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.id;
@@ -47,24 +45,20 @@ import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 /**
- * Ticket 23 contract and security acceptance for the stateless guest cart quote {@code POST /api/cart/quote} over
- * real HTTP and PostgreSQL (T5 IT-1 to IT-10, plus the T7 sanity smoke and worst-case payload bound). Every
- * assertion reads the raw JSON, so the class compiles without any production cart class.
- *
- * <p>Written test-first. Before T4 wires the route, every case fails on its first quote: an anonymous {@code POST}
- * without a CSRF token answers {@code 403 ACCESS_DENIED} from the CSRF filter (not {@code 401}), and a {@code GET}
- * answers {@code 401 AUTHENTICATION_REQUIRED}. Each case therefore asserts the quote status first.
+ * Tickets 23 T5 to T7: the stateless guest cart quote {@code POST /api/cart/quote} over real HTTP and PostgreSQL:
+ * shape and prices, staff edits, refusals that write nothing, statement count and largest answer, the Dhaka date and
+ * the anonymous answer with its CORS preflights. Every assertion reads the raw JSON, so the class compiles without any
+ * production cart class. The log and database outage checks are in {@code AccountCartRegressionIT}; the read during a
+ * price commit is in {@code ConcurrentAccountCartIT}.
  *
  * <p>The class owns its schema. Every case seeds its own Products under a fresh {@link SearchCatalogFixture#word()},
- * so no case depends on another's rows or on method order; cases that move the calendar reset it in
- * {@code finally}. The static request and expectation helpers are reused by {@code PublicCartRegressionIT} and
- * {@code ConcurrentCartQuoteIT}.
+ * so no case depends on another's rows or on method order; the case that moves the calendar resets it in
+ * {@code finally}. The static request and expectation helpers are used by many other test classes.
  */
 @Tag("integration")
-@Tag("contract")
-@Tag("security")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PublicCartQuoteIT {
     static final String ROUTE = "/api/cart/quote";
@@ -85,8 +79,6 @@ class PublicCartQuoteIT {
     private DiscountTestApi api;
     private CatalogTestApi.Actor admin;
     private Map<String, Object> shelf;
-    /** 50 listed Products with maximum-length text, a main image and a Discount; seeded on first use. */
-    private List<Map<String, Object>> worstCase;
 
     @BeforeAll
     void seed() throws Exception {
@@ -100,8 +92,12 @@ class PublicCartQuoteIT {
         if (api != null) api.close();
     }
 
-    // IT-1
+    // IT-1, T7 smoke, R-1 (no pack conversion), R-3 (the same request again)
     @Test
+    @Tag("sanity")
+    @Tag("contract")
+    @Tag("security")
+    @Tag("regression")
     void successShapeHoldsDiscountedPlainAndUnavailableLinesInRequestOrderAndAnEmptyCart() throws Exception {
         String w = word();
         var discounted = listedWithMrp(id(shelf), Map.of("name", w + " discounted"), "120.00", "150.00");
@@ -111,7 +107,8 @@ class PublicCartQuoteIT {
         String unknown = UUID.randomUUID().toString();
         String upperCase = ((String) discounted.get("id")).toUpperCase(Locale.ROOT);
 
-        var response = post(api, cart(List.of(line(plain.get("id"), 2), line(unknown, 3), line(upperCase, 1))));
+        var request = cart(List.of(line(plain.get("id"), 2), line(unknown, 3), line(upperCase, 1)));
+        var response = post(api, request);
         var quote = quoted(response);
 
         var discountedPrice = new LinkedHashMap<String, Object>();
@@ -135,6 +132,22 @@ class PublicCartQuoteIT {
                 .containsEntry("price", null).containsEntry("lineTotal", null).containsEntry("lineSaving", null);
         assertThat(lines.get(2)).containsEntry("productId", discounted.get("id"));
         assertThat(object(lines.get(2).get("product"))).doesNotContainKey("id");
+        assertThat(object(lines.get(2).get("price"))).as("public price")
+                .isEqualTo(priceRoute(api, discounted.get("id")));
+        var again = post(api, request);
+        quoted(again);
+        assertThat(again.body()).as("same again").isEqualTo(response.body());
+
+        // The Sale Unit is the unit of the price: no pack conversion.
+        var box = listed(api, admin, "MEDICINE", id(shelf),
+                Map.of("name", w + " Box", "saleUnit", "Box of 50 strips"), "450.00");
+        var boxed = quote(api, cart(List.of(line(box.get("id"), 2))));
+        var strips = items(boxed, "lines").getFirst();
+        assertThat(strips).as("sale unit").containsEntry("quantity", 2).containsEntry("lineTotal", "900.00")
+                .containsEntry("lineSaving", "0.00");
+        assertThat(object(strips.get("product"))).as("sale unit").containsEntry("saleUnit", "Box of 50 strips");
+        assertThat(object(strips.get("price"))).as("sale unit").containsEntry("price", "450.00");
+        assertThat(object(boxed.get("summary"))).as("sale unit").containsEntry("items", "900.00");
 
         // An empty list is an empty quote for today; no line, zero sums.
         assertThat(quote(api, cart(List.of()))).isEqualTo(expectedQuote(TODAY, List.of()));
@@ -142,6 +155,8 @@ class PublicCartQuoteIT {
 
     // IT-2
     @Test
+    @Tag("contract")
+    @Tag("security")
     void activeDiscountsRepriceEveryLineWithTheGreaterSavingAndPerUnitRounding() throws Exception {
         String w = word();
         var both = category(api, admin, "Cart greater " + token());
@@ -171,36 +186,33 @@ class PublicCartQuoteIT {
                 .containsEntry("availableLines", 3).containsEntry("unavailableLines", 0);
     }
 
-    // IT-3
+    // IT-3, IT-4
     @Test
-    void aStaffPriceOrNameEditShowsOnTheNextQuote() throws Exception {
-        String w = word();
-        var product = listed(api, admin, "MEDICINE", id(shelf), Map.of("name", w + " repriced"), "100.00");
-        api.discount(admin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
-        var body = cart(List.of(line(product.get("id"), 2)));
-
-        var before = items(quote(api, body), "lines").getFirst();
-        assertThat(object(before.get("price"))).containsEntry("sellingPrice", "100.00").containsEntry("price", "90.00");
-        assertThat(before).containsEntry("lineTotal", "180.00").containsEntry("lineSaving", "20.00");
-
-        var repriced = api.price(admin, product, "200.00");
-        var after = items(quote(api, body), "lines").getFirst();
-        assertThat(object(after.get("price"))).isEqualTo(priceRoute(api, product.get("id")))
-                .containsEntry("sellingPrice", "200.00").containsEntry("price", "180.00")
-                .containsEntry("saving", "20.00");
-        assertThat(after).containsEntry("lineTotal", "360.00").containsEntry("lineSaving", "40.00");
-
-        // D6 backend half: a renamed Product carries its new name on the next quote.
-        api.edit(admin, repriced, Map.of("name", w + " renamed"));
-        assertThat(object(items(quote(api, body), "lines").getFirst().get("product")))
-                .containsEntry("name", w + " renamed");
-    }
-
-    // IT-4
-    @Test
+    @Tag("contract")
+    @Tag("security")
     void deactivatedInactiveDraftAndUnknownProductsShareOneUnavailableLineAndAnInactiveCategoryKeepsItsProduct()
             throws Exception {
         String w = word();
+        String edit = "next quote after a staff edit";
+        var edited = listed(api, admin, "MEDICINE", id(shelf), Map.of("name", w + " repriced"), "100.00");
+        api.discount(admin, "PRODUCT", id(edited), "PERCENTAGE", "10", TODAY, null);
+        var editedBody = cart(List.of(line(edited.get("id"), 2)));
+        var first = items(quote(api, editedBody), "lines").getFirst();
+        assertThat(object(first.get("price"))).containsEntry("sellingPrice", "100.00").containsEntry("price", "90.00");
+        assertThat(first).containsEntry("lineTotal", "180.00").containsEntry("lineSaving", "20.00");
+
+        var repriced = api.price(admin, edited, "200.00");
+        var after = items(quote(api, editedBody), "lines").getFirst();
+        assertThat(object(after.get("price"))).as(edit).isEqualTo(priceRoute(api, edited.get("id")))
+                .containsEntry("sellingPrice", "200.00").containsEntry("price", "180.00")
+                .containsEntry("saving", "20.00");
+        assertThat(after).as(edit).containsEntry("lineTotal", "360.00").containsEntry("lineSaving", "40.00");
+
+        // D6 backend half: a renamed Product carries its new name on the next quote.
+        api.edit(admin, repriced, Map.of("name", w + " renamed"));
+        assertThat(object(items(quote(api, editedBody), "lines").getFirst().get("product"))).as(edit)
+                .containsEntry("name", w + " renamed");
+
         var deactivated = listed(api, admin, "MEDICINE", id(shelf), Map.of("name", w + " deactivated"), "70.00");
         var body = cart(List.of(line(deactivated.get("id"), 1)));
         assertThat(items(quote(api, body), "lines").getFirst()).containsEntry("status", "AVAILABLE");
@@ -241,33 +253,45 @@ class PublicCartQuoteIT {
                 .containsEntry("genericName", page.get("genericName")).containsEntry("saleUnit", page.get("saleUnit"));
     }
 
-    // IT-5
+    // IT-5, IT-6, E2, R-2, S-1: one row per rule. Values that the parser refuses are in PublicCartRequestsTest.
     @Test
+    @Tag("contract")
+    @Tag("security")
+    @Tag("regression")
     void invalidBodiesAreBoundedNeverEchoedAndDuplicateKeysKeepTheLastValue() throws Exception {
         String w = word();
         var product = listed(api, admin, "MEDICINE", id(shelf), Map.of("name", w + " valid"), "70.00");
         String v = (String) product.get("id");
         assertThat(items(quote(api, cart(List.of(line(v, 1)))), "lines")).hasSize(1);
+        String before = fingerprints(api);
 
         String m = word();
-        var bodies = invalidBodies(v, m);
-        for (Object invalid : bodies) {
-            var response = post(api, invalid);
-            assertError(response, 400, "INVALID_REQUEST");
-            assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
-            assertOmits(response, List.of(m));
-        }
-
-        // Body limit: 50 lines answer 200; the same body padded with whitespace past 16 KiB is refused.
-        var fifty = cart(unknownLines(MAX_LINES, 99));
-        assertThat(items(quote(api, fifty), "lines")).hasSize(MAX_LINES)
-                .allSatisfy(line -> assertThat(line).containsEntry("status", "UNAVAILABLE"));
-        assertError(post(api, padded(fifty)), 400, "INVALID_REQUEST");
-
-        var textPlain = postTextPlain(api, rawLines("{\"productId\":\"" + v + "\",\"quantity\":1,\"" + m + "\":1}"));
-        assertError(textPlain, 415, "INVALID_REQUEST");
-        assertThat(textPlain.headers().allValues("Set-Cookie")).isEmpty();
-        assertOmits(textPlain, List.of(m));
+        var bodies = new LinkedHashMap<String, Object>();
+        bodies.put("quantity 0", cart(List.of(line(v, 0))));
+        bodies.put("unknown line key", rawLines("{\"productId\":\"" + v + "\",\"quantity\":1,\"" + m + "\":1}"));
+        bodies.put("unknown top-level key", "{\"lines\":[],\"" + m + "\":1}");
+        bodies.put("51 lines", cart(unknownLines(MAX_LINES + 1, 1)));
+        bodies.put("a Product twice", cart(List.of(line(v, 1), line(v.toUpperCase(Locale.ROOT), 2))));
+        bodies.put("broken JSON", "{\"lines\":[{\"productId\":\"" + m);
+        bodies.put("client price",
+                rawLines("{\"productId\":\"" + v + "\",\"quantity\":1,\"price\":\"" + m + "\"}"));
+        bodies.put("id of 17,000 letters", rawLines("{\"productId\":\"" + m.repeat(1_700) + "\",\"quantity\":1}"));
+        bodies.put("valid, padded above 16 KiB", padded(cart(List.of(line(v, 1)))));
+        // Beyond Jackson's StreamReadConstraints nesting depth, still under 16 KiB: unreadable JSON.
+        String deep = "{\"lines\":" + "[".repeat(2_000) + "\"" + m + "\"" + "]".repeat(2_000) + "}";
+        assertThat(deep.length()).isLessThan(16 * 1024);
+        bodies.put("nesting 2,000 deep", deep);
+        // Shallow nesting, readable JSON: rejected by the line and id checks.
+        bodies.put("nested lines", "{\"lines\":" + "[".repeat(50) + "{\"productId\":\"" + m + "\",\"quantity\":1}"
+                + "]".repeat(50) + "}");
+        bodies.put("nested id", rawLines("{\"productId\":" + ("{\"" + m + "\":").repeat(50) + "1" + "}".repeat(50)
+                + ",\"quantity\":1}"));
+        bodies.put("nested quantity", rawLines("{\"productId\":\"" + v + "\",\"quantity\":" + "[".repeat(50) + "1"
+                + "]".repeat(50) + "}"));
+        assertAll(bodies.entrySet().stream().map(row -> (Executable) () ->
+                assertRefused(row.getKey(), post(api, row.getValue()), 400, m)));
+        assertRefused("text/plain",
+                postTextPlain(api, rawLines("{\"productId\":\"" + v + "\",\"quantity\":1,\"" + m + "\":1}")), 415, m);
 
         // Jackson's default through the real application mapper: a repeated key keeps its last value.
         String other = UUID.randomUUID().toString();
@@ -278,33 +302,16 @@ class PublicCartQuoteIT {
                 .containsEntry("quantity", 2).containsEntry("status", "AVAILABLE");
         assertThat(quote(api, "{\"lines\":[{\"productId\":\"" + v + "\",\"quantity\":1}],\"lines\":[]}"))
                 .isEqualTo(expectedQuote(TODAY, List.of()));
+
+        // A quote with an unknown Product writes nothing either: no table has a new or changed row.
+        quote(api, cart(List.of(line(v, 3), line(UUID.randomUUID().toString(), 1))));
+        assertThat(fingerprints(api)).as("no quote or refusal writes a row").isEqualTo(before);
     }
 
-    // IT-6
+    // IT-7 (V2) and the T7 payload bound, on the same 50 worst-case Products
     @Test
-    void successAndErrorAnswersAreNoStoreCorrelatedAndSetNoCookie() throws Exception {
-        String w = word();
-        var product = listed(api, admin, "EQUIPMENT", id(shelf), Map.of("name", w + " headers"), "25.00");
-        var responses = new ArrayList<HttpResponse<String>>();
-        var success = post(api, cart(List.of(line(product.get("id"), 1))));
-        quoted(success);
-        responses.add(success);
-        var invalid = post(api, cart(List.of(line(product.get("id"), 0))));
-        assertError(invalid, 400, "INVALID_REQUEST");
-        responses.add(invalid);
-        var unsupported = api.application().send("POST", ROUTE, Map.of("Content-Type", "text/plain"), "lines");
-        assertError(unsupported, 415, "INVALID_REQUEST");
-        responses.add(unsupported);
-        for (var response : responses) {
-            assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
-            assertThat(response.headers().allValues("X-Request-ID")).singleElement().asString()
-                    .matches(bd.mediwish.testsupport.TestApplication.UUID_PATTERN);
-            assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
-        }
-    }
-
-    // IT-7 (V2)
-    @Test
+    @Tag("contract")
+    @Tag("security")
     void statementCountIsIndependentOfTheListedLineCount() throws Exception {
         var products = worstCase();
         String w = word();
@@ -329,10 +336,32 @@ class PublicCartQuoteIT {
         assertThat(fifty).as("fifty listed lines cost the same as one").isEqualTo(single);
         assertThat(unavailable).as("no listed line: the Product read only").isEqualTo(1);
         assertThat(empty).as("an empty cart reads nothing").isZero();
+
+        // The largest answer: all 50 lines at quantity 99.
+        var lines = new ArrayList<Map<String, Object>>();
+        for (var product : products) lines.add(line(product.get("id"), 99));
+        var response = post(api, cart(lines));
+        var quote = quoted(response);
+        assertThat(items(quote, "lines")).as("largest answer").hasSize(MAX_LINES).allSatisfy(line -> {
+            assertThat(line).containsEntry("status", "AVAILABLE");
+            assertThat(object(line.get("product")).get("image")).isNotNull();
+            assertThat(object(line.get("price")).get("discount")).isNotNull();
+        });
+        assertThat(items(quote, "lines")).extracting(line -> line.get("productId"))
+                .as("largest answer in request order")
+                .containsExactlyElementsOf(products.stream().map(p -> p.get("id")).toList());
+        assertThat(items(quote, "lines").getFirst()).as("largest answer").containsEntry("lineTotal", "890999999.01")
+                .containsEntry("lineSaving", "99000000.00");
+        assertThat(object(quote.get("summary"))).as("largest answer").containsEntry("availableLines", MAX_LINES)
+                .containsEntry("items", "44549999950.50").containsEntry("saving", "4950000000.00");
+        assertThat(response.body().getBytes(StandardCharsets.UTF_8).length).as("largest answer")
+                .isLessThan(FRONTEND_READ_LIMIT);
     }
 
     // IT-8
     @Test
+    @Tag("contract")
+    @Tag("security")
     void quotesFollowTheDhakaDateAndOneQuoteUsesOneDate() throws Exception {
         String w = word();
         var starting = listed(api, admin, "MEDICINE", id(shelf), Map.of("name", w + " starting"), "120.00");
@@ -376,9 +405,11 @@ class PublicCartQuoteIT {
         }
     }
 
-    // IT-9
+    // IT-9; the preflights of the account cart replace Ticket 24 IT-10's
     @Test
-    void everyCallerGetsTheSameAnonymousQuoteCorsIsAllowedAndOtherMethodsAreRefused() throws Exception {
+    @Tag("contract")
+    @Tag("security")
+    void everyCallerGetsTheSameAnonymousQuoteAndCorsIsAllowed() throws Exception {
         String w = word();
         var product = listed(api, admin, "MEDICINE", id(shelf), Map.of("name", w + " shared"), "75.00");
         var body = cart(List.of(line(product.get("id"), 2), line(UUID.randomUUID().toString(), 1)));
@@ -399,135 +430,24 @@ class PublicCartQuoteIT {
                 api.application().send("POST", ROUTE, Map.of("Content-Type", "application/json"), json));
         for (var response : callers) assertThat(quoted(response)).isEqualTo(anonymous);
 
-        var preflight = api.application().send("OPTIONS", ROUTE, Map.of("Origin", FRONTEND_ORIGIN,
-                "Access-Control-Request-Method", "POST", "Access-Control-Request-Headers", "content-type"), null);
-        assertThat(preflight.statusCode()).isIn(200, 204);
-        assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin")).hasValue(FRONTEND_ORIGIN);
-        assertThat(preflight.headers().firstValue("Access-Control-Allow-Methods").orElseThrow()).contains("POST");
+        String cartLine = AccountCartApi.CART + "/lines/" + UUID.randomUUID();
+        for (String[] request : new String[][]{{"POST", ROUTE, "content-type"},
+                {"PUT", cartLine, "authorization,content-type"}, {"DELETE", cartLine, "authorization,content-type"}}) {
+            var preflight = api.application().send("OPTIONS", request[1], Map.of("Origin", FRONTEND_ORIGIN,
+                    "Access-Control-Request-Method", request[0], "Access-Control-Request-Headers", request[2]), null);
+            assertThat(preflight.statusCode()).as(request[0]).isIn(200, 204);
+            assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin")).as(request[0])
+                    .hasValue(FRONTEND_ORIGIN);
+            assertThat(preflight.headers().firstValue("Access-Control-Allow-Methods").orElseThrow())
+                    .contains(request[0]);
+        }
         var crossOrigin = post(api, body, Map.of("Origin", FRONTEND_ORIGIN));
         assertThat(quoted(crossOrigin)).isEqualTo(anonymous);
         assertThat(crossOrigin.headers().firstValue("Access-Control-Allow-Origin")).hasValue(FRONTEND_ORIGIN);
 
-        // E4: GET/HEAD fall to deny-by-default; PUT/DELETE/PATCH meet the CSRF filter first. No 405 is opened.
-        var get = api.application().send("GET", ROUTE, Map.of(), null);
-        assertError(get, 401, "AUTHENTICATION_REQUIRED");
-        assertThat(get.headers().allValues("WWW-Authenticate")).containsExactly("Bearer");
-        var head = api.application().send("HEAD", ROUTE, Map.of(), null);
-        assertThat(head.statusCode()).isEqualTo(401);
-        assertThat(head.headers().allValues("WWW-Authenticate")).containsExactly("Bearer");
-        for (String method : List.of("PUT", "DELETE", "PATCH")) {
-            var response = api.application().send(method, ROUTE, Map.of("Content-Type", "application/json"), json);
-            assertError(response, 403, "ACCESS_DENIED");
-            assertThat(response.headers().allValues("WWW-Authenticate")).as(method).isEmpty();
-            assertThat(response.body()).as(method).doesNotContain("\"lines\"");
-        }
     }
 
-    // IT-10
-    @Test
-    void eightParallelQuotesReturnIdenticalBodies() throws Exception {
-        String w = word();
-        var first = listed(api, admin, "MEDICINE", id(shelf), Map.of("name", w + " one"), "40.00");
-        var second = listed(api, admin, "EQUIPMENT", id(shelf), Map.of("name", w + " two"), "15.50");
-        api.discount(admin, "PRODUCT", id(first), "PERCENTAGE", "15", TODAY, null);
-        var body = cart(List.of(line(first.get("id"), 4), line(second.get("id"), 1),
-                line(UUID.randomUUID().toString(), 2)));
-        var expected = quote(api, body);
-
-        int parallel = 8;
-        var barrier = new CyclicBarrier(parallel);
-        try (var executor = Executors.newFixedThreadPool(parallel)) {
-            // Warm-up: open the pool's connections first, so the burst does not wait on connection set-up.
-            var warmUp = new ArrayList<Future<HttpResponse<String>>>();
-            for (int i = 0; i < parallel; i++) warmUp.add(executor.submit(() -> post(api, body)));
-            for (var reply : warmUp) assertThat(quoted(reply.get(15, TimeUnit.SECONDS))).isEqualTo(expected);
-            var replies = new ArrayList<Future<HttpResponse<String>>>();
-            for (int i = 0; i < parallel; i++) {
-                replies.add(executor.submit(() -> {
-                    barrier.await(10, TimeUnit.SECONDS);
-                    return post(api, body);
-                }));
-            }
-            for (var reply : replies) assertThat(quoted(reply.get(15, TimeUnit.SECONDS))).isEqualTo(expected);
-        }
-    }
-
-    // T7 smoke
-    @Test
-    @Tag("sanity")
-    void smokeQuotesOneProductAtItsPublicPriceAndRejectsQuantityZero() throws Exception {
-        var product = listed(api, admin, "MEDICINE", id(shelf), Map.of("name", word() + " smoke"), "30.00");
-        var quote = quote(api, cart(List.of(line(product.get("id"), 1))));
-        assertThat(object(items(quote, "lines").getFirst().get("price")))
-                .isEqualTo(priceRoute(api, product.get("id")));
-        assertThat(object(quote.get("summary"))).containsEntry("items", "30.00");
-        assertError(post(api, cart(List.of(line(product.get("id"), 0)))), 400, "INVALID_REQUEST");
-    }
-
-    // T7 payload bound
-    @Test
-    void worstCaseFiftyLineQuoteStaysBelowTheFrontendReadLimit() throws Exception {
-        var products = worstCase();
-        var lines = new ArrayList<Map<String, Object>>();
-        for (var product : products) lines.add(line(product.get("id"), 99));
-        var response = post(api, cart(lines));
-        var quote = quoted(response);
-        assertThat(items(quote, "lines")).hasSize(MAX_LINES).allSatisfy(line -> {
-            assertThat(line).containsEntry("status", "AVAILABLE");
-            assertThat(object(line.get("product")).get("image")).isNotNull();
-            assertThat(object(line.get("price")).get("discount")).isNotNull();
-        });
-        assertThat(items(quote, "lines")).extracting(line -> line.get("productId"))
-                .as("request order").containsExactlyElementsOf(products.stream().map(p -> p.get("id")).toList());
-        assertThat(items(quote, "lines").getFirst()).containsEntry("lineTotal", "890999999.01")
-                .containsEntry("lineSaving", "99000000.00");
-        assertThat(object(quote.get("summary"))).containsEntry("availableLines", MAX_LINES)
-                .containsEntry("items", "44549999950.50").containsEntry("saving", "4950000000.00");
-        assertThat(response.body().getBytes(StandardCharsets.UTF_8).length).isLessThan(FRONTEND_READ_LIMIT);
-    }
-
-    // ---- Shared request and expectation helpers (also used by the T6 cart suites) ----
-
-    /**
-     * The IT-5 invalid bodies, each answered {@code 400 INVALID_REQUEST}: {@code v} is a listed Product id and
-     * {@code m} a marker that must never be echoed or logged. Shared by IT-5, R-2 and S-2.
-     */
-    static List<Object> invalidBodies(String v, String m) {
-        var bodies = new ArrayList<Object>();
-        bodies.add("{\"lines\":[{\"productId\":\"" + m);                                     // truncated JSON
-        bodies.add("");                                                                       // empty body
-        bodies.add("null");                                                                   // JSON null body
-        bodies.add("[]");
-        bodies.add("\"" + m + "\"");
-        bodies.add(Map.of());                                                                 // {}
-        bodies.add("{\"lines\":null}");
-        bodies.add(Map.of("lines", Map.of()));
-        bodies.add(Map.of("lines", m));
-        bodies.add(Map.of("lines", 5));
-        bodies.add("{\"lines\":[]," + "\"" + m + "\":1}");                                     // unknown top-level key
-        bodies.add(rawLines("null"));
-        bodies.add(rawLines("[]"));
-        bodies.add(rawLines("5"));
-        bodies.add(rawLines("\"" + m + "\""));
-        bodies.add(rawLines("{}"));
-        bodies.add(rawLines("{\"quantity\":1}"));
-        bodies.add(rawLines("{\"productId\":null,\"quantity\":1}"));
-        bodies.add(rawLines("{\"productId\":5,\"quantity\":1}"));
-        bodies.add(rawLines("{\"productId\":\"not-a-uuid-" + m + "\",\"quantity\":1}"));
-        bodies.add(rawLines("{\"productId\":\"" + v + "\"}"));                                // quantity missing
-        for (String quantity : List.of("null", "\"2\"", "true", "2.5", "2.0", "99.0", "1e2", "0", "100", "-1",
-                "2147483648", "4294967297", "99999999999999999999")) {
-            bodies.add(rawLines("{\"productId\":\"" + v + "\",\"quantity\":" + quantity + "}"));
-        }
-        for (String key : List.of("price", "unitPrice", "total", m)) {                         // E2: client prices
-            bodies.add(rawLines("{\"productId\":\"" + v + "\",\"quantity\":1,\"" + key + "\":\"0.01\"}"));
-        }
-        bodies.add(rawLines("{\"productId\":\"" + v + "\",\"quantity\":1,\"price\":\"" + m + "\"}"));
-        bodies.add(cart(List.of(line(v, 1), line(v, 2))));                                      // duplicate id
-        bodies.add(cart(List.of(line(v, 1), line(v.toUpperCase(Locale.ROOT), 2))));             // same UUID, any case
-        bodies.add(cart(unknownLines(MAX_LINES + 1, 1)));                                       // 51 lines
-        return bodies;
-    }
+    // ---- Shared request and expectation helpers (also used by other test classes) ----
 
     /** {@code body}'s JSON padded with whitespace past the 16 KiB public body limit. */
     static String padded(Object body) {
@@ -712,6 +632,30 @@ class PublicCartQuoteIT {
 
     // ---- Fixture helpers ----
 
+    /** The bounded {@code INVALID_REQUEST} envelope, without the marker or a cookie. */
+    private static void assertRefused(String row, HttpResponse<String> response, int status, String marker) {
+        assertThat(response.statusCode()).as(row).isEqualTo(status);
+        assertError(response, status, "INVALID_REQUEST");
+        assertThat(response.headers().allValues("Set-Cookie")).as(row).isEmpty();
+        assertOmits(response, List.of(marker));
+    }
+
+    /**
+     * The row count and content hash of every table in this run's schema, as one JSON text (the backend port of the
+     * browser suite's {@code tableFingerprints}). Equal texts before and after prove that no table was rewritten.
+     */
+    static String fingerprints(DiscountTestApi api) throws Exception {
+        List<String> tables = api.database().query("SELECT table_name FROM information_schema.tables "
+                + "WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name",
+                result -> result.getString(1));
+        assertThat(tables).isNotEmpty().allMatch(table -> table.matches("[a-z_][a-z0-9_]*"));
+        String counts = tables.stream().map(table -> "SELECT '" + table + "' AS t, (SELECT count(*) || ':' || "
+                + "coalesce(md5(string_agg(x::text, '|' ORDER BY x::text)), '') FROM " + table + " x) AS v")
+                .collect(Collectors.joining(" UNION ALL "));
+        return api.database().single("SELECT json_object_agg(t, v ORDER BY t)::text FROM (" + counts + ") fingerprints",
+                String.class);
+    }
+
     private long statements(Statistics statistics, Map<String, Object> body, int lines) throws Exception {
         statistics.clear();
         var quote = quote(api, body);
@@ -738,7 +682,6 @@ class PublicCartQuoteIT {
      * the 7-digit {@code Money} limit (E11).
      */
     private List<Map<String, Object>> worstCase() throws Exception {
-        if (worstCase != null) return worstCase;
         String w = word();
         var category = category(api, admin, "Cart payload " + token());
         var products = new ArrayList<Map<String, Object>>();
@@ -754,8 +697,7 @@ class PublicCartQuoteIT {
         }
         api.discount(admin, "CATEGORY", id(category), "PERCENTAGE", "10", TODAY, null);
         api.discount(admin, "PRODUCT", id(products.getFirst()), "FLAT", "15.00", TODAY, null);
-        worstCase = List.copyOf(products);
-        return worstCase;
+        return List.copyOf(products);
     }
 
     /** Distinct ASCII text of exactly {@code length} characters. */

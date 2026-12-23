@@ -4,12 +4,10 @@ Implementation and local verification completed on 2026-10-13 in `ticket-16-disc
 
 | Tests | Observable contract |
 | --- | --- |
-| `StaffDiscountIT` | Inclusive controlled dates, unpriced/list/detail views, counts, losing/manual/calendar history, current Category movement/deactivation, role/MFA, deterministic tie hierarchy, test-calendar scan isolation; one request shares the date across list/count/detail/history and every Product page row |
-| `PublicPriceIT` | Anonymous success, identical missing/inactive/unpriced/malformed errors, no-store/correlation, bounded public projection |
-| `DiscountRegressionIT` | Only discount tables change, no repeated application, direct immutable snapshots without a caller transaction, selling-price history, durable restart and create/update/end retries, log privacy and current roles |
+| `StaffDiscountIT` | Inclusive controlled dates, unpriced/list/detail views, counts, losing/manual/calendar history, current Category movement/deactivation, role/MFA, deterministic tie hierarchy, test-calendar scan isolation; one request shares the date across list/count/detail/history and every Product page row; one audit row per change, unrelated tables unchanged, retries after restart, log privacy, batched candidate, name, count and username reads with a bounded payload (merged from the former discount regression and query classes by Ticket 68) |
+| `PublicCatalogIT` | Price route: anonymous success, identical missing/inactive/unpriced/malformed errors, no-store/correlation, bounded public projection (formerly `PublicPriceIT`, merged by Ticket 68) |
 | `ConcurrentDiscountIT` | Independent HTTP sessions and PostgreSQL-observed blockers establish identical and differing create bodies, identical and differing updates, duplicate ends and update/end races; one committed mutation/audit, one stale loser, complete read tuples during an observed pending update |
-| `DiscountQueriesIT` | Page candidate query is batched; distinct target/actor fixtures expose N+1 name/count/username reads; derived history stays bounded; size-50 payload remains below 64 KiB |
-| `DiscountMigrationIT` | Empty installation and occupied pre-016 upgrade preserve priced/unpriced Product rows; exact decimal columns/indexes; finite/range/target/value/date/audit constraints and independent FK positive controls |
+| `CatalogMigrationIT`, `ChangelogMigrationIT` | Empty installation and occupied upgrade preserve Product rows; exact decimal columns/indexes; finite/range/target/value/date/audit constraints |
 | `DiscountCalendarTest`, `EffectivePriceTest`, `DiscountTestApiTest` | Midnight/year boundaries, immutable record component contract and allow-listed retry bodies |
 
 The initial preparation supplied nine test classes with 33 cases and three support files. Final implementation adds calculator/rules/service/controller/security units and further regression cases; the actual final counts appear below.
@@ -20,7 +18,7 @@ Run with Java 25 and the Maven Wrapper. Unit classes end in `Test`; real Postgre
 
 ```powershell
 .\mvnw.cmd -o test
-.\mvnw.cmd -o verify "-Dit.test=StaffDiscountIT,PublicPriceIT,DiscountMigrationIT,DiscountRegressionIT,ConcurrentDiscountIT,DiscountQueriesIT" -Dtest=none "-Dsurefire.failIfNoSpecifiedTests=false"
+.\mvnw.cmd -o verify "-Dit.test=StaffDiscountIT,PublicCatalogIT,CatalogMigrationIT,ChangelogMigrationIT,ConcurrentDiscountIT" -Dtest=none "-Dsurefire.failIfNoSpecifiedTests=false"
 # Repeat ConcurrentDiscountIT five times in the same guarded role script, preserving each native exit code.
 .\mvnw.cmd -o verify
 .\mvnw.cmd -o -Pcompatibility verify

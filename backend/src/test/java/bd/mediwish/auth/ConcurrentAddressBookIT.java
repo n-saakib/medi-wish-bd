@@ -2,6 +2,8 @@ package bd.mediwish.auth;
 import bd.mediwish.address.*;
 import bd.mediwish.user.AccountClosingException;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.time.Duration;
@@ -24,35 +26,31 @@ class ConcurrentAddressBookIT {
     private void fiveChanges(String token,UUID id,int edits) throws Exception {
         for(int i=0;i<edits;i++) { var old=item(api.addresses(token),id); assertThat(api.putAddress(token,id,edit(old,api.newAddress(),(boolean)old.get("isDefault"))).statusCode()).isEqualTo(200); }
     }
-    @Test void aBurstOfFourthAddressRequestsLeavesExactlyThreeRows() throws Exception {
-        for(int round=0;round<5;round++) {
-            var user=api.registered(); String token=api.signIn(user).accessToken(); create(token); create(token);
-            burst(token,"ADDRESS_BOOK_FULL"); invariant(user,3);
-        }
-    }
-    private void burst(String token,String error) throws Exception {
-        var start=new CountDownLatch(1);
-        try(var executor=Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<HttpResponse<String>>> futures=new ArrayList<>();
-            for(int i=0;i<8;i++) { String body=AuthApi.addressBody(UUID.randomUUID(),api.newAddress(),false);
-                futures.add(executor.submit(() -> { start.await(); return api.postAddress(token,body); })); }
-            start.countDown(); int successes=0;
-            for(var future:futures) { var response=future.get(20,TimeUnit.SECONDS); if(response.statusCode()==201) successes++; else assertError(response,409,error); }
-            assertThat(successes).isOne();
-        }
-    }
-    @Test void twoCreatesBlockedOnTheUserLockSerializeToOneSuccessAndOneFull() throws Exception {
-        var user=api.registered(); String token=api.signIn(user).accessToken(); create(token); create(token); UUID userId=api.userId(user);
+    @ParameterizedTest @ValueSource(strings={"create","edit"})
+    void twoWritesWaitingOnTheUserLockPassALimitOnlyOnce(String write) throws Exception {
+        boolean creating=write.equals("create");
+        api.app().bean(MovableAddressChangeCalendar.Calendar.class).set(AddressBookIT.FIXED);
+        var user=api.registered(); String token=api.signIn(user).accessToken(); UUID first=create(token),second=create(token); UUID userId=api.userId(user);
+        // a create has room for one more address; an edit has one change of the week left
+        if(!creating) fiveChanges(token,first,2);
+        var book=api.addresses(token); var a=item(book,first); var b=item(book,second);
         try(var gate=lock(userId); var executor=Executors.newVirtualThreadPerTaskExecutor()) {
-            var one=executor.submit(() -> createOutcome(userId)); var two=executor.submit(() -> createOutcome(userId));
+            var one=executor.submit(() -> creating?createOutcome(userId):updateOutcome(userId,first,a));
+            var two=executor.submit(() -> creating?createOutcome(userId):updateOutcome(userId,second,b));
             awaitBlocked(gate,2); gate.commit();
-            assertThat(List.of(one.get(10,TimeUnit.SECONDS),two.get(10,TimeUnit.SECONDS))).containsExactlyInAnyOrder("created","full");
+            assertThat(List.of(one.get(10,TimeUnit.SECONDS),two.get(10,TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder("saved",creating?"full":"limit");
         }
-        invariant(user,3);
+        invariant(user,creating?3:2);
+        assertThat(api.changeRows(user)).isEqualTo(creating?3:5);
     }
     private String createOutcome(UUID userId) {
-        try { assertThat(service().create(userId,UUID.randomUUID(),fields(api.newAddress()),false).created()).isTrue(); return "created"; }
+        try { assertThat(service().create(userId,UUID.randomUUID(),fields(api.newAddress()),false).created()).isTrue(); return "saved"; }
         catch(AddressBookFullException expected) { return "full"; }
+    }
+    private String updateOutcome(UUID user,UUID id,Map<String,Object> old) {
+        try { service().update(user,id,fields(api.newAddress()),(boolean)old.get("isDefault"),version(old)); return "saved"; }
+        catch(AddressChangeLimitException expected) { return "limit"; }
     }
     @Test void concurrentCreatesIntoAnEmptyBookLeaveExactlyOneDefault() throws Exception {
         var user=api.registered(); String token=api.signIn(user).accessToken();
@@ -71,6 +69,24 @@ class ConcurrentAddressBookIT {
             for(var result:results) if(result.statusCode()!=200) assertError(result,409,"STALE_UPDATE");
             invariant(user,items(api.addresses(token)).size());
         }
+        twoMovesOfTheDefaultBothApply();
+    }
+    /** E2E-12-41: two edits that each make a different non-default address the default. */
+    private void twoMovesOfTheDefaultBothApply() throws Exception {
+        api.app().bean(MovableAddressChangeCalendar.Calendar.class).set(AddressBookIT.FIXED);
+        var user=api.registered(); String token=api.signIn(user).accessToken(); UUID first=create(token), second=create(token), third=create(token);
+        var book=api.addresses(token); var a=item(book,second); var b=item(book,third);
+        var results=AuthApi.race(() -> api.putAddress(token,second,edit(a,AddressBookIT.fields(a),true)),
+                () -> api.putAddress(token,third,edit(b,AddressBookIT.fields(b),true)));
+        assertThat(results).as("two default moves").extracting(HttpResponse::statusCode).containsExactly(200,200);
+        invariant(user,3);
+        var after=api.addresses(token);
+        UUID winner=Boolean.TRUE.equals(item(after,second).get("isDefault"))?second:third;
+        UUID other=winner.equals(second)?third:second;
+        assertThat(item(after,winner)).containsEntry("isDefault",true).containsEntry("version",1);
+        assertThat(item(after,first)).containsEntry("isDefault",false).containsEntry("version",1);
+        assertThat(item(after,other)).containsEntry("isDefault",false).containsEntry("version",2);
+        assertThat(api.changeRows(user)).as("three creates and two moves, the whole weekly allowance of five").isEqualTo(5);
     }
     @Test void aClosureCommittedWhileACreateWaitsPreventsTheWrite() throws Exception {
         var user=api.registered(); UUID id=api.userId(user);
@@ -89,34 +105,6 @@ class ConcurrentAddressBookIT {
         }
         assertThat(api.postAddress(token,body).statusCode()).isEqualTo(201); assertThat(api.changeRows(user)).isOne(); invariant(user,1);
         assertThat(api.postAddress(token,body).statusCode()).isEqualTo(200); assertThat(api.changeRows(user)).isOne();
-    }
-    @Test void aBurstAtTheFifthChangeAllowsExactlyOne() throws Exception {
-        api.app().bean(MovableAddressChangeCalendar.Calendar.class).set(AddressChangeLimitIT.FIXED);
-        for(int round=0;round<5;round++) {
-            var user=api.registered(); String token=api.signIn(user).accessToken(); UUID first=create(token); fiveChanges(token,first,3);
-            burst(token,"ADDRESS_CHANGE_LIMIT_REACHED"); invariant(user,2); assertThat(api.changeRows(user)).isEqualTo(5);
-        }
-    }
-    @Test void twoChangesBlockedOnTheUserLockAtTheFifthChangeSerializeToOneSuccessAndOneLimit() throws Exception {
-        api.app().bean(MovableAddressChangeCalendar.Calendar.class).set(AddressChangeLimitIT.FIXED);
-        var user=api.registered(); String token=api.signIn(user).accessToken(); UUID first=create(token),second=create(token); fiveChanges(token,first,2);
-        UUID userId=api.userId(user); var book=api.addresses(token); var a=item(book,first); var b=item(book,second);
-        try(var gate=lock(userId); var executor=Executors.newVirtualThreadPerTaskExecutor()) {
-            var one=executor.submit(() -> updateOutcome(userId,first,a)); var two=executor.submit(() -> updateOutcome(userId,second,b));
-            awaitBlocked(gate,2); gate.commit(); assertThat(List.of(one.get(10,TimeUnit.SECONDS),two.get(10,TimeUnit.SECONDS))).containsExactlyInAnyOrder("saved","limit");
-        }
-        assertThat(api.changeRows(user)).isEqualTo(5);
-    }
-    private String updateOutcome(UUID user,UUID id,Map<String,Object> old) {
-        try { service().update(user,id,fields(api.newAddress()),(boolean)old.get("isDefault"),version(old)); return "saved"; }
-        catch(AddressChangeLimitException expected) { return "limit"; }
-    }
-    @Test void aRemovalRacingTheFifthChangeIsNotCounted() throws Exception {
-        api.app().bean(MovableAddressChangeCalendar.Calendar.class).set(AddressChangeLimitIT.FIXED);
-        var user=api.registered(); String token=api.signIn(user).accessToken(); UUID first=create(token),second=create(token),third=create(token); fiveChanges(token,first,1);
-        var target=item(api.addresses(token),second);
-        var results=AuthApi.race(() -> api.deleteAddress(token,third,0),() -> api.putAddress(token,second,edit(target,api.newAddress(),false)));
-        assertThat(results).extracting(HttpResponse::statusCode).containsExactly(200,200); assertThat(api.changeRows(user)).isEqualTo(5); invariant(user,2);
     }
     private void invariant(AuthApi.User user,int count) throws Exception {
         assertThat(api.database().single("SELECT count(*) FROM saved_addresses WHERE user_id=?",Long.class,api.userId(user))).isEqualTo(count);

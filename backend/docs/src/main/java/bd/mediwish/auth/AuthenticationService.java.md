@@ -26,4 +26,4 @@ Package-private application service for password sign-in, refresh and logout, an
 
 ## Verification
 
-`AuthenticationServiceTest` covers unique-candidate sign-in, capped `expiresIn`, wrong password, unknown and ambiguous identifiers, a blank identifier that never looks up an email, unusable verifiers, the startup dummy verifier, refresh revocation for unavailable Users and logout delegation. `SignInIT`, `SessionIT`, `ConcurrentSessionIT` and `LegacyUserMigrationIT` cover the flows over PostgreSQL.
+`AuthenticationServiceTest` covers unique-candidate sign-in, capped `expiresIn`, wrong password, unknown and ambiguous identifiers, a blank identifier that never looks up an email, unusable verifiers, the startup dummy verifier, refresh revocation for unavailable Users and logout delegation. `SignInIT`, `SessionIT` and `StaffRoleMigrationIT` cover the flows over PostgreSQL.

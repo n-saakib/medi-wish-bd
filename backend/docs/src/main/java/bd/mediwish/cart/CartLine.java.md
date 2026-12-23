@@ -9,4 +9,4 @@ New lines are written by `CartLineRepository.insertLine`, so the entity has no p
 - `changeQuantity(quantity, now)`: sets the absolute quantity and `updatedAt`; position and seen price are kept. No change when the quantity is the same.
 - `seePrice(price, now)`: records the server's current unit price as seen; no change when it compares equal.
 
-Hibernate validates the mapping against the Liquibase table (`ddl-auto: validate`). Verification: `AccountCartServiceTest`, `AccountCartIT` and `AccountCartMigrationIT`.
+Hibernate validates the mapping against the Liquibase table (`ddl-auto: validate`). Verification: `AccountCartServiceTest`, `AccountCartIT` and `CatalogMigrationIT`.

@@ -10,31 +10,36 @@ import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static bd.mediwish.catalog.CatalogExportDerivedIT.F4_EXPECTED;
-import static bd.mediwish.catalog.CatalogExportDerivedIT.F4_KEYS;
-import static bd.mediwish.catalog.CatalogExportDerivedIT.f4;
 import static bd.mediwish.catalog.CatalogExportIT.DERIVED;
 import static bd.mediwish.catalog.CatalogExportIT.EXPORT;
+import static bd.mediwish.catalog.CatalogExportIT.F4_EXPECTED;
+import static bd.mediwish.catalog.CatalogExportIT.F4_KEYS;
+import static bd.mediwish.catalog.CatalogExportIT.HEADER_NAMES;
 import static bd.mediwish.catalog.CatalogExportIT.derivedOf;
+import static bd.mediwish.catalog.CatalogExportIT.f4;
+import static bd.mediwish.catalog.CatalogExportIT.ids;
 import static bd.mediwish.catalog.CatalogExportIT.parse;
 import static bd.mediwish.catalog.CatalogImportTestApi.report;
 import static bd.mediwish.catalog.CatalogImportTestApi.updateRow;
+import static bd.mediwish.catalog.DiscountTestApi.id;
 import static bd.mediwish.catalog.StaffCatalogImportIT.expected;
-import static bd.mediwish.testsupport.ApiAssertions.assertError;
+import static bd.mediwish.catalog.StaffCatalogImportIT.problem;
+import static bd.mediwish.catalog.StaffCatalogImportIT.start;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 22.01 T5 IT-I1…IT-I4: an export with the five derived columns imports through real multipart HTTP and
- * PostgreSQL. Derived cells never reach a price, field or Discount, and the report counts the rows whose derived
- * cells differ from today's values ({@code derivedCellsIgnored}, P7a).
+ * Ticket 22.01: a file exported with its derived columns imports unchanged, and no derived cell ever reaches a price,
+ * a Product or a Discount (IT-I1 to IT-I4, R-D4, P7a). The other import rules are {@link StaffCatalogImportIT}.
  */
 @Tag("integration")
 @Tag("contract")
+@Tag("security")
 class CatalogImportDerivedIT {
     /** The strict report contract after Ticket 22.01: nine keys, {@code derivedCellsIgnored} after the price count. */
     static final List<String> REPORT_KEYS = List.of("applied", "rows", "created", "updated", "unchanged",
@@ -43,21 +48,36 @@ class CatalogImportDerivedIT {
     static final List<String> EDITED_A = List.of("1.00", "PRODUCT", "FLAT", "50", "99.00");
     static final List<String> EDITED_B = List.of("1.00", "CATEGORY", "FLAT", "5.00", "49.00");
 
-    /** IT-I1: an export with Discounts, CSV and XLSX, imports as Admin and Moderator with every row unchanged. */
+    /**
+     * IT-I1, IT-I2, R-D4, AC3, AC4: an export of priced, unpriced, discounted and undiscounted Products imports
+     * unchanged as Admin and as Moderator, in both formats. Edited derived cells reach no price, Product or Discount,
+     * and a stored value that starts like a formula is still refused.
+     */
     @Test
     @Tag("sanity")
-    void anExportWithDiscountsReimportsUnchangedForAdminAndModerator() throws Exception {
+    @Tag("regression")
+    void anExportReimportsUnchangedAndEditedDerivedCellsChangeNothing() throws Exception {
         try (var imports = start()) {
             var api = imports.catalog;
             var admin = api.actor("ADMIN");
             var moderator = api.actor("MODERATOR");
             var f4 = f4(api, admin);
+            // Text the export guards with an apostrophe must come back as it was.
+            var guarded = CatalogTestApi.draft("MEDICINE", id(api.category(admin, "'Quoted category")));
+            guarded.put("name", "'Quoted নাপা");
+            guarded.put("brandName", "＝Wide brand");
+            guarded.put("description", "＠ home, line one\nline two");
+            Map<String, Map<String, Object>> products = new LinkedHashMap<>();
+            for (String key : F4_KEYS) products.put(f4.id(key), f4.products().get(key));
+            var quoted = api.price(admin, api.createProduct(admin, guarded), "25.00", "30.00");
+            products.put((String) quoted.get("id"), api.get(admin, quoted.get("id")));
             var before = state(api);
+
             for (var actor : List.of(admin, moderator)) {
                 for (String format : List.of("csv", "xlsx")) {
                     byte[] file = export(api, actor, format);
-                    String name = "derived." + format;
-                    var unchanged = expected(false, 7, 0, 0, 7, 0, 0);
+                    String name = "export." + format;
+                    var unchanged = expected(false, 8, 0, 0, 8, 0, 0);
                     assertThat(report(imports.preview(actor, name, file))).as(actor.role() + " " + format)
                             .isEqualTo(unchanged);
                     unchanged.put("applied", true);
@@ -65,32 +85,18 @@ class CatalogImportDerivedIT {
                             .as(actor.role() + " " + format).isEqualTo(unchanged);
                 }
             }
-            assertThat(state(api)).isEqualTo(before);
-            for (String key : F4_KEYS) {
-                assertThat(api.get(admin, f4.id(key))).as(key).isEqualTo(f4.products().get(key));
+            assertThat(state(api)).as("an unchanged re-import writes nothing").isEqualTo(before);
+            for (var product : products.entrySet()) {
+                assertThat(api.get(admin, product.getKey())).isEqualTo(product.getValue());
             }
-        }
-    }
 
-    /**
-     * IT-I2: edited derived price, kind, value and saving cells, CSV and XLSX, as Admin and as Moderator: nothing is
-     * written, and the row counts equal IT-I1's; only {@code derivedCellsIgnored} names the two edited rows.
-     */
-    @Test
-    void editedDerivedCellsChangeNoPriceProductOrDiscount() throws Exception {
-        try (var imports = start()) {
-            var api = imports.catalog;
-            var admin = api.actor("ADMIN");
-            var moderator = api.actor("MODERATOR");
-            var f4 = f4(api, admin);
-            var before = state(api);
             var listedDiscounts = activeDiscounts(api, admin);
             assertThat(listedDiscounts).hasSize(3);
             for (var actor : List.of(admin, moderator)) {
                 for (String format : List.of("csv", "xlsx")) {
                     byte[] file = edited(api, actor, format, f4);
                     String name = "edited." + format;
-                    var edited = expected(false, 7, 0, 0, 7, 0, 2);
+                    var edited = expected(false, 8, 0, 0, 8, 0, 2);
                     assertThat(report(imports.preview(actor, name, file))).as(actor.role() + " " + format)
                             .isEqualTo(edited);
                     edited.put("applied", true);
@@ -98,41 +104,52 @@ class CatalogImportDerivedIT {
                             .as(actor.role() + " " + format).isEqualTo(edited);
                 }
             }
-            assertThat(state(api)).isEqualTo(before);
+            assertThat(state(api)).as("edited derived cells write nothing").isEqualTo(before);
             assertThat(activeDiscounts(api, admin)).isEqualTo(listedDiscounts);
             for (String key : F4_KEYS) {
                 var view = api.get(admin, f4.id(key));
                 assertThat(view).as(key).isEqualTo(f4.products().get(key));
                 assertThat(derivedOf(view)).as(key).isEqualTo(F4_EXPECTED.get(key));
+                assertThat(derivedOf(api.get(moderator, f4.id(key)))).as(key).isEqualTo(F4_EXPECTED.get(key));
             }
-        }
-    }
 
-    /** IT-I3: an unknown {@code derived.foo} column refuses the file and writes nothing; without it, it previews. */
-    @Test
-    void anUnknownDerivedColumnRefusesTheFile() throws Exception {
-        try (var imports = start()) {
-            var api = imports.catalog;
-            var admin = api.actor("ADMIN");
-            f4(api, admin);
-            var rows = parse("csv", export(api, admin, "csv"));
-            List<List<String>> extended = new ArrayList<>();
-            for (int r = 0; r < rows.size(); r++) {
-                var row = new ArrayList<>(rows.get(r));
-                row.add(r == 0 ? "derived.foo" : "x");
-                extended.add(row);
+            // A new row cannot get a price from its derived cells: it stays unpriced and gets no Discount.
+            long discounts = api.database().single("SELECT count(*) FROM discounts", Long.class);
+            for (var actor : List.of(admin, moderator)) {
+                String name = "Derived new " + actor.role();
+                Map<String, String> cells = Map.of("kind", "EQUIPMENT", "name", name,
+                        "category", (String) f4.products().get("a").get("categoryName"), "saleUnit", "1 piece",
+                        "requireValidation", "false", "active", "false",
+                        "derived.effectivePrice", "10.00", "derived.discountTargetType", "PRODUCT",
+                        "derived.discountKind", "FLAT", "derived.discountValue", "5.00");
+                var row = new ArrayList<>(HEADER_NAMES.stream().map(column -> cells.getOrDefault(column, "")).toList());
+                row.set(HEADER_NAMES.indexOf("derived.discountSaving"), "5.00");
+                byte[] file = csvFile(List.of(HEADER_NAMES, row));
+                var created = expected(false, 1, 1, 0, 0, 0, 1);
+                assertThat(report(imports.preview(actor, "derived-new.csv", file))).as(actor.role())
+                        .isEqualTo(created);
+                created.put("applied", true);
+                assertThat(report(imports.apply(actor, UUID.randomUUID(), "derived-new.csv", file))).as(actor.role())
+                        .isEqualTo(created);
+                var view = api.get(admin, api.database().single("SELECT id FROM products WHERE name = ?", UUID.class,
+                        name));
+                assertThat(view).as(actor.role()).containsEntry("status", "NEEDS_PRICE")
+                        .containsEntry("sellingPrice", null).containsEntry("mrp", null)
+                        .containsEntry("effectivePrice", null).containsEntry("appliedDiscount", null);
             }
-            var before = imports.counts();
-            var beforeState = state(api);
-            assertError(imports.preview(admin, "foo.csv", csvFile(extended)), 400, "IMPORT_COLUMNS_INVALID");
-            assertError(imports.apply(admin, UUID.randomUUID(), "foo.csv", csvFile(extended)), 400,
-                    "IMPORT_COLUMNS_INVALID");
-            assertError(imports.preview(admin, "foo.xlsx", xlsxFile(extended, false)), 400, "IMPORT_COLUMNS_INVALID");
-            assertThat(imports.counts()).isEqualTo(before);
-            assertThat(state(api)).isEqualTo(beforeState);
-            // Positive control: the same file without derived.foo previews.
-            assertThat(report(imports.preview(admin, "plain.csv", csvFile(rows))))
-                    .isEqualTo(expected(false, 7, 0, 0, 7, 0, 0));
+            assertThat(api.database().single("SELECT count(*) FROM discounts", Long.class)).isEqualTo(discounts);
+
+            var dash = CatalogTestApi.draft("EQUIPMENT", id(api.category(admin, "Formula category")));
+            dash.put("name", "Dash gauze");
+            dash.put("description", "-for wounds");
+            String dashId = (String) api.createProduct(admin, dash).get("id");
+            for (String format : List.of("csv", "xlsx")) {
+                byte[] file = export(api, admin, format);
+                int row = ids(parse(format, file)).indexOf(dashId) + 2; // the header is row 1
+                assertThat(report(imports.preview(admin, "export." + format, file))).as(format)
+                        .containsEntry("problemRows", 1)
+                        .containsEntry("problems", List.of(problem(row, "description", "FORMULA", "Dash gauze")));
+            }
         }
     }
 
@@ -205,23 +222,11 @@ class CatalogImportDerivedIT {
         }
     }
 
-    /** The import harness with a movable Discount calendar fixed to {@link DiscountTestApi#TODAY}. */
-    static CatalogImportTestApi start() throws Exception {
-        var imports = CatalogImportTestApi.start(MovableDiscountCalendar.class);
-        try {
-            imports.catalog.application().bean(MovableDiscountCalendar.Calendar.class).set(DiscountTestApi.TODAY);
-            return imports;
-        } catch (Exception failure) {
-            imports.close();
-            throw failure;
-        }
-    }
-
     /**
      * What an import must never change: every Product and Discount row as JSON, in id order, and the Product and
      * Discount history row counts.
      */
-    static List<String> state(CatalogTestApi api) throws Exception {
+    private static List<String> state(CatalogTestApi api) throws Exception {
         var database = api.database();
         List<String> state = new ArrayList<>(database.query("SELECT to_jsonb(p)::text FROM products p ORDER BY id",
                 row -> row.getString(1)));
@@ -232,7 +237,7 @@ class CatalogImportDerivedIT {
     }
 
     /** The rows of a parsed export with one Product's five derived cells replaced. */
-    static List<List<String>> edit(List<List<String>> rows, String productId, List<String> derived) {
+    private static List<List<String>> edit(List<List<String>> rows, String productId, List<String> derived) {
         List<List<String>> edited = new ArrayList<>();
         boolean found = false;
         for (var row : rows) {
@@ -248,9 +253,9 @@ class CatalogImportDerivedIT {
     }
 
     /** Parsed rows written back as the export writes CSV: UTF-8 with a BOM, RFC 4180 quoting and CRLF. */
-    static byte[] csvFile(List<List<String>> rows) throws IOException {
+    private static byte[] csvFile(List<List<String>> rows) throws IOException {
         var text = new StringWriter();
-        text.write('﻿');
+        text.write('\uFEFF');
         try (var writer = CsvWriter.builder().lineDelimiter(LineDelimiter.CRLF).build(text)) {
             for (var row : rows) writer.writeRecord(row);
         }
@@ -285,7 +290,7 @@ class CatalogImportDerivedIT {
 
     /** The actor's export with F4 rows A and B edited ({@link #EDITED_A}, {@link #EDITED_B}), in the same format. */
     private static byte[] edited(CatalogTestApi api, CatalogTestApi.Actor actor, String format,
-            CatalogExportDerivedIT.F4 f4) throws Exception {
+            CatalogExportIT.F4 f4) throws Exception {
         var rows = parse(format, export(api, actor, format));
         rows = edit(edit(rows, f4.id("a"), EDITED_A), f4.id("b"), EDITED_B);
         return format.equals("csv") ? csvFile(rows) : xlsxFile(rows, false);

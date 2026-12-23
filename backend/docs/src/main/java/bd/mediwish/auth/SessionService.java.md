@@ -26,4 +26,4 @@ Password creation, role changes and contact changes lock User before sessions. B
 
 ## Verification
 
-`SessionServiceTest` covers creation, rotation with fixed expiry, replay revocation, rejection of unknown, revoked and expired values, revocation by refresh values (and none for an empty list), revocation by session id (an unknown id writes nothing), revoke-all, revoke-others and active-session binding. `ConcurrentSessionIT`, `SessionRestartIT`, `SessionIT` and `FirstAdminProvisioningIT` cover locking, restart durability and revoke-all against PostgreSQL.
+`SessionServiceTest` covers creation, rotation with fixed expiry, replay revocation, rejection of unknown, revoked and expired values, revocation by refresh values (and none for an empty list), revocation by session id (an unknown id writes nothing), revoke-all, revoke-others and active-session binding. `SessionRestartIT`, `SessionIT` and `FirstAdminProvisioningIT` cover locking, restart durability and revoke-all against PostgreSQL.

@@ -23,6 +23,7 @@ import static bd.mediwish.catalog.AccountCartApi.cart;
 import static bd.mediwish.catalog.AccountCartApi.lines;
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.id;
+import static bd.mediwish.catalog.DiscountTestApi.items;
 import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.PublicCartQuoteIT.line;
 import static bd.mediwish.catalog.PublicCatalogIT.category;
@@ -34,9 +35,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 24 T6 C-1 (concurrent identical merges), C-2 (concurrent different merges and commands, the 50-line limit
- * under a burst), C-3/IT-12 (one consistent price snapshot per cart read, V3) and Rec-1 (a lost response is resent).
- * C-3 runs its own application with the explicit, non-scanned {@code @Primary}
- * {@link ConcurrentDiscountIT.PausedPrices}; there is no production hook. No sleeps.
+ * under a burst), C-3/IT-12 with Ticket 23 C-1 (one consistent price snapshot per cart read and guest quote, V3).
+ * The snapshot case runs its own application with the explicit, non-scanned {@code @Primary}
+ * {@link ConcurrentDiscountIT.PausedPrices}, which pauses inside
+ * {@code CurrentPrices.forProducts(Collection, LocalDate)} after the Products were read; there is no production hook.
+ * No sleeps.
  */
 @Tag("integration")
 @Tag("regression")
@@ -91,29 +94,6 @@ class ConcurrentAccountCartIT {
         }
         assertThat(carts.merges(customer.userId())).isOne();
         assertThat(lines(cart(carts.get(customer)))).extracting(line -> line.get("quantity")).containsExactly(3, 3);
-    }
-
-    // Rec-1
-    @Test
-    void aResentCommandAfterALostResponseChangesNothingMore() throws Exception {
-        var customer = api.actor("CUSTOMER");
-        String a = product();
-        String b = product();
-        UUID mergeId = UUID.randomUUID();
-        carts.merge(customer, mergeId, List.of(line(a, 2), line(b, 1)));                        // response lost
-        var resent = cart(carts.merge(customer, mergeId, List.of(line(a, 2), line(b, 1))));
-        assertThat(object(resent.get("merge"))).containsEntry("replayed", true).containsEntry("merged", List.of(a, b));
-        assertThat(lines(resent)).extracting(line -> line.get("quantity")).containsExactly(2, 1);
-
-        carts.put(customer, a, 7);                                                              // response lost
-        var put = carts.fingerprint(customer.userId());
-        assertThat(lines(cart(carts.put(customer, a, 7))).getFirst()).containsEntry("quantity", 7);
-        assertThat(carts.fingerprint(customer.userId())).isEqualTo(put);
-
-        carts.delete(customer, b);                                                              // response lost
-        var removed = carts.fingerprint(customer.userId());
-        assertThat(AccountCartApi.lineIds(cart(carts.delete(customer, b)))).containsExactly(a);
-        assertThat(carts.fingerprint(customer.userId())).isEqualTo(removed);
     }
 
     // C-2 (a)
@@ -200,7 +180,7 @@ class ConcurrentAccountCartIT {
                 customer.userId())).isEqualTo(50);
     }
 
-    // C-3 / IT-12 (V3)
+    // C-3 / IT-12 (V3) and Ticket 23 C-1: the account cart and the guest quote each set their own isolation.
     @Test
     void aCartReadSpanningAnAtomicPriceAndDiscountCommitKeepsOneCompleteSnapshot() throws Exception {
         try (var paused = DiscountTestApi.start(15, ConcurrentDiscountIT.PausedPriceConfiguration.class);
@@ -211,23 +191,42 @@ class ConcurrentAccountCartIT {
             var product = paused.activeProduct(staff, id(paused.category(staff)), "100.00");
             var discount = paused.discount(staff, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
             var before = cart(pausedCarts.put(customer, product.get("id"), 3));
-            assertTuple(before, 3, "100.00", "90.00", "10.00", "10");
+            String read = "account cart read";
+            assertTuple(read, quoteOf(before), 3, "100.00", "90.00", "10.00", "10");
 
             // The read: GET pauses after it read the lines and Products; one commit changes the price and Discount.
             var gate = paused.application().bean(ConcurrentDiscountIT.PausedPrices.class).pauseNextRead();
             var reading = executor.submit(() -> pausedCarts.get(customer));
             commitWhilePaused(paused, gate, id(product), "200.00", id(discount), 40);
             var old = cart(reading.get(12, TimeUnit.SECONDS));
-            assertTuple(old, 3, "100.00", "90.00", "10.00", "10");
-            assertThat(old.get("cart")).isEqualTo(before.get("cart"));
-            assertTuple(cart(pausedCarts.get(customer)), 3, "200.00", "120.00", "80.00", "40");
+            assertTuple(read, quoteOf(old), 3, "100.00", "90.00", "10.00", "10");
+            assertThat(old.get("cart")).as(read).isEqualTo(before.get("cart"));
+            assertTuple(read, quoteOf(cart(pausedCarts.get(customer))), 3, "200.00", "120.00", "80.00", "40");
 
             // A command: its write commits first, then its own read snapshot pauses; the answer is complete too.
+            String written = "account put";
             gate = paused.application().bean(ConcurrentDiscountIT.PausedPrices.class).pauseNextRead();
             var command = executor.submit(() -> pausedCarts.put(customer, product.get("id"), 4));
             commitWhilePaused(paused, gate, id(product), "300.00", id(discount), 50);
-            assertTuple(cart(command.get(12, TimeUnit.SECONDS)), 4, "200.00", "120.00", "80.00", "40");
-            assertTuple(cart(pausedCarts.get(customer)), 4, "300.00", "150.00", "150.00", "50");
+            assertTuple(written, quoteOf(cart(command.get(12, TimeUnit.SECONDS))), 4, "200.00", "120.00", "80.00",
+                    "40");
+            assertTuple(written, quoteOf(cart(pausedCarts.get(customer))), 4, "300.00", "150.00", "150.00", "50");
+
+            // The guest quote. READ COMMITTED would price the old 100.00 Product with the new 40 % Discount and
+            // answer 60.00 (line 180.00), a value neither state can produce.
+            String guest = "guest quote";
+            var other = paused.activeProduct(staff, id(paused.category(staff)), "100.00");
+            var reduced = paused.discount(staff, "PRODUCT", id(other), "PERCENTAGE", "10", TODAY, null);
+            var body = PublicCartQuoteIT.cart(List.of(line(other.get("id"), 3)));
+            var quoted = PublicCartQuoteIT.quote(paused, body);
+            assertTuple(guest, quoted, 3, "100.00", "90.00", "10.00", "10");
+            gate = paused.application().bean(ConcurrentDiscountIT.PausedPrices.class).pauseNextRead();
+            var quoting = executor.submit(() -> PublicCartQuoteIT.post(paused, body));
+            commitWhilePaused(paused, gate, id(other), "200.00", id(reduced), 40);
+            var stale = PublicCartQuoteIT.quoted(quoting.get(12, TimeUnit.SECONDS));
+            assertTuple(guest, stale, 3, "100.00", "90.00", "10.00", "10");
+            assertThat(stale).as(guest).isEqualTo(quoted);
+            assertTuple(guest, PublicCartQuoteIT.quote(paused, body), 3, "200.00", "120.00", "80.00", "40");
         }
     }
 
@@ -257,18 +256,23 @@ class ConcurrentAccountCartIT {
         }
     }
 
+    /** The account cart's quote: the same shape as a guest quote. */
+    private static Map<String, Object> quoteOf(Map<String, Object> accountCart) {
+        return object(accountCart.get("cart"));
+    }
+
     /** One complete price tuple: unit prices, Discount, line and summary totals all from the same state. */
-    private static void assertTuple(Map<String, Object> response, int quantity, String sellingPrice, String price,
-            String saving, String percent) {
-        var line = lines(response).getFirst();
-        assertThat(line).containsEntry("quantity", quantity);
-        assertThat(object(line.get("price"))).containsEntry("sellingPrice", sellingPrice).containsEntry("price", price)
-                .containsEntry("saving", saving)
+    private static void assertTuple(String row, Map<String, Object> quote, int quantity, String sellingPrice,
+            String price, String saving, String percent) {
+        var line = items(quote, "lines").getFirst();
+        assertThat(line).as(row).containsEntry("quantity", quantity);
+        assertThat(object(line.get("price"))).as(row).containsEntry("sellingPrice", sellingPrice)
+                .containsEntry("price", price).containsEntry("saving", saving)
                 .containsEntry("discount", Map.of("targetType", "PRODUCT", "kind", "PERCENTAGE", "value", percent));
         String total = PublicCartQuoteIT.times(price, quantity);
         String totalSaving = PublicCartQuoteIT.times(saving, quantity);
-        assertThat(line).containsEntry("lineTotal", total).containsEntry("lineSaving", totalSaving);
-        assertThat(object(object(response.get("cart")).get("summary"))).containsEntry("items", total)
+        assertThat(line).as(row).containsEntry("lineTotal", total).containsEntry("lineSaving", totalSaving);
+        assertThat(object(quote.get("summary"))).as(row).containsEntry("items", total)
                 .containsEntry("saving", totalSaving);
     }
 

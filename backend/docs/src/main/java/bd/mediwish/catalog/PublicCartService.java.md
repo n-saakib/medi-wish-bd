@@ -12,7 +12,7 @@ The stateless guest cart quote (Ticket 23, plan E1, E3 and section 4.3). `quote(
 
 Statement count (V2): 3 for any number of listed lines (Products, Discount candidates, main images), 1 when nothing is listed, 0 for an empty list. The service holds no cart state and never logs the cart, Product ids or request bodies.
 
-Verification: `PublicCartServiceTest` (U-B16 to U-B22, Mockito); real PostgreSQL in `PublicCartQuoteIT`, `PublicCartRegressionIT` and `ConcurrentCartQuoteIT`.
+Verification: `PublicCartServiceTest` (U-B16 to U-B22, Mockito); real PostgreSQL in `PublicCartQuoteIT`, `AccountCartRegressionIT` and `ConcurrentAccountCartIT`.
 
 ## Ticket 24 change (E14)
 

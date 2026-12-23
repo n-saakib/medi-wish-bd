@@ -1,14 +1,14 @@
 package bd.mediwish.catalog;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.assertj.core.api.ListAssert;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.function.Executable;
 
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import static bd.mediwish.catalog.SearchCatalogFixture.body;
 import static bd.mediwish.catalog.SearchCatalogFixture.ids;
@@ -16,104 +16,81 @@ import static bd.mediwish.catalog.SearchCatalogFixture.names;
 import static bd.mediwish.catalog.SearchCatalogFixture.search;
 import static bd.mediwish.catalog.SearchCatalogFixture.total;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 /**
  * Ticket 19 relevance on the about-500-Product synthetic catalog (I1, e2e test plan section 8.2): exact, prefix,
- * typo, brand, generic and manufacturer queries. Every query carries the catalog's category, so rows of other classes
- * sharing the run database cannot change the expected lists. Written test-first: each case fails on its first search.
+ * typo, brand, generic and manufacturer queries. Every query carries the catalog's category, so the filler rows are
+ * the only other matches it can have.
  */
 @Tag("integration")
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PublicSearchRelevanceIT {
-    private DiscountTestApi api;
-    private SearchCatalogFixture.Catalog catalog;
+    private static final List<String> NAPAS = List.of("NAPA", "NAPA_EXTEND", "NAPA_EXTRA");
 
-    @BeforeAll
-    void seed() throws Exception {
-        api = DiscountTestApi.start();
-        catalog = SearchCatalogFixture.seedCatalog(api, api.actor("ADMIN"));
-    }
+    /** A query, what the card names must show, and the probes no filler may come before. */
+    private record Row(String query, List<String> probes, Consumer<ListAssert<Object>> names) {}
 
-    @AfterAll
-    void close() throws Exception {
-        if (api != null) api.close();
-    }
-
-    @Test
-    void exactAndPrefixQueriesPutNameMatchesFirst() throws Exception {
-        assertThat(names(find("napa"))).startsWith("Napa", "Napa Extend 665", "Napa Extra");
-        assertThat(names(find("nap"))).startsWith("Napa", "Napa Extend 665", "Napa Extra");
-        assertThat(names(find("napa ex"))).startsWith("Napa Extend 665", "Napa Extra");
-        assertThat(names(find("ace"))).startsWith("Ace 500", "Ace Plus");
-    }
-
-    @Test
-    void typoQueriesStillFindTheProduct() throws Exception {
-        assertThat(names(find("nappa"))).first().isIn("Napa", "Napa Extend 665", "Napa Extra");
-        assertThat(ids(find("paracetmol")))
-                .contains(probes("NAPA", "NAPA_EXTEND", "NAPA_EXTRA", "ACE", "ACE_PLUS").toArray())
-                .doesNotContain(probes("SECLO", "LOSECTIL", "MAXPRO").toArray());
-        assertThat(names(find("thermomter"))).first().isEqualTo("Digital Thermometer");
-        // An end-of-word typo (0.667); "seklo" scores only 0.333, below the 0.45 threshold.
-        assertThat(names(find("seclu"))).contains("Seclo 20");
-    }
-
-    @Test
-    void brandGenericAndManufacturerQueries() throws Exception {
-        var seclo = names(find("seclo"));
-        assertThat(seclo).first().isEqualTo("Seclo 20");
-        assertThat(seclo).doesNotContain("Losectil 20");
-        // Same tier for every match, so the order is lower(name).
-        assertThat(names(find("omeprazol"))).containsExactly("Losectil 20", "Maxpro 20", "Seclo 20");
-        assertThat(names(find("square")))
-                .containsExactly("Ace 500", "Ace Plus", "Fexo 120", "Seclo 20", "Zimax 500");
-        assertThat(names(find("montelukast"))).containsExactly("Monas 10");
-    }
+    private static final List<Row> ROWS = List.of(
+            row("napa", NAPAS, names -> names.startsWith("Napa", "Napa Extend 665", "Napa Extra")),
+            row("nap", NAPAS, names -> names.startsWith("Napa", "Napa Extend 665", "Napa Extra")),
+            row("napa ex", List.of("NAPA_EXTEND", "NAPA_EXTRA"),
+                    names -> names.startsWith("Napa Extend 665", "Napa Extra")),
+            row("ace", List.of("ACE", "ACE_PLUS"), names -> names.startsWith("Ace 500", "Ace Plus")),
+            // Typos still find the Product. "nappa" expects any one Napa probe first.
+            row("nappa", List.of(),
+                    names -> names.first().isIn("Napa", "Napa Extend 665", "Napa Extra")),
+            row("paracetmol", List.of("NAPA", "NAPA_EXTEND", "NAPA_EXTRA", "ACE", "ACE_PLUS"),
+                    names -> names.doesNotContain("Seclo 20", "Losectil 20", "Maxpro 20")),
+            row("thermomter", List.of("THERMO"),
+                    names -> names.first().isEqualTo("Digital Thermometer")),
+            // An end-of-word typo (0.667); "seklo" scores only 0.333, below the 0.45 threshold.
+            row("seclu", List.of("SECLO"), names -> names.contains("Seclo 20")),
+            row("seclo", List.of("SECLO"), names -> {
+                names.doesNotContain("Losectil 20");
+                names.first().isEqualTo("Seclo 20");
+            }),
+            // Same tier for every match, so the order is lower(name).
+            row("omeprazol", List.of("SECLO", "LOSECTIL", "MAXPRO"),
+                    names -> names.containsExactly("Losectil 20", "Maxpro 20", "Seclo 20")),
+            row("square", List.of("ACE", "ACE_PLUS", "SECLO", "ZIMAX", "FEXO"),
+                    names -> names.containsExactly("Ace 500", "Ace Plus", "Fexo 120", "Seclo 20",
+                            "Zimax 500")),
+            row("montelukast", List.of("MONAS"), names -> names.containsExactly("Monas 10")),
+            row("wwwwvvvv", List.of(), names -> names.isEmpty()));
 
     @Test
-    void unrelatedQueriesReturnNothingAndFillerNeverOutranksAProbe() throws Exception {
-        var unrelated = find("wwwwvvvv");
-        assertThat(total(unrelated)).isZero();
-        assertThat(ids(unrelated)).isEmpty();
-
-        // For every query of the cases above: each expected probe is found, and every card up to the last
-        // expected probe is a probe, never a filler row. "nappa" expects any one Napa probe first.
-        var expected = new LinkedHashMap<String, List<Object>>();
-        expected.put("napa", probes("NAPA", "NAPA_EXTEND", "NAPA_EXTRA"));
-        expected.put("nap", probes("NAPA", "NAPA_EXTEND", "NAPA_EXTRA"));
-        expected.put("napa ex", probes("NAPA_EXTEND", "NAPA_EXTRA"));
-        expected.put("ace", probes("ACE", "ACE_PLUS"));
-        expected.put("nappa", List.of());
-        expected.put("paracetmol", probes("NAPA", "NAPA_EXTEND", "NAPA_EXTRA", "ACE", "ACE_PLUS"));
-        expected.put("thermomter", probes("THERMO"));
-        expected.put("seclu", probes("SECLO"));
-        expected.put("seclo", probes("SECLO"));
-        expected.put("omeprazol", probes("SECLO", "LOSECTIL", "MAXPRO"));
-        expected.put("square", probes("ACE", "ACE_PLUS", "SECLO", "ZIMAX", "FEXO"));
-        expected.put("montelukast", probes("MONAS"));
-        var probeIds = catalog.probeIds();
-        for (var query : expected.entrySet()) {
-            var found = ids(find(query.getKey()));
-            int last = 0;
-            for (Object probe : query.getValue()) {
-                int index = found.indexOf(probe);
-                assertThat(index).as("expected probe found").isNotNegative();
-                last = Math.max(last, index);
+    void everyRelevanceQueryRanksItsProbesAboveTheFiller() throws Exception {
+        try (var api = DiscountTestApi.start()) {
+            var catalog = SearchCatalogFixture.seedCatalog(api, api.actor("ADMIN"));
+            var checks = new ArrayList<Executable>();
+            for (Row row : ROWS) {
+                checks.add(() -> verify(row, catalog,
+                        search(api, body(row.query(), "categoryId", catalog.categoryId().toString()))));
             }
-            if (query.getValue().isEmpty()) {
-                assertThat(found).as("typo query finds a Napa probe first").isNotEmpty();
-                assertThat(found.getFirst()).isIn(probes("NAPA", "NAPA_EXTEND", "NAPA_EXTRA"));
-            }
-            assertThat(found.subList(0, last + 1)).as("no filler before the last expected probe")
-                    .allMatch(probeIds::contains);
+            assertAll(checks);
         }
     }
 
-    private Map<String, Object> find(String q) throws Exception {
-        return search(api, body(q, "categoryId", catalog.categoryId().toString()));
+    /** Each expected probe is found, and every card up to the last expected one is a probe, never a filler row. */
+    private static void verify(Row row, SearchCatalogFixture.Catalog catalog, Map<String, Object> page) {
+        var as = "query " + row.query();
+        row.names().accept(assertThat(names(page)).as(as));
+        var found = ids(page);
+        int last = 0;
+        for (Object probe : row.probes().stream().map(catalog::probeId).toList()) {
+            int index = found.indexOf(probe);
+            assertThat(index).as("%s: expected probe found", as).isNotNegative();
+            last = Math.max(last, index);
+        }
+        if (found.isEmpty()) {
+            assertThat(total(page)).as(as).isZero();
+        } else {
+            assertThat(found.subList(0, last + 1)).as("%s: no filler before the last expected probe", as)
+                    .allMatch(catalog.probeIds()::contains);
+        }
     }
 
-    private List<Object> probes(String... keys) {
-        return java.util.Arrays.stream(keys).map(catalog::probeId).toList();
+    private static Row row(String query, List<String> probes, Consumer<ListAssert<Object>> names) {
+        return new Row(query, probes, names);
     }
 }

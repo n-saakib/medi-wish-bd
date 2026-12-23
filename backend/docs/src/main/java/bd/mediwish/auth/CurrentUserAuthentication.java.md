@@ -24,4 +24,4 @@ Any failed step throws `AuthenticationRequiredException`. Role claims are never 
 
 ## Verification
 
-`CurrentUserAuthenticationTest` covers the active-session profile, roles and authorities, rejection of invalid tokens before repository access, revoked or expired sessions and unusable verifiers. `ConcurrentRoleChangeIT` forces Admin search/detail authentication versus promotion in both serial orders, proves actual PostgreSQL lock waiting and rejects the old token afterwards. `ProfileIT` and `RoleAuthorizationIT` cover it through real HTTP and PostgreSQL.
+`CurrentUserAuthenticationTest` covers the active-session profile, roles and authorities, rejection of invalid tokens before repository access, revoked or expired sessions and unusable verifiers. `ConcurrentRoleChangeIT` forces Admin search/detail authentication versus a role change in both serial orders, proves actual PostgreSQL lock waiting and rejects the old token afterwards. `SessionIT` and `StaffRoleIT` cover it through real HTTP and PostgreSQL.

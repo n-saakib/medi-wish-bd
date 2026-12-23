@@ -16,7 +16,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -29,8 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 46 IT helper (T1), widened by Ticket 47 (T5): the closure routes, the synthetic Customer with a known password and a refresh token, the
  * closing fixture of the e2e plan section 5, the R1 fingerprint, and a {@code users}-row gate for the race rows. It
  * reaches the production code only over HTTP and SQL (the only new production type the Ticket 46 tests name is
- * {@code OpenOrderWork}, in {@code AccountClosureIT}; {@code AccountClosureConcurrencyIT} also calls the public
- * {@code ProfileService} and {@code AddressBookService}). Sign-in, refresh, recovery, profile and address calls are raw
+ * {@code OpenOrderWork}, in {@code AccountClosureIT} and {@code AccountClosureCompletionConcurrencyIT}; the two
+ * concurrency classes also call the public {@code ProfileService} and {@code AddressBookService}). Sign-in, refresh, recovery, profile and address calls are raw
  * HTTP because {@code AuthApi} is package-private to {@code bd.mediwish.auth}. The evidence and time guards
  * are asserted by {@code IntegrationHelperGuardTest}; everything that needs the database by the ITs that use it.
  *
@@ -332,6 +336,18 @@ final class AccountClosureTestApi {
         return rows;
     }
 
+    /** The base tables of this run's schema that have a row whose text holds {@code value}. */
+    List<String> tablesHolding(String value) throws SQLException {
+        var database = api.database();
+        var holding = new ArrayList<String>();
+        for (String table : database.query("SELECT table_name FROM information_schema.tables WHERE table_schema = "
+                + "current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name", row -> row.getString(1))) {
+            if (database.single("SELECT count(*) FROM \"" + table + "\" r WHERE strpos(r::text, ?) > 0", Long.class,
+                    value) > 0) holding.add(table);
+        }
+        return holding;
+    }
+
     // ---- The users-row gate ----
 
     /** A connection holding the User's row {@code FOR UPDATE} (uncommitted), as the Ticket 11 concurrency rows do. */
@@ -476,8 +492,6 @@ final class AccountClosureTestApi {
             return all;
         }
 
-        int expectedOpenItems() { return placed2 == null ? 2 : 4; }
-
         /** The saved cart's lines as a placement body takes them. */
         List<Map<String, Object>> cartLines() {
             return cartProducts.stream().map(id -> PublicCartQuoteIT.line(id, 1)).toList();
@@ -532,6 +546,20 @@ final class AccountClosureTestApi {
         String tracking = CheckoutApi.trackingNumber(answer);
         return new ManualReviewTestApi.Placed(review.orderId(tracking), tracking, (String) answer.get("guestPassword"),
                 null);
+    }
+
+    /**
+     * What no answer and no log line may hold of a closing fixture: the password, the tokens and refresh cookies of both
+     * sessions, the mobile, the email, the Tracking Numbers and the address line.
+     */
+    List<String> secretsOf(Fixture f) throws Exception {
+        var secrets = new ArrayList<String>(List.of(f.s1().password(), f.k().token(), f.s2().actor().token(),
+                f.s1().refreshToken(), f.s2().refreshToken(), f.mobile()));
+        for (var order : f.orders()) secrets.add(order.tracking());
+        var email = profile(f.k()).get("email");
+        if (email != null) secrets.add(String.valueOf(email));
+        secrets.add(CheckoutApi.address().get("addressLine").toString());
+        return secrets;
     }
 
     // ---- Recovery (Ticket 07 routes, raw HTTP) ----
@@ -774,7 +802,6 @@ final class AccountClosureTestApi {
                      ManualReviewTestApi.Placed guest, List<UUID> addressIds, List<String> cartProducts) {
         UUID id() { return s1.id(); }
         CatalogTestApi.Actor k() { return s1.actor(); }
-        int expectedOpenItems() { return 2; }
         List<ManualReviewTestApi.Placed> orders() { return List.of(refundable.order(), uncollected, settled); }
     }
 
@@ -817,6 +844,55 @@ final class AccountClosureTestApi {
         var addressIds = savedAddresses(k, 3);
         var products = seedCart(k);
         return new History(s1, s2, mobile, settled, cancelled, request.order(), guestOrder(mobile), addressIds, products);
+    }
+
+    // ---- A waiting account and barrier races ----
+
+    /** A waiting account's identity and what it held before any pass, for "nothing changed" comparisons. */
+    record Waiting(Session s1, Session s2, RemovedData data, List<String> reasons) {
+        UUID id() { return s1.id(); }
+    }
+
+    /** A Customer with nothing open, closing by SQL, with two addresses, a cart line and two sessions. */
+    Waiting waiting() throws Exception {
+        var s1 = customer();
+        var s2 = signIn(s1.account());
+        seedData(s1.actor());
+        return closing(s1, s2);
+    }
+
+    /** Two saved addresses, a cart merge and a cart line: rows for a completion to remove. */
+    void seedData(CatalogTestApi.Actor k) throws Exception {
+        for (int i = 0; i < 2; i++) {
+            assertThat(addressCreate(k, UUID.randomUUID(), i == 0).statusCode()).as("saved address").isEqualTo(201);
+        }
+        String product = checkout.product("21.00");
+        assertThat(carts.merge(k, UUID.randomUUID(), List.of(PublicCartQuoteIT.line(product, 1))).statusCode())
+                .as("cart merge (a cart_merges row to remove)").isEqualTo(200);
+        carts.seedLines(k, List.of(product));
+    }
+
+    /** Sets the account of {@code s1} closing by SQL after checking the fixture holds what {@link #seedData} adds. */
+    Waiting closing(Session s1, Session s2) throws Exception {
+        closeBySql(s1.id());
+        var data = removedData(s1.id());
+        assertThat(data.addresses()).as("fixture: addresses").isEqualTo(2);
+        assertThat(data.cartLines()).as("fixture: cart").isOne();
+        assertThat(data.cartMerges()).as("fixture: cart merge").isOne();
+        assertThat(data.activeSessions()).as("fixture: sessions").isEqualTo(2);
+        return new Waiting(s1, s2, data, sessionReasons(s1.id()));
+    }
+
+    record Pair<A, B>(A first, B second) {}
+
+    /** Two calls released together by a barrier; answers in argument order. */
+    static <A, B> Pair<A, B> race(Callable<A> first, Callable<B> second) throws Exception {
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var gate = new CyclicBarrier(2);
+            var one = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return first.call(); });
+            var two = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return second.call(); });
+            return new Pair<>(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
+        }
     }
 
     private List<UUID> savedAddresses(CatalogTestApi.Actor k, int count) throws Exception {

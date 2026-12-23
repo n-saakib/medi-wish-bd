@@ -36,6 +36,7 @@ class StorageConfigurationTest {
             arguments("local", root, "test-unit", TESTING, "test", null),
             arguments("local", root, "prod-check", PRODUCTION, "", StorageConfiguration.LOCAL_PROFILE_RULE),
             arguments("s3", root, "prod-check", PRODUCTION, "local", StorageConfiguration.PROVIDER_RULE),
+            arguments("", root, "prod-check", PRODUCTION, "local", StorageConfiguration.PROVIDER_RULE),
             arguments("local", "relative", "prod-check", PRODUCTION, "local", StorageConfiguration.ROOT_RULE),
             arguments("local", root, "../escape", PRODUCTION, "local", StorageConfiguration.NAMESPACE_RULE),
             // Order: provider, root and syntax before the prefix rule, the prefix rule before the profile rule.

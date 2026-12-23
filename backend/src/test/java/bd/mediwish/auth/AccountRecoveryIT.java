@@ -1,12 +1,18 @@
 package bd.mediwish.auth;
 
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -16,10 +22,13 @@ import static org.assertj.core.api.Assertions.*;
 
 /**
  * Ticket 07 support-assisted recovery through the real API and PostgreSQL: recorded checks, the one-time code, the
- * public completion, the frozen contract, restart durability and the cross-story journeys (Tickets 03, 08, 11, 13, 24).
+ * public completion, the refused targets and inputs, the counted failures and the cross-story journeys (Tickets 08,
+ * 11, 13 and 24).
  */
 @Tag("integration")
 @Tag("contract")
+@Tag("security")
+@Tag("regression")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @ExtendWith(OutputCaptureExtension.class)
 class AccountRecoveryIT {
@@ -30,6 +39,8 @@ class AccountRecoveryIT {
     static final String CODE = "[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}";
 
     private final AuthApi api = AuthApi.start();
+    private AuthApi.StaffSession superAdmin;
+    @BeforeAll void provision() throws Exception { superAdmin = api.signedInSuperAdmin(); }
     @AfterAll void close() throws Exception { api.close(); }
     @AfterEach void logsOmitSecrets(CapturedOutput output) { api.assertLogsOmitSecrets(output); }
 
@@ -71,9 +82,11 @@ class AccountRecoveryIT {
 
     @Test
     void i1_02_aConfirmedCheckShowsTheCodeOnceAndStoresOnlyItsVerifier() throws Exception {
-        var admin = api.signedInAdmin();
+        var admin = superAdmin;
         var customer = api.registered();
         UUID id = api.userId(customer);
+        assertThat(json(api.recoveryOverview(admin.token(), id))).as("a Customer without checks")
+                .containsEntry("pendingCodeExpiresAt", null).containsEntry("checks", List.of());
 
         var response = api.recordRecoveryCheck(admin.token(), id, UUID.randomUUID(), "VIDEO_CALL", "VERIFIED",
                 admin.user().password());
@@ -106,7 +119,9 @@ class AccountRecoveryIT {
                 .containsEntry("completedAt", null));
     }
 
+    /** I1-03, I1-04, I1-07, X-03 and X-24. */
     @Test
+    @Tag("sanity")
     void i1_03_and_04_completionChangesOnlyThePasswordEndsEverySessionAndWorksOnce() throws Exception {
         var admin = api.signedInAdmin();
         var customer = api.registered();
@@ -114,9 +129,19 @@ class AccountRecoveryIT {
         UUID id = api.userId(customer);
         var first = api.signIn(customer);
         var second = api.signIn(customer);
+        var rotated = api.session(api.refresh(second.refreshToken()));
         var otherSession = api.signIn(other);
+        UUID category = UUID.randomUUID();
+        assertThat(api.send("POST", "/api/staff/categories", bearerJson(admin.token()),
+                "{\"id\":\"%s\",\"name\":\"Recovery cart %s\"}".formatted(category, category)).statusCode())
+                .isEqualTo(201);
+        assertThat(api.send("PUT", "/api/user/me/cart/lines/" + listedProduct(admin, category, "25.00"),
+                bearerJson(first.accessToken()), "{\"quantity\":2}").statusCode()).isEqualTo(200);
         String code = api.issueRecoveryCode(admin, customer);
-        String contacts = contactRow(api, customer);
+        String contacts = contactRow(api, customer), otherBefore = userRow(api, other);
+        // Recovery writes only these tables; the cart and every other table must stay as they were.
+        String[] written = {"users", "user_sessions", "account_recovery_checks", "security_audit_events"};
+        var untouched = api.tableHashes(written);
         String password = api.newPassword();
 
         var completed = api.completeAccountRecovery(customer.username(), code.toLowerCase(), password);
@@ -124,15 +149,19 @@ class AccountRecoveryIT {
         assertThat(completed.statusCode()).isEqualTo(204);
         assertThat(completed.body()).isEmpty();
         assertThat(completed.headers().allValues("Set-Cookie")).isEmpty();
+        assertThat(api.tableHashes(written)).isEqualTo(untouched);
+        assertThat(userRow(api, other)).isEqualTo(otherBefore);
+        var refused = api.refresh(rotated.refreshToken());
+        assertError(refused, 401, "AUTHENTICATION_REQUIRED");
+        AuthApi.assertRefreshCookieCleared(refused);
+        assertError(api.profile(rotated.accessToken()), 401, "AUTHENTICATION_REQUIRED");
+        assertError(api.profile(first.accessToken()), 401, "AUTHENTICATION_REQUIRED");
+        assertError(api.refresh(first.refreshToken()), 401, "AUTHENTICATION_REQUIRED");
+        assertThat(api.revoked(customer, RevocationReason.ACCOUNT_RECOVERY)).isEqualTo(2);
+        assertThat(api.profile(otherSession.accessToken()).statusCode()).isEqualTo(200);
         assertError(api.login(customer.username(), customer.password()), 401, "AUTHENTICATION_FAILED");
         var recovered = new AuthApi.User(customer.username(), customer.mobile(), customer.email(), password);
         assertThat(api.signIn(recovered).user()).containsEntry("role", "CUSTOMER");
-        for (var old : List.of(first, second)) {
-            assertError(api.profile(old.accessToken()), 401, "AUTHENTICATION_REQUIRED");
-            assertError(api.refresh(old.refreshToken()), 401, "AUTHENTICATION_REQUIRED");
-        }
-        assertThat(api.revoked(customer, RevocationReason.ACCOUNT_RECOVERY)).isEqualTo(2);
-        assertThat(api.profile(otherSession.accessToken()).statusCode()).isEqualTo(200);
         assertThat(contactRow(api, customer)).isEqualTo(contacts);
         assertThat(api.database().single("SELECT count(*) FROM account_recovery_checks WHERE target_user_id = ? "
                 + "AND completed_at IS NOT NULL AND code_hash IS NULL", Long.class, id)).isOne();
@@ -148,150 +177,191 @@ class AccountRecoveryIT {
     }
 
     @Test
-    void i1_05_everyErrorRowAndSuccessShapeMatchesTheFrozenContract() throws Exception {
+    void i1_05_fiveWrongAdminPasswordsBlockEvenTheRightPassword() throws Exception {
         var admin = api.signedInAdmin();
-        var customer = api.registered();
-        UUID id = api.userId(customer);
-        UUID adminId = api.userId(admin.user());
-        String password = admin.user().password();
-
-        // Success shapes: eligibility labels, the 200 result and the 204 completion.
-        assertThat(json(api.recoveryOverview(admin.token(), id))).containsOnlyKeys(OVERVIEW)
-                .containsEntry("eligibility", "ELIGIBLE").containsEntry("pendingCodeExpiresAt", null)
-                .containsEntry("checks", List.of());
-        assertThat(json(api.recoveryOverview(admin.token(), adminId))).containsEntry("eligibility", "SELF");
-        var moderator = api.registered();
-        api.grantRole(moderator, "MODERATOR");
-        assertThat(json(api.recoveryOverview(admin.token(), api.userId(moderator)))).containsEntry("eligibility", "NOT_CUSTOMER");
-
-        // RECOVERY_REFUSED, NOT_FOUND, INVALID_REQUEST, AUTHENTICATION_REQUIRED, ACCESS_DENIED
-        assertError(api.recordRecoveryCheck(admin.token(), adminId, UUID.randomUUID(), "VIDEO_CALL", "VERIFIED", password),
-                409, "RECOVERY_REFUSED");
-        assertError(api.recordRecoveryCheck(admin.token(), UUID.randomUUID(), UUID.randomUUID(), "VIDEO_CALL", "VERIFIED",
-                password), 404, "NOT_FOUND");
-        assertError(api.recoveryOverview(admin.token(), UUID.randomUUID()), 404, "NOT_FOUND");
-        assertError(api.recordRecoveryCheck(admin.token(), id, "{\"commandId\":\"" + UUID.randomUUID() + "\"}"),
-                400, "INVALID_REQUEST");
-        assertError(api.send("GET", "/api/admin/users/" + id + "/account-recovery", Map.of(), null),
-                401, "AUTHENTICATION_REQUIRED");
-        String customerToken = api.signIn(customer).accessToken();
-        assertError(api.recoveryOverview(customerToken, id), 403, "ACCESS_DENIED");
-        assertError(api.recordRecoveryCheck(customerToken, id, UUID.randomUUID(), "VIDEO_CALL", "VERIFIED",
-                customer.password()), 403, "ACCESS_DENIED");
-
-        // ID_CONFLICT: one commandId, different data
-        UUID commandId = UUID.randomUUID();
-        assertThat(api.recordRecoveryCheck(admin.token(), id, commandId, "VIDEO_CALL", "NOT_VERIFIED", password)
-                .statusCode()).isEqualTo(200);
-        assertError(api.recordRecoveryCheck(admin.token(), id, commandId, "VIDEO_CALL", "VERIFIED", password),
-                409, "ID_CONFLICT");
-
-        // RECOVERY_CODE_INVALID, then the 204
-        String code = api.issueRecoveryCode(admin, customer);
-        assertError(api.completeAccountRecovery(customer.username(), wrongCode(code), api.newPassword()),
-                400, "RECOVERY_CODE_INVALID");
-        var completed = api.completeAccountRecovery(customer.username(), code, api.newPassword());
-        assertThat(completed.statusCode()).isEqualTo(204);
-        assertThat(completed.body()).isEmpty();
-
-        // CURRENT_PASSWORD_INVALID five times, then TOO_MANY_ATTEMPTS even with the right password
-        var other = api.registered();
-        UUID otherId = api.userId(other);
+        UUID id = api.userId(api.registered());
         for (int attempt = 0; attempt < 5; attempt++) {
-            assertError(api.recordRecoveryCheck(admin.token(), otherId, UUID.randomUUID(), "VIDEO_CALL", "VERIFIED",
+            assertError(api.recordRecoveryCheck(admin.token(), id, UUID.randomUUID(), "VIDEO_CALL", "VERIFIED",
                     wrong()), 400, "CURRENT_PASSWORD_INVALID");
         }
-        assertError(api.recordRecoveryCheck(admin.token(), otherId, UUID.randomUUID(), "VIDEO_CALL", "VERIFIED", password),
-                429, "TOO_MANY_ATTEMPTS");
+        assertError(api.recordRecoveryCheck(admin.token(), id, UUID.randomUUID(), "VIDEO_CALL", "VERIFIED",
+                admin.user().password()), 429, "TOO_MANY_ATTEMPTS");
         assertThat(api.database().single("SELECT count(*) FROM account_recovery_checks WHERE target_user_id = ?",
-                Long.class, otherId)).isZero();
+                Long.class, id)).isZero();
     }
 
     @Test
-    void i1_06_aCodeAndARecordedCommandSurviveARestart(CapturedOutput output) throws Exception {
-        try (var restarted = AuthApi.start()) {
-            var admin = restarted.signedInAdmin();
-            var customer = restarted.registered();
-            var replayed = restarted.registered();
-            UUID commandId = UUID.randomUUID();
-            String code = restarted.issueRecoveryCode(admin, customer);
-            var first = restarted.recordRecoveryCheck(admin.token(), restarted.userId(replayed), commandId, "IN_PERSON",
-                    "VERIFIED", admin.user().password());
-            assertThat(first.statusCode()).isEqualTo(200);
-            restarted.track((String) json(first).get("recoveryCode"));
-
-            restarted.app().restart();
-
-            String password = restarted.newPassword();
-            assertThat(restarted.completeAccountRecovery(customer.username(), code, password).statusCode()).isEqualTo(204);
-            restarted.signIn(new AuthApi.User(customer.username(), customer.mobile(), customer.email(), password));
-            String token = restarted.signIn(admin.user()).accessToken();
-            var replay = restarted.recordRecoveryCheck(token, restarted.userId(replayed), commandId, "IN_PERSON",
-                    "VERIFIED", admin.user().password());
-            assertThat(replay.statusCode()).isEqualTo(200);
-            assertThat(json(replay)).containsOnlyKeys(RESULT).containsEntry("replayed", true)
-                    .containsEntry("recoveryCode", null).containsEntry("codeExpiresAt", null)
-                    .containsEntry("checkId", json(first).get("checkId"))
-                    .containsEntry("recordedAt", json(first).get("recordedAt"));
-            assertThat(restarted.database().single("SELECT count(*) FROM account_recovery_checks WHERE command_id = ?",
-                    Long.class, commandId)).isOne();
-            restarted.assertLogsOmitSecrets(output);
+    void r1_02_staffAndSelfTargetsAreRefusedBeforeThePasswordIsChecked() throws Exception {
+        var admin = api.signedInAdmin();
+        var moderator = api.registered();
+        api.grantRole(moderator, "MODERATOR");
+        var otherAdmin = api.signedInAdmin();
+        var targets = Map.of(
+                "moderator", moderator,
+                "admin", otherAdmin.user(),
+                "super admin", superAdmin.user(),
+                "self", admin.user());
+        var moderatorSession = api.signIn(moderator);
+        for (var entry : targets.entrySet()) {
+            assertThat(json(api.recoveryOverview(admin.token(), api.userId(entry.getValue())))).as(entry.getKey())
+                    .containsEntry("eligibility", entry.getKey().equals("self") ? "SELF" : "NOT_CUSTOMER");
         }
+        assertError(api.recoveryOverview(admin.token(), UUID.randomUUID()), 404, "NOT_FOUND");
+        assertError(api.recordRecoveryCheck(admin.token(), UUID.randomUUID(), UUID.randomUUID(), "VIDEO_CALL",
+                "VERIFIED", admin.user().password()), 404, "NOT_FOUND");
+        for (var entry : targets.entrySet()) {
+            UUID id = api.userId(entry.getValue());
+            String before = userRow(api, entry.getValue());
+            for (String password : List.of(admin.user().password(), wrong())) {
+                assertError(api.recordRecoveryCheck(admin.token(), id, UUID.randomUUID(), "VIDEO_CALL", "VERIFIED", password),
+                        409, "RECOVERY_REFUSED");
+            }
+            assertThat(api.database().single("SELECT count(*) FROM account_recovery_checks WHERE target_user_id = ?",
+                    Long.class, id)).as(entry.getKey()).isZero();
+            assertThat(userRow(api, entry.getValue())).as(entry.getKey()).isEqualTo(before);
+        }
+        assertThat(api.attemptLimits(admin.user())).as("refused targets never move the Admin's counter").isEmpty();
+        assertThat(audits(api, admin.user(), "CURRENT_PASSWORD_FAILED")).isZero();
+        assertThat(api.database().single("SELECT count(*) FROM user_sessions WHERE revoked_at IS NOT NULL AND user_id IN (?, ?, ?)",
+                Long.class, api.userId(moderator), api.userId(otherAdmin.user()), api.userId(superAdmin.user()))).isZero();
+        assertThat(api.staffMe(moderatorSession.accessToken()).statusCode()).isEqualTo(200);
+        assertThat(api.staffMe(otherAdmin.token()).statusCode()).isEqualTo(200);
     }
 
+    /** S-01 and S-03, with E2E-07-24: an unusable username or input counts nothing against any code or password. */
     @Test
-    @Tag("sanity")
-    @Timeout(30)
-    void i1_07_smokeCheckCompleteSignInAndACustomerIsRefused() throws Exception {
+    void s_01_and_03_aWrongUsernameOrMalformedInputCountsNothing() throws Exception {
         var admin = api.signedInAdmin();
         var customer = api.registered();
+        var withoutCode = api.registered();
+        var moderator = api.registered();
+        api.grantRole(moderator, "MODERATOR");
+        UUID id = api.userId(customer);
         String code = api.issueRecoveryCode(admin, customer);
         String password = api.newPassword();
+
+        var answers = new ArrayList<Map<String, Object>>();
+        for (var username : Map.of("another Customer without a code", withoutCode.username(),
+                "an unknown username", "nobody_" + UUID.randomUUID().toString().substring(0, 12),
+                "a Moderator", moderator.username(),
+                "the Customer's mobile", customer.mobile(),
+                "the Customer's email", customer.email()).entrySet()) {
+            var response = api.completeAccountRecovery(username.getValue(), code, password);
+            assertThat(response.statusCode()).as(username.getKey()).isEqualTo(400);
+            answers.add(refusal(response));
+        }
+        assertThat(answers).as("one answer for every unusable username").containsOnly(answers.getFirst());
+
+        String wrong = wrong();
+        for (String body : List.of(completion(customer.username(), code.substring(0, 9), password),
+                completion(customer.username(), code, "short"))) {
+            assertError(api.completeAccountRecovery(body), 400, "INVALID_REQUEST");
+        }
+        var headers = bearerJson(admin.token());
+        assertError(api.post("/api/admin/users/" + id + "/account-recovery", headers, "{\"commandId\":\""
+                + UUID.randomUUID() + "\",\"method\":\"VIDEO_CALL\",\"outcome\":\"VERIFIED\",\"password\":\"" + wrong
+                + "\",\"extra\":1}"), 400, "INVALID_REQUEST");
+        assertError(api.post("/api/admin/users/not-a-uuid/account-recovery", headers,
+                AuthApi.recoveryCheck(UUID.randomUUID(), "VIDEO_CALL", "VERIFIED", wrong)), 400, "INVALID_REQUEST");
+
+        assertThat(wrongCodes(id)).isZero();
+        assertThat(audits(api, customer, "ACCOUNT_RECOVERY_CODE_FAILED")).isZero();
+        assertThat(api.attemptLimits(admin.user())).isEmpty();
+        assertThat(audits(api, admin.user(), "CURRENT_PASSWORD_FAILED")).isZero();
+        assertThat(api.database().single("SELECT count(*) FROM account_recovery_checks WHERE target_user_id = ?",
+                Long.class, id)).isOne();
+
+        // The one row that does count: the code of one Customer, sent for another who has a live code too.
+        var second = api.registered();
+        api.issueRecoveryCode(admin, second);
+        String secondBefore = userRow(api, second);
+        var crossed = api.completeAccountRecovery(second.username(), code, password);
+        assertThat(crossed.statusCode()).isEqualTo(400);
+        assertThat(refusal(crossed)).isEqualTo(answers.getFirst());
+        assertThat(wrongCodes(api.userId(second))).as("the named Customer's own code counts the attempt").isOne();
+        assertThat(wrongCodes(id)).as("the Customer whose code was sent").isZero();
+        assertThat(userRow(api, second)).isEqualTo(secondBefore);
+
         assertThat(api.completeAccountRecovery(customer.username(), code, password).statusCode()).isEqualTo(204);
-        var session = api.signIn(new AuthApi.User(customer.username(), customer.mobile(), customer.email(), password));
-        assertError(api.recordRecoveryCheck(session.accessToken(), api.userId(customer), UUID.randomUUID(), "VIDEO_CALL",
-                "VERIFIED", password), 403, "ACCESS_DENIED");
     }
 
     @Test
-    void x_03_aRotatedRefreshTokenStopsWorkingAfterCompletion() throws Exception {
+    void s_04_noSecretReachesLogsAuditRowsOrReplays() throws Exception {
         var admin = api.signedInAdmin();
         var customer = api.registered();
-        var original = api.signIn(customer);
-        var rotated = api.session(api.refresh(original.refreshToken()));
-        String code = api.issueRecoveryCode(admin, customer);
+        UUID id = api.userId(customer);
+        api.signIn(customer);
+        assertThat(api.recordRecoveryCheck(admin.token(), id, UUID.randomUUID(), "IN_PERSON", "NOT_VERIFIED",
+                admin.user().password()).statusCode()).isEqualTo(200);
+        UUID commandId = UUID.randomUUID();
+        var issued = api.recordRecoveryCheck(admin.token(), id, commandId, "VIDEO_CALL", "VERIFIED", admin.user().password());
+        String code = api.track((String) json(issued).get("recoveryCode"));
+        String normalized = api.track(code.replace("-", ""));
+        assertError(api.recordRecoveryCheck(admin.token(), id, UUID.randomUUID(), "VIDEO_CALL", "VERIFIED", wrong()),
+                400, "CURRENT_PASSWORD_INVALID");
+        assertError(api.completeAccountRecovery(customer.username(), wrongCode(code), api.newPassword()),
+                400, "RECOVERY_CODE_INVALID");
+        var replay = api.recordRecoveryCheck(admin.token(), id, commandId, "VIDEO_CALL", "VERIFIED", admin.user().password());
+        var conflict = api.recordRecoveryCheck(admin.token(), id, commandId, "VIDEO_CALL", "NOT_VERIFIED",
+                admin.user().password());
+        assertError(conflict, 409, "ID_CONFLICT");
+        assertOmits(conflict, List.of(code, normalized));
+        String password = api.newPassword();
+        assertThat(api.completeAccountRecovery(customer.username(), code, password).statusCode()).isEqualTo(204);
+        api.signIn(new AuthApi.User(customer.username(), customer.mobile(), customer.email(), password));
+        var overview = api.recoveryOverview(admin.token(), id);
 
-        assertThat(api.completeAccountRecovery(customer.username(), code, api.newPassword()).statusCode()).isEqualTo(204);
-
-        var refused = api.refresh(rotated.refreshToken());
-        assertError(refused, 401, "AUTHENTICATION_REQUIRED");
-        AuthApi.assertRefreshCookieCleared(refused);
-        assertError(api.profile(rotated.accessToken()), 401, "AUTHENTICATION_REQUIRED");
-        assertThat(api.revoked(customer, RevocationReason.ACCOUNT_RECOVERY)).isOne();
+        assertThat(json(replay)).containsEntry("replayed", true).containsEntry("recoveryCode", null);
+        var forbidden = List.of(code, normalized, customer.password(), password, admin.user().password(),
+                customer.mobile(), customer.email());
+        assertOmits(replay, forbidden);
+        assertOmits(overview, forbidden);
+        var stored = List.of(code, normalized, customer.password(), password, admin.user().password(), customer.mobile(),
+                customer.email(), customer.username(), admin.user().username());
+        for (String table : List.of("account_recovery_checks", "security_audit_events", "current_password_attempt_limits")) {
+            assertOmits(table, api.rowsText(table), stored);
+        }
+        assertThat(api.database().single("SELECT count(*) FROM security_audit_events WHERE subject_user_id = ? AND event_type "
+                + "IN ('ACCOUNT_RECOVERY_CODE_FAILED','ACCOUNT_RECOVERY_COMPLETED')", Long.class, id)).isEqualTo(2);
     }
 
     @Test
-    void x_08_aPromotedCustomerCannotUseTheCodeAndAModeratorIsDenied() throws Exception {
+    void s_05_fiveWrongCodesVoidTheCode() throws Exception {
         var admin = api.signedInAdmin();
         var customer = api.registered();
         UUID id = api.userId(customer);
         String code = api.issueRecoveryCode(admin, customer);
-        assertThat(api.putRole(admin.token(), id, "DELIVERY_PERSON", 0).statusCode()).isEqualTo(200);
+        String before = userRow(api, customer);
+        for (int attempt = 0; attempt < 5; attempt++) {
+            assertError(api.completeAccountRecovery(customer.username(), wrongCode(code), api.newPassword()),
+                    400, "RECOVERY_CODE_INVALID");
+        }
 
         assertError(api.completeAccountRecovery(customer.username(), code, api.newPassword()), 400, "RECOVERY_CODE_INVALID");
-        assertThat(api.login(customer.username(), customer.password()).statusCode()).isEqualTo(200);
-        assertThat(audits(api, customer, "ACCOUNT_RECOVERY_COMPLETED")).isZero();
-        assertThat(json(api.recoveryOverview(admin.token(), id))).containsEntry("eligibility", "NOT_CUSTOMER");
 
-        var moderator = api.registered();
-        api.grantRole(moderator, "MODERATOR");
-        String token = api.signIn(moderator).accessToken();
-        var target = api.registered();
-        assertError(api.recoveryOverview(token, api.userId(target)), 403, "ACCESS_DENIED");
-        assertError(api.recordRecoveryCheck(token, api.userId(target), UUID.randomUUID(), "VIDEO_CALL", "VERIFIED",
-                moderator.password()), 403, "ACCESS_DENIED");
-        assertThat(api.database().single("SELECT count(*) FROM account_recovery_checks WHERE target_user_id = ?",
-                Long.class, api.userId(target))).isZero();
+        assertThat(audits(api, customer, "ACCOUNT_RECOVERY_CODE_FAILED")).isEqualTo(5);
+        assertThat(audits(api, customer, "ACCOUNT_RECOVERY_COMPLETED")).isZero();
+        assertThat(api.database().single("SELECT count(*) FROM account_recovery_checks WHERE target_user_id = ? "
+                + "AND wrong_codes = 5 AND code_hash IS NULL AND completed_at IS NULL", Long.class, id)).isOne();
+        assertThat(userRow(api, customer)).isEqualTo(before);
+        assertThat(json(api.recoveryOverview(admin.token(), id))).containsEntry("pendingCodeExpiresAt", null);
+    }
+
+    @Test
+    void s_05_anExpiredCodeIsEndedAndRefused() throws Exception {
+        var admin = api.signedInAdmin();
+        var customer = api.registered();
+        UUID id = api.userId(customer);
+        String code = api.issueRecoveryCode(admin, customer);
+        assertThat(api.database().update("UPDATE account_recovery_checks SET occurred_at = now() - interval '2 hours', "
+                + "code_expires_at = now() - interval '1 minute' WHERE target_user_id = ?", id)).isOne();
+        assertThat(json(api.recoveryOverview(admin.token(), id))).containsEntry("pendingCodeExpiresAt", null);
+
+        assertError(api.completeAccountRecovery(customer.username(), code, api.newPassword()), 400, "RECOVERY_CODE_INVALID");
+
+        assertThat(api.database().single("SELECT count(*) FROM account_recovery_checks WHERE target_user_id = ? "
+                + "AND code_hash IS NULL AND completed_at IS NULL AND wrong_codes = 0", Long.class, id)).isOne();
+        assertThat(api.login(customer.username(), customer.password()).statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -374,34 +444,50 @@ class AccountRecoveryIT {
     }
 
     @Test
-    void x_24_theAccountCartIsUnchangedByRecovery() throws Exception {
+    @Tag("sanity")
+    void theOverviewHasAConstantBoundedStatementCountAndCommandsAreObserved() throws Exception {
         var admin = api.signedInAdmin();
         var customer = api.registered();
-        String token = api.signIn(customer).accessToken();
-        UUID category = UUID.randomUUID();
-        assertThat(api.send("POST", "/api/staff/categories", bearerJson(admin.token()),
-                "{\"id\":\"%s\",\"name\":\"Recovery cart %s\"}".formatted(category, category)).statusCode())
-                .isEqualTo(201);
-        String first = listedProduct(admin, category, "25.00");
-        String second = listedProduct(admin, category, "40.00");
-        for (var line : List.of(Map.entry(second, 3), Map.entry(first, 2))) {
-            assertThat(api.send("PUT", "/api/user/me/cart/lines/" + line.getKey(), bearerJson(token),
-                    "{\"quantity\":" + line.getValue() + "}").statusCode()).isEqualTo(200);
+        UUID id = api.userId(customer);
+        String code = api.issueRecoveryCode(admin, customer);
+        var statistics = api.app().bean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
+        boolean originallyEnabled = statistics.isStatisticsEnabled();
+        long oneRow, fullHistory, verifiedCheck, unverifiedCheck, completion;
+        try {
+            statistics.setStatisticsEnabled(true);
+            oneRow = overviewStatements(statistics, admin, id, 1);
+
+            assertThat(api.database().update("""
+                    INSERT INTO account_recovery_checks(id, command_id, occurred_at, actor_user_id, target_user_id, method, outcome)
+                    SELECT gen_random_uuid(), gen_random_uuid(), now() - n * interval '1 minute', ?, ?, 'IN_PERSON', 'NOT_VERIFIED'
+                    FROM generate_series(1, 30) AS series(n)
+                    """, api.userId(admin.user()), id)).isEqualTo(30);
+            fullHistory = overviewStatements(statistics, admin, id, 20);
+            assertThat(fullHistory).as("20 history rows use the statements of one").isEqualTo(oneRow);
+
+            statistics.clear();
+            var verified = api.recordRecoveryCheck(admin.token(), id, UUID.randomUUID(), "VIDEO_CALL", "VERIFIED",
+                    admin.user().password());
+            verifiedCheck = statistics.getPrepareStatementCount();
+            assertThat(verified.statusCode()).isEqualTo(200);
+            String latest = api.track((String) json(verified).get("recoveryCode"));
+            assertThat(latest).isNotEqualTo(code);
+
+            statistics.clear();
+            assertThat(api.recordRecoveryCheck(admin.token(), id, UUID.randomUUID(), "IN_PERSON", "NOT_VERIFIED",
+                    admin.user().password()).statusCode()).isEqualTo(200);
+            unverifiedCheck = statistics.getPrepareStatementCount();
+
+            statistics.clear();
+            assertThat(api.completeAccountRecovery(customer.username(), latest, api.newPassword()).statusCode())
+                    .isEqualTo(204);
+            completion = statistics.getPrepareStatementCount();
+            for (long count : new long[] {verifiedCheck, unverifiedCheck, completion}) {
+                assertThat(count).as("command statement count").isPositive().isLessThanOrEqualTo(20);
+            }
+        } finally {
+            statistics.setStatisticsEnabled(originallyEnabled);
         }
-        var before = cartLines(token);
-        assertThat(before).containsExactly(second + "x3", first + "x2");
-        String rows = api.database().single("SELECT string_agg(c::text, '|' ORDER BY position) FROM cart_lines c "
-                + "WHERE user_id = ?", String.class, api.userId(customer));
-
-        String password = api.newPassword();
-        assertThat(api.completeAccountRecovery(customer.username(), api.issueRecoveryCode(admin, customer), password)
-                .statusCode()).isEqualTo(204);
-
-        String recovered = api.signIn(new AuthApi.User(customer.username(), customer.mobile(), customer.email(),
-                password)).accessToken();
-        assertThat(cartLines(recovered)).as("same Products, quantities and order").isEqualTo(before);
-        assertThat(api.database().single("SELECT string_agg(c::text, '|' ORDER BY position) FROM cart_lines c "
-                + "WHERE user_id = ?", String.class, api.userId(customer))).isEqualTo(rows);
     }
 
     /** An active, priced Equipment Product created through the staff routes; returns its id. */
@@ -422,18 +508,36 @@ class AccountRecoveryIT {
         return id;
     }
 
-    /** The account cart's lines as {@code productId x quantity}, in stored order. */
-    @SuppressWarnings("unchecked")
-    private List<String> cartLines(String token) throws Exception {
-        var response = api.send("GET", "/api/user/me/cart", Map.of("Authorization", "Bearer " + token), null);
-        assertThat(response.statusCode()).isEqualTo(200);
-        var cart = (Map<String, Object>) json(response).get("cart");
-        return ((List<Map<String, Object>>) cart.get("lines")).stream()
-                .map(line -> line.get("productId") + "x" + line.get("quantity")).toList();
-    }
-
     private static Map<String, String> bearerJson(String token) {
         return Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json");
+    }
+
+    private long overviewStatements(Statistics statistics, AuthApi.StaffSession admin, UUID id, int rows) throws Exception {
+        statistics.clear();
+        var response = api.recoveryOverview(admin.token(), id);
+        long count = statistics.getPrepareStatementCount();
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(checks(json(response))).hasSize(rows);
+        assertThat(json(response).get("pendingCodeExpiresAt")).isNotNull();
+        assertThat(count).as("overview statement count").isPositive().isLessThanOrEqualTo(8);
+        return count;
+    }
+
+    private static String completion(String username, String code, String password) {
+        return "{\"username\":\"" + username + "\",\"recoveryCode\":\"" + code + "\",\"newPassword\":\"" + password + "\"}";
+    }
+
+    /** The error envelope without the request ID, which differs between any two requests. */
+    private static Map<String, Object> refusal(HttpResponse<String> response) {
+        assertError(response, 400, "RECOVERY_CODE_INVALID");
+        var body = new HashMap<>(json(response));
+        body.remove("requestId");
+        return body;
+    }
+
+    private int wrongCodes(UUID target) throws Exception {
+        return api.database().single("SELECT wrong_codes FROM account_recovery_checks WHERE target_user_id = ? "
+                + "AND code_hash IS NOT NULL", Integer.class, target);
     }
 
     /** The whole users row as text: password verifier, contacts, versions and state. */

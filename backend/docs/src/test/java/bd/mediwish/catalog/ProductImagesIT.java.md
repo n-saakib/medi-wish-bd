@@ -1,5 +1,18 @@
-# ProductImagesIT.java
+# `ProductImagesIT.java`
 
-Exercises durable upload/replay/conflict, public GET/HEAD headers and stored bytes, alt optimistic versions, reorder, restart, immediate replacement/removal and retired identities against real HTTP/PostgreSQL/filesystem. Rejections cover malformed bytes, MIME mismatch, oversized files/form fields, excessive dimensions, unknown parts, invalid alt and nonmultipart media with no persisted rows/files. Actor tests cover anonymous and invalid credentials, Customer and Delivery (`ACCESS_DENIED`) including bodies above Tomcat default swallow size. A run-owned filesystem obstruction proves bounded STORAGE_UNAVAILABLE and no database write. Final acceptance also requires cumulative browser/concurrency/resource suites; this class alone does not close the story.
+Source: [`src/test/java/bd/mediwish/catalog/ProductImagesIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/ProductImagesIT.java)
 
-The real HTTP provenance regression rejects query-only id, altText and replaces with bounded 400 INVALID_REQUEST and verifies zero image rows/objects after each request. A valid multipart Bengali/accented alt-text control verifies servlet decoding and normal trimming still work.
+## Purpose
+
+Product images over real HTTP, PostgreSQL and run-owned filesystem storage, with their failures (eight tests):
+
+- durable upload, replay and conflict, a replay after an edit and a reorder, public `GET`/`HEAD` headers and stored bytes, alt versions, restart, replacement, removal and retired ids, with no private file name or alt text in logs;
+- malformed bytes, MIME mismatch, oversized files and fields, excessive dimensions, unknown or query-only parts and a cross-Product attachment write neither rows nor objects;
+- a storage outage keeps the old image and the retry replaces it once;
+- list and upload statement counts stay bounded as images grow;
+- commands and removal never touch another Product's images;
+- another namespace and a planted production object are never fallback sources;
+- a failed deletion and a rolled-back upload remain bounded;
+- a failed catalog version bump rolls the upload back and removes the stored object.
+
+Role checks are in `RouteAccessIT`; races are in `ConcurrentProductImageIT`.

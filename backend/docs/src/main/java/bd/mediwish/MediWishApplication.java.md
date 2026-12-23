@@ -17,4 +17,4 @@ There is no business logic in this class. Keeping startup in one conventional en
 
 ## Verification
 
-`HealthIT` and `DependencyCompatibilityIT` launch this class directly and verify that the context, JPA, Liquibase and optional compatibility integrations start as expected. `ConfigurationIT` also uses it to prove invalid datasource configuration fails without exposing credentials.
+`HealthIT` and `DependencyCompatibilityIT` launch this class directly and verify that the context, JPA, Liquibase and optional compatibility integrations start as expected. `ConfigurationIT` also starts it to prove the startup refusals and, as a child process, that a refused start ends with exit code 1.

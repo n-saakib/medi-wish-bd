@@ -17,28 +17,29 @@ import org.junit.jupiter.api.TestMethodOrder;
 
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
 import static bd.mediwish.catalog.DiscountTestApi.items;
 import static bd.mediwish.catalog.DispatchTestApi.Kind.PLAIN;
-import static bd.mediwish.catalog.DispatchTestApi.READY;
-import static bd.mediwish.catalog.DispatchTestApi.deliveryPage;
+import static bd.mediwish.catalog.ManualReviewTestApi.REVIEW_QUEUE;
 import static bd.mediwish.catalog.PublicCartQuoteIT.MAX_LINES;
 import static bd.mediwish.catalog.PublicCartQuoteIT.line;
+import static bd.mediwish.catalog.StaffOrderIT.queue;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 40 IT-40-07 (AC6; no SLA): whole-request prepared-statement counts, as {@code ManualReviewPerformanceIT}.
- * {@code ready}, {@code assignment} and pickup cost the same for 1 and 50 lines and whatever other Orders hold; the
- * delivery list costs the same for 1 and 20 items; the staff detail of an assigned Order costs as that of an
- * unassigned one (the assignments read is one statement, counted in {@code StaffOrderPerformanceIT}). The delivery-list
- * query plans over 10,000 seeded Orders are printed for the evidence, not asserted.
+ * Ticket 37 IT-37-09 and Ticket 40 IT-40-07 (V2, AC6; no SLA): whole-request prepared-statement counts, as
+ * {@code StaffOrderPerformanceIT} (they include the per-request authentication reads). An approve costs its detail
+ * plus 4 statements (lock, review inputs, version bump, review row) and a reject its detail plus 6 (lock, review
+ * inputs, cancel, review row, status change, outbox), for 1 or 50 lines and whatever reviews other Orders have; a
+ * refused command stops after the lock or the review inputs. A Review-queue page costs the same for 1 and 20 items
+ * and skips the page query past the end; a detail costs the same for 1 and 50 lines. {@code ready},
+ * {@code assignment} and pickup cost the same for 1 and 50 lines and whatever other Orders hold; the staff detail of
+ * an assigned Order costs as that of an unassigned one.
  */
 @Tag("integration")
 @Tag("performance")
-@DisplayName("IT-40-07 dispatch statement counts")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class DispatchPerformanceIT {
@@ -48,6 +49,7 @@ class DispatchPerformanceIT {
     private ManualReviewTestApi review;
     private DispatchTestApi dispatch;
     private CatalogTestApi.Actor moderator;
+    private CatalogTestApi.Actor customer;
     private Statistics statistics;
 
     @BeforeAll
@@ -58,6 +60,7 @@ class DispatchPerformanceIT {
         review = new ManualReviewTestApi(checkout);
         dispatch = new DispatchTestApi(review);
         moderator = api.actor("MODERATOR");
+        customer = api.actor("CUSTOMER");
         statistics = api.application().bean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
     }
@@ -73,9 +76,72 @@ class DispatchPerformanceIT {
     @AfterEach
     void drain() throws Exception { notifications.drain(); }
 
-    // IT-40-07: commands and the detail
+    // IT-37-09 (first: the Review queue of one item needs a schema with one flagged Order)
     @Test
     @Order(1)
+    @DisplayName("IT-37-09 review statement counts")
+    void reviewCommandsQueueAndDetailCostAFixedNumberOfStatements() throws Exception {
+        var one = review.flagged(customer);
+        assertThat(queue(checkout.staffQueue(moderator, REVIEW_QUEUE)).get("totalItems")).isEqualTo(1);
+        statements("warm-up", 200, () -> checkout.staffQueue(moderator, REVIEW_QUEUE));
+        long queueOne = statements("Review queue of 1", 200, () -> checkout.staffQueue(moderator, REVIEW_QUEUE));
+
+        var lines = new ArrayList<Map<String, Object>>();
+        lines.add(line(review.flaggedProduct().get("id"), 1));
+        for (int i = 1; i < MAX_LINES; i++) lines.add(line(checkout.product("3.00"), 1));
+        @SuppressWarnings("unchecked")
+        var fifty = review.place(customer, lines.toArray(new Map[0]));
+        var others = new ArrayList<ManualReviewTestApi.Placed>();
+        for (int i = 2; i < 25; i++) others.add(review.flagged(customer));
+        review.plain(customer);
+        assertThat(items(queue(checkout.staffQueue(moderator, REVIEW_QUEUE)), "items")).hasSize(20);
+        long queueTwenty = statements("Review queue of 25 (page 0)", 200,
+                () -> checkout.staffQueue(moderator, REVIEW_QUEUE));
+        long queueLast = statements("Review queue page 1", 200,
+                () -> checkout.staffQueue(moderator, REVIEW_QUEUE + "&page=1"));
+        long queuePast = statements("Review queue past the end", 200,
+                () -> checkout.staffQueue(moderator, REVIEW_QUEUE + "&page=9"));
+        assertThat(queueTwenty).as("a page of 20 costs as a page of 1").isEqualTo(queueOne);
+        assertThat(queueLast).isEqualTo(queueOne);
+        assertThat(queuePast).as("past the end skips the page query").isEqualTo(queueOne - 1);
+
+        long detailOne = statements("detail of 1 line", 200, () -> checkout.staffDetail(moderator, one.id()));
+        long detailFifty = statements("detail of 50 lines", 200, () -> checkout.staffDetail(moderator, fifty.id()));
+        assertThat(items(review.detail(moderator, fifty.id()), "lines")).hasSize(MAX_LINES);
+        assertThat(detailFifty).as("fifty lines cost as one").isEqualTo(detailOne);
+
+        // Reviews on other Orders do not change a command's cost.
+        long approveOne = statements("approve, 1 line", 200, () -> review.approve(moderator, one.id(), 0));
+        long approveFifty = statements("approve, 50 lines", 200, () -> review.approve(moderator, fifty.id(), 0));
+        long rejectAccount = statements("reject, account", 200, () -> review.reject(moderator, others.get(0).id(), 0,
+                "Synthetic reason"));
+        var guest = review.mixed(null);
+        long rejectGuest = statements("reject, guest", 200, () -> review.reject(moderator, guest.id(), 0,
+                "Synthetic reason"));
+        assertThat(approveOne).as("lock, review inputs, version, review row, then the detail")
+                .isEqualTo(detailOne + 4);
+        assertThat(approveFifty).isEqualTo(approveOne);
+        assertThat(rejectAccount).as("lock, review inputs, cancel, review row, status change, outbox, then the detail")
+                .isEqualTo(detailOne + 6);
+        assertThat(rejectGuest).as("the outbox row is written for a guest too").isEqualTo(rejectAccount);
+
+        long staleVersion = statements("approve refused (stale version)", 409,
+                () -> review.approve(moderator, others.get(1).id(), 7));
+        long staleState = statements("approve refused (already approved)", 409,
+                () -> review.approve(moderator, one.id(), 1));
+        long missing = statements("approve refused (not found)", 404,
+                () -> review.approve(moderator, java.util.UUID.randomUUID(), 0));
+        assertThat(staleState).as("the refusal reads the review inputs, writes nothing").isEqualTo(staleVersion + 1);
+        assertThat(missing).isEqualTo(staleVersion);
+        assertThat(staleState).isLessThan(approveOne);
+        System.out.printf("Ticket 37 IT-37-09 queue %d, detail %d, approve %d, reject %d statements%n", queueOne,
+                detailOne, approveOne, rejectAccount);
+    }
+
+    // IT-40-07: commands and the detail
+    @Test
+    @Order(2)
+    @DisplayName("IT-40-07 dispatch statement counts")
     void commandsAndTheDetailCostAFixedNumberOfStatements() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var d2 = dispatch.deliveryPerson();
@@ -112,72 +178,11 @@ class DispatchPerformanceIT {
                 assignOne, pickupOne, detailAssigned);
     }
 
-    // IT-40-07: the delivery list
-    @Test
-    @Order(2)
-    void theDeliveryListCostsTheSameForOneAndTwentyItems() throws Exception {
-        var single = dispatch.deliveryPerson();
-        var busy = dispatch.deliveryPerson();
-        dispatch.readyOrder(PLAIN, null, moderator, single);
-        for (int i = 0; i < 20; i++) dispatch.readyOrder(PLAIN, null, moderator, busy);
-        String query = "?status=" + READY;
-        assertThat(items(deliveryPage(dispatch.deliveryOrders(single.session(), query)), "items")).hasSize(1);
-        assertThat(items(deliveryPage(dispatch.deliveryOrders(busy.session(), query)), "items")).hasSize(20);
-        long oneItem = statements("delivery list of 1", 200, () -> dispatch.deliveryOrders(single.session(), query));
-        long twenty = statements("delivery list of 20", 200, () -> dispatch.deliveryOrders(busy.session(), query));
-        assertThat(twenty).as("a page of 20 costs as a page of 1").isEqualTo(oneItem);
-    }
-
-    // IT-40-07 (informational): 10,000 Orders, assigned to a few DeliveryPeople, ANALYZE, then EXPLAIN ANALYZE.
-    @Test
-    @Order(3)
-    void theDeliveryListQueriesOnASeededTable() throws Exception {
-        var people = new ArrayList<DispatchTestApi.Person>();
-        for (int i = 0; i < 4; i++) people.add(dispatch.deliveryPerson());
-        String ids = String.join(",", people.stream().map(person -> "'" + person.id() + "'::uuid").toList());
-        api.database().update("INSERT INTO orders (id, tracking_number, status, payment_method, guest_binding_hash, "
-                + "guest_password_verifier, placement_id, request_fingerprint, recipient_name, mobile, address_line, "
-                + "city, items_total, saving_total, delivery_fee, original_total, priced_on, placed_at, "
-                + "delivery_person_user_id, dispatched_contents_revision, dispatched_at) "
-                + "SELECT gen_random_uuid(), 'MW-' || lpad((g % 10000)::text, 4, '0') || '-D' || lpad((g / 10000)::text, "
-                + "3, '0'), s.status, 'COD', repeat('b', 64), '$argon2id$synthetic', gen_random_uuid(), repeat('a', 64), "
-                + "'Synthetic', '01700000000', 'Line', 'City', 10, 0, 0, 10, current_date, "
-                + "now() - g * interval '1 minute', CASE WHEN s.status IN ('READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY') "
-                + "THEN (ARRAY[" + ids + "])[1 + g % 4] END, CASE WHEN s.status = 'OUT_FOR_DELIVERY' THEN 1 END, "
-                + "CASE WHEN s.status = 'OUT_FOR_DELIVERY' THEN now() END FROM generate_series(1, 10000) g "
-                + "CROSS JOIN LATERAL (SELECT (ARRAY['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', "
-                + "'CANCELLED'])[1 + g % 5] AS status) s");
-        api.database().update("INSERT INTO order_lines (order_id, line_number, item_type, item_id, name, generic_name, "
-                + "sale_unit, require_validation, quantity, selling_price, mrp, unit_price, unit_saving, line_total) "
-                + "SELECT o.id, 1, 'PRODUCT', gen_random_uuid(), 'Synthetic', NULL, '1 piece', false, 1, 10, NULL, 10, "
-                + "0, 10 FROM orders o WHERE o.guest_password_verifier = '$argon2id$synthetic'");
-        for (String table : List.of("orders", "order_lines")) api.database().update("ANALYZE " + table);
-        String person = "'" + people.getFirst().id() + "'::uuid";
-        String filter = "WHERE o.delivery_person_user_id = " + person + " AND o.status = '%s'";
-        for (String status : List.of(READY, DispatchTestApi.OUT)) {
-            for (String sql : List.of("SELECT o.id, o.tracking_number, o.version, o.status, o.recipient_name, o.mobile, "
-                    + "o.address_line, o.city, o.original_total FROM orders o " + filter.formatted(status)
-                    + " ORDER BY o.placed_at ASC, o.id ASC LIMIT 20 OFFSET 0",
-                    "SELECT count(*) FROM orders o " + filter.formatted(status))) {
-                var plan = api.database().query("EXPLAIN (ANALYZE) " + sql, row -> row.getString(1));
-                System.out.println("Ticket 40 IT-40-07 plan: " + String.join(" | ", plan));
-            }
-        }
-        long started = System.nanoTime();
-        deliveryPage(dispatch.deliveryOrders(people.getFirst().session(), "?status=" + READY));
-        System.out.printf("Ticket 40 IT-40-07 delivery list over 10,000 Orders: %d ms%n",
-                (System.nanoTime() - started) / 1_000_000);
-    }
-
-    /** Statements prepared while one request is answered with {@code status}; prints the count and time. */
+    /** Statements prepared while one request is answered with {@code status}. */
     private long statements(String label, int status, Callable<HttpResponse<String>> request) throws Exception {
         statistics.clear();
-        long started = System.nanoTime();
         var response = request.call();
-        long millis = (System.nanoTime() - started) / 1_000_000;
         assertThat(response.statusCode()).as(label).isEqualTo(status);
-        long count = statistics.getPrepareStatementCount();
-        System.out.printf("Ticket 40 IT-40-07 %s: %d statements, %d ms%n", label, count, millis);
-        return count;
+        return statistics.getPrepareStatementCount();
     }
 }

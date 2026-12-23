@@ -80,6 +80,14 @@ class FirstAdminProvisioningIT {
             User first = api.registered();
             User second = api.registered();
 
+            // Refused inside the serving application, then for an unknown User and while an Admin exists.
+            var serving = new HashMap<>(api.database().applicationProperties());
+            serving.put("app.provisioning.first-admin-username", first.username());
+            assertThatThrownBy(() -> TestApplication.launch(serving).close())
+                    .satisfies(failure -> assertThat(NestedExceptionUtils.getMostSpecificCause(failure))
+                            .hasMessage("first-Admin provisioning requires spring.main.web-application-type=none"));
+            assertThat(api.database().single("SELECT count(*) FROM staff_bootstrap", Long.class)).isZero();
+
             assertThat(provision(api, "unknown_user")).isOne();
             api.grantRole(first, "ADMIN");
             assertThat(provision(api, second.username())).isOne();
@@ -96,20 +104,6 @@ class FirstAdminProvisioningIT {
             assertThat(api.database().single("SELECT count(*) FROM user_roles WHERE role = 'ADMIN'", Long.class))
                     .isOne();
             api.assertLogsOmitSecrets(output);
-        }
-    }
-
-    @Test
-    void theCommandRefusesToStartInsideTheServingApplication() throws Exception {
-        try (AuthApi api = AuthApi.start()) {
-            User owner = api.registered();
-            var properties = new HashMap<>(api.database().applicationProperties());
-            properties.put("app.provisioning.first-admin-username", owner.username());
-
-            assertThatThrownBy(() -> TestApplication.launch(properties).close())
-                    .satisfies(failure -> assertThat(NestedExceptionUtils.getMostSpecificCause(failure))
-                            .hasMessage("first-Admin provisioning requires spring.main.web-application-type=none"));
-            assertThat(api.database().single("SELECT count(*) FROM staff_bootstrap", Long.class)).isZero();
         }
     }
 

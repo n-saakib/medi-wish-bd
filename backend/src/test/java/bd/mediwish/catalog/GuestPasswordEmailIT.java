@@ -2,12 +2,6 @@ package bd.mediwish.catalog;
 
 import bd.mediwish.testsupport.ApiAssertions;
 import bd.mediwish.testsupport.TestDatabase;
-import liquibase.Contexts;
-import liquibase.LabelExpression;
-import liquibase.Liquibase;
-import liquibase.database.DatabaseFactory;
-import liquibase.database.jvm.JdbcConnection;
-import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,8 +40,6 @@ import static bd.mediwish.catalog.ControlledNotificationProviders.UNKNOWN;
 import static bd.mediwish.catalog.GuestOrderTrackingIT.open;
 import static bd.mediwish.catalog.GuestOrderTrackingIT.tracked;
 import static bd.mediwish.catalog.NotificationTestApi.secretForms;
-import static bd.mediwish.catalog.NotificationTestApi.seedCustomer;
-import static bd.mediwish.catalog.NotificationTestApi.seedOrder;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static bd.mediwish.catalog.PublicCartQuoteIT.line;
 import static bd.mediwish.catalog.StaffOrderIT.detail;
@@ -55,21 +47,21 @@ import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
- * Ticket 32 I1 (C1 to C9): a guest asks for the password just shown at checkout to be emailed to the address given at
- * checkout, on real PostgreSQL with Orders placed over HTTP and the controlled email provider. The worker is off except
- * in C3, so it never consumes an email script (guest Orders queue only SMS). Passwords and addresses are compared,
- * never printed.
+ * Ticket 32 I1 (C1 to C7, C9) and R1: a guest asks for the password just shown at checkout to be emailed to the address
+ * given at checkout, on real PostgreSQL with Orders placed over HTTP and the controlled email provider. No answer or
+ * projection carries the address or the password, the option leaves order notifications alone, and no body chooses the
+ * recipient. The changeset's CHECKs (C8) are in {@link GuestPasswordRegenerationIT}. The worker is off except in C3, so
+ * it never consumes an email script (guest Orders queue only SMS). Passwords and addresses are compared, never printed.
  */
 @Tag("integration")
 @Tag("contract")
 @ExtendWith(OutputCaptureExtension.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class GuestPasswordEmailIT {
-    private static final String CHANGESET = "032-guest-password-email";
     private static final String TABLE = "guest_password_emails";
     private static final String PER_PAIR = "app.guest-orders.lookup-limits.per-tracking-number-and-client";
     private static final ResourceBundle MESSAGES = ResourceBundle.getBundle("messages", Locale.ROOT);
@@ -104,9 +96,9 @@ class GuestPasswordEmailIT {
     @BeforeEach
     void resetProviders() { ControlledNotificationProviders.reset(); }
 
-    // IT-32: C1
+    // IT-32: C1, C9
     @Test
-    @DisplayName("C1 with the option on, the send reaches only the checkout email once and records SENT without secrets")
+    @DisplayName("C1 the send reaches only the checkout email once, records SENT without secrets; no view carries it")
     void theSendReachesTheCheckoutEmailOnceAndRecordsOnlyTheOutcome() throws Exception {
         checkout.setPasswordEmail(true);
         assertThat(checkout.passwordEmailOffered()).isTrue();
@@ -144,6 +136,23 @@ class GuestPasswordEmailIT {
         assertThat(rowText(api.database(), command)).doesNotContainIgnoringCase(email)
                 .doesNotContain(order.password(), canonical(order.password()), "argon2");
         assertThat(notificationRows(order.tracking())).as("no outbox or delivery work").isEqualTo(notifications);
+
+        // C9: no projection of the Order carries the checkout email.
+        var answers = new ArrayList<HttpResponse<String>>();
+        answers.add(checkout.placeGuest(order.guest(), order.body()));
+        String cookie = open(checkout, order.tracking(), order.password());
+        var current = checkout.trackedOrder(cookie);
+        tracked(current);
+        answers.add(current);
+        var staff = checkout.staffDetail(moderator, orderId(order.tracking()));
+        detail(staff);
+        answers.add(staff);
+        var mobile = (String) ((Map<?, ?>) order.body().get("address")).get("mobile");
+        var search = checkout.staffGuestSearch(moderator, Map.of("mobile", mobile));
+        assertThat(search.statusCode()).isEqualTo(200);
+        assertThat(search.body()).contains(order.tracking());
+        answers.add(search);
+        for (var answer : answers) assertOmits(answer, List.of(order.email(), "guestEmail", "guest_email"));
     }
 
     // IT-32: C2
@@ -297,9 +306,11 @@ class GuestPasswordEmailIT {
         }
     }
 
-    // IT-32: C6
+    // IT-32: C6, C8 (replays), R1
     @Test
-    @DisplayName("C6 the option off, or no checkout email, makes the send unavailable without a call")
+    @Tag("regression")
+    @Tag("security")
+    @DisplayName("C6 the option off, or no email, makes the send unavailable; order notifications are unchanged")
     void theOptionOffOrNoEmailIsUnavailable() throws Exception {
         checkout.setPasswordEmail(true);
         var turnedOff = place(checkout, email());
@@ -308,6 +319,14 @@ class GuestPasswordEmailIT {
         assertThat(withoutEmail.offered()).as("no email, no offer").isFalse();
         assertThat(storedEmail(api.database(), withoutEmail.tracking())).isNull();
         assertError(send(checkout, withoutEmail, UUID.randomUUID()), 409, "PASSWORD_EMAIL_UNAVAILABLE");
+
+        // A placement without an email keeps its pre-032 fingerprint (the unit vector), so it still replays; one with
+        // an email replays only with the same email.
+        CheckoutApi.placed(checkout.placeGuest(withoutEmail.guest(), withoutEmail.body()), 200, false);
+        CheckoutApi.placed(checkout.placeGuest(turnedOff.guest(), turnedOff.body()), 200, false);
+        var changed = new LinkedHashMap<>(turnedOff.body());
+        changed.put("email", email());
+        assertThat(checkout.placeGuest(turnedOff.guest(), changed).statusCode()).as("another email").isEqualTo(409);
 
         checkout.setPasswordEmail(false);
         assertThat(checkout.passwordEmailOffered()).isFalse();
@@ -322,10 +341,37 @@ class GuestPasswordEmailIT {
             assertThat(api.database().single("SELECT count(*) FROM " + TABLE + " WHERE order_id = ?::uuid",
                     Long.class, orderId(order.tracking()))).isZero();
         }
+
+        // R1: the option is still off and leaves order notifications alone. Earlier Orders are sent first.
+        var notifications = new NotificationTestApi(checkout);
+        notifications.drain();
+        ControlledNotificationProviders.reset();
+        var customer = notifications.customer(true);
+        var account = notifications.accountOrder(customer.actor());
+        var guest = place(checkout, email());
+        notifications.runOnce(t0());
+        assertThat(notifications.deliveries(account.tracking())).as("an account Order gets SMS and EMAIL")
+                .extracting(NotificationTestApi.Delivery::channel, NotificationTestApi.Delivery::state)
+                .containsExactly(tuple("SMS", "SENT"), tuple("EMAIL", "SENT"));
+        assertThat(notifications.deliveries(guest.tracking())).as("a guest checkout email adds no EMAIL delivery")
+                .extracting(NotificationTestApi.Delivery::channel, NotificationTestApi.Delivery::state)
+                .containsExactly(tuple("SMS", "SENT"));
+        assertThat(emailCalls()).extracting(ControlledNotificationProviders.Call::recipient)
+                .containsExactly(customer.email()).doesNotContain(guest.email());
+
+        var events = allRows("outbox_events");
+        var deliveries = allRows("notification_deliveries");
+        for (boolean enabled : List.of(true, false, true, false)) {
+            checkout.setPasswordEmail(enabled);
+            assertThat(allRows("outbox_events")).as("switching writes no event").isEqualTo(events);
+            assertThat(allRows("notification_deliveries")).as("switching writes no delivery").isEqualTo(deliveries);
+        }
     }
 
-    // IT-32: C7
+    // IT-32: C7, R1
     @Test
+    @Tag("regression")
+    @Tag("security")
     @DisplayName("C7 only the placing session with the current password of a guest Order may send")
     void onlyThePlacingSessionWithTheCurrentPasswordMaySend() throws Exception {
         checkout.setPasswordEmail(true);
@@ -342,6 +388,11 @@ class GuestPasswordEmailIT {
         assertError(api.application().send("POST", CheckoutApi.PASSWORD_EMAIL, noCsrf,
                 PublicCartQuoteIT.encode(body)), 403, "ACCESS_DENIED");
         assertError(checkout.sendPasswordEmail(checkout.guest(), body), 401, "AUTHENTICATION_FAILED");
+        var addressed = new LinkedHashMap<>(body);
+        addressed.put("email", "attacker@example.test");
+        assertError(checkout.sendPasswordEmail(order.guest(), addressed), 400, "INVALID_REQUEST");
+        assertError(checkout.sendPasswordEmail(order.guest(), Map.of("commandId", UUID.randomUUID())), 400,
+                "INVALID_REQUEST");
 
         String accountTracking = accountTracking();
         assertError(checkout.sendPasswordEmail(order.guest(),
@@ -361,88 +412,6 @@ class GuestPasswordEmailIT {
         assertThat(row(api.database(), command)).containsEntry("version", 2);
         assertThat(emailCalls()).singleElement().satisfies(call -> assertThat(call.text())
                 .contains(regenerated.password()).doesNotContain(order.password()));
-    }
-
-    // IT-32: C8
-    @Test
-    @DisplayName("C8 the changeset applies empty and as an upgrade, and its CHECKs hold; old placements replay")
-    void theChangesetAppliesAndItsChecksHold() throws Exception {
-        try (var db = TestDatabase.create()) {
-            migrate(db, Upto.BEFORE_CHANGESET);
-            assertThat(columns(db, TABLE)).as("no table before the changeset").isEmpty();
-            UUID customer = seedCustomer(db, "upgrade." + PublicCatalogIT.token() + "@example.test");
-            String guestTracking;
-            String accountTracking;
-            try (var connection = db.connect()) {
-                guestTracking = seedOrder(connection, null, t0());
-                accountTracking = seedOrder(connection, customer, t0());
-            }
-            var tables = List.of("orders", "order_lines", "outbox_events", "users");
-            var before = new HashMap<String, List<String>>();
-            for (String table : tables) before.put(table, rows(db, table));
-
-            migrate(db, Upto.THROUGH_CHANGESET);
-            for (String table : tables) assertThat(rows(db, table)).as(table).isEqualTo(before.get(table));
-            assertThat(db.single("SELECT count(*) FROM orders WHERE guest_email IS NOT NULL", Long.class)).isZero();
-            assertThat(db.query("SELECT r::text FROM store_settings r", r -> r.getString(1)))
-                    .containsExactly("(1,f,,)");
-            assertThat(db.single("SELECT count(*) FROM " + TABLE, Long.class)).isZero();
-            migrate(db, Upto.ALL);
-            long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
-            migrate(db, Upto.ALL);
-            assertThat(db.single("SELECT count(*) FROM databasechangelog", Long.class)).as("a rerun is a no-op")
-                    .isEqualTo(applied);
-
-            UUID guestOrder = db.single("SELECT id FROM orders WHERE tracking_number = ?", UUID.class, guestTracking);
-            assertThat(db.update("UPDATE orders SET guest_email = 'guest@example.test' WHERE id = ?", guestOrder))
-                    .isOne();
-            assertRefused(() -> db.update("UPDATE orders SET guest_email = 'x@example.test' WHERE tracking_number = ?",
-                    accountTracking), "23514");
-            assertRefused(() -> db.update("INSERT INTO store_settings (id) VALUES (2)"), "23514");
-            assertRefused(() -> db.update("INSERT INTO store_settings (id) VALUES (1)"), "23505");
-            assertThat(insertEmail(db, guestOrder, "A".repeat(20), "SENDING", null)).isOne();
-            assertThat(insertEmail(db, guestOrder, "B".repeat(20), "SENT", OffsetDateTime.now())).isOne();
-            assertRefused(() -> insertEmail(db, guestOrder, "C".repeat(20), "QUEUED", OffsetDateTime.now()), "23514");
-            assertRefused(() -> insertEmail(db, guestOrder, "D".repeat(20), "SENDING", OffsetDateTime.now()), "23514");
-            assertRefused(() -> insertEmail(db, guestOrder, "E".repeat(20), "FAILED", null), "23514");
-            assertRefused(() -> insertEmail(db, guestOrder, "A".repeat(20), "SENT", OffsetDateTime.now()), "23505");
-            assertRefused(() -> insertEmail(db, UUID.randomUUID(), "F".repeat(20), "SENT", OffsetDateTime.now()),
-                    "23503");
-        }
-
-        // A placement without an email keeps its pre-032 fingerprint (the unit vector), so it still replays; one with
-        // an email replays only with the same email.
-        checkout.setPasswordEmail(true);
-        var plain = place(checkout, null);
-        CheckoutApi.placed(checkout.placeGuest(plain.guest(), plain.body()), 200, false);
-        var withEmail = place(checkout, email());
-        CheckoutApi.placed(checkout.placeGuest(withEmail.guest(), withEmail.body()), 200, false);
-        var changed = new LinkedHashMap<>(withEmail.body());
-        changed.put("email", email());
-        assertThat(checkout.placeGuest(withEmail.guest(), changed).statusCode()).isEqualTo(409);
-    }
-
-    // IT-32: C9
-    @Test
-    @DisplayName("C9 no projection of the Order carries the checkout email")
-    void noProjectionCarriesTheCheckoutEmail() throws Exception {
-        checkout.setPasswordEmail(true);
-        var order = place(checkout, email());
-        var answers = new ArrayList<HttpResponse<String>>();
-        answers.add(checkout.placeGuest(order.guest(), order.body()));
-        String cookie = open(checkout, order.tracking(), order.password());
-        var current = checkout.trackedOrder(cookie);
-        tracked(current);
-        answers.add(current);
-        var staff = checkout.staffDetail(moderator, orderId(order.tracking()));
-        detail(staff);
-        answers.add(staff);
-        var mobile = (String) ((Map<?, ?>) order.body().get("address")).get("mobile");
-        var search = checkout.staffGuestSearch(moderator, Map.of("mobile", mobile));
-        assertThat(search.statusCode()).isEqualTo(200);
-        assertThat(search.body()).contains(order.tracking());
-        answers.add(search);
-        for (var answer : answers) assertOmits(answer, List.of(order.email(), "guestEmail", "guest_email"));
     }
 
     // ---- Helpers ----
@@ -517,6 +486,10 @@ class GuestPasswordEmailIT {
         return rows;
     }
 
+    private List<String> allRows(String table) throws SQLException {
+        return api.database().query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> r.getString(1));
+    }
+
     /** The outcome row of a command. */
     static Map<String, Object> row(TestDatabase db, UUID command) throws SQLException {
         return db.query("SELECT order_id::text, credential_version, message_id, state, completed_at, request_id "
@@ -536,53 +509,8 @@ class GuestPasswordEmailIT {
         return db.single("SELECT r::text FROM " + TABLE + " r WHERE id = ?", String.class, command);
     }
 
-    private static int insertEmail(TestDatabase db, UUID order, String messageId, String state,
-                                   OffsetDateTime completedAt) throws SQLException {
-        return db.update("INSERT INTO " + TABLE + " (id, order_id, credential_version, message_id, state, "
-                + "requested_at, completed_at) VALUES (?, ?, 1, ?, ?, now(), ?)", UUID.randomUUID(), order, messageId,
-                state, completedAt);
-    }
-
-    private interface Write { int run() throws SQLException; }
-
-    private static void assertRefused(Write write, String sqlState) {
-        assertThatThrownBy(write::run).isInstanceOf(SQLException.class)
-                .satisfies(e -> assertThat(((SQLException) e).getSQLState()).isEqualTo(sqlState));
-    }
-
     private static List<String> columns(TestDatabase db, String table) throws SQLException {
         return db.query("SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ?",
                 r -> r.getString(1), db.schema(), table);
-    }
-
-    /** Every row as text, without the {@code guest_email} the changeset adds as null. */
-    private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        return db.query("SELECT (to_jsonb(r) - 'guest_email')::text FROM " + table + " r ORDER BY 1",
-                r -> r.getString(1));
-    }
-
-    /** How far {@link #migrate} applies the changelog, relative to 032 found by its own id. */
-    private enum Upto { BEFORE_CHANGESET, THROUGH_CHANGESET, ALL }
-
-    /**
-     * As {@code GuestPasswordRegenerationIT}, but the upgrade comparison stops right after 032, so later changesets
-     * that add their own {@code orders} columns (037, 040) do not change what 032 promises about existing rows.
-     */
-    private static void migrate(TestDatabase db, Upto upto) throws Exception {
-        try (var resources = new ClassLoaderResourceAccessor(); var connection = db.connect()) {
-            var target = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
-            target.setDefaultSchemaName(db.schema());
-            target.setLiquibaseSchemaName(db.schema());
-            try (var migrations = new Liquibase("db/changelog/db.changelog-master.yaml", resources, target)) {
-                if (upto != Upto.ALL) {
-                    var changes = migrations.listUnrunChangeSets(new Contexts(), new LabelExpression());
-                    int index = 0;
-                    while (index < changes.size() && !changes.get(index).getId().equals(CHANGESET)) index++;
-                    assertThat(index).isLessThan(changes.size());
-                    int count = upto == Upto.BEFORE_CHANGESET ? index : index + 1;
-                    migrations.update(count, new Contexts(), new LabelExpression());
-                } else migrations.update(new Contexts(), new LabelExpression());
-            }
-        }
     }
 }

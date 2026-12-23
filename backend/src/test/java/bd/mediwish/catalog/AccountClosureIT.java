@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
 import java.math.BigDecimal;
+import java.net.http.HttpResponse;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -18,10 +19,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 
 import static bd.mediwish.catalog.AccountClosureTestApi.ACTIVE;
 import static bd.mediwish.catalog.AccountClosureTestApi.CLOSING;
+import static bd.mediwish.catalog.AccountClosureTestApi.VIEW_KEYS;
 import static bd.mediwish.catalog.AccountClosureTestApi.password;
+import static bd.mediwish.catalog.AccountClosureTestApi.rawRequestedAt;
 import static bd.mediwish.catalog.AccountClosureTestApi.requestedAt;
 import static bd.mediwish.catalog.AccountClosureTestApi.view;
 import static bd.mediwish.catalog.AccountClosureTestApi.withoutAudit;
@@ -29,28 +33,26 @@ import static bd.mediwish.catalog.CancellationRequestTestApi.CUSTOMER_REQUEST;
 import static bd.mediwish.catalog.DeliveryOutcomeTestApi.DELIVERED;
 import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.DispatchTestApi.OUT;
-import static bd.mediwish.catalog.DiscountTestApi.items;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 46 IT-46-01 (contract), IT-46-02 (regression) and IT-46-08 (progress classification) on real PostgreSQL,
- * for {@code POST} and {@code GET /api/user/me/closure}. IT-46-01 owns the request and progress contract: the exact
- * three-key view, one request time equal in E1, E2 and the stored column at microsecond precision, the check order of
- * the body and the password, the counted wrong password and the repeat. IT-46-02 owns the restriction matrix and the
- * allowed work of a closing account (profile, address, cart and checkout refused with {@code ACCOUNT_CLOSING}; reads,
- * replay, cancel, refund request, sign-in, refresh and sign-out kept; ordinary rules unchanged against an ACTIVE
- * control; staff work unchanged; guest Orders independent; Admin profile read shows no closure key). IT-46-08 builds one
- * Order per cell of the open-work table through the real flows and compares {@code openItems} with
- * {@code OpenOrderWork.isOpen}. Fresh users each time: a request cannot be undone, and no test resets an account that
- * the route closed. Cross tags: @cross-11-46, @cross-12-46, @cross-13-46, @cross-24-46, @cross-25-46, @cross-30-46,
- * @cross-33-46, @cross-34-46, @cross-35-46, @cross-36-46, @cross-38-46, @cross-43-46, @cross-44-46, @cross-45-46,
- * @cross-07-46, @cross-41-46, @cross-42-46.
+ * The account closure request and the waiting account (Tickets 46 and 68), {@code POST} and {@code GET
+ * /api/user/me/closure} on real PostgreSQL. It holds the request and progress contract (the exact three-key view, one
+ * request time equal in both answers and the stored column at microsecond precision, the check order of the body, the
+ * state and the password, the counted wrong password and the shared attempt limit), the role refusal, the restriction
+ * matrix from every session and the work a closing account keeps (reads, replay, cancel, refund request, sign-in,
+ * refresh, sign-out, staff work; ordinary rules unchanged against an ACTIVE control), and the open-work
+ * classification, one Order per cell of the table built through the real flows. Completion is
+ * {@code AccountClosureCompletionIT}; callers, methods, media types, body size and path shapes are
+ * {@code RouteAccessIT}. Fresh users each time: a request cannot be undone. Cross tags: @cross-11-46, @cross-12-46,
+ * @cross-13-46, @cross-24-46, @cross-25-46, @cross-30-46, @cross-33-46, @cross-34-46, @cross-35-46, @cross-36-46,
+ * @cross-38-46, @cross-43-46, @cross-44-46, @cross-45-46, @cross-03-46, @cross-08-46, @cross-41-46, @cross-42-46.
  */
 @Tag("integration")
-@DisplayName("Ticket 46 account closure request (IT-46-01, IT-46-02, IT-46-08; @cross-11-46)")
+@DisplayName("Ticket 46 account closure request and the waiting account (@cross-11-46)")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AccountClosureIT {
     private static final String WRONG = "Wrong-password-1";
@@ -81,120 +83,116 @@ class AccountClosureIT {
     @AfterEach
     void drain() throws Exception { notifications.drain(); }
 
-    // ======================================================================================================
-    // IT-46-01 contract
-    // ======================================================================================================
-
-    // IT-46-01 a
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-46-01 a progress while ACTIVE shows the open count, exactly three keys, null time and writes nothing")
-    void progressWhileActiveCountsOpenWorkAndWritesNothing() throws Exception {
-        var f = closure.closingFixture();
-        var before = closure.fingerprint(f.id());
-
-        var shown = view(closure.progress(f.k()), ACTIVE, 2);
-        assertThat(shown.get("requestedAt")).isNull();
-        assertThat(shown.keySet()).containsExactlyInAnyOrder("state", "requestedAt", "openItems");
-        assertThat(closure.closureState(f.id())).isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
-        assertThat(closure.fingerprint(f.id())).as("a read writes nothing").isEqualTo(before);
-
-        // A closing account set by SQL has no request time: the view shows null, never an invented time.
-        var sql = closure.customer();
-        closure.closeBySql(sql.id());
-        var legacy = view(closure.progress(sql.actor()), CLOSING, 0);
-        assertThat(legacy.get("requestedAt")).isNull();
-        assertThat(closure.storedRequestTime(sql.id())).isNull();
-    }
-
-    // IT-46-01 b
+    // IT-46-01 a, b, d; IT-46-05 the token's own account and the response content
     @Test
     @Tag("contract")
     @DisplayName("IT-46-01 b the request answers 200 with one time equal in E1, E2 and the column; nothing else changes")
     void theRequestAnswersOnceWithOneTimeAndChangesNothingElse() throws Exception {
         var f = closure.closingFixture();
+        var other = closure.customer();
+        var otherBefore = closure.fingerprint(other.id());
+        var secrets = closure.secretsOf(f);
         var before = closure.fingerprint(f.id());
+        var removedBefore = closure.removedData(f.id());
+        var sessionsBefore = closure.sessionReasons(f.id());
         long outbox = closure.outbox(f.id());
-        long sessions = closure.activeSessions(f.id());
+
+        var activeAnswer = closure.progress(f.k());
+        assertThat(view(activeAnswer, ACTIVE, 2).get("requestedAt")).as("before").isNull();
+        assertThat(closure.closureState(f.id())).as("before")
+                .isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
+        assertThat(closure.fingerprint(f.id())).as("before: a read writes nothing").isEqualTo(before);
 
         Instant lower = AccountClosureTestApi.micros(Instant.now());
         var response = closure.request(f.k(), f.s1().password());
         Instant upper = Instant.now();
         var shown = view(response, CLOSING, 2);
-        String raw = AccountClosureTestApi.rawRequestedAt(shown);
+        String raw = rawRequestedAt(shown);
         AccountClosureTestApi.assertMicrosecondPrecision(raw);                       // E1 is truncated by production
         Instant at = requestedAt(shown);                                              // parsed as sent, not truncated
-        assertThat(at).isBetween(lower, upper);
-        assertThat(closure.closureState(f.id())).isEqualTo(new AccountClosureTestApi.ClosureState(CLOSING, at));
+        assertThat(at).as("request").isBetween(lower, upper);
+        assertThat(closure.closureState(f.id())).as("request: the column holds the answered time")
+                .isEqualTo(new AccountClosureTestApi.ClosureState(CLOSING, at));
 
-        var read = view(closure.progress(f.k()), CLOSING, 2);
-        assertThat(AccountClosureTestApi.rawRequestedAt(read)).as("E2 equals E1, as sent").isEqualTo(raw);
-        assertThat(AccountClosureTestApi.rawRequestedAt(view(closure.progress(f.s2().actor()), CLOSING, 2)))
-                .as("E2 from S2, as sent").isEqualTo(raw);
-
-        assertThat(closure.fingerprint(f.id())).as("R1: only account_state and closure_requested_at moved")
+        // The fingerprint leaves out exactly the state, the request time and the completion time of the User row.
+        assertThat(closure.fingerprint(f.id())).as("only two columns: User row, addresses, cart, Orders, audit")
                 .isEqualTo(before);
-        assertThat(closure.auditTotal(f.id())).as("no audit row on success").isZero();
-        assertThat(closure.outbox(f.id())).as("no outbox row").isEqualTo(outbox);
-        assertThat(closure.activeSessions(f.id())).as("no session revoked").isEqualTo(sessions);
+        assertThat(closure.storedClosedAt(f.id())).as("only two columns: no completion time").isNull();
+        assertThat(closure.auditTotal(f.id())).as("only two columns: no audit row on success").isZero();
+        assertThat(closure.outbox(f.id())).as("only two columns: no outbox row").isEqualTo(outbox);
+        assertThat(closure.removedData(f.id())).as("only two columns: nothing removed").isEqualTo(removedBefore);
+        assertThat(closure.sessionReasons(f.id())).as("only two columns: no session revoked").isEqualTo(sessionsBefore);
+        assertThat(closure.completionAudits(f.id())).as("only two columns: no completion").isZero();
         assertThat(closure.attempts(f.id())).as("the attempt window is cleared").isZero();
-        assertThat(closure.storedRequestTime(f.id())).isEqualTo(at);
-    }
 
-    // IT-46-01 c
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-46-01 c a Customer with no Orders gets openItems 0 and (Ticket 47) is closed at once")
-    void aCustomerWithNoOrdersIsClosedAtOnce() throws Exception {
-        // Ticket 47 (46 A5/OQ6): a request with no open work completes in the same call, so the 46 outcome (closing,
-        // profile and address kept) no longer exists for a zero count; the zero count is now answered CLOSED.
-        var k = closure.customer();
-        assertThat(closure.addressCreate(k.actor(), UUID.randomUUID(), true).statusCode()).isEqualTo(201);
-
-        closure.closedView(closure.request(k.actor(), k.password()), k.id());
-
-        assertThat(closure.closedState(k.id()).accountState()).isEqualTo(AccountClosureTestApi.CLOSED);
-        closure.assertRemoved(k.id());
-        assertError(closure.progress(k.actor()), 401, "AUTHENTICATION_REQUIRED");
-        assertThat(closure.orderCount(k.id())).isZero();
-    }
-
-    // IT-46-01 d
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-46-01 d progress from the second session is identical and reads write nothing")
-    void progressFromAnotherSessionIsIdenticalAndWritesNothing() throws Exception {
-        var f = closure.closingFixture();
-        closure.requested(f.s1());
-        var before = closure.fingerprint(f.id());
-
-        var first = json(closure.progress(f.s1().actor()));
-        var second = json(closure.progress(f.s2().actor()));
-        var again = json(closure.progress(f.s1().actor()));
-        assertThat(second).isEqualTo(first);
-        assertThat(again).isEqualTo(first);
-        assertThat(closure.fingerprint(f.id())).isEqualTo(before);
+        var first = closure.progress(f.k());
+        var second = closure.progress(f.s2().actor());
+        var again = closure.progress(f.k());
+        assertThat(first.body()).as("the read answers as the request did").isEqualTo(response.body());
+        assertThat(rawRequestedAt(view(first, CLOSING, 2))).as("E2 equals E1, as sent").isEqualTo(raw);
+        assertThat(rawRequestedAt(view(second, CLOSING, 2))).as("E2 from S2, as sent").isEqualTo(raw);
+        assertThat(second.body()).as("other session").isEqualTo(first.body());
+        assertThat(again.body()).as("a second read").isEqualTo(first.body());
+        assertThat(closure.fingerprint(f.id())).as("other session: nothing written").isEqualTo(before);
         assertThat(closure.attempts(f.id())).isZero();
+
+        for (var answer : List.of(activeAnswer, response, first, second)) {
+            assertThat(json(answer).keySet()).as("answers").containsExactlyInAnyOrderElementsOf(VIEW_KEYS);
+            assertOmits(answer, secrets);
+        }
+
+        assertThat(closure.closureState(other.id())).as("other customer")
+                .isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
+        assertThat(closure.attempts(other.id())).as("other customer").isZero();
+        assertThat(closure.fingerprint(other.id())).as("other customer: nothing written").isEqualTo(otherBefore);
+
+        // A closing account set by SQL has no request time: the view shows null, never an invented time.
+        closure.closeBySql(other.id());
+        assertThat(view(closure.progress(other.actor()), CLOSING, 0).get("requestedAt")).as("no stored time").isNull();
+        assertThat(closure.storedRequestTime(other.id())).isNull();
+        assertThat(api.database().update("UPDATE users SET account_state = 'ACTIVE' WHERE id = ?", other.id()))
+                .as("back to ACTIVE, so no pass of this schema closes it").isOne();
     }
 
-    // IT-46-01 e
+    // IT-46-01 e, h; IT-46-05 control characters
     @Test
     @Tag("contract")
     @DisplayName("IT-46-01 e a wrong password is 400 CURRENT_PASSWORD_INVALID, counted and audited once; the right one then clears it")
     void aWrongPasswordIsCountedAndAuditedOnceAndTheRightOneClearsIt() throws Exception {
         var f = closure.closingFixture();
         var before = withoutAudit(closure.fingerprint(f.id()));
+        var secrets = closure.secretsOf(f);
+        var rows = new LinkedHashMap<String, String>();
+        rows.put("wrong text", WRONG);
+        rows.put("spaces only", "   ");
+        rows.put("128 characters", password(128));                      // the limit is inclusive
+        // Sent as JSON escapes: one control character and half a surrogate pair.
+        String marker = "closure-marker-" + UUID.randomUUID().toString().substring(0, 8);
+        rows.put("a control character and half a surrogate pair", "\\u0001\\ud800" + marker);
 
-        assertError(closure.request(f.k(), WRONG), 400, "CURRENT_PASSWORD_INVALID");
-        assertThat(closure.closureState(f.id())).isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
-        assertThat(closure.audits(f.id(), "CURRENT_PASSWORD_FAILED")).isOne();
-        assertThat(closure.auditTotal(f.id())).isOne();
-        assertThat(closure.attempts(f.id())).isOne();
-        assertThat(withoutAudit(closure.fingerprint(f.id()))).as("state unchanged").isEqualTo(before);
+        int count = 0;
+        for (var row : rows.entrySet()) {
+            String name = row.getKey();
+            var response = closure.send(f.k(), "{\"currentPassword\":\"" + row.getValue() + "\"}");
+            count++;
+            assertThat(response.statusCode()).as(name).isEqualTo(400);
+            assertError(response, 400, "CURRENT_PASSWORD_INVALID");
+            assertOmits(response, secrets);
+            if (!row.getValue().isBlank()) {
+                assertOmits(response, List.of(name.startsWith("a control") ? marker : row.getValue()));
+            }
+            assertThat(closure.closureState(f.id())).as(name)
+                    .isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
+            assertThat(closure.attempts(f.id())).as("%s: counted once", name).isEqualTo(count);
+            assertThat(closure.audits(f.id(), "CURRENT_PASSWORD_FAILED")).as("%s: audited once", name).isEqualTo(count);
+            assertThat(closure.auditTotal(f.id())).as(name).isEqualTo(count);
+            assertThat(withoutAudit(closure.fingerprint(f.id()))).as("%s: state unchanged", name).isEqualTo(before);
+        }
 
         view(closure.request(f.k(), f.s1().password()), CLOSING, 2);
         assertThat(closure.attempts(f.id())).as("success clears the window").isZero();
-        assertThat(closure.audits(f.id(), "CURRENT_PASSWORD_FAILED")).as("the earlier failure stays audited").isOne();
+        assertThat(closure.audits(f.id(), "CURRENT_PASSWORD_FAILED")).as("the earlier failures stay audited")
+                .isEqualTo(count);
     }
 
     // IT-46-01 f
@@ -203,13 +201,17 @@ class AccountClosureIT {
     @DisplayName("IT-46-01 f a repeat is 409 ACCOUNT_CLOSING, also with a wrong password; time, counter and audit unchanged")
     void aRepeatIsRefusedWithoutCheckingOrCountingThePassword() throws Exception {
         var f = closure.closingFixture();
+        var secrets = closure.secretsOf(f);
+        secrets.add(WRONG);
         closure.requested(f.s1());
         Instant at = closure.storedRequestTime(f.id());
         var before = closure.fingerprint(f.id());
 
-        assertError(closure.request(f.k(), f.s1().password()), 409, CLOSING_CODE);
-        assertError(closure.request(f.k(), WRONG), 409, CLOSING_CODE);
-        assertError(closure.request(f.s2().actor(), WRONG), 409, CLOSING_CODE);
+        for (var response : List.of(closure.request(f.k(), f.s1().password()), closure.request(f.k(), WRONG),
+                closure.request(f.s2().actor(), WRONG))) {
+            assertError(response, 409, CLOSING_CODE);
+            assertOmits(response, secrets);
+        }
 
         assertThat(closure.storedRequestTime(f.id())).isEqualTo(at);
         assertThat(closure.attempts(f.id())).as("nothing counted").isZero();
@@ -218,181 +220,239 @@ class AccountClosureIT {
         assertThat(requestedAt(view(closure.progress(f.k()), CLOSING, 2))).as("the first request's time").isEqualTo(at);
     }
 
-    // IT-46-01 g
+    // IT-46-01 g; IT-46-05 the token's own user and hostile bodies; IT-47-06 hostile bodies
     @Test
     @Tag("contract")
-    @DisplayName("IT-46-01 g bad bodies are 400 INVALID_REQUEST and write nothing; a wrong 128-character password is counted")
+    @DisplayName("IT-46-01 g bad bodies are 400 INVALID_REQUEST, write nothing and close nothing")
     void badBodiesAreInvalidRequestAndWriteNothing() throws Exception {
-        var f = closure.closingFixture();
-        String correct = f.s1().password();
-        var bodies = new ArrayList<Object>();
-        bodies.add("{}");
-        bodies.add(AccountClosureTestApi.body(null));
-        bodies.add(AccountClosureTestApi.body(7));
-        bodies.add(AccountClosureTestApi.body(true));
-        bodies.add(AccountClosureTestApi.body(""));
-        bodies.add(AccountClosureTestApi.body(password(129)));
-        bodies.add(AccountClosureTestApi.body(password(1024)));
-        for (String extra : List.of("state", "userId", "accountState", "requestedAt")) {
-            var withExtra = new LinkedHashMap<String, Object>(AccountClosureTestApi.body(correct));
-            withExtra.put(extra, "x");
-            bodies.add(withExtra);
-        }
-        bodies.add("[]");
-        bodies.add("\"x\"");
-        bodies.add("null");
-        var before = closure.fingerprint(f.id());
-        for (Object body : bodies) {
-            assertError(closure.send(f.k(), body), 400, "INVALID_REQUEST");
-        }
-        assertThat(closure.closureState(f.id())).isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
-        assertThat(closure.attempts(f.id())).as("a bad body is not counted").isZero();
-        assertThat(closure.fingerprint(f.id())).isEqualTo(before);
+        var k = closure.customer();                        // nothing open: a body that got through would erase it
+        var other = closure.customer();
+        String correct = k.password();
+        var rows = new LinkedHashMap<String, Object>();
+        rows.put("broken JSON", "{\"currentPassword\":\"" + correct + "\"");
+        rows.put("text after the object", "{\"currentPassword\":\"" + correct + "\"} trailing");
+        rows.put("no object", "[]");
+        rows.put("missing password", "{}");
+        rows.put("password as number", AccountClosureTestApi.body(7));
+        rows.put("empty password", AccountClosureTestApi.body(""));
+        rows.put("129 characters", AccountClosureTestApi.body(password(129)));
+        rows.put("an additional field", with(correct, "state", "x"));
+        rows.put("another customer's userId", with(correct, "userId", other.id().toString()));
+        rows.put("another customer's username", with(correct, "username", other.username()));
+        var before = closure.fingerprint(k.id());
+        var otherBefore = closure.fingerprint(other.id());
+        var removed = closure.removedData(k.id());
+        var reasons = closure.sessionReasons(k.id());
+        var otherRemoved = closure.removedData(other.id());
 
-        // The 128-character limit is inclusive: a wrong password of that length is a counted wrong password.
-        assertError(closure.request(f.k(), password(128)), 400, "CURRENT_PASSWORD_INVALID");
-        assertThat(closure.attempts(f.id())).isOne();
-        assertThat(closure.audits(f.id(), "CURRENT_PASSWORD_FAILED")).isOne();
+        for (var row : rows.entrySet()) {
+            var response = closure.send(k.actor(), row.getValue());
+            assertThat(response.statusCode()).as(row.getKey()).isEqualTo(400);
+            assertError(response, 400, "INVALID_REQUEST");
+            assertThat(closure.fingerprint(k.id())).as("%s: nothing written", row.getKey()).isEqualTo(before);
+            assertThat(closure.fingerprint(other.id())).as("%s: nothing written", row.getKey()).isEqualTo(otherBefore);
+        }
+        for (var account : List.of(k, other)) {
+            assertThat(closure.closureState(account.id()))
+                    .isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
+            assertThat(closure.attempts(account.id())).as("a bad body is not counted").isZero();
+        }
+        closure.runClosurePass();
+        assertThat(closure.removedData(k.id())).as("nothing removed after a pass").isEqualTo(removed);
+        assertThat(closure.sessionReasons(k.id())).isEqualTo(reasons);
+        assertThat(closure.completionAudits(k.id())).isZero();
+
+        closure.closedView(closure.request(k.actor(), correct), k.id());
+        closure.assertRemoved(k.id());
+        assertThat(closure.completionAudits(k.id())).isOne();
+        assertThat(closure.removedData(other.id())).as("the other account is not closed").isEqualTo(otherRemoved);
+        assertThat(closure.completionAudits(other.id())).isZero();
+        assertThat(closure.closureState(other.id()).accountState()).isEqualTo(ACTIVE);
     }
 
-    // IT-46-01 h
+    private static Map<String, Object> with(String password, String key, Object value) {
+        var body = AccountClosureTestApi.body(password);
+        body.put(key, value);
+        return body;
+    }
+
+    // IT-46-05 limit
     @Test
-    @Tag("contract")
-    @DisplayName("IT-46-01 h a whitespace-only password is 400 CURRENT_PASSWORD_INVALID, counted and audited once")
-    void aWhitespaceOnlyPasswordIsAWrongPassword() throws Exception {
-        var f = closure.closingFixture();
+    @Tag("security")
+    @DisplayName("IT-46-05 the shared limit of 5 gives 429 TOO_MANY_ATTEMPTS, counted with profile attempts; the right password is refused")
+    void theAttemptLimitIsSharedWithProfileConfirmations() throws Exception {
+        var k = closure.customer();
+        assertError(closure.request(k.actor(), WRONG), 400, "CURRENT_PASSWORD_INVALID");
+        assertError(closure.request(k.actor(), WRONG), 400, "CURRENT_PASSWORD_INVALID");
+        assertError(closure.editMobileWith(k.actor(), WRONG), 400, "CURRENT_PASSWORD_INVALID");   // Ticket 11 route
+        assertError(closure.editMobileWith(k.actor(), WRONG), 400, "CURRENT_PASSWORD_INVALID");
+        assertError(closure.request(k.actor(), WRONG), 400, "CURRENT_PASSWORD_INVALID");
+        assertThat(closure.attempts(k.id())).isEqualTo(5);
 
-        assertError(closure.request(f.k(), "   "), 400, "CURRENT_PASSWORD_INVALID");
-
-        assertThat(closure.closureState(f.id())).isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
-        assertThat(closure.attempts(f.id())).isOne();
-        assertThat(closure.audits(f.id(), "CURRENT_PASSWORD_FAILED")).isOne();
+        assertError(closure.request(k.actor(), WRONG), 429, "TOO_MANY_ATTEMPTS");
+        assertError(closure.request(k.actor(), k.password()), 429, "TOO_MANY_ATTEMPTS");
+        assertError(closure.editMobileWith(k.actor(), k.password()), 429, "TOO_MANY_ATTEMPTS");
+        assertThat(closure.closureState(k.id())).isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
+        assertThat(closure.audits(k.id(), "CURRENT_PASSWORD_FAILED")).isEqualTo(5);
     }
 
-    // ======================================================================================================
-    // IT-46-02 regression: restrictions and allowed work
-    // ======================================================================================================
-
-    /** The extended fixture (openItems 4) after a real request from S1. */
-    private AccountClosureTestApi.Fixture requestedFixture() throws Exception {
-        var f = closure.closingFixture(true);
-        view(closure.request(f.k(), f.s1().password()), CLOSING, 4);
-        return f;
+    // IT-46-05 roles
+    @Test
+    @Tag("security")
+    @DisplayName("IT-46-05 Admin, Moderator and DeliveryPerson with the right password get 403 on both routes with nothing written, counted or audited (@cross-08-46)")
+    void staffAreRefusedWithoutAnyEffect() throws Exception {
+        var control = closure.customer();
+        closure.review.plain(control.actor());            // Ticket 47: one open Order, so the request still waits
+        var controlBefore = closure.fingerprint(control.id());
+        for (String role : List.of("ADMIN", "MODERATOR", "DELIVERY_PERSON")) {
+            var staff = closure.staff(role);                                           // a known password, signed in
+            var actor = staff.actor();
+            var before = closure.fingerprint(staff.id());
+            assertError(closure.request(actor, staff.password()), 403, "ACCESS_DENIED");   // the right password: 403 anyway
+            assertError(closure.request(actor, WRONG), 403, "ACCESS_DENIED");              // and a wrong one is not counted
+            assertError(closure.progress(actor), 403, "ACCESS_DENIED");
+            // A body cannot say whose account to close: neither the own ID nor a Customer's is a field.
+            for (UUID id : List.of(staff.id(), control.id())) {
+                assertError(closure.send(actor, with(staff.password(), "userId", id.toString())), 400,
+                        "INVALID_REQUEST");
+            }
+            assertThat(closure.closureState(staff.id())).as(role).isEqualTo(
+                    new AccountClosureTestApi.ClosureState(ACTIVE, null));
+            assertThat(closure.attempts(staff.id())).as("%s: not counted", role).isZero();
+            assertThat(closure.auditTotal(staff.id())).as("%s: no audit row", role).isZero();
+            assertThat(closure.fingerprint(staff.id())).as("%s: nothing written", role).isEqualTo(before);
+            assertThat(closure.fingerprint(control.id())).as("%s: nothing written for the Customer", role)
+                    .isEqualTo(controlBefore);
+        }
+        view(closure.progress(control.actor()), ACTIVE, 1);
+        view(closure.request(control.actor(), control.password()), CLOSING, 1);
     }
 
-    // IT-46-02 a
+    // IT-46-02 a to d; IT-46-04 a, b
     @Test
     @Tag("regression")
-    @DisplayName("IT-46-02 a profile name and mobile edits are 409 ACCOUNT_CLOSING with the row and counter unchanged")
-    void profileEditsAreRefused() throws Exception {
-        var f = requestedFixture();
-        var before = closure.fingerprint(f.id());
-        int attempts = closure.attempts(f.id());
-
-        assertError(closure.editName(f.k()), 409, CLOSING_CODE);
-        assertError(closure.editMobile(f.s1()), 409, CLOSING_CODE);
-
-        assertThat(closure.fingerprint(f.id())).as("row and version unchanged").isEqualTo(before);
-        assertThat(closure.attempts(f.id())).isEqualTo(attempts);
-    }
-
-    // IT-46-02 b
-    @Test
-    @Tag("regression")
-    @DisplayName("IT-46-02 b address create, edit, delete and make-default are 409 ACCOUNT_CLOSING")
-    void addressChangesAreRefused() throws Exception {
-        var f = requestedFixture();
-        var before = closure.fingerprint(f.id());
+    @DisplayName("IT-46-02 a to d every change is 409 ACCOUNT_CLOSING from every session, with nothing written "
+            + "(@cross-03-46 @cross-24-46 @cross-25-46)")
+    void everyChangeIsRefusedFromEverySession() throws Exception {
+        var f = closure.closingFixture();
+        var asked = f.s1();
+        // A second saved address, so delete and make-default have one that is not the default.
+        assertThat(closure.addressCreate(f.k(), UUID.randomUUID(), false).statusCode()).isEqualTo(201);
+        view(closure.request(f.k(), asked.password()), CLOSING, 2);
+        var older = f.s2().actor();                                  // a second session from before the request
+        var refreshed = closure.refreshed(f.s2()).actor();
+        var again = closure.signIn(asked.account()).actor();
         var saved = closure.addresses(f.k());
         var current = saved.stream().filter(item -> Boolean.TRUE.equals(item.get("isDefault"))).findFirst().orElseThrow();
         var other = saved.stream().filter(item -> Boolean.FALSE.equals(item.get("isDefault"))).findFirst().orElseThrow();
+        String cartProduct = f.cartProducts().getFirst();
+        String newProduct = checkout.product("19.00");
+        var lines = f.cartLines();
 
-        assertError(closure.addressCreate(f.k(), UUID.randomUUID(), false), 409, CLOSING_CODE);
-        assertError(closure.addressEdit(f.k(), current, true), 409, CLOSING_CODE);
-        assertError(closure.addressEdit(f.k(), other, true), 409, CLOSING_CODE);          // make-default
-        assertError(closure.addressDelete(f.k(), other), 409, CLOSING_CODE);
+        var all = new LinkedHashMap<String, Callable<HttpResponse<String>>>();
+        all.put("profile name", () -> closure.editName(f.k()));
+        all.put("profile mobile with the right password", () -> closure.editMobile(asked));
+        all.put("address create", () -> closure.addressCreate(f.k(), UUID.randomUUID(), false));
+        all.put("address edit", () -> closure.addressEdit(f.k(), current, true));
+        all.put("address delete", () -> closure.addressDelete(f.k(), other));
+        all.put("address set default", () -> closure.addressEdit(f.k(), other, true));
+        all.put("cart quantity", () -> closure.carts.put(f.k(), cartProduct, 3));
+        all.put("cart removal", () -> closure.carts.delete(f.k(), cartProduct));
+        all.put("cart merge", () -> closure.cartMerge(f.k(), newProduct));
+        all.put("cart seen prices", () -> closure.carts.seen(f.k()));
+        all.put("checkout with a typed address", () -> closure.checkoutTyped(f.k(), lines));
+        all.put("checkout with a saved address",
+                () -> closure.checkoutSaved(f.k(), lines, f.addressIds().getFirst()));
 
-        assertThat(closure.fingerprint(f.id())).isEqualTo(before);
-    }
-
-    // IT-46-02 c
-    @Test
-    @Tag("regression")
-    @DisplayName("IT-46-02 c cart set quantity, remove, merge and seen-prices are 409 ACCOUNT_CLOSING")
-    void cartChangesAreRefused() throws Exception {
-        var f = requestedFixture();
-        var before = closure.fingerprint(f.id());
-        String saved = f.cartProducts().getFirst();
-        String other = checkout.product("19.00");
-
-        assertError(closure.carts.put(f.k(), saved, 3), 409, CLOSING_CODE);
-        assertError(closure.carts.delete(f.k(), saved), 409, CLOSING_CODE);
-        assertError(closure.cartMerge(f.k(), other), 409, CLOSING_CODE);
-        assertError(closure.carts.seen(f.k()), 409, CLOSING_CODE);
-
-        assertThat(closure.fingerprint(f.id())).isEqualTo(before);
-        assertThat(AccountCartApi.lineIds(AccountCartApi.cart(closure.carts.get(f.k()))))
+        var written = closure.fingerprint(f.id());
+        var everywhere = checkout.fingerprint();
+        for (var command : all.entrySet()) {
+            var response = command.getValue().call();
+            assertThat(response.statusCode()).as(command.getKey()).isEqualTo(409);
+            assertError(response, 409, CLOSING_CODE);
+            assertThat(closure.fingerprint(f.id())).as("%s: nothing written", command.getKey()).isEqualTo(written);
+        }
+        // One command of each service from every other session, and the merge a new sign-in would send.
+        var others = new LinkedHashMap<String, CatalogTestApi.Actor>();
+        others.put("the older session", older);
+        others.put("the refreshed session", refreshed);
+        others.put("a new sign-in", again);
+        for (var session : others.entrySet()) {
+            var actor = session.getValue();
+            var commands = new LinkedHashMap<String, Callable<HttpResponse<String>>>();
+            commands.put("profile name", () -> closure.editName(actor));
+            commands.put("address create", () -> closure.addressCreate(actor, UUID.randomUUID(), false));
+            commands.put("cart quantity", () -> closure.carts.put(actor, cartProduct, 4));
+            commands.put("cart merge", () -> closure.cartMerge(actor, cartProduct));
+            commands.put("checkout", () -> closure.checkoutTyped(actor, lines));
+            for (var command : commands.entrySet()) {
+                var response = command.getValue().call();
+                String name = command.getKey() + " from " + session.getKey();
+                assertThat(response.statusCode()).as(name).isEqualTo(409);
+                assertError(response, 409, CLOSING_CODE);
+            }
+            assertThat(closure.fingerprint(f.id())).as("%s: nothing written", session.getKey()).isEqualTo(written);
+        }
+        assertError(closure.editMobileWith(f.k(), WRONG), 409, CLOSING_CODE);
+        assertThat(closure.attempts(f.id())).as("a wrong password with the mobile edit is not counted").isZero();
+        assertThat(closure.fingerprint(f.id())).isEqualTo(written);
+        assertThat(checkout.fingerprint()).as("no Order placed").isEqualTo(everywhere);
+        assertThat(AccountCartApi.lineIds(AccountCartApi.cart(closure.carts.get(again))))
                 .containsExactlyInAnyOrderElementsOf(f.cartProducts());
     }
 
-    // IT-46-02 d
-    @Test
-    @Tag("regression")
-    @DisplayName("IT-46-02 d checkout with a new placement id is 409 ACCOUNT_CLOSING, no Order is created and the cart is kept")
-    void newCheckoutsAreRefused() throws Exception {
-        var f = requestedFixture();
-        var before = closure.fingerprint(f.id());
-        var global = checkout.fingerprint();
-        var lines = f.cartLines();
-
-        assertError(closure.checkoutTyped(f.k(), lines), 409, CLOSING_CODE);
-        assertError(closure.checkoutSaved(f.k(), lines, f.addressIds().getFirst()), 409, CLOSING_CODE);
-        assertError(closure.checkoutTyped(f.s2().actor(), lines), 409, CLOSING_CODE);
-
-        assertThat(closure.fingerprint(f.id())).as("no Order, cart kept").isEqualTo(before);
-        assertThat(checkout.fingerprint()).isEqualTo(global);
-    }
-
-    // IT-46-02 e
+    // IT-46-02 e; IT-46-04 a, b
     @Test
     @Tag("regression")
     @DisplayName("IT-46-02 e the allowed reads answer 200 with the pre-request bodies, apart from accountState")
     void allowedReadsAreUnchangedApartFromTheState() throws Exception {
         var f = closure.closingFixture(true);
-        var before = readsOf(f);
+        var before = readsOf(f, f.k());
         view(closure.request(f.k(), f.s1().password()), CLOSING, 4);
-        var after = readsOf(f);
+        var sessions = new LinkedHashMap<String, CatalogTestApi.Actor>();
+        sessions.put("the session that asked", f.k());
+        sessions.put("the older session", f.s2().actor());
+        sessions.put("the refreshed session", closure.refreshed(f.s2()).actor());
+        sessions.put("a new sign-in", closure.signIn(f.s1().account()).actor());
 
-        assertThat(after.keySet()).isEqualTo(before.keySet());
-        for (var name : before.keySet()) {
-            assertThat(strip(after.get(name))).as("body of %s", name).isEqualTo(strip(before.get(name)));
+        for (var session : sessions.entrySet()) {
+            var after = readsOf(f, session.getValue());
+            assertThat(after.keySet()).isEqualTo(before.keySet());
+            for (var name : before.keySet()) {
+                assertThat(strip(after.get(name))).as("body of %s from %s", name, session.getKey())
+                        .isEqualTo(strip(before.get(name)));
+            }
+            for (String stated : List.of("profile", "addresses", "cart")) {
+                assertThat(before.get(stated)).containsEntry("accountState", ACTIVE);
+                assertThat(after.get(stated)).as("accountState of %s", stated).containsEntry("accountState", CLOSING);
+            }
+            view(closure.progress(session.getValue()), CLOSING, 4);
         }
-        for (String stated : List.of("profile", "addresses", "cart")) {
-            assertThat(before.get(stated)).containsEntry("accountState", ACTIVE);
-            assertThat(after.get(stated)).as("accountState of %s", stated).containsEntry("accountState", CLOSING);
-        }
+        var cart = AccountCartApi.cart(closure.carts.get(sessions.get("a new sign-in")));
+        assertThat(AccountCartApi.lineIds(cart)).containsExactlyInAnyOrderElementsOf(f.cartProducts());
     }
 
-    /** Every allowed read of K, by name, as parsed bodies; each asserted {@code 200}. */
-    private Map<String, Map<String, Object>> readsOf(AccountClosureTestApi.Fixture f) throws Exception {
+    /** Every allowed read of K with the given token, by name, as parsed bodies; each asserted {@code 200}. */
+    private Map<String, Map<String, Object>> readsOf(AccountClosureTestApi.Fixture f, CatalogTestApi.Actor actor)
+            throws Exception {
         var reads = new LinkedHashMap<String, Map<String, Object>>();
-        var me = api.send("GET", "/api/user/me", f.k(), null);
+        var me = api.send("GET", "/api/user/me", actor, null);
         assertThat(me.statusCode()).isEqualTo(200);
         reads.put("me", json(me));
-        reads.put("profile", closure.profile(f.k()));
-        var addresses = api.send("GET", "/api/user/me/addresses", f.k(), null);
+        reads.put("profile", closure.profile(actor));
+        var addresses = api.send("GET", "/api/user/me/addresses", actor, null);
         assertThat(addresses.statusCode()).isEqualTo(200);
         reads.put("addresses", json(addresses));
-        reads.put("cart", AccountCartApi.cart(closure.carts.get(f.k())));
-        var history = checkout.history(f.k(), "");
+        reads.put("cart", AccountCartApi.cart(closure.carts.get(actor)));
+        var history = checkout.history(actor, "");
         assertThat(history.statusCode()).isEqualTo(200);
         reads.put("history", json(history));
         for (var order : f.orders()) {
-            var detail = checkout.detail(f.k(), order.id());
+            var detail = checkout.detail(actor, order.id());
             assertThat(detail.statusCode()).as("detail of %s", order.tracking()).isEqualTo(200);
             reads.put("detail " + order.id(), json(detail));
         }
-        var progress = closure.progress(f.k());
+        var progress = closure.progress(actor);
         assertThat(progress.statusCode()).isEqualTo(200);
         reads.put("progress keys", Map.<String, Object>of("keys", List.copyOf(json(progress).keySet().stream().sorted().toList())));
         return reads;
@@ -404,7 +464,7 @@ class AccountClosureIT {
         return copy;
     }
 
-    // IT-46-02 f
+    // IT-46-02 f, g; IT-46-08 the count follows
     @Test
     @Tag("regression")
     @DisplayName("IT-46-02 f replay, cancel, refund request, refresh, sign-out and sign-in still work; the count follows")
@@ -413,6 +473,14 @@ class AccountClosureIT {
         var earlier = checkout.body(UUID.randomUUID(), f.cartLines());
         String tracking = CheckoutApi.trackingNumber(CheckoutApi.placed(checkout.placeAccount(f.k(), earlier), 201,
                 false));
+        // The ACTIVE control of the ordinary rules: the same kinds of Order as K's.
+        var control = closure.customer();
+        var controlOut = closure.outcomes.outOrder(DispatchTestApi.Kind.PLAIN, control.actor(), closure.moderator,
+                closure.d1);
+        var controlRefundable = closure.refunds.pendingRequest(control.actor(), closure.moderator, closure.d1).order();
+        var controlCancelled = closure.review.plain(control.actor());
+        assertThat(closure.cancels.customerCancel(control.actor(), controlCancelled.id()).statusCode()).isEqualTo(200);
+        var otherOrder = closure.review.plain(closure.customer().actor());
         view(closure.request(f.k(), f.s1().password()), CLOSING, 5);
 
         var replay = CheckoutApi.placed(checkout.placeAccount(f.k(), earlier), 200, false);
@@ -428,32 +496,8 @@ class AccountClosureIT {
                 .satisfies(row -> assertThat(row.state()).isEqualTo(RefundTestApi.PENDING));
         view(closure.progress(f.k()), CLOSING, 5);                                   // settled joins
 
-        var refreshed = closure.refreshed(f.s2());
-        view(closure.progress(refreshed.actor()), CLOSING, 5);
-        assertThat(closure.logout(refreshed).statusCode()).isEqualTo(204);
-        var again = closure.signIn(f.s1().account());
-        view(closure.progress(again.actor()), CLOSING, 5);
-        assertThat(closure.closureState(f.id()).accountState()).isEqualTo(CLOSING);
-    }
-
-    // IT-46-02 g
-    @Test
-    @Tag("regression")
-    @DisplayName("IT-46-02 g ordinary cancel and refund rules still apply: the same codes as an ACTIVE control, nothing written")
-    void ordinaryRulesAreKeptAndGrantNothing() throws Exception {
-        var f = closure.closingFixture(true);
-        var control = closure.customer();
-        var controlOut = closure.outcomes.outOrder(DispatchTestApi.Kind.PLAIN, control.actor(), closure.moderator,
-                closure.d1);
-        var controlRefundable = closure.refunds.pendingRequest(control.actor(), closure.moderator, closure.d1).order();
-        var controlCancelled = closure.review.plain(control.actor());
-        assertThat(closure.cancels.customerCancel(control.actor(), controlCancelled.id()).statusCode()).isEqualTo(200);
-        var other = closure.customer();
-        var otherOrder = closure.review.plain(other.actor());
-        view(closure.request(f.k(), f.s1().password()), CLOSING, 4);
+        // Ordinary rules: closing gives no extra right. Each row: the ACTIVE control and K for the same kind of Order.
         var before = closure.fingerprint(f.id());
-
-        // Each row: the status of an ACTIVE control and of the closing K for the same kind of Order.
         var rows = new LinkedHashMap<String, int[]>();
         rows.put("cancel out", new int[]{
                 closure.cancels.customerCancel(control.actor(), controlOut.id()).statusCode(),
@@ -477,7 +521,6 @@ class AccountClosureIT {
         assertError(closure.cancels.customerCancel(f.k(), f.refundable().id()), 409, STALE);
         assertError(closure.refunds.submit(f.k(), f.cancelled().id(), RefundTestApi.REASON), 409, STALE);
         assertError(closure.cancels.customerCancel(f.k(), otherOrder.id()), 404, "NOT_FOUND");
-
         // Paired control: a second refund request on refundable answers 200 unchanged, as for the ACTIVE control.
         int controlSecond = closure.refunds.submit(control.actor(), controlRefundable.id(), RefundTestApi.REASON)
                 .statusCode();
@@ -485,16 +528,24 @@ class AccountClosureIT {
         assertThat(closure.refunds.submit(f.k(), f.refundable().id(), RefundTestApi.REASON).statusCode())
                 .isEqualTo(controlSecond);
         assertThat(closure.refunds.refundRows(f.refundable().id())).as("no second request row").hasSize(1);
+        assertThat(closure.fingerprint(f.id())).as("ordinary rules: nothing written; closure grants nothing")
+                .isEqualTo(before);
 
-        assertThat(closure.fingerprint(f.id())).as("nothing written; closure grants nothing").isEqualTo(before);
+        var refreshed = closure.refreshed(f.s2());
+        view(closure.progress(refreshed.actor()), CLOSING, 5);
+        assertThat(closure.logout(refreshed).statusCode()).isEqualTo(204);
+        var again = closure.signIn(f.s1().account());
+        view(closure.progress(again.actor()), CLOSING, 5);
+        assertThat(closure.closureState(f.id()).accountState()).isEqualTo(CLOSING);
     }
 
-    // IT-46-02 h
+    // IT-46-02 h; IT-46-08 the count follows
     @Test
     @Tag("regression")
     @DisplayName("IT-46-02 h staff fulfilment, collection, refund and cancellation-request work on K's Orders is unchanged")
     void staffWorkIsUnchanged() throws Exception {
-        var f = requestedFixture();
+        var f = closure.closingFixture(true);
+        view(closure.request(f.k(), f.s1().password()), CLOSING, 4);
         var staff = closure.moderator;
         var admin = checkout.admin();
         var d1 = closure.d1;
@@ -510,8 +561,10 @@ class AccountClosureIT {
         assertThat(closure.outcomes.delivered(d1.session(), id2, closure.review.version(id2)).statusCode())
                 .as("delivered").isEqualTo(200);
         stillClosing(f);
+        view(closure.progress(f.k()), CLOSING, 4);                                    // delivered, money not settled
         closure.collections.recorded(staff, id2, null, null);
         stillClosing(f);
+        view(closure.progress(f.k()), CLOSING, 3);                                    // collected at the exact total
         var collected = closure.refunds.account(f.k(), id2);
         assertThat(collected).containsEntry("status", DELIVERED);
         var collectedPayment = object(collected.get("payment"));
@@ -531,6 +584,7 @@ class AccountClosureIT {
                 .as("still the customer's pending request").containsEntry("state", "REQUESTED");
         closure.refunds.approved(staff, f.refundable().id(), amount);
         stillClosing(f);
+        view(closure.progress(f.k()), CLOSING, 3);                                    // an approved request stays open
         assertThat(object(object(closure.refunds.account(f.k(), f.refundable().id()).get("payment")).get("refund")))
                 .containsEntry("state", RefundTestApi.APPROVED);
         closure.refunds.recordedRefund(admin, f.refundable().id(), amount, "Synthetic refund note.");
@@ -546,78 +600,13 @@ class AccountClosureIT {
         assertThat(closure.refunds.refundRows(f.refundable().id())).last()
                 .satisfies(row -> assertThat(row.state()).isEqualTo(RefundTestApi.COMPLETED));
         view(closure.progress(f.k()), CLOSING, 2);   // placed and out stay open; placed2 collected, refundable refunded
+        assertThat(closure.completionAudits(f.id())).as("no step closes the account").isZero();
     }
 
     private void stillClosing(AccountClosureTestApi.Fixture f) throws Exception {
         assertThat(closure.closureState(f.id()).accountState()).isEqualTo(CLOSING);
         assertThat(closure.closureState(f.id()).closureRequestedAt()).isNotNull();
     }
-
-    // IT-46-02 i
-    @Test
-    @Tag("regression")
-    @DisplayName("IT-46-02 i guest Orders with K's mobile keep their own access, cancel, search and regeneration")
-    void guestOrdersAreIndependent() throws Exception {
-        var f = requestedFixture();
-        var staff = closure.moderator;
-        var userRow = AccountClosureTestApi.userRow(closure.fingerprint(f.id()));
-        var guest = f.guest();
-
-        String cookie = closure.cancels.open(guest);                                  // 204 plus cookie
-        var tracked = checkout.trackedOrder(cookie);
-        assertThat(tracked.statusCode()).isEqualTo(200);
-        assertOmits(tracked, List.of("closure", CLOSING, "accountState", "openItems"));
-
-        int credential = api.database().single("SELECT guest_credential_version FROM orders WHERE id = ?::uuid",
-                Integer.class, guest.id());
-        var regenerated = GuestPasswordRegenerationIT.result(checkout.regenerateGuestPassword(staff, guest.id(),
-                GuestPasswordRegenerationIT.command(UUID.randomUUID(), credential, List.of("ADDRESS"), "VERIFIED",
-                        "Caller confirmed the address.")));
-        var lookup = checkout.lookupGuest(guest.tracking(), regenerated.password());
-        assertThat(lookup.statusCode()).isEqualTo(204);
-        String fresh = CheckoutApi.accessCookie(lookup);
-        assertThat(closure.cancels.guestCancel(fresh).statusCode()).as("guest cancel").isEqualTo(200);
-
-        var second = closure.guestOrder(f.mobile());                                  // a new signed-out checkout, 201
-        assertOmits(checkout.trackedOrder(closure.cancels.open(second)), List.of("closure", CLOSING, "openItems"));
-
-        // Ticket 44: staff search by K's mobile finds exactly the two guest Orders and none of K's account Orders.
-        var search = checkout.staffGuestSearch(staff, Map.of("mobile", f.mobile()));
-        assertThat(search.statusCode()).isEqualTo(200);
-        var found = items(json(search), "items");
-        assertThat(found).extracting(item -> item.get("trackingNumber"))
-                .containsExactlyInAnyOrder(guest.tracking(), second.tracking());
-        assertThat(found).extracting(item -> item.get("id")).containsExactlyInAnyOrder(guest.id(), second.id());
-        for (var order : f.orders()) assertThat(search.body()).doesNotContain(order.tracking());
-
-        assertThat(AccountClosureTestApi.userRow(closure.fingerprint(f.id()))).as("no users row touched")
-                .isEqualTo(userRow);
-        view(closure.progress(f.k()), CLOSING, 4);                                    // guest Orders never counted
-    }
-
-    // IT-46-02 j
-    @Test
-    @Tag("regression")
-    @DisplayName("IT-46-02 j an Admin reading K's profile sees accountState CLOSURE_REQUESTED and no closure key")
-    void anAdminSeesTheStateAndNoClosureKeys() throws Exception {
-        var f = closure.closingFixture();
-        var control = closure.customer();
-        var admin = checkout.admin();
-        var activeView = api.send("GET", "/api/admin/users/" + control.id() + "/profile", admin, null);
-        assertThat(activeView.statusCode()).isEqualTo(200);
-        view(closure.request(f.k(), f.s1().password()), CLOSING, 2);
-
-        var shown = api.send("GET", "/api/admin/users/" + f.id() + "/profile", admin, null);
-        assertThat(shown.statusCode()).isEqualTo(200);
-        var body = json(shown);
-        assertThat(body).containsEntry("accountState", CLOSING);
-        assertThat(body.keySet()).as("the same keys as for an ACTIVE Customer").isEqualTo(json(activeView).keySet());
-        assertOmits(shown, List.of("closure", "requestedAt", "openItems"));
-    }
-
-    // ======================================================================================================
-    // IT-46-08 classification against real Orders
-    // ======================================================================================================
 
     private record Cell(String name, ManualReviewTestApi.Placed order, boolean open) {}
 
@@ -713,42 +702,6 @@ class AccountClosureIT {
         closure.collections.recorded(staff, withdrawn.id(), null, null);
         assertThat(specOpen(withdrawn.id())).isFalse();
         view(closure.progress(a), ACTIVE, expected - 1);
-    }
-
-    // IT-46-08 transitions
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-46-08 cancel, deliver, collect and record refund move the count on the next read")
-    void transitionsMoveTheCountOnTheNextRead() throws Exception {
-        var k = closure.customer();
-        var a = k.actor();
-        var staff = closure.moderator;
-        var d1 = closure.d1;
-
-        var first = closure.review.plain(a);
-        view(closure.progress(a), ACTIVE, 1);
-        assertThat(closure.cancels.customerCancel(a, first.id()).statusCode()).isEqualTo(200);
-        view(closure.progress(a), ACTIVE, 0);
-
-        var order = closure.review.plain(a);
-        view(closure.progress(a), ACTIVE, 1);
-        assertThat(checkout.staffConfirm(staff, order.id(), Map.of("version", closure.review.version(order.id())))
-                .statusCode()).isEqualTo(200);
-        closure.dispatch.markReady(order, staff, d1);
-        closure.dispatch.pickedUp(d1, order.id());
-        view(closure.progress(a), ACTIVE, 1);
-        assertThat(closure.outcomes.delivered(d1.session(), order.id(), closure.review.version(order.id()))
-                .statusCode()).isEqualTo(200);
-        view(closure.progress(a), ACTIVE, 1);                                         // delivered, money not settled
-        closure.collections.recorded(staff, order.id(), null, null);
-        view(closure.progress(a), ACTIVE, 0);                                         // collected at the exact total
-        assertThat(closure.refunds.submit(a, order.id(), RefundTestApi.REASON).statusCode()).isEqualTo(200);
-        view(closure.progress(a), ACTIVE, 1);
-        String amount = closure.collections.payable(order.id()).toPlainString();
-        closure.refunds.approved(staff, order.id(), amount);
-        view(closure.progress(a), ACTIVE, 1);
-        closure.refunds.recordedRefund(checkout.admin(), order.id(), amount, "Synthetic note.");
-        view(closure.progress(a), ACTIVE, 0);
     }
 
     private boolean specOpen(String orderId) throws SQLException {

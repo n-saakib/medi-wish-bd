@@ -201,6 +201,11 @@ final class CatalogTestApi implements AutoCloseable {
         return json(response);
     }
 
+    /** One MD5 per table of the run's schema, to prove that requests wrote nothing; {@code skip} names tables left out. */
+    Map<String, String> tableHashes(List<String> skip) throws SQLException {
+        return database.tableHashes(skip);
+    }
+
     void replaceRole(Actor actor, String role) throws SQLException {
         assertThat(database.update("UPDATE user_roles SET role = ? WHERE user_id = ?", role, actor.userId())).isOne();
     }

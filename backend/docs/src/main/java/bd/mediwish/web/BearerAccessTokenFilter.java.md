@@ -18,4 +18,4 @@ Query parameters, cookies and role claims are never authentication sources. The 
 
 ## Verification
 
-`BearerAccessTokenFilterTest` covers verified authentication with the `CurrentUser` principal and its granted authorities, invalid Bearer rejection with a challenge, multiple header rejection, missing and non-Bearer headers, public-route bypass and the bounded persistence failure. `ProfileIT` and `RoleAuthorizationIT` cover it over real HTTP and PostgreSQL.
+`BearerAccessTokenFilterTest` covers verified authentication with the `CurrentUser` principal and its granted authorities, invalid Bearer rejection with a challenge, multiple header rejection, missing and non-Bearer headers, public-route bypass and the bounded persistence failure. `SessionIT` and `StaffRoleIT` cover it over real HTTP and PostgreSQL.

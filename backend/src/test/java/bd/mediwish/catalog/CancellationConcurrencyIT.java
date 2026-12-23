@@ -1,7 +1,5 @@
 package bd.mediwish.catalog;
 
-import bd.mediwish.health.DisconnectableTcpProxy;
-import bd.mediwish.testsupport.TestApplication;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -10,14 +8,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.function.Executable;
 
 import java.net.http.HttpResponse;
 import java.sql.Connection;
-import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -29,7 +27,6 @@ import static bd.mediwish.catalog.CancellationTestApi.PLACED;
 import static bd.mediwish.catalog.CancellationTestApi.REASON;
 import static bd.mediwish.catalog.CancellationTestApi.SUPPORT;
 import static bd.mediwish.catalog.CancellationTestApi.pid;
-import static bd.mediwish.catalog.CheckoutApi.ACCOUNT_ORDERS;
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DispatchTestApi.Kind.PLAIN;
 import static bd.mediwish.catalog.DispatchTestApi.OUT;
@@ -38,13 +35,15 @@ import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 /**
- * Ticket 38 IT-38-06 (AC2, AC5; K8, K12, K13) on real PostgreSQL. Races never sleep: they are released by a
- * {@link CyclicBarrier} or pinned with a blocker on a separate JDBC connection and the package-private
- * {@code ConcurrentDiscountIT.awaitBlocked(db, gatePid, n)}. Each race has exactly one winner; the loser answers
- * {@code 409} or {@code 404}, never {@code 403} or {@code 500}; one status row and one outbox row per accepted command.
- * Recovery rows (h–k) lose the connection, fail at commit, replay a committed command and restart the application.
+ * Ticket 38 IT-38-06 (AC2, AC5; K8, K12, K13) on real PostgreSQL. Races never sleep: they are queued behind a blocker
+ * on a separate JDBC connection with the package-private {@code ConcurrentDiscountIT.awaitBlocked(db, gatePid, n)}.
+ * Each race has exactly one winner; the loser answers {@code 409} or {@code 404}, never {@code 403} or {@code 500};
+ * one status row and one outbox row per accepted command. Recovery rows fail at commit and restart the application.
+ * The lost connection of the slice is {@code OrderRevisionConcurrencyIT}'s; a demotion ending sessions is
+ * {@code StaffRoleIT}'s.
  */
 @Tag("integration")
 @Tag("concurrency")
@@ -141,58 +140,38 @@ class CancellationConcurrencyIT {
         assertThat(cancels.cancelEvents(order.id())).isOne();
     }
 
-    // IT-38-06: b staff cancel x pickup (K12, D15)
+    // IT-38-06: b staff cancel x pickup (K12, D15) and c customer cancel x pickup under cutoff OUT_FOR_DELIVERY, each
+    // in both orders. Every row is queued behind the Order lock, so the first command wins.
     @Test
     void staffCancelAndPickupHaveOneWinner() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        String raced = dispatch.readyOrder(PLAIN, null, moderator, d1).id();
-        var answers = race(() -> cancels.staffCancel(moderator, raced, review.version(raced), REASON),
-                () -> dispatch.pickup(d1.session(), raced, review.version(raced)));
-        assertCancelVersusPickup(raced, answers);
-
-        String cancelFirst = dispatch.readyOrder(PLAIN, null, moderator, d1).id();
-        long cv = review.version(cancelFirst);
-        assertCancelVersusPickup(cancelFirst, forced(cancelFirst,
-                () -> cancels.staffCancel(moderator, cancelFirst, cv, REASON),
-                () -> dispatch.pickup(d1.session(), cancelFirst, cv)));
-        assertThat(cancels.storedStatus(cancelFirst)).isEqualTo(CANCELLED);
-
-        // Single cause: the staff cancel carries the post-pickup version, so its 409 is the Out status alone.
-        String pickupFirst = dispatch.readyOrder(PLAIN, null, moderator, d1).id();
-        long pv = review.version(pickupFirst);
-        assertCancelVersusPickup(pickupFirst, forced(pickupFirst,
-                () -> dispatch.pickup(d1.session(), pickupFirst, pv),
-                () -> cancels.staffCancel(moderator, pickupFirst, pv + 1, REASON)).reversed());
-        assertThat(cancels.storedStatus(pickupFirst)).isEqualTo(OUT);
-        assertThat(review.version(pickupFirst)).as("the cancel was sent at the current version").isEqualTo(pv + 1);
-    }
-
-    // IT-38-06: c customer cancel x pickup under cutoff OUT_FOR_DELIVERY
-    @Test
-    void customerCancelAndPickupHaveOneWinner() throws Exception {
         var k = api.actor("CUSTOMER");
         var d1 = dispatch.deliveryPerson();
-        try {
-            cancels.setCutoff(admin, OUT);
-            String raced = dispatch.readyOrder(PLAIN, k, moderator, d1).id();
-            assertCancelVersusPickup(raced, race(() -> cancels.customerCancel(k, raced),
-                    () -> dispatch.pickup(d1.session(), raced, review.version(raced))));
-
-            String cancelFirst = dispatch.readyOrder(PLAIN, k, moderator, d1).id();
-            long cv = review.version(cancelFirst);
-            assertCancelVersusPickup(cancelFirst, forced(cancelFirst, () -> cancels.customerCancel(k, cancelFirst),
-                    () -> dispatch.pickup(d1.session(), cancelFirst, cv)));
-            assertThat(cancels.storedStatus(cancelFirst)).isEqualTo(CANCELLED);
-
-            String pickupFirst = dispatch.readyOrder(PLAIN, k, moderator, d1).id();
-            long pv = review.version(pickupFirst);
-            assertCancelVersusPickup(pickupFirst, forced(pickupFirst,
-                    () -> dispatch.pickup(d1.session(), pickupFirst, pv),
-                    () -> cancels.customerCancel(k, pickupFirst)).reversed());
-            assertThat(cancels.storedStatus(pickupFirst)).isEqualTo(OUT);
-        } finally {
-            cancels.restoreDefault(admin);
+        var rows = new ArrayList<Executable>();
+        for (boolean byCustomer : new boolean[] {false, true}) {
+            for (boolean cancelFirst : new boolean[] {true, false}) {
+                rows.add(() -> {
+                    String row = (byCustomer ? "customer" : "staff") + " cancel, "
+                            + (cancelFirst ? "cancel first" : "pickup first");
+                    if (byCustomer) cancels.setCutoff(admin, OUT);
+                    String id = dispatch.readyOrder(PLAIN, byCustomer ? k : null, moderator, d1).id();
+                    long version = review.version(id);
+                    int statusRows = review.statusChanges(id).size();
+                    int outbox = review.outboxEvents(id).size();
+                    // Single cause: queued second, the staff cancel carries the post-pickup version, so its 409 is
+                    // the Out status alone.
+                    Callable<HttpResponse<String>> cancel = byCustomer ? () -> cancels.customerCancel(k, id)
+                            : () -> cancels.staffCancel(moderator, id, cancelFirst ? version : version + 1, REASON);
+                    Callable<HttpResponse<String>> pickup = () -> dispatch.pickup(d1.session(), id, version);
+                    var answers = cancelFirst ? forced(id, cancel, pickup) : forced(id, pickup, cancel).reversed();
+                    assertThat(answers.get(cancelFirst ? 0 : 1).statusCode()).as(row + ": first wins").isEqualTo(200);
+                    assertCancelVersusPickup(id, answers);
+                    assertThat(review.statusChanges(id)).as(row).hasSize(statusRows + 1);
+                    assertThat(review.outboxEvents(id)).as(row).hasSize(outbox + 1);
+                    assertThat(review.version(id)).as(row).isEqualTo(version + 1);
+                });
+            }
         }
+        assertAll(rows);
     }
 
     // IT-38-06: d duplicates
@@ -216,87 +195,66 @@ class CancellationConcurrencyIT {
                 () -> cancels.staffCancel(admin, staff, version, REASON)));
     }
 
-    // IT-38-06: e customer cancel x staff cancel, x ready, x reject; reassignment (section 7)
+    // IT-38-06: e customer cancel x staff cancel, x ready, x reject, each in both orders; reassignment (section 7)
     @Test
     void customerCancelAgainstOtherStaffCommandsHasOneWinner() throws Exception {
         var k = api.actor("CUSTOMER");
         var d1 = dispatch.deliveryPerson();
         var d2 = dispatch.deliveryPerson();
 
-        String both = review.plain(k).id();
-        var bothAnswers = forced(both, () -> cancels.customerCancel(k, both),
-                () -> cancels.staffCancel(moderator, both, review.version(both), REASON));
-        assertOneCancel(both, bothAnswers);
-        assertThat(bothAnswers.getFirst().statusCode()).as("the customer queued first and won").isEqualTo(200);
-        assertThat(cancels.cancellationRow(both).byCustomer()).isTrue();
-        String staffFirst = review.plain(k).id();
-        cancels.staffCancelled(moderator, staffFirst);
-        assertError(cancels.customerCancel(k, staffFirst), 409, "STALE_UPDATE");
-        assertThat(cancels.cancellationRow(staffFirst).byCustomer()).isFalse();
+        for (boolean customerFirst : new boolean[] {true, false}) {
+            String id = review.plain(k).id();
+            var answers = bothOrders(id, customerFirst, () -> cancels.customerCancel(k, id),
+                    () -> cancels.staffCancel(moderator, id, review.version(id), REASON));
+            assertOneCancel(id, answers);
+            assertThat(cancels.cancellationRow(id).byCustomer()).as("staff cancel, customer first %s", customerFirst)
+                    .isEqualTo(customerFirst);
+        }
 
-        // ready first -> the customer cancel is past the default cutoff
-        String readyFirst = dispatch.confirmed(PLAIN, k, moderator).id();
-        long rv = review.version(readyFirst);
-        var readyAnswers = forced(readyFirst, () -> dispatch.ready(moderator, readyFirst, rv, d1.id()),
-                () -> cancels.customerCancel(k, readyFirst));
-        assertThat(readyAnswers.getFirst().statusCode()).isEqualTo(200);
-        assertError(readyAnswers.get(1), 409, "STALE_UPDATE");
-        assertThat(cancels.storedStatus(readyFirst)).isEqualTo(READY);
-        String cancelBeforeReady = dispatch.confirmed(PLAIN, k, moderator).id();
-        long cbr = review.version(cancelBeforeReady);
-        var cancelAnswers = forced(cancelBeforeReady, () -> cancels.customerCancel(k, cancelBeforeReady),
-                () -> dispatch.ready(moderator, cancelBeforeReady, cbr, d1.id()));
-        assertThat(cancelAnswers.getFirst().statusCode()).isEqualTo(200);
-        assertError(cancelAnswers.get(1), 409, "STALE_UPDATE");
+        // Ready: past the default cutoff the customer cancel loses to it.
+        for (boolean customerFirst : new boolean[] {true, false}) {
+            String id = dispatch.confirmed(PLAIN, k, moderator).id();
+            long version = review.version(id);
+            var answers = bothOrders(id, customerFirst, () -> cancels.customerCancel(k, id),
+                    () -> dispatch.ready(moderator, id, version, d1.id()));
+            assertError(answers.get(customerFirst ? 1 : 0), 409, "STALE_UPDATE");
+            assertThat(cancels.storedStatus(id)).as("ready, customer first %s", customerFirst)
+                    .isEqualTo(customerFirst ? CANCELLED : READY);
+        }
 
         // Ticket 37 reject (@cross-37-38)
-        var flagged = review.flagged(k);
-        long fv = review.version(flagged.id());
-        var rejectAnswers = forced(flagged.id(), () -> review.reject(moderator, flagged.id(), fv,
-                "Synthetic rejection reason."), () -> cancels.customerCancel(k, flagged.id()));
-        assertThat(rejectAnswers.getFirst().statusCode()).isEqualTo(200);
-        assertError(rejectAnswers.get(1), 409, "STALE_UPDATE");
-        assertThat(cancels.cancelEvents(flagged.id())).isZero();
-        var cancelFlagged = review.flagged(k);
-        long cfv = review.version(cancelFlagged.id());
-        var cancelThenReject = forced(cancelFlagged.id(), () -> cancels.customerCancel(k, cancelFlagged.id()),
-                () -> review.reject(moderator, cancelFlagged.id(), cfv, "Synthetic rejection reason."));
-        assertThat(cancelThenReject.getFirst().statusCode()).isEqualTo(200);
-        assertError(cancelThenReject.get(1), 409, "STALE_UPDATE");
-        assertThat(review.outboxEvents(cancelFlagged.id())).doesNotContain("ORDER_REJECTED");
+        for (boolean customerFirst : new boolean[] {true, false}) {
+            var flagged = review.flagged(k);
+            long version = review.version(flagged.id());
+            var answers = bothOrders(flagged.id(), customerFirst, () -> cancels.customerCancel(k, flagged.id()),
+                    () -> review.reject(moderator, flagged.id(), version, "Synthetic rejection reason."));
+            assertError(answers.get(customerFirst ? 1 : 0), 409, "STALE_UPDATE");
+            assertThat(cancels.cancelEvents(flagged.id())).as("reject, customer first %s", customerFirst)
+                    .isEqualTo(customerFirst ? 1 : 0);
+            assertThat(review.outboxEvents(flagged.id()).contains("ORDER_REJECTED")).isEqualTo(!customerFirst);
+        }
 
         // Reassignment carries no customer version (section 7)
-        try {
-            cancels.setCutoff(admin, OUT);
-            String reassigned = dispatch.readyOrder(PLAIN, k, moderator, d1).id();
-            assertThat(dispatch.assignment(moderator, reassigned, review.version(reassigned), d2.id()).statusCode())
-                    .isEqualTo(200);
-            assertThat(CancellationTestApi.accountDetail(cancels.customerCancel(k, reassigned)))
-                    .containsEntry("status", CANCELLED);
-            String cancelThenReassign = dispatch.readyOrder(PLAIN, k, moderator, d1).id();
-            long crv = review.version(cancelThenReassign);
-            CancellationTestApi.accountDetail(cancels.customerCancel(k, cancelThenReassign));
-            assertError(dispatch.assignment(moderator, cancelThenReassign, crv, d2.id()), 409, "STALE_UPDATE");
-            assertThat(dispatch.assignee(cancelThenReassign)).isEqualTo(d1.username());
-        } finally {
-            cancels.restoreDefault(admin);
-        }
+        cancels.setCutoff(admin, OUT);
+        String reassigned = dispatch.readyOrder(PLAIN, k, moderator, d1).id();
+        assertThat(dispatch.assignment(moderator, reassigned, review.version(reassigned), d2.id()).statusCode())
+                .isEqualTo(200);
+        assertThat(CancellationTestApi.accountDetail(cancels.customerCancel(k, reassigned)))
+                .containsEntry("status", CANCELLED);
+        String cancelThenReassign = dispatch.readyOrder(PLAIN, k, moderator, d1).id();
+        long crv = review.version(cancelThenReassign);
+        CancellationTestApi.accountDetail(cancels.customerCancel(k, cancelThenReassign));
+        assertError(dispatch.assignment(moderator, cancelThenReassign, crv, d2.id()), 409, "STALE_UPDATE");
+        assertThat(dispatch.assignee(cancelThenReassign)).isEqualTo(d1.username());
     }
 
-    // IT-38-06: f demotion of M, two sequential cases (@cross-08-38)
-    @Test
-    void aDemotedModeratorCannotCancelAndAnEarlierCancelStaysCommitted() throws Exception {
-        var m2 = dispatch.person("MODERATOR");
-        String refused = review.plain(null).id();
-        String kept = review.plain(null).id();
-        cancels.staffCancelled(m2.session(), kept);
-        var before = cancels.written(refused);
-        dispatch.changeRole(admin, m2.id(), "CUSTOMER");
-        assertError(cancels.staffCancel(m2.session(), refused, review.version(refused), REASON), 401,
-                "AUTHENTICATION_REQUIRED");
-        assertThat(cancels.written(refused)).isEqualTo(before);
-        assertThat(cancels.storedStatus(kept)).isEqualTo(CANCELLED);
-        assertThat(cancels.cancellationRow(kept).actor()).isEqualTo(m2.username());
+    /** The two commands queued behind the Order lock in the given order; answers as [first argument, second]. */
+    private List<HttpResponse<String>> bothOrders(String orderId, boolean leftFirst,
+                                                  Callable<HttpResponse<String>> left,
+                                                  Callable<HttpResponse<String>> right) throws Exception {
+        var answers = leftFirst ? forced(orderId, left, right) : forced(orderId, right, left).reversed();
+        assertThat(answers.get(leftFirst ? 0 : 1).statusCode()).as("the first queued command wins").isEqualTo(200);
+        return answers;
     }
 
     // IT-38-06: g two Admins change the cutoff at once
@@ -326,151 +284,86 @@ class CancellationConcurrencyIT {
         cancels.restoreDefault(admin);
     }
 
-    // IT-38-06: h lost connection during the cancel's lock wait
-    @Test
-    @Tag("recovery")
-    void aConnectionLostDuringTheCancelLockWaitWritesNothingAndTheRetrySucceedsOnce() throws Exception {
-        var k = api.actor("CUSTOMER");
-        var order = review.plain(k);
-        var before = cancels.written(order.id());
-        String path = ACCOUNT_ORDERS + "/" + order.id() + "/cancel";
-        try (var proxy = new DisconnectableTcpProxy(api.database().host(), api.database().port());
-             var proxied = TestApplication.start(CatalogTestApi.applicationProperties(
-                     api.database().applicationProperties(proxy.port()), 15), MovableDiscountCalendar.class,
-                     ControlledNotificationProviders.class)) {
-            proxied.bean(MovableDiscountCalendar.Calendar.class).set(TODAY);
-            var headers = Map.of("Authorization", "Bearer " + k.token(), "Content-Type", "application/json");
-            HttpResponse<String> lost;
-            try (Connection holder = cancels.holdOrder(order.id()); var executor = Executors.newSingleThreadExecutor()) {
-                var pending = executor.submit(() -> proxied.send("POST", path, headers, "{}"));
-                try {
-                    ConcurrentDiscountIT.awaitBlocked(api.database(), pid(holder), 1);
-                    proxy.disconnect();
-                } finally {
-                    holder.rollback();
-                }
-                lost = pending.get(30, TimeUnit.SECONDS);
-            } finally {
-                proxy.reconnect();
-            }
-            assertError(lost, 500, "INTERNAL_ERROR");
-            assertOmits(lost, List.of(order.id(), order.tracking()));
-            assertThat(cancels.written(order.id())).as("nothing written").isEqualTo(before);
-
-            long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
-            HttpResponse<String> recovered;
-            do {
-                recovered = proxied.send("POST", path, headers, "{}");
-                if (recovered.statusCode() == 200) break;
-                Thread.sleep(100);
-            } while (System.nanoTime() < deadline);
-            assertThat(CancellationTestApi.accountDetail(recovered)).containsEntry("status", CANCELLED);
-        }
-        assertThat(cancels.cancellationRow(order.id()).byCustomer()).isTrue();
-        assertThat(cancels.cancelEvents(order.id())).isOne();
-    }
-
-    // IT-38-06: i a failure at commit rolls the whole command back
+    // IT-38-06: i a failure at commit rolls the whole command back. A deferred trigger fires after every statement
+    // has run, so a status or outbox row written in a transaction of its own would stay and written() would show it.
+    // The outbox rows catch a notice written after the commit.
     @Test
     @Tag("recovery")
     void aFailureAtCommitRollsTheCancelOrTheCutoffChangeBack() throws Exception {
         var k = api.actor("CUSTOMER");
-        for (String table : List.of("order_status_changes", "outbox_events")) {
-            var order = review.plain(k);
-            long version = review.version(order.id());
-            var before = cancels.written(order.id());
-            // Placed before the trigger: placement itself writes order_status_changes and ORDER_PLACED.
-            String staff = review.plain(null).id();
-            var staffBefore = cancels.written(staff);
-            try (var ignored = notifications.withFailingTrigger(table)) {
-                var failed = cancels.customerCancel(k, order.id());
-                assertError(failed, 500, "INTERNAL_ERROR");
-                assertOmits(failed, List.of(order.id(), order.tracking()));
-                assertError(cancels.staffCancel(moderator, staff, review.version(staff), REASON), 500,
-                        "INTERNAL_ERROR");
-                assertThat(cancels.written(staff)).isEqualTo(staffBefore);
+        var rows = new ArrayList<Executable>();
+        for (boolean byCustomer : new boolean[] {true, false}) {
+            for (String table : List.of("orders", "outbox_events")) {
+                rows.add(() -> {
+                    String row = (byCustomer ? "customer" : "staff") + " cancel, failure on " + table;
+                    // Placed before the trigger: placement itself writes orders and ORDER_PLACED.
+                    var order = review.plain(byCustomer ? k : null);
+                    long version = review.version(order.id());
+                    var before = cancels.written(order.id());
+                    Callable<HttpResponse<String>> command = byCustomer ? () -> cancels.customerCancel(k, order.id())
+                            : () -> cancels.staffCancel(moderator, order.id(), version, REASON);
+                    try (var ignored = table.equals("orders") ? notifications.withFailingUpdateTrigger(table)
+                            : notifications.withFailingTrigger(table)) {
+                        var failed = command.call();
+                        assertThat(failed.statusCode()).as(row).isEqualTo(500);
+                        assertError(failed, 500, "INTERNAL_ERROR");
+                        assertOmits(failed, List.of(order.id(), order.tracking()));
+                    }
+                    assertThat(cancels.written(order.id())).as(row + ": nothing written").isEqualTo(before);
+                    assertThat(review.version(order.id())).as(row).isEqualTo(version);
+                    assertThat(cancels.storedStatus(order.id())).as(row).isEqualTo(PLACED);
+                    assertThat(command.call().statusCode()).as(row + ": retry").isEqualTo(200);
+                    cancels.cancellationRow(order.id());
+                    assertThat(cancels.cancelEvents(order.id())).as(row).isOne();
+                });
             }
-            assertThat(cancels.written(order.id())).as("%s: nothing written", table).isEqualTo(before);
-            assertThat(review.version(order.id())).isEqualTo(version);
-            assertThat(cancels.storedStatus(order.id())).isEqualTo(PLACED);
-            cancels.cancelledOrder(null, order);
-            assertThat(cancels.cancelEvents(order.id())).isOne();
         }
-        try (var ignored = notifications.withFailingTrigger("cancellation_cutoff_changes")) {
-            assertError(cancels.cutoffWrite(admin, Map.of("cutoff", CONFIRMED)), 500, "INTERNAL_ERROR");
-        }
-        assertThat(cancels.storedCutoff()).isEqualTo(DEFAULT_CUTOFF);
-        assertThat(cancels.cutoffAudit()).isEmpty();
-        cancels.setCutoff(admin, CONFIRMED);
-        assertThat(cancels.cutoffAudit()).hasSize(1);
-        cancels.restoreDefault(admin);
+        rows.add(() -> {
+            try (var ignored = notifications.withFailingTrigger("cancellation_cutoff_changes")) {
+                assertError(cancels.cutoffWrite(admin, Map.of("cutoff", CONFIRMED)), 500, "INTERNAL_ERROR");
+            }
+            assertThat(cancels.storedCutoff()).as("cutoff change").isEqualTo(DEFAULT_CUTOFF);
+            assertThat(cancels.cutoffAudit()).as("cutoff change").isEmpty();
+            cancels.setCutoff(admin, CONFIRMED);
+            assertThat(cancels.cutoffAudit()).hasSize(1);
+        });
+        assertAll(rows);
     }
 
-    // IT-38-06: j lost response: the replayed command is refused
-    @Test
-    @Tag("recovery")
-    void aReplayedCommittedCancelIsRefusedAndWritesNothing() throws Exception {
-        var k = api.actor("CUSTOMER");
-        var order = review.plain(k);
-        CancellationTestApi.accountDetail(cancels.customerCancel(k, order.id()));
-        var after = cancels.written(order.id());
-        assertError(cancels.customerCancel(k, order.id()), 409, "STALE_UPDATE");
-        assertThat(cancels.written(order.id())).isEqualTo(after);
-
-        var guest = review.plain(null);
-        String cookie = cancels.open(guest);
-        CancellationTestApi.tracked(cancels.guestCancel(cookie));
-        assertError(cancels.guestCancel(cookie), 409, "STALE_UPDATE");
-
-        String staff = review.plain(null).id();
-        long version = review.version(staff);
-        CancellationTestApi.staffDetail(cancels.staffCancel(moderator, staff, version, REASON));
-        var staffAfter = cancels.written(staff);
-        assertError(cancels.staffCancel(moderator, staff, version, REASON), 409, "STALE_UPDATE");
-        assertThat(cancels.written(staff)).isEqualTo(staffAfter);
-        for (String id : List.of(order.id(), guest.id(), staff)) {
-            cancels.cancellationRow(id);
-            assertThat(cancels.cancelEvents(id)).isOne();
-        }
-    }
-
-    // IT-38-06: k restart after each command
+    // IT-38-06: k and IT-38-03 f: one restart after account, guest and staff cancels and a changed cutoff
     @Test
     @Tag("recovery")
     void cancellationsTheCutoffAndPendingNoticesSurviveARestart() throws Exception {
         var k = api.actor("CUSTOMER");
-        var order = review.plain(k);
-        String staff = review.plain(null).id();
+        var account = review.plain(k);
+        var guest = review.plain(null);
+        var staff = review.plain(null);
         notifications.drain();
         ControlledNotificationProviders.reset();
 
-        cancels.cancelledOrder(null, order);
-        api.restart(TODAY);
-        assertThat(cancels.storedStatus(order.id())).isEqualTo(CANCELLED);
-
-        var m = api.actor("MODERATOR");
-        cancels.staffCancelled(m, staff);
-        api.restart(TODAY);
-        assertThat(cancels.cancellationRow(staff).note()).isEqualTo(REASON);
-
-        var a = checkout.admin();
-        cancels.setCutoff(a, CONFIRMED);
+        cancels.cancelledOrder(null, account);
+        cancels.cancelledOrder(null, guest);
+        cancels.cancelledOrder(moderator, staff);
+        cancels.setCutoff(admin, CONFIRMED);
+        var orderSide = cancels.orderSide();
         var audit = cancels.cutoffAudit();
         api.restart(TODAY);
+
+        assertThat(cancels.orderSide()).as("Orders, status rows and pending notices").isEqualTo(orderSide);
+        assertThat(cancels.cancellationRow(staff.id()).note()).isEqualTo(REASON);
         assertThat(cancels.storedCutoff()).isEqualTo(CONFIRMED);
+        assertThat(cancels.cutoff(admin)).containsEntry("cutoff", CONFIRMED);
         assertThat(cancels.cutoffAudit()).isEqualTo(audit);
 
-        assertThat(cancels.cancelEvents(order.id())).isOne();
-        assertThat(cancels.cancelEvents(staff)).isOne();
         notifications.runOnce(t0());
         notifications.runOnce(t0());
-        for (String tracking : List.of(order.tracking(), api.database().single(
-                "SELECT tracking_number FROM orders WHERE id = ?::uuid", String.class, staff))) {
-            var sms = notifications.delivery(tracking, "ORDER_CANCELLED", "SMS");
+        for (var order : List.of(account, guest, staff)) {
+            assertThat(cancels.storedStatus(order.id())).isEqualTo(CANCELLED);
+            assertThat(cancels.cancelEvents(order.id())).isOne();
+            var sms = notifications.delivery(order.tracking(), "ORDER_CANCELLED", "SMS");
             assertThat(sms.state()).isEqualTo("SENT");
             assertThat(ControlledNotificationProviders.calls(sms.dedupeKey())).as("sent once").hasSize(1);
         }
-        cancels.restoreDefault(checkout.admin());
     }
 
     /** One cancel winner: the other answers {@code 409}; one status row and one outbox row. */
@@ -499,17 +392,6 @@ class CancellationConcurrencyIT {
             assertThat(cancels.storedStatus(orderId)).isEqualTo(OUT);
             assertThat(review.statusChanges(orderId)).noneMatch(change -> change.endsWith(">" + CANCELLED));
             assertThat(cancels.cancelEvents(orderId)).isZero();
-        }
-    }
-
-    /** Two commands released together by a barrier; answers in callable order. */
-    private static List<HttpResponse<String>> race(Callable<HttpResponse<String>> first,
-                                                   Callable<HttpResponse<String>> second) throws Exception {
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var gate = new CyclicBarrier(2);
-            var one = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return first.call(); });
-            var two = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return second.call(); });
-            return List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
         }
     }
 

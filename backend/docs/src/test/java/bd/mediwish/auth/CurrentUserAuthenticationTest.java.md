@@ -8,4 +8,4 @@ Unit coverage for loading the current User from an access token, with mocked cod
 
 ## Verification
 
-Deterministic promotion versus bearer authentication is covered through real HTTP and PostgreSQL by [`ConcurrentRoleChangeIT`](ConcurrentRoleChangeIT.java.md). Role denial over HTTP is covered by [`RoleAuthorizationIT`](RoleAuthorizationIT.java.md).
+Deterministic promotion versus bearer authentication is covered through real HTTP and PostgreSQL by [`ConcurrentRoleChangeIT`](ConcurrentRoleChangeIT.java.md). Role denial over HTTP is covered by [`StaffRoleIT`](StaffRoleIT.java.md).

@@ -14,6 +14,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -207,6 +208,19 @@ public final class TestDatabase implements AutoCloseable {
         return values.getFirst();
     }
 
+    /** One MD5 per table of this schema, to prove that requests wrote nothing; {@code skip} names tables left out. */
+    public Map<String, String> tableHashes(List<String> skip) throws SQLException {
+        var hashes = new LinkedHashMap<String, String>();
+        for (String table : query("SELECT table_name FROM information_schema.tables WHERE table_schema = ? "
+                + "AND table_type = 'BASE TABLE' ORDER BY table_name", row -> row.getString(1), schema)) {
+            if (!table.matches("[a-z][a-z0-9_]{0,62}")) throw new IllegalStateException("Unexpected table name");
+            if (skip.contains(table)) continue;
+            hashes.put(table, single("SELECT md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) "
+                    + "FROM \"" + table + "\" r", String.class));
+        }
+        return hashes;
+    }
+
     private static void bind(PreparedStatement statement, Object... parameters) throws SQLException {
         for (int i = 0; i < parameters.length; i++) statement.setObject(i + 1, parameters[i]);
     }
@@ -283,7 +297,7 @@ public final class TestDatabase implements AutoCloseable {
         // Ticket 49: no scheduled Most Sold poll; ITs call MostSoldJob.runIfDue(asOf) with explicit instants.
         properties.put("app.most-sold.worker-enabled", "false");
         // Ticket 30: every request comes from 127.0.0.1, so shared-app ITs never meet the guest lookup limiter; only
-        // GuestOrderLookupLimitIT lowers these.
+        // GuestOrderLookupLimitIT and ApiLocaleIT lower these.
         properties.put("app.guest-orders.lookup-limits.per-client", "1000");
         properties.put("app.guest-orders.lookup-limits.per-tracking-number-and-client", "1000");
         return properties;

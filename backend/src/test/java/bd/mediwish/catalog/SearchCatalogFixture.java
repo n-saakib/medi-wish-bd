@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 19 test fixture: the public search request helpers and the about-500-Product relevance catalog (I1).
  *
  * <p>Test code only. Every helper reaches the server through the real HTTP API; only the filler rows of
- * {@link #seedCatalog} are inserted by one SQL statement, as {@code AdminProfilePerformanceIT} seeds its Users.
+ * {@link #seedCatalog} are inserted by one SQL statement.
  * The probe rows are synthetic catalog data: they state no price, stock or regulatory fact.
  */
 final class SearchCatalogFixture {

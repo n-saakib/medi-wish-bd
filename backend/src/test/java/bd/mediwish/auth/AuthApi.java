@@ -450,6 +450,11 @@ final class AuthApi implements AutoCloseable {
         return database.single("SELECT coalesce(string_agg(t::text, '|'), '') FROM " + table + " t", String.class);
     }
 
+    /** One hash per table of the run's schema, to prove that a command wrote nothing outside {@code written}. */
+    Map<String, String> tableHashes(String... written) throws SQLException {
+        return database.tableHashes(List.of(written));
+    }
+
     record StaffSession(User user, Session session) {
         String token() { return session.accessToken(); }
     }

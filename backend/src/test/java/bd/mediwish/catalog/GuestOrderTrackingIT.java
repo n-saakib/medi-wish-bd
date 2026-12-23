@@ -1,35 +1,48 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.testsupport.ApiAssertions;
 import bd.mediwish.testsupport.TestDatabase;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import jakarta.persistence.EntityManagerFactory;
+import org.assertj.core.api.SoftAssertions;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ThreadLocalRandom;
 
+import static bd.mediwish.catalog.CheckoutApi.GUEST_CURRENT;
+import static bd.mediwish.catalog.CheckoutApi.GUEST_LOOKUP;
 import static bd.mediwish.catalog.CheckoutApi.TRACKING;
 import static bd.mediwish.catalog.CheckoutApi.accessCookie;
 import static bd.mediwish.catalog.CheckoutApi.placed;
+import static bd.mediwish.catalog.CheckoutApi.trackingHeaders;
 import static bd.mediwish.catalog.CheckoutApi.trackingNumber;
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.items;
 import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.OrderHistoryIT.page;
+import static bd.mediwish.catalog.PublicCartQuoteIT.MAX_LINES;
 import static bd.mediwish.catalog.PublicCartQuoteIT.line;
 import static bd.mediwish.catalog.PublicCatalogIT.token;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
@@ -37,15 +50,20 @@ import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 30 IT-1 (I1): guest Order tracking on real PostgreSQL. The correct pair opens only its own Order with every
+ * Ticket 30 IT-1, IT-2 and P-1: guest Order tracking on real PostgreSQL. The correct pair opens only its own Order with every
  * stored line, the totals and the snapshot (C1, C2); crossed, unknown, account-Order and wrong-password lookups answer
  * one identical {@code 401} without a cookie (C3); a version increment or a regeneration revokes derived access, and an
  * expired token is refused (C8, C9); access survives a restart and later catalog edits, and ending it clears the cookie
- * (C10, C11, C12); nothing creates or touches an account or session (C13). Runs on the shared app with
- * {@code TestDatabase}'s lookup limits of 1000; each case places its own Orders. Secrets are compared, never printed.
+ * (C10, C11, C12); nothing creates or touches an account or session (C13); the guest cookie is no Bearer token and an
+ * access token is no guest cookie (C7); a placement replay or placement key retrieves no password, Order or access
+ * (C15); the log holds no Tracking Number, password form, token, verifier or Order id (C14); a tracked read costs the
+ * same statements for 1 and 50 lines and a lookup reads no line. Routes, methods, body type and size and CSRF are
+ * {@code RouteAccessIT}'s. Runs on the shared app with {@code TestDatabase}'s lookup limits of 1000; each case places
+ * its own Orders. Secrets are compared, never printed.
  */
 @Tag("integration")
 @Tag("contract")
+@ExtendWith(OutputCaptureExtension.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class GuestOrderTrackingIT {
     private DiscountTestApi api;
@@ -97,6 +115,7 @@ class GuestOrderTrackingIT {
         assertThat(tracked(checkout.trackedOrder(typed)).get("trackingNumber")).isEqualTo(a.trackingNumber());
 
         var bodies = new ArrayList<String>();
+        var headers = new ArrayList<Map<String, List<String>>>();
         for (String[] pair : new String[][] {
                 {a.trackingNumber(), b.password()},
                 {b.trackingNumber(), a.password()},
@@ -107,8 +126,22 @@ class GuestOrderTrackingIT {
             assertError(refused, 401, "AUTHENTICATION_FAILED");
             assertThat(refused.headers().allValues("Set-Cookie")).isEmpty();
             bodies.add(refused.body().replace(refused.headers().firstValue("X-Request-ID").orElseThrow(), ""));
+            var comparable = new HashMap<>(refused.headers().map());
+            comparable.remove("x-request-id");
+            comparable.remove("date");
+            headers.add(comparable);
         }
         assertThat(bodies).containsOnly(bodies.getFirst());
+        assertThat(headers).containsOnly(headers.getFirst());
+
+        var badShape = checkout.lookupGuest(a.trackingNumber(), "H4F7-PQ2M-X9Q");
+        assertError(badShape, 400, "INVALID_REQUEST");
+        assertThat(badShape.headers().allValues("Set-Cookie")).as("a bad-shape lookup sets no cookie").isEmpty();
+        var wrongCsrf = trackingHeaders(checkout.csrf(), aCookie, false);
+        wrongCsrf.put("X-XSRF-TOKEN", "not-the-token");
+        assertError(api.application().send("DELETE", GUEST_CURRENT, wrongCsrf, null), 403, "ACCESS_DENIED");
+        assertThat(tracked(checkout.trackedOrder(aCookie)).get("trackingNumber")).as("the cookie still opens")
+                .isEqualTo(a.trackingNumber());
         assertThat(accountCounts()).as("no user, session or refresh row").isEqualTo(counts);
     }
 
@@ -145,9 +178,29 @@ class GuestOrderTrackingIT {
         String live = forged(current, now.minusSeconds(60));
         assertThat(tracked(checkout.trackedOrder(live)).get("trackingNumber")).isEqualTo(a.trackingNumber());
         String expired = forged(current, now.minusSeconds(3600));
-        assertError(checkout.trackedOrder(expired), 401, "AUTHENTICATION_REQUIRED");
-        assertError(checkout.trackedOrder(regenerated + "x"), 401, "AUTHENTICATION_REQUIRED");
-        assertError(checkout.trackedOrder(null), 401, "AUTHENTICATION_REQUIRED");
+        var twoCookies = trackingHeaders(null, regenerated, false);
+        twoCookies.put("Cookie", twoCookies.get("Cookie") + "; MW_GUEST_ORDER=" + regenerated);
+        var refused = new LinkedHashMap<String, Callable<HttpResponse<String>>>();
+        refused.put("an expired cookie", () -> checkout.trackedOrder(expired));
+        refused.put("an altered cookie", () -> checkout.trackedOrder(regenerated + "x"));
+        refused.put("no cookie", () -> checkout.trackedOrder(null));
+        var staff = api.actor("MODERATOR");
+        var customer = api.actor("CUSTOMER");
+        refused.put("a staff access token", () -> checkout.trackedOrder(staff.token()));
+        refused.put("a customer access token", () -> checkout.trackedOrder(customer.token()));
+        refused.put("two guest cookies", () -> api.application().send("GET", GUEST_CURRENT, twoCookies, null));
+        // The guest cookie's value is no Bearer token.
+        for (String path : List.of("/api/user/me", "/api/user/me/orders")) {
+            refused.put("the cookie value as Bearer on " + path, () -> api.application().send("GET", path,
+                    Map.of("Authorization", "Bearer " + regenerated), null));
+        }
+        var softly = new SoftAssertions();
+        for (var row : refused.entrySet()) {
+            var response = row.getValue().call();
+            softly.assertThatCode(() -> assertError(response, 401, "AUTHENTICATION_REQUIRED")).as(row.getKey())
+                    .doesNotThrowAnyException();
+        }
+        softly.assertAll();
     }
 
     // IT-1: C10, C11, C12
@@ -175,19 +228,6 @@ class GuestOrderTrackingIT {
         assertThat(ended.headers().allValues("Set-Cookie")).singleElement().asString()
                 .contains("Max-Age=0", "Path=/api/guest-orders", "HttpOnly", "SameSite=Strict");
         // D13: ending access only clears the browser's cookie; the token itself stays valid until its exp.
-    }
-
-    // Ticket 37 (cross-30-37): a rejected guest Order tracks as Cancelled, with no review data or reason.
-    @Test
-    void aRejectedGuestOrderTracksAsCancelled() throws Exception {
-        var review = new ManualReviewTestApi(checkout);
-        var order = review.flagged(null);
-        assertThat(review.reject(api.actor("MODERATOR"), order.id(), 0, "Synthetic tracking reason").statusCode())
-                .isEqualTo(200);
-
-        var current = checkout.trackedOrder(open(checkout, order.tracking(), order.guestPassword()));
-        assertThat(tracked(current)).containsEntry("status", "CANCELLED");
-        assertThat(current.body()).doesNotContain("Synthetic tracking reason", "review", "reason");
     }
 
     // IT-1: C13
@@ -223,6 +263,116 @@ class GuestOrderTrackingIT {
         assertThat(accountCounts()).isEqualTo(counts);
         assertThat(api.database().single("SELECT customer_user_id IS NULL FROM orders WHERE tracking_number = ?",
                 Boolean.class, a.trackingNumber())).isTrue();
+    }
+
+    // IT-2: C15 (R1)
+    @Test
+    @Tag("regression")
+    void aPlacementReplayOrKeyRetrievesNoPasswordOrderOrAccess() throws Exception {
+        var guest = checkout.guest();
+        var lines = List.of(line(checkout.product("15.00"), 1));
+        UUID placementId = UUID.randomUUID();
+        var body = checkout.body(placementId, lines);
+        var created = checkout.placeGuest(guest, body);
+        assertThat(accessCookie(created)).as("the 201 sets no access cookie").isNull();
+        var first = placed(created, 201, true);
+        var again = checkout.placeGuest(guest, body);
+        assertThat(accessCookie(again)).as("the 200 replay sets no access cookie").isNull();
+        var replay = placed(again, 200, false);
+        assertThat(replay).doesNotContainKey("guestPassword");
+        assertThat(trackingNumber(replay)).isEqualTo(trackingNumber(first));
+
+        var withKey = new HashMap<String, Object>();
+        withKey.put("trackingNumber", trackingNumber(first));
+        withKey.put("password", first.get("guestPassword"));
+        withKey.put("placementId", placementId.toString());
+        var refused = api.application().send("POST", GUEST_LOOKUP, trackingHeaders(checkout.csrf(), null, true),
+                PublicCartQuoteIT.encode(withKey));
+        assertError(refused, 400, "INVALID_REQUEST");
+        assertThat(refused.headers().allValues("Set-Cookie")).isEmpty();
+        var keyOnly = api.application().send("POST", GUEST_LOOKUP, trackingHeaders(checkout.csrf(), null, true),
+                PublicCartQuoteIT.encode(Map.of("placementId", placementId.toString())));
+        assertError(keyOnly, 400, "INVALID_REQUEST");
+        // E2E-30-10: neither the placement id nor the binding value works as the password.
+        for (var asPassword : List.of(Map.entry("the placement id", placementId.toString()),
+                Map.entry("the binding value", guest.binding()))) {
+            var response = checkout.lookupGuest(trackingNumber(first), asPassword.getValue());
+            assertThat(response.statusCode()).as(asPassword.getKey() + " as password").isEqualTo(400);
+            assertError(response, 400, "INVALID_REQUEST");
+            assertThat(response.headers().allValues("Set-Cookie")).as(asPassword.getKey() + " sets no cookie")
+                    .isEmpty();
+        }
+        // The binding cookie of the placing browser grants nothing on the tracking routes.
+        var bound = new HashMap<>(trackingHeaders(null, null, false));
+        bound.put("Cookie", "MW_GUEST_CHECKOUT=" + guest.binding());
+        assertError(api.application().send("GET", GUEST_CURRENT, bound, null), 401, "AUTHENTICATION_REQUIRED");
+    }
+
+    // IT-2: C14
+    @Test
+    @Tag("regression")
+    void theLogHoldsNoTrackingNumberPasswordTokenVerifierOrOrderId(CapturedOutput output) throws Exception {
+        var a = placeGuest(checkout, List.of(line(checkout.product("15.00"), 1)), mobile());
+        String cookie = open(checkout, a.trackingNumber(), a.password());
+        var shown = tracked(checkout.trackedOrder(cookie));
+        assertError(checkout.lookupGuest(a.trackingNumber(), wrongPassword(a.password())), 401,
+                "AUTHENTICATION_FAILED");
+        assertError(checkout.lookupGuest(a.trackingNumber().toLowerCase(Locale.ROOT), "bad"), 400, "INVALID_REQUEST");
+        assertError(checkout.trackedOrder(cookie + "x"), 401, "AUTHENTICATION_REQUIRED");
+        assertThat(checkout.endTracking(cookie).statusCode()).isEqualTo(204);
+        assertThat(accessCookie(checkout.lookupGuest(a.trackingNumber(), a.password()))).isNotEmpty();
+
+        var secrets = new ArrayList<String>(List.of(a.trackingNumber(), a.trackingNumber().substring(3),
+                a.password(), a.password().replace("-", ""), wrongPassword(a.password()), cookie,
+                cookie.substring(cookie.lastIndexOf('.') + 1)));
+        secrets.add(api.database().single("SELECT id::text FROM orders WHERE tracking_number = ?", String.class,
+                a.trackingNumber()));
+        secrets.add(api.database().single("SELECT guest_password_verifier FROM orders WHERE tracking_number = ?",
+                String.class, a.trackingNumber()));
+        object(shown.get("delivery")).values().forEach(value -> secrets.add((String) value));
+        assertThat(output.getAll()).contains("\"message\":\"HTTP response status=");
+        ApiAssertions.assertOmits("captured output", output.getAll(), secrets);
+    }
+
+    // P-1
+    @Test
+    @Tag("performance")
+    void aReadCostsTheSameStatementsWhateverItsLinesAndALookupReadsNoLine() throws Exception {
+        var fifty = new ArrayList<Map<String, Object>>();
+        for (int i = 0; i < MAX_LINES; i++) fifty.add(line(checkout.product("3.00"), 1));
+        var one = placeGuest(checkout, fifty.subList(0, 1), mobile());
+        var many = placeGuest(checkout, fifty, mobile());
+        String oneCookie = open(checkout, one.trackingNumber(), one.password());
+        String manyCookie = open(checkout, many.trackingNumber(), many.password());
+        assertThat(items(tracked(checkout.trackedOrder(manyCookie)), "lines")).hasSize(MAX_LINES);
+
+        statements("warm-up", 200, () -> checkout.trackedOrder(oneCookie));
+        long readOne = statements("read of 1 line", 200, () -> checkout.trackedOrder(oneCookie));
+        long readFifty = statements("read of 50 lines", 200, () -> checkout.trackedOrder(manyCookie));
+        assertThat(readFifty).as("fifty lines cost as one").isEqualTo(readOne);
+
+        long lookupOne = statements("lookup of 1 line", 204,
+                () -> checkout.lookupGuest(one.trackingNumber(), one.password()));
+        long lookupFifty = statements("lookup of 50 lines", 204,
+                () -> checkout.lookupGuest(many.trackingNumber(), many.password()));
+        assertThat(lookupOne).as("a lookup reads only the credential").isEqualTo(1);
+        assertThat(lookupFifty).isEqualTo(1);
+        // Ticket 38 adds the cutoff read; Ticket 35's customer payment adds the active collection and the latest
+        // visible refund request reads. Ticket 39 adds no statement to a customer read.
+        assertThat(readOne).as("a read adds the lines, cutoff, collection and refund queries").isEqualTo(5);
+    }
+
+    /** Statements prepared while one request is answered with exactly {@code status}. */
+    private long statements(String label, int status, Callable<HttpResponse<String>> call) throws Exception {
+        // Read on every call: another test restarts the application, which owns a new SessionFactory.
+        var statistics = api.application().bean(EntityManagerFactory.class).unwrap(SessionFactory.class)
+                .getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        var response = call.call();
+        long count = statistics.getPrepareStatementCount();
+        assertThat(response.statusCode()).as(label).isEqualTo(status);
+        return count;
     }
 
     /** A guest Order access token for {@code current} (id, version), signed with the test secret, living 30 minutes. */

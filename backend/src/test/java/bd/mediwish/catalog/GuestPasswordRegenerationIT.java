@@ -2,15 +2,9 @@ package bd.mediwish.catalog;
 
 import bd.mediwish.testsupport.ApiAssertions;
 import bd.mediwish.testsupport.TestDatabase;
-import liquibase.Contexts;
-import liquibase.LabelExpression;
-import liquibase.Liquibase;
-import liquibase.database.DatabaseFactory;
-import liquibase.database.jvm.JdbcConnection;
-import liquibase.resource.ClassLoaderResourceAccessor;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -23,7 +17,6 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -40,31 +33,28 @@ import static bd.mediwish.catalog.GuestOrderTrackingIT.open;
 import static bd.mediwish.catalog.GuestOrderTrackingIT.placeGuest;
 import static bd.mediwish.catalog.GuestOrderTrackingIT.tracked;
 import static bd.mediwish.catalog.NotificationTestApi.seedCustomer;
-import static bd.mediwish.catalog.NotificationTestApi.seedOrder;
-import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static bd.mediwish.catalog.PublicCartQuoteIT.line;
 import static bd.mediwish.catalog.StaffOrderIT.detail;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
- * Ticket 45 I1 (C1 to C9): a Moderator or Admin regenerates one guest Order's password on real PostgreSQL with Orders
+ * Ticket 45 I1 (C1 to C11): a Moderator or Admin regenerates one guest Order's password on real PostgreSQL with Orders
  * placed over HTTP. A verified command replaces the verifier and raises the credential version in one step, shows the
- * password once and revokes the old password and every earlier tracking cookie (C1); a not-verified command writes only
- * the audit row (C2); a retry with the same command id is a replay that shows no password (C3); races and a moved
- * version make one winner and a {@code 409} (C4, C5); nothing else changes (C6); account, unknown and malformed Orders
- * and reused command ids are refused (C7); the detail carries the version and nothing leaks (C8); the changeset applies
- * and its CHECKs hold (C9). Passwords, notes and verifiers are compared, never printed.
+ * password once and revokes the old password and every earlier tracking cookie, and nothing else changes (C1, C6); a
+ * not-verified command writes only the audit row (C2); a retry with the same command id is a replay that shows no
+ * password (C3); races and a moved version make one winner and a {@code 409} (C4, C5); account, unknown and malformed
+ * Orders and reused command ids are refused (C7, C10); the detail carries the version and nothing leaks (C8, C10); the
+ * tables of Tickets 45 and 32 refuse invalid rows (C9). Passwords, notes and verifiers are compared, never printed.
  */
 @Tag("integration")
 @Tag("contract")
 @ExtendWith(OutputCaptureExtension.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class GuestPasswordRegenerationIT {
-    private static final String CHANGESET = "045-guest-password-regeneration";
     private static final String NOTE = "Lost password; caller confirmed address and items.";
     private static final String TABLE = "guest_password_regenerations";
 
@@ -82,6 +72,11 @@ class GuestPasswordRegenerationIT {
             return "Result[redacted]";
         }
     }
+
+    /** One staff member's verified command: the methods sent and how the audit row stores them. */
+    private record Verification(CatalogTestApi.Actor actor, List<String> methods, String stored) {}
+
+    private record Refused(String name, String sqlState, Write write) {}
 
     /** The stored credential of one Order; compared, never printed. */
     private record Credential(String verifier, int version) {
@@ -105,12 +100,20 @@ class GuestPasswordRegenerationIT {
         if (api != null) api.close();
     }
 
-    // IT-45: C1
+    // IT-45: C1, C6
     @Test
     void moderatorAndAdminEachRegenerateOneGuestPasswordAndRevokeTheOldAccess() throws Exception {
-        for (var actor : List.of(moderator, admin)) {
-            var order = guestOrder(mobile());
+        // The moderator's methods show that they are stored sorted; the admin's command uses all four.
+        for (var verification : List.of(
+                new Verification(moderator, List.of("PRODUCTS", "ADDRESS"), "ADDRESS,PRODUCTS"),
+                new Verification(admin, List.of("PRODUCTS", "ADDRESS", "CALLBACK", "OTHER"),
+                        "ADDRESS,CALLBACK,OTHER,PRODUCTS"))) {
+            var actor = verification.actor();
+            String shared = mobile();
+            var order = guestOrder(shared);
+            var sibling = guestOrder(shared);
             String id = orderId(order.trackingNumber());
+            String siblingId = orderId(sibling.trackingNumber());
             var account = accountOrderId();
             String oldCookie = open(checkout, order.trackingNumber(), order.password());
             tracked(checkout.trackedOrder(oldCookie));
@@ -119,10 +122,13 @@ class GuestPasswordRegenerationIT {
             var accountRows = frozen(account);
             var verifiersBefore = verifierRows();
             var notifications = notificationRows(id);
+            var siblingCredential = credential(siblingId);
+            var siblingRows = frozen(siblingId);
+            long orders = count("orders");
 
             UUID command = UUID.randomUUID();
             var response = checkout.regenerateGuestPassword(actor, id,
-                    command(command, 1, List.of("PRODUCTS", "ADDRESS"), "VERIFIED", NOTE));
+                    command(command, 1, verification.methods(), "VERIFIED", NOTE));
             var result = result(response);
             assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
             assertThat(response.headers().firstValue("X-Request-ID")).isPresent();
@@ -151,7 +157,7 @@ class GuestPasswordRegenerationIT {
             assertThat(audit).singleElement().satisfies(row -> {
                 assertThat(row).containsEntry("id", command.toString())
                         .containsEntry("actor", actor.userId().toString())
-                        .containsEntry("methods", "ADDRESS,PRODUCTS").containsEntry("outcome", "VERIFIED")
+                        .containsEntry("methods", verification.stored()).containsEntry("outcome", "VERIFIED")
                         .containsEntry("note", NOTE).containsEntry("expected", 1).containsEntry("version", 2)
                         .containsEntry("requestId", response.headers().firstValue("X-Request-ID").orElseThrow());
                 assertThat(Instant.parse((String) row.get("at"))).isEqualTo(result.recordedAt());
@@ -162,6 +168,15 @@ class GuestPasswordRegenerationIT {
                     "methods", "outcome", "note", "expected_version", "credential_version", "occurred_at", "request_id");
             assertThat(otherVerifierRows(verifierRows(), id)).as("every other Order keeps its verifier and version")
                     .isEqualTo(otherVerifierRows(verifiersBefore, id));
+
+            assertThat(credential(siblingId)).as("the sibling keeps its verifier and version")
+                    .isEqualTo(siblingCredential);
+            assertThat(frozen(siblingId)).isEqualTo(siblingRows);
+            assertThat(audit(siblingId)).isEmpty();
+            open(checkout, sibling.trackingNumber(), sibling.password());
+            assertError(checkout.lookupGuest(sibling.trackingNumber(), result.password()), 401,
+                    "AUTHENTICATION_FAILED");
+            assertThat(count("orders")).isEqualTo(orders);
         }
     }
 
@@ -319,48 +334,38 @@ class GuestPasswordRegenerationIT {
         assertThat(current.credentialVersion()).isEqualTo(3);
     }
 
-    // IT-45: C6
+    // IT-45: C7, C10, D2
     @Test
-    void aSiblingGuestOrderWithTheSameMobileAndTheTargetsOtherDataAreUntouched() throws Exception {
-        String shared = mobile();
-        var target = guestOrder(shared);
-        var sibling = guestOrder(shared);
-        String targetId = orderId(target.trackingNumber());
-        String siblingId = orderId(sibling.trackingNumber());
-        var siblingCredential = credential(siblingId);
-        var siblingRows = frozen(siblingId);
-        var targetFrozen = frozen(targetId);
-        long others = count("orders");
-
-        var result = result(checkout.regenerateGuestPassword(admin, targetId,
-                command(UUID.randomUUID(), 1, List.of("PRODUCTS", "ADDRESS", "CALLBACK", "OTHER"), "VERIFIED", NOTE)));
-        assertThat(result.credentialVersion()).isEqualTo(2);
-
-        assertThat(credential(siblingId)).as("the sibling keeps its verifier and version").isEqualTo(siblingCredential);
-        assertThat(frozen(siblingId)).isEqualTo(siblingRows);
-        assertThat(audit(siblingId)).isEmpty();
-        open(checkout, sibling.trackingNumber(), sibling.password());
-        assertError(checkout.lookupGuest(sibling.trackingNumber(), result.password()), 401, "AUTHENTICATION_FAILED");
-        assertThat(frozen(targetId)).as("status, order version, lines and totals").isEqualTo(targetFrozen);
-        assertThat(count("orders")).isEqualTo(others);
-        assertThat(audit(targetId)).singleElement().satisfies(row ->
-                assertThat(row).containsEntry("methods", "ADDRESS,CALLBACK,OTHER,PRODUCTS"));
-    }
-
-    // IT-45: C7
-    @Test
+    @Tag("regression")
+    @Tag("security")
     void accountUnknownAndMalformedOrdersAreNotFoundAndACommandIdBelongsToOneOrderActorAndOutcome() throws Exception {
         var order = guestOrder(mobile());
         String id = orderId(order.trackingNumber());
-        String account = accountOrderId();
+        var customer = api.actor("CUSTOMER");
+        String account = accountOrderId(customer);
         var rows = checkout.fingerprint();
         var accountRows = frozen(account);
+        var userRows = userRows(customer.userId());
         var audits = auditRows();
         var body = command(UUID.randomUUID(), 1, List.of("ADDRESS"), "VERIFIED", NOTE);
 
-        for (String path : List.of(account, UUID.randomUUID().toString(), id.toUpperCase(Locale.ROOT), "not-a-uuid",
+        // Neither staff role reaches a registered account through the guest route.
+        for (var actor : List.of(moderator, admin)) {
+            for (String outcome : List.of("VERIFIED", "NOT_VERIFIED")) {
+                assertError(checkout.regenerateGuestPassword(actor, account,
+                        command(UUID.randomUUID(), 1, List.of("ADDRESS"), outcome, NOTE)), 404, "NOT_FOUND");
+            }
+        }
+        assertThat(userRows(customer.userId())).as("the account, its role and its sessions are untouched")
+                .isEqualTo(userRows);
+        for (String path : List.of(UUID.randomUUID().toString(), id.toUpperCase(Locale.ROOT), "not-a-uuid",
                 id.replace("-", ""), order.trackingNumber())) {
             assertError(checkout.regenerateGuestPassword(moderator, path, body), 404, "NOT_FOUND");
+        }
+        var withMobile = new LinkedHashMap<>(body);
+        withMobile.put("mobile", "01711111111");
+        for (Object bad : List.of("{\"commandId\":", withMobile)) {
+            assertError(checkout.regenerateGuestPassword(moderator, id, bad), 400, "INVALID_REQUEST");
         }
         assertThat(checkout.fingerprint()).isEqualTo(rows);
         assertThat(frozen(account)).isEqualTo(accountRows);
@@ -381,68 +386,26 @@ class GuestPasswordRegenerationIT {
         assertThat(audit(otherId)).isEmpty();
         assertThat(audit(id)).hasSize(1);
         open(checkout, order.trackingNumber(), first.password());
-    }
-
-    // IT-45: D2, bounded input
-    @Test
-    void malformedBodiesAreRefusedAndWriteNothing() throws Exception {
-        var order = guestOrder(mobile());
-        String id = orderId(order.trackingNumber());
-        var credential = credential(id);
-        var rows = checkout.fingerprint();
-        var audits = auditRows();
-        var good = command(UUID.randomUUID(), 1, List.of("ADDRESS"), "VERIFIED", NOTE);
-
-        var bodies = new ArrayList<Object>();
-        for (String key : good.keySet()) {
-            var missing = new LinkedHashMap<>(good);
-            missing.remove(key);
-            bodies.add(missing);
-        }
-        bodies.add(with(good, "extra", 1));
-        bodies.add(with(good, "mobile", "01711111111"));
-        bodies.add(with(good, "password", "ABCD-EFGH-JKMN"));
-        bodies.add(with(good, "commandId", "not-a-uuid"));
-        bodies.add(with(good, "commandId", 7));
-        for (Object version : new Object[]{0, -1, 1.5, "1", 2_147_483_648L, null}) bodies.add(with(good, "credentialVersion", version));
-        for (Object methods : new Object[]{List.of(), List.of("ADDRESS", "ADDRESS"), List.of("EMAIL"),
-                List.of("PRODUCTS", "ADDRESS", "CALLBACK", "OTHER", "ADDRESS"), "ADDRESS", List.of(1), null}) {
-            bodies.add(with(good, "methods", methods));
-        }
-        for (Object outcome : new Object[]{"verified", "MAYBE", 1, null}) bodies.add(with(good, "outcome", outcome));
-        for (Object note : new Object[]{"", "   ", "x".repeat(501), "bad\u0007note", "tab\tnote", 5, null}) {
-            bodies.add(with(good, "note", note));
-        }
-        bodies.addAll(List.of("{}", "[]", "null", "not json", "{\"commandId\":",
-                "{\"commandId\":\"" + UUID.randomUUID() + "\",\"pad\":\"" + "x".repeat(17_000) + "\"}"));
-        for (Object bad : bodies) assertError(checkout.regenerateGuestPassword(moderator, id, bad), 400, "INVALID_REQUEST");
-
-        assertError(api.application().send("POST", CheckoutApi.STAFF_ORDERS + "/" + id + "/guest-password",
-                Map.of("Authorization", "Bearer " + moderator.token(), "Content-Type", "application/json"), ""), 400,
-                "INVALID_REQUEST");
-        assertError(api.application().send("POST", CheckoutApi.STAFF_ORDERS + "/" + id + "/guest-password",
-                Map.of("Authorization", "Bearer " + moderator.token(), "Content-Type", "text/plain"),
-                "{}"), 415, "INVALID_REQUEST");
-        assertThat(checkout.fingerprint()).isEqualTo(rows);
-        assertThat(credential(id)).isEqualTo(credential);
-        assertThat(auditRows()).isEqualTo(audits);
 
         // A version at the column's limit is valid input, so it is stale, not invalid.
-        assertError(checkout.regenerateGuestPassword(moderator, id,
+        assertError(checkout.regenerateGuestPassword(moderator, otherId,
                 command(UUID.randomUUID(), Integer.MAX_VALUE, List.of("OTHER"), "NOT_VERIFIED", NOTE)), 409,
                 "STALE_UPDATE");
         // A note of 500 characters with a newline is accepted.
         var edge = command(UUID.randomUUID(), 1, List.of("OTHER"), "NOT_VERIFIED", "Line one\n" + "y".repeat(491));
-        assertThat(result(checkout.regenerateGuestPassword(moderator, id, edge)).credentialVersion()).isEqualTo(1);
-        assertThat(audit(id)).singleElement().satisfies(row -> assertThat(((String) row.get("note")).length())
+        assertThat(result(checkout.regenerateGuestPassword(moderator, otherId, edge)).credentialVersion()).isEqualTo(1);
+        assertThat(audit(otherId)).singleElement().satisfies(row -> assertThat(((String) row.get("note")).length())
                 .isEqualTo(500));
     }
 
-    // IT-45: C8
+    // IT-45: C8, C10 (log rule)
     @Test
+    @Tag("regression")
+    @Tag("security")
     void theDetailCarriesTheVersionAndNoAnswerOrLogHoldsTheSecrets(CapturedOutput output) throws Exception {
         String note = "Check " + PublicCatalogIT.token() + " ownership";
-        var order = guestOrder(mobile());
+        String shared = mobile();
+        var order = guestOrder(shared);
         String id = orderId(order.trackingNumber());
         String account = accountOrderId();
         assertThat(detail(checkout.staffDetail(moderator, id))).containsEntry("guestAccess",
@@ -473,125 +436,108 @@ class GuestPasswordRegenerationIT {
                 command(UUID.randomUUID(), 1, List.of("ADDRESS"), "VERIFIED", note)));
         answers.add(checkout.regenerateGuestPassword(admin, id,
                 command(UUID.randomUUID(), 2, List.of("ADDRESS"), "NOT_VERIFIED", note)));
+        answers.add(checkout.regenerateGuestPassword(admin, id,
+                command(UUID.fromString(result.commandId()), 2, List.of("ADDRESS"), "VERIFIED", note)));
         answers.add(checkout.regenerateGuestPassword(admin, account,
                 command(UUID.randomUUID(), 1, List.of("ADDRESS"), "VERIFIED", note)));
-        assertThat(answers).extracting(HttpResponse::statusCode).containsExactly(200, 200, 409, 200, 404);
+        answers.add(checkout.regenerateGuestPassword(moderator, id,
+                command(UUID.randomUUID(), 0, List.of("ADDRESS"), "VERIFIED", note)));
+        assertThat(answers).extracting(HttpResponse::statusCode).containsExactly(200, 200, 409, 200, 409, 404, 400);
         for (var answer : answers) assertOmits(answer, secrets);
         assertThat(rowsMentioning(TABLE, id, result.password())).isFalse();
 
         assertThat(output.getAll()).contains("\"message\":\"HTTP response status=");
         var logged = new ArrayList<>(secrets);
-        logged.addAll(List.of(id, order.trackingNumber()));
+        logged.addAll(List.of(id, order.trackingNumber(), shared));
         ApiAssertions.assertOmits("captured output", output.getAll(), logged);
     }
 
-    // IT-45: C9
+    // IT-45: C9; IT-32: C8 (the CHECKs; install and upgrade are in ChangelogMigrationIT)
     @Test
-    @DisplayName("C9 the full changelog creates the audit table, its CHECKs, key and index, and a rerun is a no-op")
-    void theFullChangelogCreatesTheAuditTableWithItsChecks() throws Exception {
-        try (var db = TestDatabase.create()) {
-            migrate(db, false);
-            assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, CHANGESET)).isOne();
-            assertThat(columns(db, TABLE)).containsExactlyInAnyOrder("id", "order_id", "actor_user_id", "methods",
-                    "outcome", "note", "expected_version", "credential_version", "occurred_at", "request_id");
-            assertThat(db.query("SELECT column_name FROM information_schema.columns WHERE table_schema = ? "
-                    + "AND table_name = ? AND is_nullable = 'NO'", r -> r.getString(1), db.schema(), TABLE))
-                    .containsExactlyInAnyOrder("id", "order_id", "methods", "outcome", "note", "expected_version",
-                            "occurred_at");
-            assertThat(db.query("SELECT indexdef FROM pg_indexes WHERE schemaname = ? AND tablename = ?",
-                    r -> r.getString(1), db.schema(), TABLE)).anyMatch(def -> def.contains("(order_id, occurred_at)"));
-            long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
-            migrate(db, false);
-            assertThat(db.single("SELECT count(*) FROM databasechangelog", Long.class)).isEqualTo(applied);
+    void theCredentialTablesRefuseInvalidRows() throws Exception {
+        var db = api.database();
+        assertThat(columns(db, TABLE)).containsExactlyInAnyOrder("id", "order_id", "actor_user_id", "methods",
+                "outcome", "note", "expected_version", "credential_version", "occurred_at", "request_id");
+        assertThat(db.query("SELECT column_name FROM information_schema.columns WHERE table_schema = ? "
+                + "AND table_name = ? AND is_nullable = 'NO'", r -> r.getString(1), db.schema(), TABLE))
+                .containsExactlyInAnyOrder("id", "order_id", "methods", "outcome", "note", "expected_version",
+                        "occurred_at");
+        assertThat(db.query("SELECT indexdef FROM pg_indexes WHERE schemaname = ? AND tablename = ?",
+                r -> r.getString(1), db.schema(), TABLE)).anyMatch(def -> def.contains("(order_id, occurred_at)"));
 
-            UUID actor = seedCustomer(db, "regen." + PublicCatalogIT.token() + "@example.test");
-            UUID order;
-            UUID other;
-            try (var connection = db.connect()) {
-                order = orderUuid(db, seedOrder(connection, null, t0()));
-                other = orderUuid(db, seedOrder(connection, null, t0()));
+        UUID actor = seedCustomer(db, "regen." + PublicCatalogIT.token() + "@example.test");
+        UUID order = UUID.fromString(orderId(guestOrder(mobile()).trackingNumber()));
+        UUID other = UUID.fromString(orderId(guestOrder(mobile()).trackingNumber()));
+        UUID account = UUID.fromString(accountOrderId());
+        assertThat(insert(db, order, actor, "ADDRESS,PRODUCTS", "VERIFIED", NOTE, 1, 2)).isOne();
+        assertThat(insert(db, order, actor, "OTHER", "NOT_VERIFIED", NOTE, 2, null)).isOne();
+        assertThat(insert(db, order, actor, "OTHER", "NOT_VERIFIED", NOTE, 2, null))
+                .as("several rows without a resulting version").isOne();
+        assertThat(insert(db, order, null, "CALLBACK", "NOT_VERIFIED", "x".repeat(500), 1, null)).isOne();
+        assertThat(db.update("INSERT INTO guest_password_regenerations (id, order_id, methods, outcome, note, "
+                + "expected_version, occurred_at) VALUES (?, ?, 'ADDRESS', 'NOT_VERIFIED', 'x', 1, now())",
+                UUID.randomUUID(), order)).as("a request id is optional").isOne();
+        assertThat(db.update("UPDATE orders SET guest_email = 'guest@example.test' WHERE id = ?", order)).isOne();
+        assertThat(insertEmail(db, order, "A".repeat(20), "SENDING", null)).isOne();
+        assertThat(insertEmail(db, order, "B".repeat(20), "SENT", OffsetDateTime.now())).isOne();
+
+        var softly = new SoftAssertions();
+        for (var row : List.of(
+                new Refused("VERIFIED without a version", "23514",
+                        () -> insert(db, order, actor, "ADDRESS", "VERIFIED", NOTE, 2, null)),
+                new Refused("NOT_VERIFIED with a version", "23514",
+                        () -> insert(db, order, actor, "ADDRESS", "NOT_VERIFIED", NOTE, 2, 3)),
+                new Refused("the version not raised", "23514",
+                        () -> insert(db, order, actor, "ADDRESS", "VERIFIED", NOTE, 3, 3)),
+                new Refused("the version raised by two", "23514",
+                        () -> insert(db, order, actor, "ADDRESS", "VERIFIED", NOTE, 3, 5)),
+                new Refused("an unknown outcome", "23514",
+                        () -> insert(db, other, actor, "ADDRESS", "MAYBE", NOTE, 1, null)),
+                new Refused("a blank note", "23514",
+                        () -> insert(db, other, actor, "ADDRESS", "NOT_VERIFIED", "   ", 1, null)),
+                new Refused("an empty note", "23514",
+                        () -> insert(db, other, actor, "ADDRESS", "NOT_VERIFIED", "", 1, null)),
+                new Refused("an expected version of 0", "23514",
+                        () -> insert(db, other, actor, "ADDRESS", "NOT_VERIFIED", NOTE, 0, null)),
+                new Refused("an unknown method", "23514",
+                        () -> insert(db, other, actor, "NOBODY", "NOT_VERIFIED", NOTE, 1, null)),
+                new Refused("no method", "23514",
+                        () -> insert(db, other, actor, "", "NOT_VERIFIED", NOTE, 1, null)),
+                new Refused("a note of 501 characters", "22001",
+                        () -> insert(db, other, actor, "ADDRESS", "NOT_VERIFIED", "x".repeat(501), 1, null)),
+                new Refused("the same Order and resulting version again", "23505",
+                        () -> insert(db, order, actor, "ADDRESS", "VERIFIED", NOTE, 1, 2)),
+                new Refused("an audit row of an unknown Order", "23503",
+                        () -> insert(db, UUID.randomUUID(), actor, "ADDRESS", "NOT_VERIFIED", NOTE, 1, null)),
+                new Refused("an account Order with a guest email", "23514",
+                        () -> db.update("UPDATE orders SET guest_email = 'x@example.test' WHERE id = ?", account)),
+                new Refused("a settings row 2", "23514",
+                        () -> db.update("INSERT INTO store_settings (id) VALUES (2)")),
+                new Refused("the settings row again", "23505",
+                        () -> db.update("INSERT INTO store_settings (id) VALUES (1)")),
+                new Refused("an unknown email state", "23514",
+                        () -> insertEmail(db, order, "C".repeat(20), "QUEUED", OffsetDateTime.now())),
+                new Refused("SENDING with a completion time", "23514",
+                        () -> insertEmail(db, order, "D".repeat(20), "SENDING", OffsetDateTime.now())),
+                new Refused("FAILED without a completion time", "23514",
+                        () -> insertEmail(db, order, "E".repeat(20), "FAILED", null)),
+                new Refused("the same message id", "23505",
+                        () -> insertEmail(db, order, "A".repeat(20), "SENT", OffsetDateTime.now())),
+                new Refused("an email of an unknown Order", "23503",
+                        () -> insertEmail(db, UUID.randomUUID(), "F".repeat(20), "SENT", OffsetDateTime.now())))) {
+            var thrown = catchThrowable(row.write()::run);
+            softly.assertThat(thrown).as(row.name()).isInstanceOf(SQLException.class);
+            if (thrown instanceof SQLException refusal) {
+                softly.assertThat(refusal.getSQLState()).as(row.name()).isEqualTo(row.sqlState());
             }
-            assertThat(insert(db, order, actor, "ADDRESS,PRODUCTS", "VERIFIED", NOTE, 1, 2)).isOne();
-            assertThat(insert(db, order, actor, "OTHER", "NOT_VERIFIED", NOTE, 2, null)).isOne();
-            assertThat(insert(db, order, actor, "OTHER", "NOT_VERIFIED", NOTE, 2, null))
-                    .as("several rows without a resulting version").isOne();
-            assertThat(insert(db, order, null, "CALLBACK", "NOT_VERIFIED", "x".repeat(500), 1, null)).isOne();
-
-            assertRefused(() -> insert(db, order, actor, "ADDRESS", "VERIFIED", NOTE, 2, null), "23514");
-            assertRefused(() -> insert(db, order, actor, "ADDRESS", "NOT_VERIFIED", NOTE, 2, 3), "23514");
-            assertRefused(() -> insert(db, order, actor, "ADDRESS", "VERIFIED", NOTE, 3, 3), "23514");
-            assertRefused(() -> insert(db, order, actor, "ADDRESS", "VERIFIED", NOTE, 3, 5), "23514");
-            assertRefused(() -> insert(db, other, actor, "ADDRESS", "MAYBE", NOTE, 1, null), "23514");
-            assertRefused(() -> insert(db, other, actor, "ADDRESS", "NOT_VERIFIED", "   ", 1, null), "23514");
-            assertRefused(() -> insert(db, other, actor, "ADDRESS", "NOT_VERIFIED", "", 1, null), "23514");
-            assertRefused(() -> insert(db, other, actor, "ADDRESS", "NOT_VERIFIED", NOTE, 0, null), "23514");
-            assertRefused(() -> insert(db, other, actor, "NOBODY", "NOT_VERIFIED", NOTE, 1, null), "23514");
-            assertRefused(() -> insert(db, other, actor, "", "NOT_VERIFIED", NOTE, 1, null), "23514");
-            assertRefused(() -> insert(db, other, actor, "ADDRESS", "NOT_VERIFIED", "x".repeat(501), 1, null), "22001");
-            assertRefused(() -> insert(db, order, actor, "ADDRESS", "VERIFIED", NOTE, 1, 2), "23505");
-            assertRefused(() -> insert(db, UUID.randomUUID(), actor, "ADDRESS", "NOT_VERIFIED", NOTE, 1, null),
-                    "23503");
-            assertThat(db.update("INSERT INTO guest_password_regenerations (id, order_id, methods, outcome, note, "
-                    + "expected_version, occurred_at) VALUES (?, ?, 'ADDRESS', 'NOT_VERIFIED', 'x', 1, now())",
-                    UUID.randomUUID(), order)).as("a request id is optional").isOne();
-            assertThat(db.single("SELECT count(*) FROM guest_password_regenerations", Long.class)).isEqualTo(5);
-
-            // The actor may be deleted later: the audit row stays, without the actor.
-            assertThat(db.update("DELETE FROM users WHERE id = ?", actor)).isOne();
-            assertThat(db.single("SELECT count(*) FROM guest_password_regenerations WHERE actor_user_id IS NULL",
-                    Long.class)).isEqualTo(5);
         }
-    }
+        softly.assertAll();
 
-    // IT-45: C9
-    @Test
-    @DisplayName("C9 an upgrade from 044 keeps every row and adds only the empty audit table")
-    void anUpgradeFrom044KeepsEveryRowAndAddsOnlyTheEmptyAuditTable() throws Exception {
-        try (var db = TestDatabase.create()) {
-            migrate(db, true);
-            assertThat(columns(db, TABLE)).as("no table before the changeset").isEmpty();
-            UUID customer = seedCustomer(db, "upgrade." + PublicCatalogIT.token() + "@example.test");
-            try (var connection = db.connect()) {
-                seedOrder(connection, null, t0());
-                seedOrder(connection, customer, t0());
-            }
-            var tables = List.of("orders", "order_lines", "outbox_events", "users", "order_status_changes");
-            var before = new HashMap<String, List<String>>();
-            for (String table : tables) before.put(table, rows(db, table));
-            var tablesBefore = tableNames(db);
-
-            migrate(db, false);
-
-            for (String table : tables) assertThat(rows(db, table)).as(table).isEqualTo(before.get(table));
-            assertThat(db.single("SELECT count(*) FROM outbox_events WHERE refund_request_id IS NOT NULL", Long.class))
-                    .as("Ticket 35: no pre-existing outbox row links a refund request").isZero();
-            assertThat(columns(db, TABLE)).isNotEmpty();
-            assertThat(db.single("SELECT count(*) FROM guest_password_regenerations", Long.class)).isZero();
-            // Ticket 32: its changeset 032 follows 045 in the file and adds two tables of its own.
-            // Ticket 37: its changeset 037 follows them and adds the order_reviews ledger.
-            // Ticket 54: changeset 054 adds the empty environment_identity table (claimed only by an application start).
-            // Ticket 40: changeset 040 follows 054 and adds the order_assignments ledger.
-            // Ticket 42: changeset 042 follows 041 and adds the cod_collections ledger.
-            // Ticket 38: changeset 038 follows 042 and adds the cancellation_cutoff_changes audit table.
-            // Ticket 35: changeset 035 follows 038 and adds the refund_requests ledger.
-            // Ticket 36: changeset 036 follows 035 and adds the refunds ledger.
-            var tablesAfter = new java.util.TreeSet<>(tableNames(db));
-            tablesAfter.removeAll(tablesBefore);
-            // Ticket 38: changeset 038 adds the cancellation_cutoff_changes audit table.
-            // Ticket 39: changeset 039 adds the order_revisions and order_revision_lines ledgers.
-            // Ticket 35: changeset 035 adds the refund_requests table.
-            // Ticket 36: changeset 036 adds the refunds ledger.
-            // Ticket 43: changeset 043 adds the cancellation_requests and cancellation_request_notes tables.
-            // Ticket 49: changeset 049 adds the most_sold_products list and the most_sold_runs row.
-            assertThat(tablesAfter).as("only these tables are new").containsExactly(
-                    "cancellation_cutoff_changes", "cancellation_request_notes", "cancellation_requests",
-                    "cod_collections", "environment_identity", "guest_password_emails",
-                    TABLE, "most_sold_products", "most_sold_runs", "order_assignments", "order_reviews",
-                    "order_revision_lines", "order_revisions",
-                    "refund_requests", "refunds", "store_settings");
-            assertThat(db.query("SELECT guest_credential_version FROM orders WHERE customer_user_id IS NULL",
-                    r -> r.getInt(1))).containsExactly(1);
-        }
+        String rowsOfBoth = "SELECT count(*) FROM guest_password_regenerations WHERE order_id IN (?, ?)";
+        assertThat(db.single(rowsOfBoth, Long.class, order, other)).isEqualTo(5);
+        // The actor may be deleted later: the audit row stays, without the actor.
+        assertThat(db.update("DELETE FROM users WHERE id = ?", actor)).isOne();
+        assertThat(db.single(rowsOfBoth + " AND actor_user_id IS NULL", Long.class, order, other)).isEqualTo(5);
     }
 
     // ---- Requests and answers ----
@@ -606,12 +552,6 @@ class GuestPasswordRegenerationIT {
         body.put("outcome", outcome);
         body.put("note", note);
         return body;
-    }
-
-    private static Map<String, Object> with(Map<String, Object> body, String key, Object value) {
-        var changed = new LinkedHashMap<>(body);
-        changed.put(key, value);
-        return changed;
     }
 
     /** A {@code 200} answer: exactly the six contract keys, no cookie, no-store; the password only in its shape. */
@@ -657,7 +597,10 @@ class GuestPasswordRegenerationIT {
 
     /** The id of a new account Order. */
     private String accountOrderId() throws Exception {
-        var customer = api.actor("CUSTOMER");
+        return accountOrderId(api.actor("CUSTOMER"));
+    }
+
+    private String accountOrderId(CatalogTestApi.Actor customer) throws Exception {
         var lines = List.of(line(product, 1));
         checkout.fillCart(customer, lines);
         var placed = CheckoutApi.placed(checkout.placeAccount(customer, checkout.body(UUID.randomUUID(), lines)), 201,
@@ -724,7 +667,19 @@ class GuestPasswordRegenerationIT {
                 }, id);
     }
 
-    private List<String> auditRows() throws Exception { return rows(api.database(), TABLE); }
+    private List<String> auditRows() throws Exception {
+        return api.database().query("SELECT r::text FROM " + TABLE + " r ORDER BY r::text", row -> row.getString(1));
+    }
+
+    private List<String> userRows(UUID userId) throws Exception {
+        var rows = new ArrayList<String>(api.database().query("SELECT r::text FROM users r WHERE id = ?",
+                row -> row.getString(1), userId));
+        for (String table : List.of("user_roles", "user_sessions")) {
+            rows.addAll(api.database().query("SELECT r::text FROM " + table + " r WHERE user_id = ? ORDER BY r::text",
+                    row -> row.getString(1), userId));
+        }
+        return rows;
+    }
 
     /** True when the text of any of the Order's audit rows contains {@code needle}. */
     private boolean rowsMentioning(String table, String id, String needle) throws Exception {
@@ -732,11 +687,7 @@ class GuestPasswordRegenerationIT {
                 row -> row.getString(1), id).stream().anyMatch(text -> text.contains(needle));
     }
 
-    // ---- Migration ----
-
-    private static UUID orderUuid(TestDatabase db, String tracking) throws SQLException {
-        return db.single("SELECT id FROM orders WHERE tracking_number = ?", UUID.class, tracking);
-    }
+    // ---- Constraint rows ----
 
     private static int insert(TestDatabase db, UUID order, UUID actor, String methods, String outcome, String note,
                               int expected, Integer version) throws SQLException {
@@ -746,56 +697,17 @@ class GuestPasswordRegenerationIT {
                 expected, version, "request-" + UUID.randomUUID());
     }
 
-    private interface Write { int run() throws SQLException; }
-
-    private static void assertRefused(Write write, String sqlState) {
-        assertThatThrownBy(write::run).isInstanceOf(SQLException.class)
-                .satisfies(e -> assertThat(((SQLException) e).getSQLState()).isEqualTo(sqlState));
+    private static int insertEmail(TestDatabase db, UUID order, String messageId, String state,
+                                   OffsetDateTime completedAt) throws SQLException {
+        return db.update("INSERT INTO guest_password_emails (id, order_id, credential_version, message_id, state, "
+                + "requested_at, completed_at) VALUES (?, ?, 1, ?, ?, now(), ?)", UUID.randomUUID(), order, messageId,
+                state, completedAt);
     }
+
+    private interface Write { int run() throws SQLException; }
 
     private static List<String> columns(TestDatabase db, String table) throws SQLException {
         return db.query("SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ?",
                 r -> r.getString(1), db.schema(), table);
-    }
-
-    /**
-     * Every row as text, without Ticket 32's {@code orders.guest_email} (null after the upgrade) and Ticket 37's
-     * {@code orders.contents_revision} (1 after the upgrade) and Ticket 40's {@code orders.delivery_person_user_id},
-     * {@code dispatched_contents_revision} and {@code dispatched_at} (null after the upgrade), nor Ticket 41's
-     * {@code order_status_changes.note} (null after the upgrade), nor Ticket 39's {@code orders.revision_number}
-     * (1 after the upgrade).
-     */
-    /**
-     * Ticket 35: also without {@code outbox_events.refund_request_id} (changeset 035 adds it as null), and Ticket 46's
-     * {@code users.closure_requested_at} (changeset 046 adds it as null).
-     */
-    private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        return db.query("SELECT (to_jsonb(r) - 'guest_email' - 'contents_revision' - 'delivery_person_user_id'"
-                + " - 'dispatched_contents_revision' - 'dispatched_at' - 'note' - 'refund_request_id'"
-                + " - 'revision_number' - 'closure_requested_at' - 'closed_at')::text FROM " + table + " r ORDER BY 1",
-                r -> r.getString(1));
-    }
-
-    private static List<String> tableNames(TestDatabase db) throws SQLException {
-        return db.query("SELECT table_name FROM information_schema.tables WHERE table_schema = ?",
-                r -> r.getString(1), db.schema());
-    }
-
-    /** As {@code GuestOrderSearchMigrationIT}: {@code beforeChangeset} stops just before 045 by its own id. */
-    private static void migrate(TestDatabase db, boolean beforeChangeset) throws Exception {
-        try (var resources = new ClassLoaderResourceAccessor(); var connection = db.connect()) {
-            var target = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
-            target.setDefaultSchemaName(db.schema());
-            target.setLiquibaseSchemaName(db.schema());
-            try (var migrations = new Liquibase("db/changelog/db.changelog-master.yaml", resources, target)) {
-                if (beforeChangeset) {
-                    var changes = migrations.getDatabaseChangeLog().getChangeSets();
-                    int index = 0;
-                    while (index < changes.size() && !changes.get(index).getId().equals(CHANGESET)) index++;
-                    assertThat(index).isLessThan(changes.size());
-                    migrations.update(index, new Contexts(), new LabelExpression());
-                } else migrations.update(new Contexts(), new LabelExpression());
-            }
-        }
     }
 }

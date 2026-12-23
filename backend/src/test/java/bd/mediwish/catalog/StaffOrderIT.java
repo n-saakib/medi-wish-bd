@@ -1,5 +1,6 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.testsupport.ApiAssertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -7,6 +8,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.net.http.HttpResponse;
 import java.time.OffsetDateTime;
@@ -21,12 +25,12 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static bd.mediwish.catalog.CheckoutApi.TRACKING;
-import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.items;
 import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static bd.mediwish.catalog.PublicCartQuoteIT.line;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
+import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,10 +41,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * email (C4); refused confirms write nothing (C5, C7); snapshots, review and payment stay as placed (C8, C9; Ticket
  * 42 widens payment, which stays not collected);
  * malformed input is bounded (C14); a closing owner's Order is still confirmed (4.5). Two concurrent confirms make one
- * transition and one email, also across a restart (C6, C12).
+ * transition and one email (C6, C12). The staff projection carries no customer profile and is
+ * the same for Admin and Moderator (IT-34-04, C3); reads and confirms leave no Order data in the log (4.6). Who reaches
+ * the routes, and that no other staff Order route exists, is in {@link RouteAccessIT}.
  */
 @Tag("integration")
 @Tag("contract")
+@ExtendWith(OutputCaptureExtension.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class StaffOrderIT {
     private DiscountTestApi api;
@@ -170,6 +177,10 @@ class StaffOrderIT {
         var withoutEmail = notifications.customer(false);
         String silent = orderId(notifications.accountOrder(withoutEmail.actor()).tracking());
 
+        var placed = rows();
+        assertError(checkout.staffConfirm(admin, emailed, Map.of("version", 7)), 409, "STALE_UPDATE");
+        assertThat(rows()).as("a wrong version on a Placed Order writes nothing").isEqualTo(placed);
+
         var confirmed = detail(checkout.staffConfirm(admin, emailed, Map.of("version", 0)));
         assertThat(confirmed).containsEntry("orderType", "ACCOUNT").containsEntry("status", "CONFIRMED")
                 .containsEntry("version", 1).containsEntry("review", "NOT_REQUIRED").containsEntry("guestAccess", null);
@@ -190,15 +201,28 @@ class StaffOrderIT {
         }
         assertError(checkout.staffConfirm(moderator, silent, Map.of("version", 1)), 409, "STALE_UPDATE");
         assertThat(rows()).as("refused confirms write nothing").isEqualTo(rows);
+
+        // Section 4.5: a closing owner's Order is still listed, read and confirmed.
+        var closing = notifications.customer(true);
+        String left = orderId(notifications.accountOrder(closing.actor()).tracking());
+        assertThat(api.database().update("UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?",
+                closing.actor().userId())).isOne();
+        try {
+            assertThat(items(queue(checkout.staffQueue(moderator, "")), "items")).extracting(item -> item.get("id"))
+                    .contains(left);
+            assertThat(detail(checkout.staffDetail(moderator, left))).containsEntry("status", "PLACED");
+            assertThat(detail(checkout.staffConfirm(moderator, left, Map.of("version", 0))))
+                    .containsEntry("status", "CONFIRMED");
+        } finally {
+            api.database().update("UPDATE users SET account_state = 'ACTIVE' WHERE id = ?", closing.actor().userId());
+        }
     }
 
     // IT-34-01: C14 and D2
     @Test
     void malformedQueriesIdsAndBodiesAreBounded() throws Exception {
         String id = orderId(notifications.guestOrder().tracking());
-        for (String bad : List.of("?status=placed", "?status=", "?status=CANCELLED", "?status=PLACED&status=PLACED",
-                "?page=01", "?page=-1", "?page=", "?page=1000000000", "?page=0&page=1", "?size=20", "?sort=placedAt",
-                "?status=PLACED&page=1&extra=1")) {
+        for (String bad : List.of("?status=placed", "?page=-1")) {
             assertError(checkout.staffQueue(moderator, bad), 400, "INVALID_REQUEST");
         }
         for (String path : List.of(UUID.randomUUID().toString(), id.toUpperCase(), "not-a-uuid", "notification-status",
@@ -207,43 +231,17 @@ class StaffOrderIT {
             assertError(checkout.staffConfirm(moderator, path, Map.of("version", 0)), 404, "NOT_FOUND");
         }
         var rows = rows();
-        for (String body : List.of("{}", "{\"version\":\"0\"}", "{\"version\":-1}", "{\"version\":0.5}",
-                "{\"version\":1e0}", "{\"version\":0,\"x\":1}", "{\"version\":null}", "{\"version\":9007199254740992}",
-                "[0]", "0", "null", "not json", "{\"version\":0", "{\"version\":" + "1".repeat(20) + "}",
-                "{\"version\":0,\"pad\":\"" + "x".repeat(17_000) + "\"}")) {
+        // order/StaffOrderRequestsTest has the other bad queries and bodies; RouteAccessIT has the media type.
+        for (String body : List.of("{}", "{\"version\":0,\"status\":\"CONFIRMED\"}")) {
             assertError(checkout.staffConfirm(moderator, id, body), 400, "INVALID_REQUEST");
         }
-        assertError(api.application().send("POST", CheckoutApi.STAFF_ORDERS + "/" + id + "/confirm",
-                Map.of("Authorization", "Bearer " + moderator.token(), "Content-Type", "application/json"), ""), 400,
-                "INVALID_REQUEST");
-        assertError(api.application().send("POST", CheckoutApi.STAFF_ORDERS + "/" + id + "/confirm",
-                Map.of("Authorization", "Bearer " + moderator.token(), "Content-Type", "text/plain"),
-                "{\"version\":0}"), 415, "INVALID_REQUEST");
         assertThat(rows()).as("refused confirms write nothing").isEqualTo(rows);
         assertThat(detail(checkout.staffDetail(moderator, id))).containsEntry("status", "PLACED");
     }
 
-    // IT-34-01: section 4.5, a closing owner's Order is still reviewed and confirmed
+    // IT-34-02: C6, C12; the restart case is in DispatchConcurrencyIT
     @Test
-    void aClosingOwnersOrderIsListedReadAndConfirmed() throws Exception {
-        var customer = notifications.customer(true);
-        String id = orderId(notifications.accountOrder(customer.actor()).tracking());
-        assertThat(api.database().update("UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?",
-                customer.actor().userId())).isOne();
-        try {
-            assertThat(items(queue(checkout.staffQueue(moderator, "")), "items")).extracting(item -> item.get("id"))
-                    .contains(id);
-            assertThat(detail(checkout.staffDetail(moderator, id))).containsEntry("status", "PLACED");
-            assertThat(detail(checkout.staffConfirm(moderator, id, Map.of("version", 0))))
-                    .containsEntry("status", "CONFIRMED");
-        } finally {
-            api.database().update("UPDATE users SET account_state = 'ACTIVE' WHERE id = ?", customer.actor().userId());
-        }
-    }
-
-    // IT-34-02: C6, C12, and the restart case
-    @Test
-    void twoConcurrentConfirmsMakeOneTransitionAndOneEmailAlsoAcrossARestart() throws Exception {
+    void twoConcurrentConfirmsMakeOneTransitionAndOneEmail() throws Exception {
         var customer = notifications.customer(true);
         String tracking = notifications.accountOrder(customer.actor()).tracking();
         String id = orderId(tracking);
@@ -269,19 +267,6 @@ class StaffOrderIT {
 
         notifications.runOnce(t0());
         assertConfirmationEmail(tracking, customer.email());
-
-        var later = notifications.customer(true);
-        String laterTracking = notifications.accountOrder(later.actor()).tracking();
-        notifications.runOnce(t0());                       // the placement messages go before the restart
-        ControlledNotificationProviders.reset();
-        assertThat(checkout.staffConfirm(moderator, orderId(laterTracking), Map.of("version", 0)).statusCode())
-                .isEqualTo(200);
-        api.restart(TODAY);
-        assertThat(NotificationTestApi.deliveries(api.database(), laterTracking, "ORDER_CONFIRMED"))
-                .as("still pending fan-out after the restart").isEmpty();
-        notifications.runOnce(t0());
-        assertConfirmationEmail(laterTracking, later.email());
-        assertThat(ControlledNotificationProviders.calls()).hasSize(1);
     }
 
     // IT-34-03: C7
@@ -302,6 +287,67 @@ class StaffOrderIT {
         }
         assertThat(detail(checkout.staffConfirm(moderator, id, Map.of("version", 0))))
                 .containsEntry("status", "CONFIRMED").containsEntry("version", 1);
+    }
+
+    // IT-34-04: C3
+    @Test
+    @Tag("regression")
+    void theStaffProjectionCarriesNoCustomerProfileAndIsTheSameForAdmin() throws Exception {
+        var customer = notifications.customer(true);
+        var saved = CheckoutApi.address();
+        saved.put("addressLine", "Saved " + PublicCatalogIT.token());
+        var address = new LinkedHashMap<String, Object>();
+        address.put("id", UUID.randomUUID());
+        address.put("label", "Saved label " + PublicCatalogIT.token());
+        address.putAll(saved);
+        address.put("isDefault", true);
+        assertThat(api.send("POST", OrderHistoryIT.ADDRESSES, customer.actor(), address).statusCode()).isEqualTo(201);
+        var order = notifications.accountOrder(customer.actor());
+        var other = notifications.accountOrder(customer.actor());
+        String id = orderId(order.tracking());
+
+        var secrets = new ArrayList<String>(List.of(customer.actor().userId().toString(), customer.actor().username(),
+                customer.email(), (String) address.get("label"), (String) saved.get("addressLine"), other.tracking(),
+                orderId(other.tracking())));
+        secrets.addAll(api.database().query("SELECT placement_id::text, request_fingerprint FROM orders WHERE id = ?::uuid",
+                row -> List.of(row.getString(1), row.getString(2)), id).getFirst());
+        if (!customer.mobile().equals(order.mobile())) secrets.add(customer.mobile());
+
+        var read = checkout.staffDetail(moderator, id);
+        assertThat(detail(read)).containsEntry("orderType", "ACCOUNT")
+                .containsEntry("delivery", object(order.body().get("address")));
+        assertOmits(read, secrets);
+        assertThat(checkout.staffDetail(admin, id).body()).isEqualTo(read.body());
+        var page = checkout.staffQueue(moderator, "");
+        queue(page);
+        assertOmits(page, List.of(customer.actor().userId().toString(), customer.actor().username(), customer.email()));
+        assertThat(checkout.staffQueue(admin, "").body()).isEqualTo(page.body());
+
+        var confirmed = checkout.staffConfirm(admin, id, Map.of("version", 0));
+        assertThat(detail(confirmed)).containsEntry("status", "CONFIRMED");
+        assertOmits(confirmed, secrets);
+        assertThat(checkout.staffDetail(moderator, id).body()).isEqualTo(confirmed.body());
+    }
+
+    // IT-34-04: 4.6
+    @Test
+    @Tag("regression")
+    void readsAndConfirmsLeaveNoOrderDataInTheLog(CapturedOutput output) throws Exception {
+        var guest = notifications.guestOrder();
+        String id = orderId(guest.tracking());
+        var shown = detail(checkout.staffDetail(moderator, id));
+        queue(checkout.staffQueue(moderator, "?status=PLACED"));
+        assertError(checkout.staffQueue(moderator, "?status=" + guest.tracking()), 400, "INVALID_REQUEST");
+        assertError(checkout.staffDetail(moderator, guest.tracking()), 404, "NOT_FOUND");
+        assertError(checkout.staffConfirm(moderator, id, Map.of("version", 7)), 409, "STALE_UPDATE");
+        assertThat(detail(checkout.staffConfirm(moderator, id, Map.of("version", 0)))).containsEntry("status",
+                "CONFIRMED");
+        assertError(checkout.staffConfirm(moderator, id, Map.of("version", 0)), 409, "STALE_UPDATE");
+
+        var secrets = new ArrayList<String>(List.of(id, guest.tracking()));
+        object(shown.get("delivery")).values().forEach(value -> secrets.add((String) value));
+        assertThat(output.getAll()).contains("\"message\":\"HTTP response status=");
+        ApiAssertions.assertOmits("captured output", output.getAll(), secrets);
     }
 
     private void assertConfirmationEmail(String tracking, String email) throws Exception {

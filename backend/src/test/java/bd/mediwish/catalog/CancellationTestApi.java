@@ -210,7 +210,7 @@ final class CancellationTestApi {
         return body;
     }
 
-    /** Restores the default and empties the audit by SQL (only for {@code CancellationIT}'s {@code @BeforeEach}). */
+    /** Restores the default and empties the audit by SQL (for the {@code @BeforeEach} of the cancellation tests). */
     void resetCutoff() throws SQLException {
         api.database().update("UPDATE store_settings SET cancellation_cutoff = 'READY_FOR_DELIVERY' WHERE id = 1");
         api.database().update("DELETE FROM cancellation_cutoff_changes");

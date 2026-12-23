@@ -4,11 +4,9 @@ These tests were written test-first on 2026-12-01 in `ticket-19-flexible-search`
 
 | Tests | Tags | Observable contract |
 | --- | --- | --- |
-| `PublicSearchIT` | `integration`, `contract`, `security` | 13 cases: shape, headers, fields, tiers, filters, sorts, prices, pages, errors, CORS |
-| `PublicSearchRelevanceIT` | `integration` | 4 cases on the 500-Product synthetic catalog |
-| `PublicSearchRegressionIT` | `integration`, `regression`, `security` | 5 cases: visibility, freshness, log privacy, markup, overlap |
-| `PublicSearchQueriesIT` | `integration` | 2 cases: statement counts, payload size, short-query timings |
-| `SearchMigrationIT` | `integration`, `migration` | 3 cases: empty, occupied and repeated migration |
+| `PublicSearchIT` | `integration`, `contract`, `security`, `regression` | 12 cases: shape, headers, fields, tiers, filters, sorts, prices, pages, errors, CORS, statement counts, freshness, log privacy, markup, overlap |
+| `PublicSearchRelevanceIT` | `integration` | 1 case: a table of relevance queries on the 500-Product synthetic catalog |
+| `ChangelogMigrationIT` | `integration`, `migration` | the `021` cases: fresh install, upgrade with rows and repeated migration |
 | `SearchCatalogFixtureTest` | unit | filler rows cannot match a relevance query; word and typo helpers |
 
 **`PublicSearchIT`**
@@ -24,16 +22,16 @@ These tests were written test-first on 2026-12-01 in `ticket-19-flexible-search`
 
 **`PublicSearchRelevanceIT`** seeds 12 named probes through the staff API and 488 filler Products by one SQL insert (`SearchCatalogFixture.seedCatalog`). Exact, prefix, typo (`nappa`, `paracetmol`, `thermomter`, `seclu`; `seklo` scores 0.333, below the 0.45 threshold), brand, generic and manufacturer queries find the expected probes, in their tier order, and for every query each expected probe is found with no filler row above it. Every query carries the catalog's category.
 
-**`PublicSearchRegressionIT`**
+Ticket 68 merged `PublicSearchRegressionIT` and `PublicSearchQueriesIT` into `PublicSearchIT`, which also holds:
+
 - Inactive and unpriced Products never appear in any bucket or sort; reactivation shows them on the next search.
 - Renames, Sale Unit, price and Discount changes show on the next search; after a Discount ends, the bucket follows the undiscounted price.
 - Captured logs, `200` bodies and error bodies omit every searched text; the positive control is the `HTTP response status=` line.
 - Markup in names comes back byte-equal; Bengali and accented queries are accepted.
-- 8 searchers and 1 price writer overlap without sleeps; every card satisfies `price + saving = sellingPrice` and the final card equals the database and price route.
+- Searchers and one price writer overlap without sleeps; every card satisfies `price + saving = sellingPrice` and the final card equals the database and price route.
+- 5 prepared statements for a 1-card and a 24-card page, the same for a bucket, each sort and no category, and no more for an empty page.
 
-**`PublicSearchQueriesIT`** checks 5 prepared statements for a 1-card and a 24-card page (images and Discounts on every card), the same for a bucket, each sort and no category, and no more for an empty page; counts print as `T19 SQL counts:`. A 24-card page of maximum-length fields stays under 262,144 bytes; ten short queries are timed and printed as `T19 payload bytes: ... short query millis:` by position and length only, each under 5 s (a hang guard, not a latency target).
-
-**`SearchMigrationIT`** migrates an empty schema (one `021` row with `exectype MARK_RAN`, `pg_trgm` in `public`, no `word_similarity` in the run schema, `word_similarity` callable), upgrades an occupied `020` schema with identical tables, columns, indexes, constraints, functions and rows, and re-runs the changelog without change.
+**`ChangelogMigrationIT`** covers changeset `021`: a fresh install records it as `MARK_RAN` with `pg_trgm` in `public`, no `word_similarity` in the run schema and `word_similarity` callable; the step-by-step upgrade finds the same schema objects and rows after `021` as before it; a second run changes nothing.
 
 Shared helpers live in `SearchCatalogFixture` (route, page check, body builder, random 10-letter words without `q`, `x` or `z`, the typo helper and the relevance catalog). Short queries always carry a category this run created.
 
@@ -44,7 +42,7 @@ Through the plan's `backend.ps1` (which sets the guarded `TEST_DB_*` role on a t
 ```powershell
 .\mvnw.cmd -o -q -DskipTests test-compile
 .\mvnw.cmd -o test "-Dtest=SearchCatalogFixtureTest" "-Dsurefire.failIfNoSpecifiedTests=false"
-.\mvnw.cmd -o verify "-Dit.test=PublicSearch*IT,SearchMigrationIT" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
+.\mvnw.cmd -o verify "-Dit.test=PublicSearch*IT,ChangelogMigrationIT" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 Never use port 5432 or `medi_wish_dev`, and never run `mvnw clean` in the main checkout.

@@ -2,7 +2,7 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/EnvironmentTestApi.java`](../../../../../../../src/test/java/bd/mediwish/catalog/EnvironmentTestApi.java)
 
-Ticket 54 IT helper shared by `EnvironmentIsolationIT` and `EnvironmentIdentityMigrationIT`.
+Ticket 54 IT helper shared by `EnvironmentIsolationIT` and `ApplicationUpgradeMigrationIT`.
 
 | Member | Behavior |
 | --- | --- |

@@ -4,20 +4,29 @@ Source: [`src/test/java/bd/mediwish/auth/SessionIT.java`](../../../../../../../s
 
 ## Purpose
 
-Refresh and logout through the production filter chain, on the shared context:
+Sessions through the production filter chain, on the shared context (tags `integration`, `security`).
 
-- refresh rotates both tokens and consumes the presented generation;
-- no cookie with a valid CSRF token is a quiet 204 without Set-Cookie (A1); no cookie and no CSRF token is 403; a missing Origin is accepted with a valid CSRF token;
-- an empty, oversized, guessed, altered, truncated or duplicated cookie gets one generic 401 that clears it without consuming the session;
-- replaying a consumed generation revokes the family, including the new access and refresh tokens; the same test covers a retry after a lost refresh response, which the server cannot tell from a replay;
+Refresh and logout:
+
+- refresh rotates both tokens and consumes the presented generation; a missing Origin is accepted with a valid CSRF token;
+- an empty, oversized, guessed, altered, truncated or duplicated cookie gets one generic 401 that clears it without consuming the session; no cookie at all is a quiet 204 that sets nothing (A1);
+- replaying a consumed generation revokes the family, including the new access and refresh tokens; this also covers a retry after a lost refresh response, which the server cannot tell from a replay;
 - an expired session, and a User who can no longer sign in, are rejected;
 - a rotation that fails at commit leaves the presented cookie usable;
-- logout is repeatable, clears the cookie even without one, revokes every session named by duplicated cookies, and after a commit failure leaves every session active and can be retried;
-- `SessionService.revokeAllForUser` rejects all of a User's tokens;
-- a missing or mismatched CSRF token and a disallowed origin are denied and change nothing; the allowed preflight permits credentials and the CSRF header.
+- logout revokes every session that duplicated cookies name, once; repeated and without a cookie it still answers 204 and clears the cookie; after a commit failure every session stays active and the retry revokes all;
+- a missing or mismatched CSRF token, or neither cookie nor token, is denied on refresh and logout and changes nothing;
+- only the configured origin's preflight permits credentials and the CSRF header; another origin gets 403.
 
-## Verification
+Access tokens:
 
-29 tests.
+- no, a Basic, a non-token, an empty or an oversized Bearer value, a refresh cookie, or a valid token in the query string or a cookie gets 401 with `WWW-Authenticate: Bearer`;
+- a token is rejected once its User is deleted or can no longer sign in, and when it is validly signed but pairs a User with another User's session.
 
-Verified 2026-09-27 on `ed1e006`: `./mvnw.cmd -o verify` passed 171 unit and 109 integration tests (1 expected compatibility skip); `./mvnw.cmd -o -Pcompatibility verify` passed 171 and 109 with no skip.
+Races that only PostgreSQL row locks serialize:
+
+- two refreshes of one cookie: a separate transaction holds `FOR UPDATE` on the refresh-token row and the test polls `pg_locks` until both wait; exactly one rotates and the other is a replay that revokes the family;
+- logout racing a refresh ends with the family revoked, one session row and at most one new generation;
+- logouts that name two sessions in opposite orders both succeed;
+- a logout with two generations of one family returns while a transaction holds the newer token's row, as a refresh in flight would.
+
+Captured logs are checked for tracked secrets after each test.

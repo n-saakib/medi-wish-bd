@@ -152,12 +152,6 @@ final class ReportTestApi {
         api.application().bean(MovableReportCalendar.Calendar.class).set(date);
     }
 
-    /** Returns the calendar to the real Dhaka date. */
-    void realToday() {
-        pinned = null;
-        api.application().bean(MovableReportCalendar.Calendar.class).set(null);
-    }
-
     /** Restarts the application and pins the same date again: a restart recreates the calendar bean. */
     void restart() {
         api.restart(DiscountTestApi.TODAY);
@@ -226,11 +220,6 @@ final class ReportTestApi {
 
     Report report(CatalogTestApi.Actor actor, LocalDate from, LocalDate to) throws Exception {
         return report(actor, range(from, to));
-    }
-
-    /** The accepted read of Monday to Sunday of week {@code k}. */
-    Report weekReport(CatalogTestApi.Actor actor, int k) throws Exception {
-        return report(actor, week(k), week(k).plusDays(6));
     }
 
     /** One decoded {@code 200} body (C3). {@code asOf} stays text: it is compared only for its form. */
@@ -688,17 +677,7 @@ final class ReportTestApi {
      * refresh tokens, the notification outbox and deliveries): equal maps mean the reads wrote nothing else.
      */
     Map<String, String> tableHashes() throws SQLException {
-        var hashes = new LinkedHashMap<String, String>();
-        var tables = api.database().query("SELECT table_name FROM information_schema.tables WHERE table_schema = ? "
-                + "AND table_type = 'BASE TABLE' ORDER BY table_name", row -> row.getString(1),
-                api.database().schema());
-        for (String table : tables) {
-            if (!table.matches("[a-z][a-z0-9_]{0,62}")) throw new IllegalStateException("Unexpected table name");
-            if (VOLATILE.contains(table)) continue;
-            hashes.put(table, api.database().single("SELECT md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) "
-                    + "FROM \"" + table + "\" r", String.class));
-        }
-        return hashes;
+        return api.catalog().tableHashes(VOLATILE);
     }
 
     /** Prepared statements run while {@code request} is answered; the request itself is asserted {@code 200}. */
@@ -733,71 +712,43 @@ final class ReportTestApi {
     }
 
     /**
-     * Ticket 49 volume: {@code count} clones of the oldest Order (which the caller made Delivered and collected), each
-     * with a copy of that Order's lines and a collection of its original total at its placement; placed one second
-     * apart from {@code from}. One SQL statement, so the schema then holds {@code count} more Delivered, paid Orders and
-     * {@code count} times the template's lines. The connection's read timeout is lifted for the seeding only.
+     * The volume seed: {@code count} clones of the template Order (which the caller made Delivered and collected), each
+     * with a copy of its lines, placed one second apart from {@code from}. Every {@code openEvery}-th clone stays open
+     * (Confirmed, not dispatched, no collection); the others are Delivered with a collection of the original total at
+     * their placement. {@code openEvery} 0 leaves none open. One SQL statement; the seeding connection alone has its
+     * read timeout lifted, then the tables are analysed.
      */
-    void bulkSales(int count, Instant from) throws SQLException {
+    void bulkSales(int count, Instant from, String templateOrderId, int openEvery) throws SQLException {
         assertThat(count).isBetween(1, 80_000);
+        String oldest = "(SELECT id FROM orders ORDER BY placed_at, id LIMIT 1)";
+        String placed = "'placed_at', ?::timestamptz + (g - ?) * ?::interval)";
+        String open = placed + " || CASE WHEN g % ? = 0 THEN '{\"status\":\"CONFIRMED\",\"dispatched_at\":null,"
+                + "\"dispatched_contents_revision\":null}'::jsonb ELSE '{}'::jsonb END";
         try (var connection = api.database().connect()) {
             connection.setNetworkTimeout(Runnable::run, 0);
-            try (var insert = connection.prepareStatement("WITH made AS (" + CLONE_ORDERS
-                    + " RETURNING id, placed_at, original_total), "
+            try (var insert = connection.prepareStatement("WITH made AS ("
+                    + CLONE_ORDERS.replace(oldest, "?::uuid").replace(placed, open)
+                    + " RETURNING id, placed_at, original_total, status), "
                     + "copied AS (INSERT INTO order_lines SELECT r.* FROM made CROSS JOIN order_lines l "
                     + "CROSS JOIN LATERAL jsonb_populate_record(l, jsonb_build_object('order_id', made.id)) r "
-                    + "WHERE l.order_id = (SELECT id FROM orders ORDER BY placed_at, id LIMIT 1) RETURNING order_id) "
+                    + "WHERE l.order_id = ?::uuid RETURNING order_id) "
                     + "INSERT INTO cod_collections (id, order_id, amount, collected_at, order_version, recorded_at) "
-                    + "SELECT gen_random_uuid(), id, original_total, placed_at, 1, placed_at FROM made")) {
+                    + "SELECT gen_random_uuid(), id, original_total, placed_at, 1, placed_at FROM made "
+                    + "WHERE status = 'DELIVERED'")) {
                 insert.setObject(1, cloned + 1);
                 insert.setObject(2, cloned + count);
                 insert.setObject(3, from.toString());
                 insert.setObject(4, cloned + 1);
                 insert.setObject(5, "1 second");
-                assertThat(insert.executeUpdate()).as("collections").isEqualTo(count);
+                // no clone number reaches this divisor, so none is left open
+                insert.setInt(6, openEvery == 0 ? Integer.MAX_VALUE : openEvery);
+                insert.setString(7, templateOrderId);
+                insert.setString(8, templateOrderId);
+                insert.executeUpdate();
             }
             cloned += count;
             try (var analyze = connection.createStatement()) {
                 analyze.execute("ANALYZE orders, order_lines, cod_collections");
-            }
-        }
-    }
-
-    /**
-     * The K16 volume (implementation plan 5.3) by one SQL statement: 100,000 clones of the oldest Order placed evenly over
-     * the Dhaka days {@code from} to {@code to}, a collection on four in five (80,000) and a completed request with its
-     * Refund on one in fifty (2,000), each dated at its Order's placement; then {@code ANALYZE}. The connection's read
-     * timeout is lifted for the seeding only.
-     */
-    void seedVolume(LocalDate from, LocalDate to) throws SQLException {
-        int orders = 100_000;
-        long seconds = (ChronoUnit.DAYS.between(from, to) + 1) * 86_400;
-        try (var connection = api.database().connect()) {
-            connection.setNetworkTimeout(Runnable::run, 0);
-            try (var insert = connection.prepareStatement("WITH made AS (" + CLONE_ORDERS
-                    + " RETURNING id, placed_at, original_total), "
-                    + "numbered AS (SELECT made.*, row_number() OVER (ORDER BY placed_at, id) AS n FROM made), "
-                    + "cash AS (INSERT INTO cod_collections (id, order_id, amount, collected_at, order_version, "
-                    + "recorded_at) SELECT gen_random_uuid(), id, original_total, placed_at, 1, placed_at FROM numbered "
-                    + "WHERE n % 5 <> 0), "
-                    + "requests AS (INSERT INTO refund_requests (id, order_id, source, state, requested_amount, "
-                    + "customer_reason, requested_at, order_version, approved_amount, decision_reason, decided_at, "
-                    + "decided_order_version) SELECT gen_random_uuid(), id, 'CUSTOMER', 'COMPLETED', 1.00, 'synthetic', "
-                    + "placed_at, 2, 1.00, 'synthetic', placed_at, 3 FROM numbered WHERE n % 50 = 1 "
-                    + "RETURNING id, order_id, requested_at) "
-                    + "INSERT INTO refunds (id, order_id, refund_request_id, amount, refunded_on, reference, "
-                    + "recorded_at, order_version) SELECT gen_random_uuid(), order_id, id, 1.00, "
-                    + "(requested_at AT TIME ZONE 'Asia/Dhaka')::date, 'SYNTHETIC', requested_at, 4 FROM requests")) {
-                insert.setObject(1, cloned + 1);
-                insert.setObject(2, cloned + orders);
-                insert.setObject(3, midnight(from).toString());
-                insert.setObject(4, cloned + 1);
-                insert.setObject(5, seconds * 1_000_000 / orders + " microseconds");
-                assertThat(insert.executeUpdate()).as("Refunds").isEqualTo(2_000);
-            }
-            cloned += orders;
-            try (var analyze = connection.createStatement()) {
-                analyze.execute("ANALYZE orders, cod_collections, refunds");
             }
         }
     }

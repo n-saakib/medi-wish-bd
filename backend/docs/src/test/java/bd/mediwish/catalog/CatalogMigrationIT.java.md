@@ -4,18 +4,22 @@ Source: [`src/test/java/bd/mediwish/catalog/CatalogMigrationIT.java`](../../../.
 
 ## Purpose
 
-Finds `013-catalog` in the parsed Liquibase master changelog at runtime, applies the preceding changesets to a guarded test schema, and inserts a synthetic existing User and session. After migration it compares the full JSON snapshot of the existing User and every pre-existing session field, so changed credentials, expiry, revocation or other stored values cannot pass as mere row survival. The three catalog tables start empty and a fresh login using the existing credentials still works. The seeded session has no issued access or refresh credential; the row comparison proves preservation, without claiming an authenticated request using a pre-migration token. Direct SQL probes each new Product and change-type `CHECK` constraint against a valid seed Product.
+What the database refuses for the catalog and the rows that point at it, on one migrated run-owned schema without an application. Tags: `integration`, `regression`, `migration`. Each refusal is checked by SQLState and constraint name; every test creates its own rows.
+
+- **Products and images:** kind, Medicine and Equipment fields, price and MRP bounds (no `NaN`), image bounds, type, key owner, one image per position and object key, retired ids; no picture bytes in the database.
+- **Discounts:** one target, kind, value, percent and amount ranges, dates, change type; the column list, `numeric(9,2)`/`numeric(4,2)` money and the partial indexes.
+- **Imports:** the stored columns (no file name or cell value), hash and count bounds, one creating import per file.
+- **Cart and Most Sold:** quantity, position, seen price, one line per Product, merge ids and JSON outcomes, positive units and one rank row per Product.
+- **History blocks deletes:** a Product, Category or Discount that is referenced cannot be deleted.
+
+Upgrades that keep existing catalog rows are in [`ChangelogMigrationIT`](../migration/ChangelogMigrationIT.java.md).
+
+## Running it alone
+
+```powershell
+.\mvnw.cmd -o test-compile failsafe:integration-test@default failsafe:verify@default "-Dit.test=CatalogMigrationIT"
+```
 
 ## Verification
 
-The integration and regression test passed. Raw SQL refuses NaN selling price and MRP, while accepting `9999999.99` as the maximum finite positive control. Appended `013-catalog-finite-money` adds upper bounds; the original positive checks retain lower bounds and their specific refusal diagnostics. Existing User and session snapshots remain unchanged through the occupied-schema migration.
-
-The guarded PostgreSQL 18 gate passed 739 unit tests and all 11 selected catalog integration tests on 2026-10-07 at 10:26:58 Asia/Dhaka, revision `8b6924c` plus Ticket 14 working changes. Offline Maven `verify` selected `CatalogRegressionIT,ConcurrentCatalogIT,CatalogMigrationIT,CatalogQueriesIT`, using disposable test credentials and run-owned schemas. Final full backend and compatibility cumulative gates also passed on2026-10-07; the backend index records final counts and logs.
-
-Evidence: [guarded T6/T7 run](<D:/Web Dev/medi-wish-bd/.scratch/ticket14-verification/t6-t7-confirmed-backend-20261007.log>).
-
-Final cumulative verification on2026-10-07,8b6924c plus frozenWIP: normal verify passed739 units and158executed integration checks (one expected compatibility-only skip) at15:27:47; compatibility verify passed739 units and159integration checks with no skips at15:34:26. Logs: main-checkout `.scratch/ticket14-verification/final-backend-{full,compatibility}-20261007.log`. All136production class/resource payloads match the ordinary browser runtime; the compatibility profile adds optional dependency jars only.
-
-Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened.
-
-Ticket 47 change: the users-row snapshot comparison also subtracts `closed_at` (added by `047-account-closed`, null for every upgraded row), exactly as it subtracts `closure_requested_at`; nothing else in the case changes.
+Ticket 68 (2026-12-23): 6/6 passed on cluster 55433. Also carries the constraint cases of the former product image, catalog import, Discount and account cart migration tests.
