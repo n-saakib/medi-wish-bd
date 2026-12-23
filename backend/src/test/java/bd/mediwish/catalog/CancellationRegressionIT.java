@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Order, status or outbox row; a COD cancellation writes exactly one Order update, one status row and one
  * {@code ORDER_CANCELLED} row and no money row; a widened cutoff never reopens a terminal Order nor reaches past
  * dispatch; accepted evidence and the catalog stay identical; a placement replay after cancellation answers the stored
- * {@code CANCELLED} status (25-deferred, D18). Row g is {@code DispatchRegressionIT.noCutoffValueOpensTheDispatchGate}.
+ * {@code CANCELLED} status (25-deferred, D18). Row g is {@code DispatchGateIT.onlyAnApprovalOfTheCurrentRevisionOpensTheGate}.
  * The class owns its API; every test asserts the default first and restores it in {@code finally}; audit checks are
  * deltas.
  */

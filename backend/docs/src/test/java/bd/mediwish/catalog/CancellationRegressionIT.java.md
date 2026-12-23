@@ -10,4 +10,4 @@ Ticket 38 IT-38-04 a–f (tags `integration`, `regression`). Asserts the default
 - **d** The widest cutoff never allows a customer or staff cancel of an Out or Failed Order.
 - **f** (K19) A placement replay after cancellation answers `200` with the stored `CANCELLED` status and payment method, writing nothing.
 
-Row g is `DispatchRegressionIT.noCutoffValueOpensTheDispatchGate`.
+Row g is `DispatchGateIT.onlyAnApprovalOfTheCurrentRevisionOpensTheGate`.
