@@ -53,7 +53,7 @@ class CiWorkflowPolicyTest {
                     + "|\\.skipIf\\s*\\(\\s*true\\b|\\.runIf\\s*\\(\\s*false\\b|\\bx(?:it|test|describe)\\s*\\("
                     + "|\\b(?:skip|only|todo|fixme)\\s*:\\s*true\\b|\\.fails\\s*[.(]|['\"`]\\s*,\\s*\\{[^{}]*\\bfails\\s*:\\s*true\\b"
                     + "|\\btest(?:\\.describe)?\\.fail(?:\\.only)?\\s*\\(\\s*(?:['\"`]|true\\b|\\))"
-                    + "|\\bretr(?:y|ies)\\s*:\\s*[1-9]");
+                    + "|\\bretr(?:y|ies)\\s*:\\s*(?:\\{[^{}]*\\bcount\\s*:\\s*)?[1-9]");
     /** Holds test source in template literals: there, a match right after the word {@code test} is that text. */
     private static final Path FIXTURE_FILE = ROOT.resolve("frontend/tests/browserDiagnostics.test.ts");
 
