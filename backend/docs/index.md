@@ -527,7 +527,6 @@ The stateless `POST /api/cart/quote` (implementation plan T2/T4) and its tests. 
 | Area | Mirror |
 | --- | --- |
 | Contract, security, sanity, no rows written, statement count and 50-line payload bound | [`PublicCartQuoteIT.java.md`](src/test/java/bd/mediwish/catalog/PublicCartQuoteIT.java.md) |
-| One snapshot across an atomic price and Discount commit C-1 | [`ConcurrentCartQuoteIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentCartQuoteIT.java.md) |
 | Connection-loss proxy made public for Rec-2 (changed) | [`DisconnectableTcpProxy.java.md`](src/test/java/bd/mediwish/health/DisconnectableTcpProxy.java.md) |
 | Strict quote body parser (T2) | [`PublicCartRequests.java.md`](src/main/java/bd/mediwish/catalog/PublicCartRequests.java.md) |
 | Stateless quote service: one snapshot, `CurrentPrices`, batched images (T2) | [`PublicCartService.java.md`](src/main/java/bd/mediwish/catalog/PublicCartService.java.md) |

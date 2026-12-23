@@ -16,7 +16,7 @@ import { apiUrl, tableFingerprints } from './testApi';
 /**
  * Ticket 23 T6 browser regressions (R-1…R-5): no pack conversion, no stock change, no duplicate add, no cart leaking
  * across tabs or sessions, and tampered storage. Their backend halves live in `PublicCartQuoteIT` (S-1),
- * `AccountCartRegressionIT` (S-2, Rec-2) and `ConcurrentCartQuoteIT` (C-1). Written test-first: each test fails on the missing Add button, Product page form or quote
+ * `AccountCartRegressionIT` (S-2, Rec-2) and `ConcurrentAccountCartIT` (C-1). Written test-first: each test fails on the missing Add button, Product page form or quote
  * route (403 from the CSRF filter until T4).
  */
 const t6 = (...extra: string[]) => ({ tag: ['@t23', '@t23-T6', '@regression', ...extra] });
