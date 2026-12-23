@@ -1,14 +1,18 @@
 package bd.mediwish.catalog;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /** Strict parsing of the public search body: normalization, caps, defaults and LIKE escaping, without Spring. */
@@ -22,17 +26,9 @@ class PublicSearchRequestsTest {
         assertThat(PublicSearchRequests.normalize("Napa    Extra\u00a0\u00a0 Plus")).isEqualTo("napa extra plus");
         assertThat(PublicSearchRequests.normalize("NAPA Extra")).isEqualTo("napa extra");
         assertThat(PublicSearchRequests.normalize("\u00a0napa\u00a0")).isEqualTo("napa");
-    }
-
-    /**
-     * Ticket 65 U-B8, negative site (owner batch 2): search text is not a typed numeric field, so Bengali digits are
-     * not mapped; {@code Napa ৫০০} reaches the query as typed and finds no Product named {@code Napa 500}.
-     */
-    @Test
-    void bengaliDigitsInSearchTextAreNotMapped() {
+        // Ticket 65 U-B8: search text is not a typed numeric field, so Bengali digits are not mapped
         assertThat(PublicSearchRequests.normalize("Napa \u09EB\u09E6\u09E6")).isEqualTo("napa \u09EB\u09E6\u09E6");
-        assertThat(PublicSearchRequests.parse(json.readTree("{\"q\":\"Napa \u09EB\u09E6\u09E6\"}")).q())
-                .isEqualTo("napa \u09EB\u09E6\u09E6").isNotEqualTo("napa 500");
+        assertThat(parse("{\"q\":\"Napa \u09EB\u09E6\u09E6\"}").q()).isEqualTo("napa \u09EB\u09E6\u09E6");
     }
 
     @Test
@@ -48,14 +44,7 @@ class PublicSearchRequestsTest {
     }
 
     @Test
-    void controlCharactersAreRejected() {
-        for (String text : new String[]{"na\tpa", "na\npa", "na\u0000pa", "napa\r", "\u001fnapa"}) {
-            assertThatThrownBy(() -> PublicSearchRequests.normalize(text)).isInstanceOf(InvalidCatalogException.class);
-        }
-    }
-
-    @Test
-    void lengthIsCheckedAfterNormalization() {
+    void aSearchTextHas2To100CharactersAfterNormalizationAndNoControls() {
         assertInvalid(() -> PublicSearchRequests.normalize("n"));
         assertThat(PublicSearchRequests.normalize("na")).isEqualTo("na");
         assertThat(PublicSearchRequests.normalize("a".repeat(100))).hasSize(100);
@@ -65,51 +54,51 @@ class PublicSearchRequestsTest {
         assertInvalid(() -> PublicSearchRequests.normalize("     "));
         assertInvalid(() -> PublicSearchRequests.normalize(""));
         assertInvalid(() -> PublicSearchRequests.normalize(" n "));
+        for (String text : new String[]{"na\tpa", "na\npa", "na\u0000pa", "napa\r", "\u001fnapa"}) {
+            assertInvalid(() -> PublicSearchRequests.normalize(text));
+        }
     }
 
-    @Test
-    void bodyMustBeAnObjectWithOnlyKnownKeysAndAStringQuery() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("bodiesOutsideTheContract")
+    void aBodyOutsideTheContractIsRefused(String label, String body) {
+        assertThat(catchThrowableOfType(InvalidCatalogException.class,
+                () -> PublicSearchRequests.parse(body == null ? null : json.readTree(body)))).as(label).isNotNull();
+    }
+
+    static Stream<Arguments> bodiesOutsideTheContract() {
+        var rows = new ArrayList<Arguments>();
         for (String body : new String[]{"\"napa\"", "[]", "5", "null", "{\"q\":\"napa\",\"size\":5}", "{}",
                 "{\"q\":5}", "{\"q\":null}", "{\"q\":[\"napa\"]}"}) {
-            assertThatThrownBy(() -> parse(body)).as(body).isInstanceOf(InvalidCatalogException.class);
+            rows.add(Arguments.of("body " + body, body));
         }
-        assertThatThrownBy(() -> PublicSearchRequests.parse(null)).isInstanceOf(InvalidCatalogException.class);
+        rows.add(Arguments.of("Java null", null));
+        for (String value : new String[]{"\"abc\"", "5", "true", "\"\"", "{}"}) {
+            rows.add(Arguments.of("categoryId " + value, "{\"q\":\"napa\",\"categoryId\":" + value + "}"));
+        }
+        for (String field : new String[]{"price", "sort"}) {
+            for (String value : new String[]{"\"any\"", "\"best_match\"", "\"CHEAP\"", "\"\"", "1", "true"}) {
+                rows.add(Arguments.of(field + " " + value, "{\"q\":\"napa\",\"" + field + "\":" + value + "}"));
+            }
+        }
+        return rows.stream();
     }
 
     @Test
-    void defaultsApplyWhenOptionalFieldsAreAbsentOrNull() {
+    void optionalFieldsAreReadOrDefaultWhenAbsentOrNull() {
         var expected = new PublicSearchRequests.Search("napa", null, PublicSearchRequests.PriceBucket.ANY,
                 PublicSearchRequests.Sort.BEST_MATCH, 0);
         assertThat(parse("{\"q\":\" Napa \"}")).isEqualTo(expected);
         assertThat(parse("{\"q\":\"Napa\",\"categoryId\":null,\"price\":null,\"sort\":null,\"page\":null}"))
                 .isEqualTo(expected);
-    }
-
-    @Test
-    void categoryIdAcceptsEitherCaseAndRejectsOtherValues() {
         assertThat(parse("{\"q\":\"napa\",\"categoryId\":\"" + ID + "\"}").categoryId()).isEqualTo(UUID.fromString(ID));
         assertThat(parse("{\"q\":\"napa\",\"categoryId\":\"" + ID.toUpperCase(Locale.ROOT) + "\"}").categoryId())
                 .isEqualTo(UUID.fromString(ID));
-        for (String value : new String[]{"\"abc\"", "5", "true", "\"\"", "{}"}) {
-            assertThatThrownBy(() -> parse("{\"q\":\"napa\",\"categoryId\":" + value + "}"))
-                    .isInstanceOf(InvalidCatalogException.class);
-        }
-    }
-
-    @Test
-    void priceAndSortAcceptOnlyExactEnumNames() {
         for (var bucket : PublicSearchRequests.PriceBucket.values()) {
             assertThat(parse("{\"q\":\"napa\",\"price\":\"" + bucket.name() + "\"}").price()).isEqualTo(bucket);
         }
         for (var sort : PublicSearchRequests.Sort.values()) {
             assertThat(parse("{\"q\":\"napa\",\"sort\":\"" + sort.name() + "\"}").sort()).isEqualTo(sort);
-        }
-        for (String field : new String[]{"price", "sort"}) {
-            for (String value : new String[]{"\"any\"", "\"best_match\"", "\"CHEAP\"", "\"\"", "1", "true"}) {
-                var error = catchThrowableOfType(InvalidCatalogException.class,
-                        () -> parse("{\"q\":\"napa\",\"" + field + "\":" + value + "}"));
-                assertThat(error).as(field + " " + value).isNotNull();
-            }
         }
     }
 

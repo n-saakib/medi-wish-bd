@@ -11,4 +11,4 @@ The single search-service boundary of ADR-0017 (P15; no interface). `search(Sear
 
 A non-empty page costs 5 statements (count, ids, Products with Categories, images, Discount candidates), independent of the card count (`PublicSearchQueriesIT`). Fetching the Category with the Products avoids a lazy Category load: `Product.fields()` calls `category.id()`, which initializes the proxy because that accessor is not a JavaBean id getter. The service never logs the query.
 
-Verification: `PublicSearchServiceTest` (7 unit tests); real PostgreSQL in the `PublicSearch*IT` classes.
+Verification: `PublicSearchServiceTest`; real PostgreSQL in the `PublicSearch*IT` classes.

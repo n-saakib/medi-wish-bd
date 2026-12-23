@@ -61,44 +61,39 @@ class PublicSearchServiceTest {
     }
 
     @Test
-    void shortQueriesWithoutCategoryPassNullsAndDisabledFlags() {
-        when(calendar.today()).thenReturn(TODAY);
-        var request = new PublicSearchRequests.Search("ab", null, PublicSearchRequests.PriceBucket.ANY,
-                PublicSearchRequests.Sort.BEST_MATCH, 0);
-        when(products.countSearchListed("ab", "ab%", "%ab%", false, false, 0.45, null, null, null, TODAY))
-                .thenReturn(0L);
-
-        service.search(request);
-
-        verify(products).countSearchListed("ab", "ab%", "%ab%", false, false, 0.45, null, null, null, TODAY);
-    }
-
-    @Test
-    void restoresTheIdOrderOfTheRankedQuery() {
-        var listed = products(3);
-        var ids = listed.stream().map(Product::id).toList();
-        stubSearch(3, ids);
-        when(products.findWithCategoryByIdIn(ids)).thenReturn(List.of(listed.get(2), listed.get(0), listed.get(1)));
+    void cardsFollowTheRankedIdsAndSkipMissingAndUnpricedProducts() {
+        var listed = products(4);
+        var ids = new ArrayList<>(listed.stream().map(Product::id).toList());
+        ids.add(1, UUID.randomUUID());
+        stubSearch(5, ids);
+        when(products.findWithCategoryByIdIn(ids))
+                .thenReturn(List.of(listed.get(2), listed.get(0), listed.get(3), listed.get(1)));
         when(images.findMainImages(ids)).thenReturn(List.of());
-        var listedPrices = pricesFor(listed);
-        when(prices.forProducts(listed, TODAY)).thenReturn(listedPrices);
+        var byId = new HashMap<>(pricesFor(listed));
+        byId.remove(listed.get(3).id());
+        when(prices.forProducts(listed, TODAY)).thenReturn(byId);
 
         var page = service.search(search(0));
 
-        assertThat(page.items()).extracting(PublicProductCard::id).containsExactlyElementsOf(ids);
-        assertThat(page.totalItems()).isEqualTo(3);
+        assertThat(page.items()).extracting(PublicProductCard::id)
+                .containsExactly(listed.get(0).id(), listed.get(1).id(), listed.get(2).id());
+        assertThat(page.totalItems()).isEqualTo(5);
         assertThat(page.size()).isEqualTo(SIZE);
     }
 
     @Test
     void noMatchReturnsAnEmptyPageWithoutFurtherQueries() {
         when(calendar.today()).thenReturn(TODAY);
-        when(products.countSearchListed(anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(), anyDouble(),
-                any(), any(), any(), any())).thenReturn(0L);
+        var request = new PublicSearchRequests.Search("ab", null, PublicSearchRequests.PriceBucket.ANY,
+                PublicSearchRequests.Sort.BEST_MATCH, 0);
+        when(products.countSearchListed("ab", "ab%", "%ab%", false, false, 0.45, null, null, null, TODAY))
+                .thenReturn(0L);
 
-        var page = service.search(search(0));
+        var page = service.search(request);
 
         assertThat(page).isEqualTo(new PublicSearchPage(List.of(), 0, SIZE, 0));
+        // a short query without a category passes nulls and both flags off
+        verify(products).countSearchListed("ab", "ab%", "%ab%", false, false, 0.45, null, null, null, TODAY);
         verify(products, never()).searchListedIds(anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(),
                 anyDouble(), any(), any(), any(), any(), anyString(), anyInt(), anyInt());
         verify(products, never()).findWithCategoryByIdIn(any());
@@ -106,44 +101,27 @@ class PublicSearchServiceTest {
     }
 
     @Test
-    void pagePastTheLastMatchKeepsTheTrueTotalWithoutAnIdsQuery() {
+    void aPageAtOrPastTheTotalKeepsTheTotalWithoutAnIdsQuery() {
         when(calendar.today()).thenReturn(TODAY);
         when(products.countSearchListed(anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(), anyDouble(),
-                any(), any(), any(), any())).thenReturn(30L);
+                any(), any(), any(), any())).thenReturn((long) SIZE, 30L);
 
-        var page = service.search(search(2));
+        assertThat(service.search(search(1))).as("page 1 of 24")
+                .isEqualTo(new PublicSearchPage(List.of(), 1, SIZE, SIZE));
+        assertThat(service.search(search(2))).as("page 2 of 30")
+                .isEqualTo(new PublicSearchPage(List.of(), 2, SIZE, 30));
 
-        assertThat(page).isEqualTo(new PublicSearchPage(List.of(), 2, SIZE, 30));
         verify(products, never()).searchListedIds(anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(),
                 anyDouble(), any(), any(), any(), any(), anyString(), anyInt(), anyInt());
         verifyNoInteractions(images, prices);
     }
 
     @Test
-    void missingProductsAndProductsWithoutAPriceAreSkipped() {
-        var listed = products(3);
-        var ids = new ArrayList<>(listed.stream().map(Product::id).toList());
-        UUID vanished = UUID.randomUUID();
-        ids.add(1, vanished);
-        stubSearch(4, ids);
-        when(products.findWithCategoryByIdIn(ids)).thenReturn(listed);
-        when(images.findMainImages(ids)).thenReturn(List.of());
-        var byId = new HashMap<>(pricesFor(listed));
-        byId.remove(listed.get(2).id());
-        when(prices.forProducts(listed, TODAY)).thenReturn(byId);
-
-        var page = service.search(search(0));
-
-        assertThat(page.items()).extracting(PublicProductCard::id)
-                .containsExactly(listed.get(0).id(), listed.get(1).id());
-        assertThat(page.totalItems()).isEqualTo(4);
-    }
-
-    @Test
-    void imagesAndPricesAreEachRequestedOnceForTheWholePage() {
+    void imagesAndPricesAreReadOnceForThePageAndForOneDay() {
         var listed = products(SIZE);
         var ids = listed.stream().map(Product::id).toList();
         stubSearch(SIZE, ids);
+        when(calendar.today()).thenReturn(TODAY, TODAY.plusDays(1));
         when(products.findWithCategoryByIdIn(ids)).thenReturn(listed);
         var main = mock(ProductImage.class);
         UUID imageId = UUID.randomUUID();
@@ -163,45 +141,14 @@ class PublicSearchServiceTest {
         assertThat(page.items().get(3).image()).isEqualTo(new PublicCatalogImage(
                 ProductImageRules.publicPath(imageId, "image/png"), "Front", 3, 2));
         assertThat(page.items().get(0).image()).isNull();
+        verify(calendar, times(1)).today();
         verify(products, times(1)).findWithCategoryByIdIn(ids);
         verify(images, times(1)).findMainImages(ids);
         verify(prices, times(1)).forProducts(listed, TODAY);
         verify(images, times(1)).findMainImages(anyCollection());
         verify(prices, times(1)).forProducts(anyCollection(), any());
-    }
-
-    @Test
-    void cardPricesUseTheSameDayAsTheRankingQueryWhenTheClockMovesOn() {
-        var listed = products(2);
-        var ids = listed.stream().map(Product::id).toList();
-        stubSearch(2, ids);
-        when(calendar.today()).thenReturn(TODAY, TODAY.plusDays(1));
-        when(products.findWithCategoryByIdIn(ids)).thenReturn(listed);
-        when(images.findMainImages(ids)).thenReturn(List.of());
-        var listedPrices = pricesFor(listed);
-        when(prices.forProducts(listed, TODAY)).thenReturn(listedPrices);
-
-        var page = service.search(search(0));
-
-        assertThat(page.items()).extracting(PublicProductCard::id).containsExactlyElementsOf(ids);
-        verify(calendar, times(1)).today();
-        verify(prices).forProducts(listed, TODAY);
         verify(prices, never()).forProducts(anyCollection());
         verify(prices, never()).forProducts(anyCollection(), eq(TODAY.plusDays(1)));
-    }
-
-    @Test
-    void pageExactlyAtTheTotalSkipsTheIdsQuery() {
-        when(calendar.today()).thenReturn(TODAY);
-        when(products.countSearchListed(anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(), anyDouble(),
-                any(), any(), any(), any())).thenReturn((long) SIZE);
-
-        var page = service.search(search(1));
-
-        assertThat(page).isEqualTo(new PublicSearchPage(List.of(), 1, SIZE, SIZE));
-        verify(products, never()).searchListedIds(anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(),
-                anyDouble(), any(), any(), any(), any(), anyString(), anyInt(), anyInt());
-        verifyNoInteractions(images, prices);
     }
 
     private static PublicSearchRequests.Search search(int page) {
