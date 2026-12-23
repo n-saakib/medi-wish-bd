@@ -12,7 +12,7 @@ Ticket 68: the route table. `ROUTES` has one row per mapped route with the lowes
 | --- | --- |
 | `everyMappedRouteHasARow` | a handler method and pattern without a row, or a row without a handler; a handler for every method other than `/error`; a handler that consumes `multipart/form-data` without an `upload` row, or an `upload` row whose handler does not; an actuator endpoint other than `health` and `metrics`; a route with `mobile` in its path; a closure, closed-account or sweep route other than `GET` and `POST /api/user/me/closure` (no route completes or reopens a closure, Ticket 47) |
 | `callersWithoutAnActiveSessionGet401` | a protected route that answers anything but `401 AUTHENTICATION_REQUIRED` with `WWW-Authenticate: Bearer` and no cookie to: no token, a malformed token, a logged-out Moderator's token, a guest access cookie, a live refresh cookie with its CSRF token. Each also with a query the route does not take and the body `[]` |
-| `everyRoleBelowTheMinimumGets403` | a role below the minimum that is not `403 ACCESS_DENIED`, with a valid or invalid request |
+| `everyRoleBelowTheMinimumGets403` | a role below the minimum that is not `403 ACCESS_DENIED`, with a valid or invalid request; a token issued to an Admin who is now a Customer not getting `403` on pricing, import, export or the guest-password-email setting |
 | `theMinimumRoleAndEveryRoleAboveGetIn` | the minimum role or one above it not getting the row's status. Account closure is the exception: the service admits exactly a Customer, and staff get `403` |
 | `publicRoutesNeedNoSessionAndCookieCommandsNeedCsrf` | a public route that rejects a visitor, with or without an invalid token; a cookie command accepted without CSRF; guest placement or its password email accepted without the binding cookie |
 | `otherMethodsAndPathShapesAreNotRoutes` | another method, a trailing slash, an extra segment or a tooling path that reaches a handler (reads `401`, writes `403` without and `401` with CSRF, always `403` under the public images, never `405`); a trailing slash in `SLASH_NOT_FOUND` not being `404` for the allowed roles; an encoded or dotted shape that the firewall lets through |
@@ -20,4 +20,4 @@ Ticket 68: the route table. `ROUTES` has one row per mapped route with the lowes
 
 Every method compares one hash per table (`CatalogTestApi.tableHashes`, no table left out) before and after, so a refusal that writes a row fails. Assertions are soft and named by route and caller.
 
-Route level only. Ownership, assignee and self-review rules, forged or demoted tokens, response field sets, query-string rules, logs and actuator content stay with their feature's tests.
+Route level only. Ownership, assignee and self-review rules, forged tokens, other demoted-token cases, response field sets, query-string rules, logs and actuator content stay with their feature's tests.

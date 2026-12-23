@@ -693,6 +693,8 @@ class CatalogExportIT {
                 .containsExactly("attachment; filename=\"medi-wish-catalog-20200115." + format + "\"");
         assertThat(headers.allValues("Content-Length")).containsExactly(Integer.toString(response.body().length));
         assertThat(headers.allValues("X-Content-Type-Options")).containsExactly("nosniff");
+        assertThat(headers.allValues("Cache-Control")).containsExactly("no-store");
+        assertThat(headers.firstValue("X-Request-ID")).isPresent();
     }
 
     static List<List<String>> parse(String format, byte[] bytes) throws IOException {

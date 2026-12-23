@@ -15,7 +15,7 @@ Catalog export and import in the real browser: the export dialog on `/staff/prod
 | E2E-21-16, `@smoke` | both | A Moderator downloads the template and imports a CSV; prices are not applied and the Moderator is told; list, editor and storefront agree. |
 | E2E-21-18 | Chrome | Problem lines are listed, Import is disabled and nothing is written; the corrected file imports. |
 | E2E-21-23 | Chrome | A double click sends one apply; a lost response is retried with the same import id and imports once. |
-| E2E-21-25 | both | Keyboard at 375 and 1280 px: checking status, result and refusal focus, problem table, no page scroll, 44 px targets. |
+| E2E-21-25 | both | Keyboard at 375 and 1280 px: checking status, result and refusal focus, problem table headers with Import disabled and Remove (its lines are E2E-21-18), no page scroll, 44 px targets. |
 
 ## Data and limits
 

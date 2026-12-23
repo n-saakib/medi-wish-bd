@@ -71,6 +71,10 @@ class ContactChangeIT {
             assertThat(api.login(mobile, user.password()).statusCode()).isEqualTo(200);
             assertError(api.login(user.mobile(), user.password()), 401, "AUTHENTICATION_FAILED");
         }
+        if (change.equals("new email")) {
+            assertThat(api.login(email.toUpperCase(), user.password()).statusCode()).isEqualTo(200);
+            assertError(api.login(user.email(), user.password()), 401, "AUTHENTICATION_FAILED");
+        }
         assertProtectedRows(user, java.util.stream.Stream.of(user.email(), email, user.mobile(), mobile,
                 user.password()).filter(java.util.Objects::nonNull).toList());
     }

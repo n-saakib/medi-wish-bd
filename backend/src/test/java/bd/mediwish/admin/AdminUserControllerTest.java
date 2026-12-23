@@ -34,7 +34,7 @@ class AdminUserControllerTest {
                 "{\"role\":[],\"rolesVersion\":0}",
                 "{\"role\":null,\"rolesVersion\":0}",
                 "{\"role\":\"\",\"rolesVersion\":0}",
-                "{\"role\":\"MODERATOR\"}", "[]", "null"}) {
+                "{\"role\":\"MODERATOR\"}", "{\"rolesVersion\":0}", "[]", "null"}) {
             assertThatThrownBy(() -> controller.changeRole(null, ID, json.readTree(body)))
                     .isInstanceOf(InvalidRequestException.class);
         }
@@ -59,8 +59,10 @@ class AdminUserControllerTest {
         var controller = new AdminUserController(roles);
         controller.search(json.readTree("{}"));
         controller.search(json.readTree("{\"username\":\"  DEMO._  \",\"role\":\"CUSTOMER\",\"page\":1,\"size\":50}"));
+        controller.search(json.readTree("{\"username\":\"" + "a".repeat(50) + "\"}"));
         verify(roles).search(null, null, 0, 20);
         verify(roles).search("demo._", UserRole.CUSTOMER, 1, 50);
+        verify(roles).search("a".repeat(50), null, 0, 20);
     }
 
     @Test
@@ -75,6 +77,9 @@ class AdminUserControllerTest {
         var controller = new AdminUserController(roles);
         for (String id : new String[]{"not-a-uuid", "1-1-1-1-1", ""}) {
             assertThatThrownBy(() -> controller.detail(null, id)).isInstanceOf(InvalidRequestException.class);
+            assertThatThrownBy(() -> controller.changeRole(null, id,
+                    json.readTree("{\"role\":\"MODERATOR\",\"rolesVersion\":0}")))
+                    .isInstanceOf(InvalidRequestException.class);
         }
         verifyNoInteractions(roles);
     }

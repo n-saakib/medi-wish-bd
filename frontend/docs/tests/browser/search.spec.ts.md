@@ -15,13 +15,13 @@ The header search box and the `/search` page against the built Next server, the 
 | E2E-19-19 | both | The search text is in no URL, console line, cookie, other storage entry, history state or API log. |
 | E2E-19-28, 19-16 | both | A signed-in Customer searches without credentials; sign-out forgets the search. |
 | E2E-19-22, 19-24 keyboard | both | Arrow keys, Enter, Escape, Tab, focus rings and keyboard sort. |
-| E2E-19-24, 19-25 layout | both | No sideways scroll, 44 px targets and placement at 375 and 1280 px. |
+| E2E-19-24, 19-25 layout | both | No sideways scroll, 44 px targets and placement; one case at 375 px and one at 1280 px. |
 | E2E-19-20 | Chrome | Markup in a Product name and in a query stays text. |
 
 ## Data and limits
 
 - Queries are random words and never appear in a title. Cases wait out Dhaka midnight.
 - The keyboard and layout cases share 25 Products seeded in `beforeAll`.
-- Time limit 180 s for the results, privacy, layout and seeding steps.
+- Time limit 180 s for the results, privacy and seeding steps.
 - Ranking, typo tolerance, request validation and resource limits are backend tests.
 - Helpers: [`searchSupport.ts`](searchSupport.ts.md), [`catalogSupport.ts`](catalogSupport.ts.md).

@@ -73,7 +73,8 @@ class AddressRulesTest {
         var stored = new SavedAddress(UUID.randomUUID(), UUID.randomUUID(), valid, true, Instant.EPOCH);
         for (int field = 0; field < names.length; field++) {
             int index = field;
-            for (String bad : new String[]{"x\n", "x\u2028", "x\u2029", "x".repeat(lengths[field] + 1)}) {
+            for (String bad : new String[]{"x\n", "x\u2028", "x\u2029", "x\r", "x\t", "x\0", "x\u007f", "x\u0085",
+                    "\tx", "\rx", "\0x", "x".repeat(lengths[field] + 1)}) {
                 String[] values = originals.clone(); values[field] = bad;
                 assertThatThrownBy(() -> AddressRules.validate(new AddressFields(values[0], values[1], values[2], values[3], values[4])))
                         .isInstanceOf(InvalidAddressException.class)

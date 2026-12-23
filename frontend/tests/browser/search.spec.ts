@@ -506,110 +506,105 @@ test.describe('keyboard and layout', () => {
       });
     });
 
-  test('E2E-19-24 E2E-19-25 at 375 and 1280 px there is no sideways scroll, targets are 44 px, and the box, list and grid are placed right',
-    t19('@t19-T7'), async ({ page }) => {
-      test.setTimeout(180_000);
-      const search = searchUi(page);
-      const headings = page.locator('h1');
-      const combobox = async () => {
-        await expect(page.getByRole('search')).toHaveCount(1);
-        await expect(search.input).toHaveAttribute('aria-autocomplete', 'list');
-        await expect(search.input).toHaveAttribute('aria-expanded', 'false');
-        await expect(search.input).toHaveAttribute('aria-controls', /\S/);
-      };
+  for (const viewport of [{ narrow: true, width: 375, height: 812 }, { narrow: false, width: 1280, height: 800 }]) {
+    test(`E2E-19-24 E2E-19-25 at ${viewport.width} px there is no sideways scroll, targets are 44 px, and the box, list and grid are placed right`,
+      t19('@t19-T7'), async ({ page }) => {
+        const search = searchUi(page);
+        const headings = page.locator('h1');
+        const combobox = async () => {
+          await expect(page.getByRole('search')).toHaveCount(1);
+          await expect(search.input).toHaveAttribute('aria-autocomplete', 'list');
+          await expect(search.input).toHaveAttribute('aria-expanded', 'false');
+          await expect(search.input).toHaveAttribute('aria-controls', /\S/);
+        };
 
-      for (const viewport of [{ narrow: true, width: 375, height: 812 }, { narrow: false, width: 1280, height: 800 }]) {
-        await test.step(`${viewport.width}×${viewport.height}`, async () => {
-          await page.setViewportSize({ width: viewport.width, height: viewport.height });
-          await page.goto('/');
-          await page.evaluate(() => sessionStorage.clear());
-          const noScroll = async (state: string) => {
-            const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
-            expect(widths.scroll, `no horizontal page scroll at ${viewport.width} px: ${state}`).toBeLessThanOrEqual(widths.inner);
-          };
-          const inside = async (locator: Locator, name: string) => {
-            const box = await locator.boundingBox();
-            expect(box, `${name} is measurable`).not.toBeNull();
-            expect(box!.x, `${name} starts inside the viewport`).toBeGreaterThanOrEqual(0);
-            expect(box!.x + box!.width, `${name} ends inside the viewport`).toBeLessThanOrEqual(viewport.width);
-          };
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        const noScroll = async (state: string) => {
+          const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+          expect(widths.scroll, `no horizontal page scroll at ${viewport.width} px: ${state}`).toBeLessThanOrEqual(widths.inner);
+        };
+        const inside = async (locator: Locator, name: string) => {
+          const box = await locator.boundingBox();
+          expect(box, `${name} is measurable`).not.toBeNull();
+          expect(box!.x, `${name} starts inside the viewport`).toBeGreaterThanOrEqual(0);
+          expect(box!.x + box!.width, `${name} ends inside the viewport`).toBeLessThanOrEqual(viewport.width);
+        };
 
-          for (const path of ['/', '/categories', '/search']) {
-            await openSearch(page, path);
-            await noScroll(path);
-            if (path !== '/categories') await combobox();
-          }
-          await expect(search.prompt).toBeVisible();
-          await expect(headings).toHaveCount(1);
-          const input = await search.input.boundingBox();
-          expect(input?.width ?? 0, 'search box width').toBeGreaterThanOrEqual(200);
+        for (const path of ['/', '/categories', '/search']) {
+          await openSearch(page, path);
+          await noScroll(path);
+          if (path !== '/categories') await combobox();
+        }
+        await expect(search.prompt).toBeVisible();
+        await expect(headings).toHaveCount(1);
+        const input = await search.input.boundingBox();
+        expect(input?.width ?? 0, 'search box width').toBeGreaterThanOrEqual(200);
 
-          await searchFor(page, w);
-          await expect(search.cards).toHaveCount(24);
-          await noScroll('results');
-          for (const [select, name] of [[search.category, 'category'], [search.price, 'price'], [search.sort, 'sort']] as const) {
-            await expect(select).toBeVisible();
-            await inside(select, name);
-            expect(await select.evaluate((element) => element.tagName)).toBe('SELECT');
-          }
-          await expect(search.status).toHaveCount(1);
-          expect(await search.status.getAttribute('aria-live') ?? 'polite').toBe('polite');
-          await expect(headings).toHaveCount(1);
-          for (const image of await search.main.locator('img').all()) await expect(image).toHaveAttribute('alt', /\S/);
-          const boxes = (await Promise.all((await search.cards.all()).map((card) => card.boundingBox())))
-            .filter((box): box is NonNullable<typeof box> => box !== null);
-          const top = Math.min(...boxes.map((box) => box.y));
-          const columns = new Set(boxes.filter((box) => Math.abs(box.y - top) < 2).map((box) => Math.round(box.x))).size;
-          if (viewport.narrow) expect(columns, 'grid columns').toBe(2);
-          else expect(columns, 'grid columns').toBeGreaterThanOrEqual(4);
-          await expectTallTargets([search.form, search.main]);
+        await searchFor(page, w);
+        await expect(search.cards).toHaveCount(24);
+        await noScroll('results');
+        for (const [select, name] of [[search.category, 'category'], [search.price, 'price'], [search.sort, 'sort']] as const) {
+          await expect(select).toBeVisible();
+          await inside(select, name);
+          expect(await select.evaluate((element) => element.tagName)).toBe('SELECT');
+        }
+        await expect(search.status).toHaveCount(1);
+        expect(await search.status.getAttribute('aria-live') ?? 'polite').toBe('polite');
+        await expect(headings).toHaveCount(1);
+        for (const image of await search.main.locator('img').all()) await expect(image).toHaveAttribute('alt', /\S/);
+        const boxes = (await Promise.all((await search.cards.all()).map((card) => card.boundingBox())))
+          .filter((box): box is NonNullable<typeof box> => box !== null);
+        const top = Math.min(...boxes.map((box) => box.y));
+        const columns = new Set(boxes.filter((box) => Math.abs(box.y - top) < 2).map((box) => Math.round(box.x))).size;
+        if (viewport.narrow) expect(columns, 'grid columns').toBe(2);
+        else expect(columns, 'grid columns').toBeGreaterThanOrEqual(4);
+        await expectTallTargets([search.form, search.main]);
 
-          const empty = word();
-          await searchFor(page, empty);
-          await expect(search.emptyTitle(empty)).toBeVisible();
-          await expect(headings).toHaveCount(1);
-          await expectTallTargets([search.form, search.main]);
+        const empty = word();
+        await searchFor(page, empty);
+        await expect(search.emptyTitle(empty)).toBeVisible();
+        await expect(headings).toHaveCount(1);
+        await expectTallTargets([search.form, search.main]);
 
-          const failing = word();
-          await failSearch(page, 1, failing);
-          await typeQuery(page, failing);
-          await expect(search.alert).toBeVisible();
-          await expect(search.alert).toContainText(copyText(searchCopy.errorTitle));
-          await expect(headings).toHaveCount(1);
-          await expectTallTargets([search.form, search.main]);
+        const failing = word();
+        await failSearch(page, 1, failing);
+        await typeQuery(page, failing);
+        await expect(search.alert).toBeVisible();
+        await expect(search.alert).toContainText(copyText(searchCopy.errorTitle));
+        await expect(headings).toHaveCount(1);
+        await expectTallTargets([search.form, search.main]);
 
-          await typeQuery(page, '');
-          await expect(search.prompt).toBeVisible();
-          await expect(headings).toHaveCount(1);
+        await typeQuery(page, '');
+        await expect(search.prompt).toBeVisible();
+        await expect(headings).toHaveCount(1);
 
-          // The suggestion list exists only off `/search`; there the results are shown instead.
-          await openSearch(page, '/');
-          await searchFor(page, w);
-          await expect(search.list).toBeVisible();
-          await expect(search.input).toHaveAttribute('aria-expanded', 'true');
-          expect(await search.list.getAttribute('id')).toBe(await search.input.getAttribute('aria-controls'));
-          await noScroll('suggestion list');
-          await inside(search.list, 'suggestion list');
-          const form = (await search.form.boundingBox())!;
-          const logo = (await page.getByRole('banner').getByRole('link').first().boundingBox())!;
-          if (viewport.narrow) {
-            expect(form.y, 'the box wraps under the logo row').toBeGreaterThanOrEqual(logo.y + logo.height);
-          } else {
-            expect(form.y < logo.y + logo.height && form.y + form.height > logo.y, 'the box shares the logo row').toBe(true);
-          }
-          await expectTallTargets([search.form, search.list]);
-          for (const option of await search.allOptions.all()) {
-            await expect(option).toHaveAttribute('id', /\S/);
-            expect((await option.boundingBox())?.height ?? 0, 'option height').toBeGreaterThanOrEqual(44);
-          }
+        // The suggestion list exists only off `/search`; there the results are shown instead.
+        await openSearch(page, '/');
+        await searchFor(page, w);
+        await expect(search.list).toBeVisible();
+        await expect(search.input).toHaveAttribute('aria-expanded', 'true');
+        expect(await search.list.getAttribute('id')).toBe(await search.input.getAttribute('aria-controls'));
+        await noScroll('suggestion list');
+        await inside(search.list, 'suggestion list');
+        const form = (await search.form.boundingBox())!;
+        const logo = (await page.getByRole('banner').getByRole('link').first().boundingBox())!;
+        if (viewport.narrow) {
+          expect(form.y, 'the box wraps under the logo row').toBeGreaterThanOrEqual(logo.y + logo.height);
+        } else {
+          expect(form.y < logo.y + logo.height && form.y + form.height > logo.y, 'the box shares the logo row').toBe(true);
+        }
+        await expectTallTargets([search.form, search.list]);
+        for (const option of await search.allOptions.all()) {
+          await expect(option).toHaveAttribute('id', /\S/);
+          expect((await option.boundingBox())?.height ?? 0, 'option height').toBeGreaterThanOrEqual(44);
+        }
 
-          await search.input.press('Escape');
-          await search.submit.click();
-          await expect(page).toHaveURL(`${frontendUrl}/search`);
-          await expect(search.cards).toHaveCount(24);
-        });
-      }
-    });
+        await search.input.press('Escape');
+        await search.submit.click();
+        await expect(page).toHaveURL(`${frontendUrl}/search`);
+        await expect(search.cards).toHaveCount(24);
+      });
+  }
 });
 
 test('E2E-19-20 a Product name and a query with markup are text in suggestions, cards and the heading',

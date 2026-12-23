@@ -183,7 +183,7 @@ class StaffRoleMigrationIT {
         transaction(db, "DELETE FROM user_roles WHERE user_id='" + id + "'",
                 "INSERT INTO user_roles(user_id,role) VALUES ('" + id + "','MODERATOR')");
         assertThatThrownBy(() -> db.update("INSERT INTO user_roles(user_id,role) VALUES (?,'ADMIN')", id))
-                .isInstanceOf(SQLException.class);
+                .isInstanceOf(SQLException.class).hasMessageContaining("pk_user_roles");
         assertThatThrownBy(() -> db.update("UPDATE user_roles SET role='UNKNOWN' WHERE user_id=?", id))
                 .isInstanceOf(SQLException.class).hasMessageContaining("ck_user_roles_role");
         db.update("DELETE FROM users WHERE id=?", id);
@@ -283,6 +283,24 @@ class StaffRoleMigrationIT {
         refused(softly, "an address change without a time",
                 () -> db.update("INSERT INTO saved_address_changes(id, user_id) VALUES (?, ?)", UUID.randomUUID(),
                         first), "23502", "changed_at");
+        refused(softly, "an address inserted without an id", () -> db.update("INSERT INTO saved_addresses(user_id, "
+                + "recipient_name, mobile, address_line, city, created_at, updated_at) VALUES (?, "
+                + "'Synthetic Recipient', '01700000000', 'Synthetic Road', 'Synthetic City', now(), now())", second),
+                "23502", "\"id\"");
+        softly.assertThat(updateAddress(db, first, "label = repeat('x', 40), recipient_name = repeat('x', 100), "
+                + "address_line = repeat('x', 200), city = repeat('x', 60), version = 9223372036854775807"))
+                .as("the longest texts and the highest version").isOne();
+        // One default per User, whatever the labels and versions of the two rows.
+        for (String[] pair : new String[][]{{"'Edited default'", "3", "'Other default'", "7"},
+                {"NULL", "0", "'Other default'", "7"}, {"'Edited default'", "3", "NULL", "0"}}) {
+            softly.assertThat(updateAddress(db, first, "label = " + pair[0] + ", version = " + pair[1])).isOne();
+            refused(softly, "a second default labelled " + pair[2] + " beside one labelled " + pair[0],
+                    () -> db.update("INSERT INTO saved_addresses(user_id, id, label, recipient_name, mobile, "
+                            + "address_line, city, is_default, version, created_at, updated_at) VALUES (?, "
+                            + "gen_random_uuid(), " + pair[2] + ", 'Synthetic Recipient', '01700000000', "
+                            + "'Synthetic Road', 'Synthetic City', TRUE, " + pair[3] + ", now(), now())", first),
+                    "23505", "uq_saved_addresses_default");
+        }
         UUID change = UUID.randomUUID();
         String insertChange = "INSERT INTO saved_address_changes(id, user_id, changed_at) VALUES (?, ?, now())";
         db.update(insertChange, change, first);

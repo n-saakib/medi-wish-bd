@@ -11,7 +11,7 @@ Staff Discounts over real HTTP and PostgreSQL with a movable promotion calendar 
 - counts and history include losing Discounts and distinguish End-now (actor) from a calendar end (no actor); stored rows precede derived events on a tie; equal savings prefer the earlier start, then UUID string order;
 - canceled scheduled Discounts cannot crowd an applied one out of the bounded history;
 - Category moves change current prices and derived history, and a deactivated Category keeps its Discount;
-- the lifecycle writes one audit row per change and nothing else, and logs no names or values;
+- the lifecycle writes one audit row per change and nothing else (the update and end rows hold actor, request id and the changed values), and logs no names or values;
 - one candidate query prices a whole page and derived history adds at most two statements;
 - fifty Discount rows keep a bounded payload with batched names, counts and usernames.
 

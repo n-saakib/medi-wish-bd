@@ -28,8 +28,15 @@ class ProductImageInspectorTest {
         byte[] photo=fixture("jpg",4,3); var tagged=new ByteArrayOutputStream(); tagged.write(photo,0,2);
         byte[] metadata="Exif\u0000\u0000Synthetic".getBytes(StandardCharsets.US_ASCII);
         tagged.write(new byte[]{(byte)0xff,(byte)0xe1,0,(byte)(metadata.length+2)}); tagged.write(metadata); tagged.write(photo,2,photo.length-2);
+        tagged.write("Synthetic trailing payload".getBytes(StandardCharsets.UTF_8));
         var jpeg=new ProductImageInspector().inspect(tagged.toByteArray(),"image/jpeg","front.jpg");
-        assertThat(new String(jpeg.bytes(),StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
+        assertThat(new String(jpeg.bytes(),StandardCharsets.ISO_8859_1)).doesNotContain("Exif","Synthetic trailing payload");
+
+        var colours=new BufferedImage(2,2,BufferedImage.TYPE_INT_ARGB);
+        int[] pixels={0xff4488cc,0x804488cc,0x01ffffff,0x00000000}; colours.setRGB(0,0,2,2,pixels,0,2);
+        var rgba=new ByteArrayOutputStream(); ImageIO.write(colours,"png",rgba);
+        var decoded=ImageIO.read(new ByteArrayInputStream(new ProductImageInspector().inspect(rgba.toByteArray(),"image/png","front.png").bytes()));
+        assertThat(decoded.getRGB(0,0,2,2,null,0,2)).containsExactly(pixels);
     }
     @ParameterizedTest @ValueSource(strings={"png","jpg"})
     void encodingIsDeterministicAcrossProcessesOnTheSameRuntime(String format) throws Exception {

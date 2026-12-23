@@ -111,6 +111,11 @@ class ProductImagesIT {
             var listed = api.send("GET", images.path(product), actor, null);
             assertThat(json(listed)).isEqualTo(json(order));
             assertThat(images.publicImage("GET", url).body()).isEqualTo(publicImage.body());
+            // Pricing and deactivating the Product neither hides its images nor changes them.
+            var admin = api.actor("ADMIN");
+            api.edit(admin, api.price(admin, api.get(admin, product), "45.00", null), Map.of("active", false));
+            assertThat(images.publicImage("GET", url).statusCode()).isEqualTo(200);
+            assertThat(json(api.send("GET", images.path(product), actor, null))).isEqualTo(json(order));
 
             // A replay after an edit and a reorder is judged against the image as it is now.
             assertError(images.upload(actor, product, firstId, png, "image/png", "synthetic.png",

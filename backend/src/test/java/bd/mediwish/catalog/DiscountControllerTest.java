@@ -33,12 +33,15 @@ class DiscountControllerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"extra", "number", "array", "kind", "targetType", "year", "day", "no id", "no targetType",
-            "no targetId", "no kind", "no value", "no startsOn", "update id", "end id", "update extra"})
+            "no targetId", "no kind", "no value", "no startsOn", "update id", "end id", "update extra",
+            "short id", "string version", "spelled percent"})
     void rejectsUnknownKeysAndNonStringValuesBeforeCallingService(String failure) throws Exception {
         var request = switch (failure) {
             case "update id" -> put("/api/staff/discounts/not-a-uuid");
             case "end id" -> post("/api/staff/discounts/not-a-uuid/end");
             case "update extra" -> put("/api/staff/discounts/" + ID);
+            case "short id" -> put("/api/staff/discounts/1-1-1-1-1");
+            case "string version" -> post("/api/staff/discounts/" + ID + "/end");
             default -> post("/api/staff/discounts");
         };
         String body = switch (failure) {
@@ -47,7 +50,9 @@ class DiscountControllerTest {
                 assertThat(create.remove(failure.substring(3))).isNotNull();
                 yield create.toString();
             }
-            case "update id" -> UPDATE;
+            case "update id", "short id" -> UPDATE;
+            case "string version" -> END.replace("7", "\"7\"");
+            case "spelled percent" -> CREATE.replace("\"value\":\"10\"", "\"value\":\"10.0\"");
             case "end id" -> END;
             case "update extra" -> UPDATE.replace("\"version\":7", "\"extra\":true,\"version\":7");
             case "extra" -> CREATE.replace("\"endsOn\":null", "\"extra\":true,\"endsOn\":null");
@@ -66,7 +71,7 @@ class DiscountControllerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "?status=unknown", "?status=ACTIVE&size=0", "?status=ACTIVE&size=51",
-            "?status=ACTIVE&page=-1"})
+            "?status=ACTIVE&page=-1", "?status=active", "?status=ACTIVE&page=abc"})
     void rejectsMissingStatusUnknownStatusAndOutOfRangePageSize(String query) throws Exception {
         mvc.perform(get("/api/staff/discounts" + query)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));

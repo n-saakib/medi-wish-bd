@@ -42,8 +42,6 @@ test('E2E-11-33 a Customer edits the profile, changes the mobile with the passwo
   tag: ['@t11', '@t11-T5', '@smoke'],
 }, async ({ page }) => {
   await awayFromDhakaMidnight(page);
-  // Another User, whose mobile the Customer tries to take.
-  const other = await registerByApi(page.request);
   const customer = syntheticCustomer();
   const fullName = syntheticFullName();
   const typedName = `  ${fullName.replaceAll(' ', '   ')} `;
@@ -88,13 +86,6 @@ test('E2E-11-33 a Customer edits the profile, changes the mobile with the passwo
     await expect(ui.save).toBeDisabled();
   });
 
-  await test.step('E2E-11-47 a future date of birth is refused and nothing is sent', async () => {
-    await ui.dateOfBirth.fill(dhakaDate(1));
-    await ui.save.click();
-    await expectFieldError(ui.dateOfBirth, copy.dateOfBirthInvalid);
-    expect(only(calls, 'PUT')).toEqual([]);
-  });
-
   await test.step('Save changes stores the normalized values and announces "Profile saved."', async () => {
     await ui.fullName.fill(typedName);
     await ui.email.fill(typedEmail);
@@ -131,14 +122,9 @@ test('E2E-11-33 a Customer edits the profile, changes the mobile with the passwo
     });
   });
 
-  await test.step('a new mobile asks for the current password; a taken one is refused and a free one is saved at once', async () => {
-    await ui.mobile.fill(other.mobile);
-    await expect(ui.currentPassword).toBeVisible();
-    await ui.currentPassword.fill(customer.password);
-    await snapshotStorage();
-    await ui.save.click();
-    await expect(page.getByRole('alert').filter({ hasText: copy.duplicateUser })).toBeVisible();
+  await test.step('a new mobile asks for the current password and is saved at once', async () => {
     await ui.mobile.fill(newMobile);
+    await expect(ui.currentPassword).toBeVisible();
     await ui.currentPassword.fill(customer.password);
     await snapshotStorage();
     await ui.save.click();
@@ -147,8 +133,8 @@ test('E2E-11-33 a Customer edits the profile, changes the mobile with the passwo
     await expect(ui.currentPassword).toHaveCount(0);
 
     const puts = only(calls, 'PUT');
-    expect(puts.map(({ status }) => status)).toEqual([200, 409, 200]);
-    const sent = JSON.parse(puts[2].body ?? '{}') as Record<string, unknown>;
+    expect(puts.map(({ status }) => status)).toEqual([200, 200]);
+    const sent = JSON.parse(puts[1].body ?? '{}') as Record<string, unknown>;
     expect(sent).toMatchObject({ mobile: newMobile, currentPassword: customer.password, version: 1 });
     expect(storedProfile(customer.username)).toMatchObject({ mobile: newMobile, profileVersion: 2 });
     await page.reload();
@@ -170,7 +156,7 @@ test('E2E-11-33 a Customer edits the profile, changes the mobile with the passwo
   });
 
   await test.step('E2E-11-46 the values stay out of the log, console, storage, URLs and history', async () => {
-    const tracked = [fullName, typedEmail, savedEmail, dateOfBirth, customer.mobile, newMobile, other.mobile,
+    const tracked = [fullName, typedEmail, savedEmail, dateOfBirth, customer.mobile, newMobile,
       customer.email, customer.password];
     const apiLog = readFileSync(apiLogPath, 'utf8');
     // Response-status events prove the scan read the request log, not an empty file.
@@ -201,7 +187,7 @@ test('E2E-11-41 an invalid date, a missing or wrong password and a taken mobile 
   await openProfile(page, customer);
   const newMobile = syntheticMobile();
 
-  await test.step('E2E-11-37 a date of birth of tomorrow is refused under the field and nothing is sent', async () => {
+  await test.step('E2E-11-37, E2E-11-47 a date of birth of tomorrow is refused under the field and nothing is sent', async () => {
     await ui.dateOfBirth.fill(dhakaDate(1));
     await ui.save.click();
     await expectFieldError(ui.dateOfBirth, copy.dateOfBirthInvalid);

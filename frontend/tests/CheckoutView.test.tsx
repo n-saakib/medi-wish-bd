@@ -207,6 +207,18 @@ describe('guest validation (U-F6)', () => {
     expect(document.activeElement).toBe(mobile);
     expect(count('/api/checkout/guest-binding') + count('/api/checkout/guest-orders')).toBe(0);
   });
+
+  it.each(['recipientName', 'mobile', 'addressLine', 'city'] as const)('marks and focuses a blank %s alone and sends nothing', async (field) => {
+    await mountGuest();
+    fill({ ...typed, [field]: '' });
+    await click(placeButton());
+    const input = requiredElement<HTMLInputElement>(container, `#checkout-${field}`);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe(`checkout-${field}-error`);
+    expect(container.querySelectorAll('[aria-invalid="true"]')).toHaveLength(1);
+    expect(document.activeElement).toBe(input);
+    expect(count('/api/checkout/guest-binding') + count('/api/checkout/guest-orders')).toBe(0);
+  });
 });
 
 describe('checkout states (U-F7)', () => {

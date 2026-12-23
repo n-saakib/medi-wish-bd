@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import java.util.Map;
 import java.util.UUID;
 
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
@@ -142,6 +143,14 @@ class UserProfileIT {
         assertThat(json(api.profileOf(token))).containsEntry("username", user.username());
         assertThat(json(api.addresses(token))).isEqualTo(addressBook);
         assertThat(userRow(courier)).as("the other User's row").isEqualTo(courierRow);
+        // A query that names another User is ignored.
+        String query = "/api/user/me/profile?userId=" + api.userId(courier) + "&username=" + courier.username();
+        var headers = Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json");
+        assertThat(json(api.send("GET", query, headers, null))).containsEntry("username", user.username());
+        var queried = api.send("PUT", query, headers, api.profileEdit(user, 3, "Query Probe", email, "1990-05-01"));
+        assertThat(queried.statusCode()).isEqualTo(200);
+        assertThat(json(queried)).containsEntry("username", user.username()).containsEntry("version", 4);
+        assertThat(userRow(courier)).as("the other User's row after the query").isEqualTo(courierRow);
         var read = api.profileOf(courierToken);
         assertThat(read.statusCode()).isEqualTo(200);
         assertThat(json(read)).containsEntry("username", courier.username()).containsEntry("fullName", courierName);

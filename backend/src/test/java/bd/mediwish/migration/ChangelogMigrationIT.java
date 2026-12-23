@@ -79,7 +79,12 @@ class ChangelogMigrationIT {
                     + "requested_at timestamp with time zone, request_id character varying(64) null",
             "cancellation_request_notes", "id uuid, order_id uuid, note character varying(500), "
                     + "order_version bigint, actor_user_id uuid null, noted_at timestamp with time zone, "
-                    + "request_id character varying(64) null");
+                    + "request_id character varying(64) null",
+            "saved_addresses", "user_id uuid, id uuid, label character varying(40) null, "
+                    + "recipient_name character varying(100), mobile character varying(11), "
+                    + "address_line character varying(200), city character varying(60), is_default boolean, "
+                    + "version bigint, created_at timestamp with time zone, updated_at timestamp with time zone",
+            "saved_address_changes", "id uuid, user_id uuid, changed_at timestamp with time zone");
 
     @Test
     void aFreshInstallAppliesEveryChangeSetOnceInFileOrderAndASecondRunChangesNothing() throws Exception {

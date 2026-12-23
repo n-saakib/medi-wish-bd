@@ -209,6 +209,9 @@ class StaffRoleIT {
         assertThat(records).extracting(item -> item.get("role"))
                 .containsExactly("ADMIN", "MODERATOR", "DELIVERY_PERSON", "CUSTOMER");
         assertThat(records).allSatisfy(item -> assertThat(item.get("superAdmin")).isEqualTo(false));
+        assertThat(items(json(api.adminUsers(owner.token(), Map.of("username", owner.user().username())))))
+                .filteredOn(item -> item.get("username").equals(owner.user().username())).singleElement()
+                .satisfies(item -> assertThat(item).containsEntry("role", "ADMIN").containsEntry("superAdmin", true));
         assertThat(items(json(api.adminUsers(owner.token(), Map.of("username", prefix, "role", "CUSTOMER")))))
                 .extracting(item -> item.get("username")).containsExactly(customer.username());
         assertThat(json(api.adminUser(owner.token(), api.userId(owner.user()))))
@@ -264,7 +267,8 @@ class StaffRoleIT {
         for (var read : List.of(command, api.adminUser(owner.token(), targetId))) {
             var changes = roleChanges(read);
             assertThat(changes).hasSize(20);
-            assertThat(changes.getFirst()).containsEntry("oldRole", "CUSTOMER")
+            assertThat(changes.getFirst()).containsOnlyKeys("occurredAt", "actorUsername", "oldRole", "newRole")
+                    .containsEntry("oldRole", "CUSTOMER")
                     .containsEntry("newRole", "DELIVERY_PERSON")
                     .containsEntry("actorUsername", owner.user().username());
             var times = changes.stream().map(change -> Instant.parse((String) change.get("occurredAt"))).toList();

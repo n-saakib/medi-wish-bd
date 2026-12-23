@@ -163,7 +163,7 @@ test.describe('a listed category of 25 discounted Products', () => {
 
   // Seeded once per worker. products[0] has two images, products[2] one without alt text, products[1] none.
   test.beforeAll(async ({ playwright }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(180_000);
     await waitUntilAwayFromDhakaMidnight();
     http = await playwright.request.newContext({ baseURL: apiUrl });
     admin = await ApiActor.open(http, 'admin');

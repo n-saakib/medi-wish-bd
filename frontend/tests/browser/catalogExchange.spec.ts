@@ -643,7 +643,8 @@ test('E2E-21-25 the Import page works with a keyboard and at 375 and 1280 px',
         await tabTo(page, ui.choose);
         await chooseWithKeyboard(page, `keys-problems-${mark}.csv`, bad.buffer, 'text/csv');
         await expectTiles(page, 1, 0, 5);
-        await expectProblemLines(page, bad.lines);
+        // The problem lines themselves are checked in E2E-21-18.
+        await expect(ui.problems.getByRole('columnheader')).toHaveText(['Row', 'Product', 'Problem']);
         await expect(ui.importButton).toBeDisabled();
         await expectNoPageScroll(page);
         await expectTallTargets(page);

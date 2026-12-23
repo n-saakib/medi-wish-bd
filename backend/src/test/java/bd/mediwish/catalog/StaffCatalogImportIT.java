@@ -258,6 +258,11 @@ class StaffCatalogImportIT {
                     .containsEntry("priceCellsIgnored", 1);
             assertThat(api.get(admin, medicine.get("id"))).isEqualTo(medicine);
             assertThat(api.get(admin, equipment.get("id"))).isEqualTo(equipment);
+            // A row that carries an older version than the stored one.
+            var stale = with(updateRow(medicine, Map.of("name", "R1 stale row")), "version", "0");
+            var previewed = report(imports.preview(moderator, "stale.csv", csv(List.of(stale))));
+            assertThat(previewed.get("problems"))
+                    .isEqualTo(List.of(problem(2, "version", "STALE", "R1 stale row")));
         }
     }
 

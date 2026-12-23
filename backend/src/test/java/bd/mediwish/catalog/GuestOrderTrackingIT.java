@@ -108,6 +108,9 @@ class GuestOrderTrackingIT {
         String bCookie = open(checkout, b.trackingNumber(), b.password());
         assertThat(trackedMatchesStored(tracked(checkout.trackedOrder(bCookie)), b)).isTrue();
         assertThat(tracked(checkout.trackedOrder(aCookie)).get("trackingNumber")).isEqualTo(a.trackingNumber());
+        // The read takes its Order from the access alone, never from the query.
+        assertThat(tracked(api.application().send("GET", GUEST_CURRENT + "?trackingNumber=" + b.trackingNumber(),
+                trackingHeaders(null, aCookie, false), null)).get("trackingNumber")).isEqualTo(a.trackingNumber());
 
         // Display forms: lower case, no hyphens, surrounding spaces.
         String typed = open(checkout, " " + a.trackingNumber().toLowerCase(Locale.ROOT) + " ",

@@ -73,6 +73,7 @@ describe('Discount manager', () => {
       expect(page.querySelector('table')).toBeNull();
       expect(document.activeElement).toBe(tab);
       expect(tab.disabled).toBe(false);
+      expect(requiredElement<HTMLButtonElement>(page, '.catalog-heading button').disabled).toBe(true);
       const categories = requiredElement<HTMLAnchorElement>(page, '.catalog-heading a');
       if (moves) act(() => categories.focus());
       await act(async () => held.resolve(Response.json({ items: totalItems === 21 ? [item] : [],
@@ -84,9 +85,14 @@ describe('Discount manager', () => {
       } else {
         expect(requiredElement<HTMLButtonElement>(page, '.catalog-pager button:last-child').disabled).toBe(true);
         expect(requiredElement<HTMLButtonElement>(page, '.catalog-pager button:first-child').disabled).toBe(false);
+        expect(requiredElement(page, '.catalog-pager span').textContent)
+          .toBe(totalItems === 21 ? 'Showing 21–21 of 21' : 'No discounts on this page.');
       }
       expect(document.activeElement).toBe(moves ? categories : totalItems === 0 ? tab
         : requiredElement(page, '.catalog-pager button:first-child'));
+      // The selected tab on a later page goes back to the first one.
+      await act(async () => tab.click()); await settle();
+      expect(requiredElement(page, '.catalog-pager span').textContent).toBe('Showing 1–1 of 21');
     },
   );
   it('refuses a Moderator before discount reads', async () => {
@@ -548,8 +554,18 @@ describe('Discount commands and recovery', () => {
   });
   it('ignores an older tab response after the user moves to Scheduled', async () => {
     const held = deferred<Response>();
-    const api = replies((path) => path.includes('status=ACTIVE') ? held.promise : baseReply(path));
+    const lists: string[] = [];
+    const api = replies((path) => {
+      if (path.startsWith('/api/staff/discounts?')) lists.push(path);
+      return path.includes('status=ACTIVE') ? held.promise : baseReply(path);
+    });
     const page = await renderWithSession(createElement(DiscountManager), api.session);
+    // Choosing the pending tab again sends nothing, and nothing can be created before its list arrives.
+    const active = requiredElement<HTMLButtonElement>(page, '[data-status="ACTIVE"]');
+    act(() => { active.click(); active.click(); }); await settle();
+    expect(lists).toEqual(['/api/staff/discounts?status=ACTIVE&page=0&size=20']);
+    expect(page.textContent).toContain('Loading discounts');
+    expect(requiredElement<HTMLButtonElement>(page, '.catalog-heading button').disabled).toBe(true);
     act(() => requiredElement<HTMLButtonElement>(page, '[data-status="SCHEDULED"]').click()); await settle();
     await act(async () => held.resolve(Response.json({ items: [], page: 0, size: 20, totalItems: 0, counts: { active: 99, scheduled: 99 } })));
     await settle();

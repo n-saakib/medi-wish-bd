@@ -42,6 +42,8 @@ class ProfileRulesTest {
             assertThat(rules.validate(new ProfileEdit(null, null, mobile, null, 0L, null), TODAY).mobile()).as(mobile)
                     .isEqualTo(mobile.trim());
         }
+        assertThat(rules.validate(new ProfileEdit(null, null, "০১৮০০০০০০০০", null, 0L, null), TODAY).mobile())
+                .isEqualTo("01800000000");
     }
 
     static Stream<Arguments> invalidFields() {
@@ -58,6 +60,10 @@ class ProfileRulesTest {
                 arguments("mobile with a hyphen inside", edit(null, null, "0170-000000", null, 0L), "mobile"),
                 arguments("mobile padded with U+00A0", edit(null, null, "\u00A0" + MOBILE + "\u00A0", null, 0L), "mobile"),
                 arguments("mobile padded with U+FEFF", edit(null, null, "\uFEFF" + MOBILE + "\uFEFF", null, 0L), "mobile"),
+                arguments("10 Bengali digits", edit(null, null, "০১৮০০০০০০০", null, 0L), "mobile"),
+                arguments("12 Bengali digits", edit(null, null, "০১৮০০০০০০০০০", null, 0L), "mobile"),
+                arguments("bell inside a name", edit("A\u0007B", null, MOBILE, null, 0L), "fullName"),
+                arguments("NUL inside a name", edit("A\0B", null, MOBILE, null, 0L), "fullName"),
                 arguments("double-dot email", edit(null, "a..b@example.test", MOBILE, null, 0L), "email"),
                 arguments("birth date before 1900", edit(null, null, MOBILE, LocalDate.of(1899, 12, 31), 0L), "dateOfBirth"),
                 arguments("birth date after today", edit(null, null, MOBILE, TODAY.plusDays(1), 0L), "dateOfBirth"),

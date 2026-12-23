@@ -43,8 +43,12 @@ describe('ProfileForm', () => {
     const view = await renderWithSession(createElement(ProfileForm), session);
     setInputValue(view, '#profile-full-name', 'First Save');
     await submitForm(view);
-    expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').disabled).toBe(true);
-    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').disabled).toBe(true);
+    for (const field of ['full-name', 'mobile', 'email', 'date-of-birth']) {
+      expect(requiredElement<HTMLInputElement>(view, `#profile-${field}`).disabled, field).toBe(true);
+    }
+    const button = requiredElement<HTMLButtonElement>(view, 'button[type="submit"]');
+    expect(button.textContent).toBe('Saving…');
+    expect(button.disabled).toBe(true);
     await submitForm(view);
     expect(calls.filter(({ init }) => init.method === 'PUT')).toHaveLength(1);
     await act(async () => held.resolve(Response.json({ ...profile, fullName: 'First Save', version: 1 })));
@@ -370,15 +374,18 @@ describe('ProfileForm mobile change', () => {
     expect(requiredElement<HTMLInputElement>(view, '#profile-current-password').value).toBe('');
   });
 
-  it('keeps the mobile draft and shows bounded DUPLICATE_USER copy', async () => {
+  it.each([
+    ['DUPLICATE_USER', 409, 'The username, mobile number or email is already in use.'],
+    ['INVALID_REQUEST', 400, 'Check your details and try again.'],
+  ])('keeps the mobile draft and shows bounded %s copy', async (code, status, copy) => {
     const { source: session } = source((_path, init) => init.method === 'PUT'
-      ? Response.json({ code: 'DUPLICATE_USER', message: 'private detail' }, { status: 409 }) : Response.json(profile));
+      ? Response.json({ code, message: 'private detail' }, { status }) : Response.json(profile));
     const view = await renderWithSession(createElement(ProfileForm), session);
     setInputValue(view, '#profile-mobile', newMobile);
     setInputValue(view, '#profile-current-password', 'synthetic-password');
     await submitForm(view); await settle();
     const alert = requiredElement(view, '[role="alert"]');
-    expect(alert.textContent).toBe('The username, mobile number or email is already in use.');
+    expect(alert.textContent).toBe(copy);
     expect(document.activeElement).toBe(alert);
     expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe(newMobile);
     expect(requiredElement<HTMLInputElement>(view, '#profile-current-password').value).toBe('');

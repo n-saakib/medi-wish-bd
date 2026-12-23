@@ -375,7 +375,8 @@ test('E2E-12-01 E2E-12-05 E2E-12-50 a Customer is refused an invalid mobile, the
   });
 
   await test.step('E2E-12-04 the default cannot be cleared, only moved; both versions rise', async () => {
-    // E2E-12-93: the second of the two equal headings opens with its own values.
+    // E2E-12-93: the second of the two equal headings opens with its own values and saves to its own id.
+    const intents = watchCommandIntents(page);
     await thirdCard().getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(ui(page).mobile).toHaveValue(third.mobile);
     await expect(ui(page).address).toHaveValue(third.addressLine);
@@ -383,7 +384,9 @@ test('E2E-12-01 E2E-12-05 E2E-12-50 a Customer is refused an invalid mobile, the
     await expect(ui(page).makeDefault).toBeDisabled();
     await expect(ui(page).dialog.getByText('To change the default, edit another address and tick Default.',
       { exact: true })).toBeVisible();
-    await ui(page).cancel.click();
+    // Nothing changed, so the save is no change to the book; only its target matters here.
+    await save(page, 'PUT');
+    expect(intents()).toEqual([{ method: 'PUT', path: `${addressesPath}/${third.id}`, body: expect.any(String) }]);
     await edit(page, 'New Office');
     await expect(ui(page).makeDefault).not.toBeChecked();
     await expect(ui(page).makeDefault).toBeEnabled();
