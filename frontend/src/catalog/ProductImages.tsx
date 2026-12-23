@@ -27,6 +27,8 @@ export function ProductImages({ productId, productName }: { productId: string; p
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  // Whether the page wants the dialog open: some commands close it while their request is still pending.
+  const showing = useRef(false);
   const dialogErrorRef = useRef<HTMLParagraphElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const replacement = useRef<ImageMetadata | null>(null);
@@ -55,7 +57,7 @@ export function ProductImages({ productId, productName }: { productId: string; p
   }, [client, productId, ready, reload]);
 
   useEffect(() => {
-    if (selected) dialog.current?.showModal();
+    if (selected) { showing.current = true; dialog.current?.showModal(); }
   }, [selected]);
   useEffect(() => { if (dialogError && !busy) dialogErrorRef.current?.focus(); }, [dialogError, busy]);
   useEffect(() => {
@@ -66,6 +68,7 @@ export function ProductImages({ productId, productName }: { productId: string; p
   });
 
   function close() {
+    showing.current = false;
     if (dialog.current?.open) dialog.current.close(); setSelected(null); setConfirmRemove(false); setDialogError(null);
   }
   function open(image: ImageMetadata) {
@@ -195,7 +198,13 @@ export function ProductImages({ productId, productName }: { productId: string; p
     {message && <p ref={status} role="status" tabIndex={-1}>{message}{retry && <button className="btn btn-ghost" disabled={busy}
       onClick={() => void upload(retry)}>{t('retry')}</button>}</p>}
     <dialog ref={dialog} className="profile-dialog image-dialog" aria-labelledby="image-title"
-      onCancel={(event) => { event.preventDefault(); if (!pending.current) { focusNext.current = selected?.id ?? 'upload'; close(); } }}>
+      onCancel={(event) => { event.preventDefault(); if (!pending.current) { focusNext.current = selected?.id ?? 'upload'; close(); } }}
+      onClose={() => {
+        const element = dialog.current;
+        if (!element || element.open || !showing.current) return;
+        // A browser may close a modal without a cancel event; keep it open until the save in flight has answered.
+        if (pending.current) element.showModal(); else { focusNext.current = selected?.id ?? 'upload'; close(); }
+      }}>
       {selected && <div className="stack"><div className="image-card-head"><h2 id="image-title">{t('dialogTitle', { n: selectedIndex + 1 })}</h2>
         <button className="icon-btn" disabled={busy} aria-label={t('close')} onClick={() => { focusNext.current = selected.id; close(); }}>×</button></div>
         <ProductImage image={selected} alt={imageAlt(selected, productName, selectedIndex, t)} className="image-preview" sizes="440px" />
