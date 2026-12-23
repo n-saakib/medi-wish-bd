@@ -106,6 +106,12 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/fakeApi.ts`](../tests/fakeApi.ts) | [`tests/fakeApi.ts.md`](tests/fakeApi.ts.md) — shared API, lock and promise fakes, not a test file |
 | [`tests/browser/catalogSupport.ts`](../tests/browser/catalogSupport.ts) | [`tests/browser/catalogSupport.ts.md`](tests/browser/catalogSupport.ts.md) — shared catalog-spec helpers and contract strings, not a spec |
 | [`tests/browser/journey.spec.ts`](../tests/browser/journey.spec.ts) | [`tests/browser/journey.spec.ts.md`](tests/browser/journey.spec.ts.md) |
+| [`tests/browser/catalogCache.spec.ts`](../tests/browser/catalogCache.spec.ts) | [`tests/browser/catalogCache.spec.ts.md`](tests/browser/catalogCache.spec.ts.md) — How soon a catalog change reaches the cached storefront |
+| [`tests/browser/search.spec.ts`](../tests/browser/search.spec.ts) | [`tests/browser/search.spec.ts.md`](tests/browser/search.spec.ts.md) — Product search, filters, paging, typo help and Bangla terms |
+| [`tests/browser/checkout.spec.ts`](../tests/browser/checkout.spec.ts) | [`tests/browser/checkout.spec.ts.md`](tests/browser/checkout.spec.ts.md) — Checkout for guests and Customers, lost answers, stock and price changes, privacy |
+| [`tests/browser/accountCartRecovery.spec.ts`](../tests/browser/accountCartRecovery.spec.ts) | [`tests/browser/accountCartRecovery.spec.ts.md`](tests/browser/accountCartRecovery.spec.ts.md) — Account cart: failed merge or read, a closing account, blocked storage |
+| [`tests/browser/accountCart.spec.ts`](../tests/browser/accountCart.spec.ts) | [`tests/browser/accountCart.spec.ts.md`](tests/browser/accountCart.spec.ts.md) — Account cart: merge, shared devices, stale answers and layout |
+| [`tests/browser/cart.spec.ts`](../tests/browser/cart.spec.ts) | [`tests/browser/cart.spec.ts.md`](tests/browser/cart.spec.ts.md) — Guest cart: journey, keyboard, tabs, outage and lost answers |
 | [`tests/browser/homeSections.spec.ts`](../tests/browser/homeSections.spec.ts) | [`tests/browser/homeSections.spec.ts.md`](tests/browser/homeSections.spec.ts.md) — Home Offers and Most Sold sections and pages |
 | [`tests/browser/productImages.spec.ts`](../tests/browser/productImages.spec.ts) | [`tests/browser/productImages.spec.ts.md`](tests/browser/productImages.spec.ts.md) — Product image upload, order, replace, remove, and the public image URLs |
 | [`tests/browser/storefront.spec.ts`](../tests/browser/storefront.spec.ts) | [`tests/browser/storefront.spec.ts.md`](tests/browser/storefront.spec.ts.md) — Home, Category and Product pages, their server HTML, search metadata and outages |
@@ -304,12 +310,6 @@ Written test-first on 2026-12-01; Ticket 19 is now implemented. See [coverage an
 | Source | Documentation |
 | --- | --- |
 | [tests/browser/searchSupport.ts](../tests/browser/searchSupport.ts) | [tests/browser/searchSupport.ts.md](tests/browser/searchSupport.ts.md) |
-| [tests/browser/searchApi.spec.ts](../tests/browser/searchApi.spec.ts) | [tests/browser/searchApi.spec.ts.md](tests/browser/searchApi.spec.ts.md) |
-| [tests/browser/searchPages.spec.ts](../tests/browser/searchPages.spec.ts) | [tests/browser/searchPages.spec.ts.md](tests/browser/searchPages.spec.ts.md) |
-| [tests/browser/searchRegression.spec.ts](../tests/browser/searchRegression.spec.ts) | [tests/browser/searchRegression.spec.ts.md](tests/browser/searchRegression.spec.ts.md) |
-| [tests/browser/searchSmoke.spec.ts](../tests/browser/searchSmoke.spec.ts) | [tests/browser/searchSmoke.spec.ts.md](tests/browser/searchSmoke.spec.ts.md) |
-| [tests/browser/searchA11y.spec.ts](../tests/browser/searchA11y.spec.ts) | [tests/browser/searchA11y.spec.ts.md](tests/browser/searchA11y.spec.ts.md) |
-| [tests/browser/searchResources.spec.ts](../tests/browser/searchResources.spec.ts) | [tests/browser/searchResources.spec.ts.md](tests/browser/searchResources.spec.ts.md) |
 
 ## Ticket 19 Product search
 
@@ -490,12 +490,6 @@ Written test-first on 2026-12-04 and passing against the Ticket 20 implementatio
 | Source | Documentation |
 | --- | --- |
 | `tests/browser/catalogCacheSupport.ts` | [tests/browser/catalogCacheSupport.ts](tests/browser/catalogCacheSupport.ts.md) — helpers, counting adapter and cached site, not a spec |
-| `tests/browser/catalogCacheApi.spec.ts` | [tests/browser/catalogCacheApi.spec.ts](tests/browser/catalogCacheApi.spec.ts.md) — E2E-20-01–06 |
-| `tests/browser/catalogCachePages.spec.ts` | [tests/browser/catalogCachePages.spec.ts](tests/browser/catalogCachePages.spec.ts.md) — E2E-20-07–15 |
-| `tests/browser/catalogCacheOutage.spec.ts` | [tests/browser/catalogCacheOutage.spec.ts](tests/browser/catalogCacheOutage.spec.ts.md) — E2E-20-16–18, 28–30 |
-| `tests/browser/catalogCacheRegression.spec.ts` | [tests/browser/catalogCacheRegression.spec.ts](tests/browser/catalogCacheRegression.spec.ts.md) — E2E-20-19–24 |
-| `tests/browser/catalogCacheSmoke.spec.ts` | [tests/browser/catalogCacheSmoke.spec.ts](tests/browser/catalogCacheSmoke.spec.ts.md) — E2E-20-25, 26 |
-| `tests/browser/catalogCacheFreshness.spec.ts` | [tests/browser/catalogCacheFreshness.spec.ts](tests/browser/catalogCacheFreshness.spec.ts.md) — E2E-20-27, 31 |
 
 ## Ticket 23 guest cart acceptance tests
 
@@ -504,12 +498,6 @@ Browser and helper tests for the anonymous guest cart (`POST /api/cart/quote`, t
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/cartSupport.ts` | [tests/browser/cartSupport.ts](tests/browser/cartSupport.ts.md) — quote and account-cart contracts, storage, barriers and page locators, not a spec |
-| `tests/browser/cartPages.spec.ts` | [tests/browser/cartPages.spec.ts](tests/browser/cartPages.spec.ts.md) — E2E-23-01–04, 07–10 |
-| `tests/browser/cartApi.spec.ts` | [tests/browser/cartApi.spec.ts](tests/browser/cartApi.spec.ts.md) — E2E-23-05 quote contract |
-| `tests/browser/cartOutage.spec.ts` | [tests/browser/cartOutage.spec.ts](tests/browser/cartOutage.spec.ts.md) — E2E-23-06 loading, failure and Try again |
-| `tests/browser/cartRegression.spec.ts` | [tests/browser/cartRegression.spec.ts](tests/browser/cartRegression.spec.ts.md) — R-1–R-5 |
-| `tests/browser/cartSmoke.spec.ts` | [tests/browser/cartSmoke.spec.ts](tests/browser/cartSmoke.spec.ts.md) — T7 smoke |
-| `tests/browser/cartA11y.spec.ts` | [tests/browser/cartA11y.spec.ts](tests/browser/cartA11y.spec.ts.md) — T7 accessibility and blocked storage |
 
 ## Ticket 24 account cart acceptance tests
 
@@ -517,12 +505,6 @@ Browser and helper tests for the account cart (`/api/user/me/cart`) and the merg
 
 | Project file | Documentation |
 | --- | --- |
-| `tests/browser/accountCartPages.spec.ts` | [tests/browser/accountCartPages.spec.ts](tests/browser/accountCartPages.spec.ts.md) — E2E-24-01–06, 08 |
-| `tests/browser/accountCartOutage.spec.ts` | [tests/browser/accountCartOutage.spec.ts](tests/browser/accountCartOutage.spec.ts.md) — E2E-24-07 failures, retry and loading |
-| `tests/browser/accountCartApi.spec.ts` | [tests/browser/accountCartApi.spec.ts](tests/browser/accountCartApi.spec.ts.md) — E2E-24-09 contract |
-| `tests/browser/accountCartRegression.spec.ts` | [tests/browser/accountCartRegression.spec.ts](tests/browser/accountCartRegression.spec.ts.md) — R-1–R-3, S-2, Rec-4, E4, E13 |
-| `tests/browser/accountCartSmoke.spec.ts` | [tests/browser/accountCartSmoke.spec.ts](tests/browser/accountCartSmoke.spec.ts.md) — T7 smoke |
-| `tests/browser/accountCartA11y.spec.ts` | [tests/browser/accountCartA11y.spec.ts](tests/browser/accountCartA11y.spec.ts.md) — T7 accessibility and blocked storage |
 | `docs/ticket-24-e2e.md` | [ticket-24-e2e.md](ticket-24-e2e.md) — coverage map, commands, red-run record and open points |
 
 ## Ticket 25 COD checkout acceptance tests
@@ -532,11 +514,6 @@ Browser and helper tests for COD checkout (`/checkout`, the `/cart` Delivery, To
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/checkoutSupport.ts` | [tests/browser/checkoutSupport.ts](tests/browser/checkoutSupport.ts.md) — placement contracts, network control, Order readers and page locators, not a spec |
-| `tests/browser/checkoutPages.spec.ts` | [tests/browser/checkoutPages.spec.ts](tests/browser/checkoutPages.spec.ts.md) — E2E-25-01–07, 13 |
-| `tests/browser/checkoutRecovery.spec.ts` | [tests/browser/checkoutRecovery.spec.ts](tests/browser/checkoutRecovery.spec.ts.md) — E2E-25-08a, 08b, 09 |
-| `tests/browser/checkoutRegression.spec.ts` | [tests/browser/checkoutRegression.spec.ts](tests/browser/checkoutRegression.spec.ts.md) — E2E-25-10 password hygiene |
-| `tests/browser/checkoutSmoke.spec.ts` | [tests/browser/checkoutSmoke.spec.ts](tests/browser/checkoutSmoke.spec.ts.md) — E2E-25-11 smoke |
-| `tests/browser/checkoutA11y.spec.ts` | [tests/browser/checkoutA11y.spec.ts](tests/browser/checkoutA11y.spec.ts.md) — E2E-25-12 accessibility and layout |
 | `docs/ticket-25-e2e.md` | [ticket-25-e2e.md](ticket-25-e2e.md) — coverage map, commands and open points |
 
 ## Ticket 26 order notification acceptance tests
@@ -1366,7 +1343,7 @@ The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports
 | `tests/mostSoldSupport.test.ts` | [tests/mostSoldSupport.test.ts](tests/mostSoldSupport.test.ts.md) — helper checks |
 | `tests/browser/mostSoldSupport.ts` | [tests/browser/mostSoldSupport.ts](tests/browser/mostSoldSupport.ts.md) — helpers, run control, sales desk, page objects, adapter |
 | `tests/storefront.test.ts`, `tests/catalogVersion.test.ts`, `tests/catalogHelpers.test.ts`, `tests/ReportsView.test.tsx`, `tests/StorefrontComponents.test.tsx`, `tests/testApi.test.ts` | Ticket 49 sections of their pages: public projection and fifth cached read, Reports card, rank badge, the two API settings |
-| `tests/browser/testApi.ts`, `storefrontSupport.ts`, `reportsSupport.ts`, `catalogCacheSupport.ts`, `catalogCacheRegression.spec.ts`, `catalogCacheApi.spec.ts`, `catalogCachePages.spec.ts` | Ticket 49 sections of their pages: run settings and outage port, card lists, the Reports "absent" list, the `mostSold` request kind |
+| `tests/browser/testApi.ts`, `storefrontSupport.ts`, `reportsSupport.ts`, `catalogCacheSupport.ts` | Ticket 49 sections of their pages: run settings and outage port, card lists, the Reports "absent" list, the `mostSold` request kind |
 
 ## Ticket 65: Bangla default (test-first tests)
 
@@ -1393,7 +1370,6 @@ Tests written before the implementation. T2 (locale, switch, digits, formatters,
 | `tests/browser/banglaJourney.spec.ts` | [tests/browser/banglaJourney.spec.ts](tests/browser/banglaJourney.spec.ts.md) — E2E-65-04..07 |
 | `tests/browser/banglaSanity.spec.ts` | [tests/browser/banglaSanity.spec.ts](tests/browser/banglaSanity.spec.ts.md) — S-65-01, 02 (`@t65-sanity`) |
 | `tests/browser/banglaJourneySupport.ts` | [tests/browser/banglaJourneySupport.ts](tests/browser/banglaJourneySupport.ts.md) — helpers of the journey, sweep and default specs |
-| `tests/browser/banglaDigits.spec.ts` | [tests/browser/banglaDigits.spec.ts](tests/browser/banglaDigits.spec.ts.md) — E2E-65-08, Bengali digits in typed numeric fields (`@t65-T6`) |
 | `tests/browser/bengaliDigitsSupport.ts` | [tests/browser/bengaliDigitsSupport.ts](tests/browser/bengaliDigitsSupport.ts.md) — helpers `bengaliOf` and `freshMobile` |
 | `tests/browser/banglaRegression.spec.ts` | [tests/browser/banglaRegression.spec.ts](tests/browser/banglaRegression.spec.ts.md) — R-65-02, 03, 04 |
 | `tests/browser/banglaSecurity.spec.ts` | [tests/browser/banglaSecurity.spec.ts](tests/browser/banglaSecurity.spec.ts.md) — SEC-65-01, 03 |

@@ -16,4 +16,4 @@ The store header's search box (Ticket 19, S3 and P23), rendered by [`SiteHeader`
 
 ## Verification
 
-[`HeaderSearch.test.tsx`](../../tests/HeaderSearch.test.tsx.md); browser specs [`searchPages.spec.ts`](../../tests/browser/searchPages.spec.ts.md), [`searchRegression.spec.ts`](../../tests/browser/searchRegression.spec.ts.md) and [`searchA11y.spec.ts`](../../tests/browser/searchA11y.spec.ts.md).
+[`HeaderSearch.test.tsx`](../../tests/HeaderSearch.test.tsx.md); browser spec [`search.spec.ts`](../../tests/browser/search.spec.ts.md).
