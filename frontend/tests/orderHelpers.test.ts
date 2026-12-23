@@ -44,10 +44,11 @@ describe('cancellationRequestSupport', () => {
       expect(shapeDifferences({ ...fixture.deliveredAnswer, extra: 1 }, fixture.deliveredAnswer)).not.toEqual([]);
     });
 
-    it('finds the forbidden request keys at any depth and nothing in plain text', () => {
+    it('finds the forbidden request keys at any depth and refuses text that is not JSON', () => {
       expect(forbiddenRequestKeys).toContain('cancellationRequest');
       expect(requestKeysIn(JSON.stringify({ a: [{ notes: [] }], b: { reason: 'x' } }))).toEqual(['notes', 'reason']);
-      expect(requestKeysIn('not json')).toEqual([]);
+      expect(requestKeysIn('')).toEqual([]);
+      expect(() => requestKeysIn('not json')).toThrow('the answer is not JSON');
     });
   });
 

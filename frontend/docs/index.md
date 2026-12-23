@@ -106,6 +106,11 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/fakeApi.ts`](../tests/fakeApi.ts) | [`tests/fakeApi.ts.md`](tests/fakeApi.ts.md) — shared API, lock and promise fakes, not a test file |
 | [`tests/browser/catalogSupport.ts`](../tests/browser/catalogSupport.ts) | [`tests/browser/catalogSupport.ts.md`](tests/browser/catalogSupport.ts.md) — shared catalog-spec helpers and contract strings, not a spec |
 | [`tests/browser/journey.spec.ts`](../tests/browser/journey.spec.ts) | [`tests/browser/journey.spec.ts.md`](tests/browser/journey.spec.ts.md) |
+| [`tests/browser/refundRecord.spec.ts`](../tests/browser/refundRecord.spec.ts) | [`tests/browser/refundRecord.spec.ts.md`](tests/browser/refundRecord.spec.ts.md) — Recording a Refund, corrections and what each viewer sees |
+| [`tests/browser/refunds.spec.ts`](../tests/browser/refunds.spec.ts) | [`tests/browser/refunds.spec.ts.md`](tests/browser/refunds.spec.ts.md) — Refund requests and their review |
+| [`tests/browser/codCollection.spec.ts`](../tests/browser/codCollection.spec.ts) | [`tests/browser/codCollection.spec.ts.md`](tests/browser/codCollection.spec.ts.md) — Cash collected on delivery and what each viewer sees |
+| [`tests/browser/revision.spec.ts`](../tests/browser/revision.spec.ts) | [`tests/browser/revision.spec.ts.md`](tests/browser/revision.spec.ts.md) — Staff revise a placed Order, and the Customer or guest sees it |
+| [`tests/browser/cancellationRequest.spec.ts`](../tests/browser/cancellationRequest.spec.ts) | [`tests/browser/cancellationRequest.spec.ts.md`](tests/browser/cancellationRequest.spec.ts.md) — A Customer or guest asks to cancel; staff confirm or keep the Order |
 | [`tests/browser/accountClosure.spec.ts`](../tests/browser/accountClosure.spec.ts) | [`tests/browser/accountClosure.spec.ts.md`](tests/browser/accountClosure.spec.ts.md) — Closing an account, its completion and the closure sweep |
 | [`tests/browser/reports.spec.ts`](../tests/browser/reports.spec.ts) | [`tests/browser/reports.spec.ts.md`](tests/browser/reports.spec.ts.md) — Money and Order reports, CSV download and access |
 | [`tests/browser/dashboard.spec.ts`](../tests/browser/dashboard.spec.ts) | [`tests/browser/dashboard.spec.ts.md`](tests/browser/dashboard.spec.ts.md) — Staff dashboard counts, links and access |
@@ -896,11 +901,6 @@ E2E test plan for staff recording the actual cash collected on a Delivered COD O
 | --- | --- |
 | `docs/ticket-42-e2e.md` | [ticket-42-e2e.md](ticket-42-e2e.md) — cases, isolation rules, commands, deviations and verification record (pending) |
 | `tests/browser/codCollectionSupport.ts` | [tests/browser/codCollectionSupport.ts](tests/browser/codCollectionSupport.ts.md) — collection contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/codCollectionApi.spec.ts` | [tests/browser/codCollectionApi.spec.ts](tests/browser/codCollectionApi.spec.ts.md) — API-42-01-03, Chrome only |
-| `tests/browser/codCollectionPages.spec.ts` | [tests/browser/codCollectionPages.spec.ts](tests/browser/codCollectionPages.spec.ts.md) — E2E-42-01-06 |
-| `tests/browser/codCollectionRegression.spec.ts` | [tests/browser/codCollectionRegression.spec.ts](tests/browser/codCollectionRegression.spec.ts.md) — E2E-42-11, 13, 14, 15 |
-| `tests/browser/codCollectionSmoke.spec.ts` | [tests/browser/codCollectionSmoke.spec.ts](tests/browser/codCollectionSmoke.spec.ts.md) — E2E-42-20 smoke |
-| `tests/browser/codCollectionA11y.spec.ts` | [tests/browser/codCollectionA11y.spec.ts](tests/browser/codCollectionA11y.spec.ts.md) — E2E-42-21 accessibility and layout |
 | `tests/codCollection.integration.test.ts` | [Cash collection against the real API](tests/codCollection.integration.test.ts.md) — N-42-01 anonymous `401`, Customer `403`, staff-only record `403`/`200`/replay `409` |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 42: Cash to record tab, `collection=DUE`, `expectPayment` |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 42 unit rows |
@@ -923,18 +923,8 @@ E2E test plan for a Customer or guest asking for a refund on a collected Order a
 | `tests/reportHelpers.test.ts` | [tests/reportHelpers.test.ts](tests/reportHelpers.test.ts.md) — Ticket 69: unit checks of the dashboard and report browser helpers |
 | `tests/browserGuards.test.ts` | [tests/browserGuards.test.ts](tests/browserGuards.test.ts.md) — Ticket 69: unit checks of the locale, route-table and diagnostics guards of the browser specs |
 | `tests/browser/refundSupport.ts` | [tests/browser/refundSupport.ts](tests/browser/refundSupport.ts.md) — refund contract, checks, API clients, fixtures, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/refundsApi.spec.ts` | [tests/browser/refundsApi.spec.ts](tests/browser/refundsApi.spec.ts.md) — API-35-01-03 contract, guest and refusal matrix |
-| `tests/browser/refundsPages.spec.ts` | [tests/browser/refundsPages.spec.ts](tests/browser/refundsPages.spec.ts.md) — E2E-35-01-05, 16 |
-| `tests/browser/refundsRegression.spec.ts` | [tests/browser/refundsRegression.spec.ts](tests/browser/refundsRegression.spec.ts.md) — E2E-35-10-15 |
-| `tests/browser/refundsSmoke.spec.ts` | [tests/browser/refundsSmoke.spec.ts](tests/browser/refundsSmoke.spec.ts.md) — E2E-35-20 smoke |
-| `tests/browser/refundsA11y.spec.ts` | [tests/browser/refundsA11y.spec.ts](tests/browser/refundsA11y.spec.ts.md) — E2E-35-21 accessibility and layout |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 35: `reviewChip` scoped beside the h1 |
 | `docs/ticket-36-e2e.md` | [ticket-36-e2e.md](ticket-36-e2e.md) — in-app browser walk-through record of the manual Refund record (Ticket 36) |
-| `tests/browser/refundRecordApi.spec.ts` | [tests/browser/refundRecordApi.spec.ts](tests/browser/refundRecordApi.spec.ts.md) — API-36-01-03 record contract, guest and refusal matrix |
-| `tests/browser/refundRecordPages.spec.ts` | [tests/browser/refundRecordPages.spec.ts](tests/browser/refundRecordPages.spec.ts.md) — E2E-36-01-03 |
-| `tests/browser/refundRecordRegression.spec.ts` | [tests/browser/refundRecordRegression.spec.ts](tests/browser/refundRecordRegression.spec.ts.md) — E2E-36-04, 10-13 |
-| `tests/browser/refundRecordSmoke.spec.ts` | [tests/browser/refundRecordSmoke.spec.ts](tests/browser/refundRecordSmoke.spec.ts.md) — E2E-36-20 smoke |
-| `tests/browser/refundRecordA11y.spec.ts` | [tests/browser/refundRecordA11y.spec.ts](tests/browser/refundRecordA11y.spec.ts.md) — E2E-36-21 accessibility and layout |
 | `tests/refund.integration.test.ts` | [Refund requests against the real API](tests/refund.integration.test.ts.md) — N-35-01 anonymous `401`, Customer `404`/`403`, account request and approval, guest CSRF, excess request and withdrawal |
 | `src/orders/RefundPanel.tsx` | [Customer refund block and request dialog](src/orders/RefundPanel.tsx.md) — Ticket 35 A6, A9 |
 | `src/staffOrders/RefundSection.tsx` | [Staff Refund section, review and record dialogs](src/staffOrders/RefundSection.tsx.md) — Ticket 35 A3, A7, A9; Ticket 36 A2, A5, A8 |
@@ -1104,11 +1094,6 @@ E2E test plan for coordinating cancellation after dispatch and recording the rea
 | `tests/StaffOrderList.test.tsx`, `tests/DeliveryOrderList.test.tsx`, `tests/CancelOrder.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/CollectionSection.test.tsx` | [StaffOrderList](tests/StaffOrderList.test.tsx.md), [DeliveryOrderList](tests/DeliveryOrderList.test.tsx.md), [CancelOrder](tests/CancelOrder.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [CollectionSection](tests/CollectionSection.test.tsx.md) - U-F3 to U-F5 and widened page-button pins |
 | `tests/browser/cancellationRequestSupport.ts` | [tests/browser/cancellationRequestSupport.ts](tests/browser/cancellationRequestSupport.ts.md) - contract, copy keys, API client, SQL reader, R1 fingerprint, builders, matchers and page objects, not a spec |
 | `tests/fixtures/cancellationRequestContract.json` | [tests/fixtures/cancellationRequestContract.json](tests/fixtures/cancellationRequestContract.json.md) - the C1 examples |
-| `tests/browser/cancellationRequestApi.spec.ts` | [tests/browser/cancellationRequestApi.spec.ts](tests/browser/cancellationRequestApi.spec.ts.md) - API-43-01-03, Chrome only |
-| `tests/browser/cancellationRequestPages.spec.ts` | [tests/browser/cancellationRequestPages.spec.ts](tests/browser/cancellationRequestPages.spec.ts.md) - E2E-43-01-06 |
-| `tests/browser/cancellationRequestRegression.spec.ts` | [tests/browser/cancellationRequestRegression.spec.ts](tests/browser/cancellationRequestRegression.spec.ts.md) - E2E-43-12-14 |
-| `tests/browser/cancellationRequestSmoke.spec.ts` | [tests/browser/cancellationRequestSmoke.spec.ts](tests/browser/cancellationRequestSmoke.spec.ts.md) - E2E-43-20 smoke |
-| `tests/browser/cancellationRequestA11y.spec.ts` | [tests/browser/cancellationRequestA11y.spec.ts](tests/browser/cancellationRequestA11y.spec.ts.md) - E2E-43-21 accessibility and layout |
 | `tests/cancellationRequest.integration.test.ts` | [tests/cancellationRequest.integration.test.ts](tests/cancellationRequest.integration.test.ts.md) - N-43-01 |
 
 ## Ticket 39 revision acceptance tests
@@ -1119,11 +1104,6 @@ E2E test plan for support-agreed Product removals and quantity reductions (`POST
 | --- | --- |
 | `docs/ticket-39-e2e.md` | [ticket-39-e2e.md](ticket-39-e2e.md) - cases, assumptions, expected red and verification |
 | `tests/browser/revisionSupport.ts` | [tests/browser/revisionSupport.ts](tests/browser/revisionSupport.ts.md) - contract, copy keys, fixtures, checks, API client, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/revisionApi.spec.ts` | [tests/browser/revisionApi.spec.ts](tests/browser/revisionApi.spec.ts.md) - API-39-01-03, Chrome only |
-| `tests/browser/revisionPages.spec.ts` | [tests/browser/revisionPages.spec.ts](tests/browser/revisionPages.spec.ts.md) - E2E-39-01-07 |
-| `tests/browser/revisionRegression.spec.ts` | [tests/browser/revisionRegression.spec.ts](tests/browser/revisionRegression.spec.ts.md) - E2E-39-11-15 |
-| `tests/browser/revisionSmoke.spec.ts` | [tests/browser/revisionSmoke.spec.ts](tests/browser/revisionSmoke.spec.ts.md) - E2E-39-20 smoke |
-| `tests/browser/revisionA11y.spec.ts` | [tests/browser/revisionA11y.spec.ts](tests/browser/revisionA11y.spec.ts.md) - E2E-39-21 accessibility and layout |
 | `tests/revision.integration.test.ts` | [tests/revision.integration.test.ts](tests/revision.integration.test.ts.md) - N-39-01 anonymous `401`, Customer `403`, Moderator `200` |
 | `tests/browser/staffOrdersSupport.ts`, `orderHistorySupport.ts`, `dispatchSupport.ts`, `guestTrackingSupport.ts`, `cancellationSupport.ts` | [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [dispatchSupport](tests/browser/dispatchSupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [cancellationSupport](tests/browser/cancellationSupport.ts.md) - revision keys and `quantities` options |
 | `tests/fakeApi.ts`, `tests/fixtures/codCollectionContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [fakeApi](tests/fakeApi.ts.md), [codCollectionContract](tests/fixtures/codCollectionContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) - revision fields |

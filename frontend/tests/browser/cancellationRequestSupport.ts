@@ -368,7 +368,10 @@ export async function openRequestDetail(page: Page, order: { orderId: string; tr
  */
 export const forbiddenRequestKeys = ['cancellationRequest', 'reason', 'notes', 'actor', 'outcome'];
 
-/** The forbidden request keys at any depth of the JSON `text`; `[]` for non-JSON. Pure. */
+/**
+ * The forbidden request keys at any depth of the JSON `text`; `[]` for an empty answer. Any other text that is not JSON
+ * throws, so a scan never passes without looking. Pure.
+ */
 export function requestKeysIn(text: string): string[] {
   const found = new Set<string>();
   const walk = (value: unknown): void => {
@@ -380,7 +383,12 @@ export function requestKeysIn(text: string): string[] {
       }
     }
   };
-  try { walk(JSON.parse(text)); } catch { return []; }
+  if (text !== '') {
+    let answer: unknown;
+    // A fresh message: the parser's own quotes the answer, which may hold private data.
+    try { answer = JSON.parse(text); } catch { throw new Error('requestKeysIn: the answer is not JSON'); }
+    walk(answer);
+  }
   return [...found].sort();
 }
 
