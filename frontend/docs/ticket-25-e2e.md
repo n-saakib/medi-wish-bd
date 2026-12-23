@@ -252,7 +252,7 @@ Not browser cases (the plan's 8.1 and 8.2 own them; the browser run would only r
 | No binding cookie or no CSRF → `403`; every signed-in role allowed on the account route; revoked Bearer → `401`; malformed, oversized, unknown keys (`price`, `deliveryFee`, `zone`, `userId`), quantity and line bounds, other methods; log scan with `OutputCaptureExtension` | IT-8 `CheckoutSecurityIT`, `RouteAccessIT`, U-B2–U-B4, U-B22 |
 | Changeset on an empty schema and as an upgrade; every CHECK and unique index | IT-9 `OrderMigrationIT`; no FK to `saved_addresses` stays proven by the whole-schema E2E-12-83 |
 | R1: replay after 400 days still `200`, same Tracking Number, no `guestPassword`, one Order; deliberate new account purchase → second Order | R-1 `CheckoutIT` |
-| Statement counts for 1 and 50 lines | P-1 `CheckoutPerformanceIT` |
+| Statement counts for 1 and 50 lines | P-1 `StaffOrderPerformanceIT` |
 
 ## Specs
 

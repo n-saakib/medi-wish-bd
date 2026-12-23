@@ -3,6 +3,7 @@ package bd.mediwish.catalog;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
@@ -29,10 +30,12 @@ import static bd.mediwish.catalog.StaffOrderIT.queue;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 34 IT-34-06: whole-request prepared-statement counts (they include the per-request authentication reads). A
- * queue page costs the same for 1 and 20 items, a detail the same for 1 and 50 lines, and a confirm costs its detail
- * plus 4 statements for an account Order with an email (lock, update, audit, outbox) and plus 3 for a guest Order. The V2
- * query plans over 10,000 seeded Orders are printed for the evidence, not asserted; timings are informational.
+ * Whole-request prepared-statement counts (they include the per-request authentication reads); timings belong to
+ * Ticket 59. Ticket 34 IT-34-06: a staff queue page costs the same for 1 and 20 items, a detail the same for 1 and 50
+ * lines, and a confirm costs its detail plus 4 statements for an account Order with an email (lock, update, audit,
+ * outbox) and plus 3 for a guest Order. Ticket 33 P-1: a history page and a detail cost the same for any number of
+ * Orders and lines. Ticket 25 P-1: a placement of 50 lines costs as many statements as one line, guest and account.
+ * The cases are ordered because the staff queue of one item needs a schema with one Order.
  */
 @Tag("integration")
 @Tag("performance")
@@ -109,33 +112,61 @@ class StaffOrderPerformanceIT {
         System.out.printf("Ticket 34 IT-34-06 refused confirm: %d statements%n", stale);
     }
 
-    // V2 (informational): 10,000 Orders, three in four PLACED, ANALYZE, then EXPLAIN ANALYZE of the three tab queries.
+    // Ticket 33 P-1
     @Test
     @Order(2)
-    void theTabQueriesOnASeededTable() throws Exception {
-        api.database().update("INSERT INTO orders (id, tracking_number, status, payment_method, guest_binding_hash, "
-                + "guest_password_verifier, placement_id, request_fingerprint, recipient_name, mobile, address_line, "
-                + "city, items_total, saving_total, delivery_fee, original_total, priced_on, placed_at) "
-                + "SELECT gen_random_uuid(), 'MW-' || lpad((g % 10000)::text, 4, '0') || '-V' || lpad((g / 10000)::text, "
-                + "3, '0'), CASE WHEN g % 4 = 0 THEN 'CONFIRMED' ELSE 'PLACED' END, 'COD', repeat('b', 64), "
-                + "'$argon2id$synthetic', gen_random_uuid(), repeat('a', 64), 'Synthetic', '01700000000', 'Line', 'City', "
-                + "10, 0, 0, 10, current_date, now() - g * interval '1 minute' FROM generate_series(1, 10000) g");
-        api.database().update("ANALYZE orders");
-        api.database().update("ANALYZE order_lines");
-        // As StaffOrderRepository.PAGE since Ticket 37 (review inputs from order_reviews).
-        String page = "SELECT o.id, o.tracking_number, o.placed_at, o.customer_user_id IS NULL, o.status, "
-                + "EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.require_validation), "
-                + "EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'REJECTED'), "
-                + "EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'APPROVED' "
-                + "AND r.contents_revision = o.contents_revision), "
-                + "o.payment_method, o.original_total FROM orders o %s ORDER BY o.placed_at %s, o.id %2$s "
-                + "LIMIT 20 OFFSET 0";
-        for (String sql : List.of(page.formatted("WHERE o.status = 'PLACED'", "ASC"),
-                page.formatted("WHERE o.status = 'CONFIRMED'", "DESC"), page.formatted("", "DESC"),
-                "SELECT count(*) FROM orders o WHERE o.status = 'PLACED'", "SELECT count(*) FROM orders o")) {
-            var plan = api.database().query("EXPLAIN (ANALYZE) " + sql, row -> row.getString(1));
-            System.out.println("Ticket 34 V2 plan: " + String.join(" | ", plan));
+    void aPageAndADetailCostTheSameStatementsWhateverTheirSize() throws Exception {
+        var small = api.actor("CUSTOMER");
+        var large = api.actor("CUSTOMER");
+        String oneLine = place(small, fifty.subList(0, 1));
+        String fiftyLines = place(large, fifty);
+        for (int i = 1; i < 25; i++) place(large, fifty.subList(0, 1));
+        assertThat(items(OrderHistoryIT.page(checkout.history(large, "")), "items")).hasSize(20);
+
+        statements("warm-up", () -> checkout.history(small, ""));
+        long one = statements("list of 1", () -> checkout.history(small, ""));
+        long twentyFive = statements("list of 25 (page 0)", () -> checkout.history(large, ""));
+        long last = statements("list of 25 (page 1)", () -> checkout.history(large, "?page=1"));
+        long past = statements("list past the end", () -> checkout.history(large, "?page=9"));
+        assertThat(twentyFive).as("a page of 20 of 25 costs as a page of 1").isEqualTo(one);
+        assertThat(last).isEqualTo(one);
+        assertThat(past).as("past the end skips the page query").isEqualTo(one - 1);
+
+        long detailOne = statements("detail of 1 line", () -> checkout.detail(small, orderId(oneLine)));
+        long detailFifty = statements("detail of 50 lines", () -> checkout.detail(large, orderId(fiftyLines)));
+        assertThat(items(OrderHistoryIT.detail(checkout.detail(large, orderId(fiftyLines))), "lines")).hasSize(MAX_LINES);
+        assertThat(detailFifty).as("fifty lines cost as one").isEqualTo(detailOne);
+        String unknown = UUID.randomUUID().toString();
+        long missing = statements("detail not found", () -> checkout.detail(small, unknown));
+        // Ticket 38 adds the cutoff read and Ticket 35 the active collection and the latest visible refund request
+        // reads (the customer payment), which a missing Order skips too. Ticket 39 adds no statement to a customer read.
+        assertThat(missing).as("not found skips the lines, cutoff, collection and refund queries")
+                .isEqualTo(detailOne - 4);
+    }
+
+    // Ticket 25 P-1 (V6)
+    @Test
+    @Order(3)
+    void aPlacementOfFiftyLinesCostsAsManyStatementsAsOne() throws Exception {
+        var guest = checkout.guest();
+        var customer = api.actor("CUSTOMER");
+        var softly = new SoftAssertions();
+        for (boolean asGuest : new boolean[]{true, false}) {
+            String mode = asGuest ? "guest" : "account";
+            long[] counts = new long[3];
+            int run = 0;
+            for (var lines : List.of(fifty.subList(0, 1), fifty.subList(0, 1), fifty)) {      // warm-up, one, fifty
+                if (!asGuest) checkout.fillCart(customer, lines);
+                var body = checkout.body(UUID.randomUUID(), lines);
+                counts[run++] = statements(mode + " placement", () -> {
+                    var response = asGuest ? checkout.placeGuest(guest, body) : checkout.placeAccount(customer, body);
+                    placed(response, 201, asGuest);
+                    return response;
+                });
+            }
+            softly.assertThat(counts[2]).as("%s: fifty lines cost the same as one", mode).isEqualTo(counts[1]);
         }
+        softly.assertAll();
     }
 
     private String place(CatalogTestApi.Actor actor, List<Map<String, Object>> lines) throws Exception {
@@ -148,15 +179,12 @@ class StaffOrderPerformanceIT {
         return api.database().single("SELECT id::text FROM orders WHERE tracking_number = ?", String.class, tracking);
     }
 
-    /** Statements prepared while one request is answered; prints the count and time for information. */
+    /** Statements prepared while one request is answered. */
     private long statements(String label, Callable<HttpResponse<String>> request) throws Exception {
         statistics.clear();
-        long started = System.nanoTime();
         var response = request.call();
-        long millis = (System.nanoTime() - started) / 1_000_000;
-        assertThat(response.statusCode()).as(label).isIn(200, 404, 409);
         long count = statistics.getPrepareStatementCount();
-        System.out.printf("Ticket 34 IT-34-06 %s: %d statements, %d ms%n", label, count, millis);
+        assertThat(response.statusCode()).as(label).isIn(200, 201, 404, 409);
         return count;
     }
 }
