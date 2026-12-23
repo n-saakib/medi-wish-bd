@@ -36,6 +36,8 @@ class DiscountRulesTest {
         var ended = discount(TODAY.minusDays(2), TODAY.minusDays(1));
         assertThatThrownBy(() -> DiscountRules.update(ended, DiscountKind.PERCENTAGE, BigDecimal.TEN,
                 ended.startsOn(), null, TODAY)).isInstanceOf(DiscountEndedException.class);
+        assertThatCode(() -> DiscountRules.update(running, DiscountKind.PERCENTAGE, BigDecimal.TEN,
+                running.startsOn(), TODAY, TODAY)).as("running end moved to today").doesNotThrowAnyException();
         // A scheduled Discount's start may move, but not into the past; a new end may not erase history.
         var scheduled = discount(TODAY.plusDays(1), null);
         assertThatThrownBy(() -> DiscountRules.update(scheduled, DiscountKind.PERCENTAGE, BigDecimal.TEN,

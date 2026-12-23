@@ -125,6 +125,12 @@ class DiscountServiceTest {
                 new BigDecimal("101"), today, null, 0), admin)).isInstanceOf(InvalidCatalogException.class);
         assertThatThrownBy(() -> service.end(id, 99, admin)).as("end of an active Discount at an old version")
                 .isInstanceOf(StaleUpdateException.class);
+        var unknown = UUID.randomUUID();
+        assertThatThrownBy(() -> service.update(unknown, new DiscountRequests.DiscountUpdate(DiscountKind.PERCENTAGE,
+                BigDecimal.TEN, today, null, 0), admin)).as("update of an unknown id")
+                .isInstanceOf(CatalogNotFoundException.class);
+        assertThatThrownBy(() -> service.end(unknown, 0, admin)).as("end of an unknown id")
+                .isInstanceOf(CatalogNotFoundException.class);
         verifyNoInteractions(changes, catalogVersion);
         verify(discounts, never()).flush();
     }
