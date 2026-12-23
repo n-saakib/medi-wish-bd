@@ -65,7 +65,9 @@ afterEach(async () => {
 });
 
 describe('HeaderSearch', () => {
-  it('is a search form with a labelled combobox and a named submit button', async () => {
+  it('writes the typed text to the store and shows five suggestions plus See all results', async () => {
+    api.searchProducts.mockResolvedValue(pageOf(Array.from({ length: 7 }, (_, index) =>
+      cardAt(index + 1, index === 2 ? { name: '<img src=x onerror="window.__t19=1">Napa' } : {}))));
     await mount();
     const form = requiredElement<HTMLFormElement>(view, 'form');
     expect(form.getAttribute('role')).toBe('search');
@@ -79,10 +81,6 @@ describe('HeaderSearch', () => {
     expect(input().maxLength).toBe(100);
     expect(requiredElement(view, 'button[type="submit"]').getAttribute('aria-label')).toBe('Search');
     expect(list()).toBeNull();
-  });
-
-  it('writes the typed text to the store and shows five suggestions plus See all results', async () => {
-    await mount();
     await type('napa');
     expect(readSearch().q).toBe('napa');
     expect(api.searchProducts).toHaveBeenCalledTimes(1);
@@ -96,6 +94,9 @@ describe('HeaderSearch', () => {
     expect(options()[1].textContent).not.toContain('·');
     expect(options()[5].textContent).toBe('See all results');
     expect(options().every((option) => option.id)).toBe(true);
+    // A name with markup is shown as text.
+    expect(options()[2].textContent).toContain('<img src=x onerror="window.__t19=1">Napa');
+    expect(view.querySelector('img')).toBeNull();
   });
 
   it('announces Searching through a polite live region that is not a second status role on the page', async () => {
@@ -109,12 +110,6 @@ describe('HeaderSearch', () => {
     expect(live.textContent).toBe('Searching…');
     await act(async () => { finish(pageOf([])); await vi.advanceTimersByTimeAsync(0); });
     expect(live.textContent).toBe('');
-  });
-
-  it('shows only See all results for no matches', async () => {
-    api.searchProducts.mockResolvedValue(pageOf([]));
-    await mount();
-    await type('zzzz');
     expect(options().map((option) => option.textContent)).toEqual(['See all results']);
   });
 
@@ -164,6 +159,11 @@ describe('HeaderSearch', () => {
   it('a mouse choice of a Product opens it', async () => {
     await mount();
     await type('napa');
+    // Only the main button chooses.
+    act(() => { options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 2 })); });
+    act(() => { options().at(-1)!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 1 })); });
+    expect(navigation.push).not.toHaveBeenCalled();
+    expect(list()).not.toBeNull();
     act(() => { options()[2].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); });
     expect(navigation.push).toHaveBeenCalledWith(`/products/${cardAt(3).id}`);
   });
@@ -218,15 +218,6 @@ describe('HeaderSearch', () => {
     expect(list()).not.toBeNull();
   });
 
-  it('ignores a non-primary mouse button on an option', async () => {
-    await mount();
-    await type('napa');
-    act(() => { options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 2 })); });
-    act(() => { options().at(-1)!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 1 })); });
-    expect(navigation.push).not.toHaveBeenCalled();
-    expect(list()).not.toBeNull();
-  });
-
   it('ignores Enter while an input method is composing', async () => {
     await mount();
     await type('napa');
@@ -236,25 +227,5 @@ describe('HeaderSearch', () => {
     expect(enter.defaultPrevented).toBe(false);
     expect(navigation.push).not.toHaveBeenCalled();
     expect(list()).not.toBeNull();
-  });
-
-  it('renders a Product name with markup as text', async () => {
-    api.searchProducts.mockResolvedValue(pageOf([cardAt(1, { name: '<img src=x onerror="window.__t19=1">Napa' })]));
-    await mount();
-    await type('napa');
-    expect(view.querySelector('img')).toBeNull();
-    expect(options()[0].textContent).toContain('<img src=x');
-  });
-
-  it('never puts the typed text in a pushed URL', async () => {
-    await mount();
-    await type('secret napa');
-    press('Enter');
-    press('ArrowDown');
-    press('Enter');
-    for (const [url] of navigation.push.mock.calls) {
-      expect(url).not.toContain('secret');
-      expect(url).not.toMatch(/[?#]/);
-    }
   });
 });

@@ -16,10 +16,8 @@ The filter never logs request bodies and does not buffer any other request.
 
 ## Verification
 
-`AuthRequestBodyLimitFilterTest` covers a body exactly at the limit reaching the controller intact, oversized JSON rejection whatever `Content-Length` declares, and pass-through of other methods, paths and content types.
+`AuthRequestBodyLimitFilterTest` covers a body exactly at the limit reaching the controller intact, oversized JSON rejection whatever `Content-Length` declares, and pass-through of other methods, paths and content types, including a bodyless Bearer command without `Content-Type`.
 
-Profile PUT is included through BEARER_COMMAND_ROUTES and capped at 16 KiB; a bodyless request without Content-Type passes unchanged. ProfileBodyLimitTest checks the exact byte boundary.
-AuthRequestBodyLimitFilterTest verifies exact limits, declared-size variants, pass-through and both administrative command routes.
-CatalogSecurityTest proves 17 KiB rejection on every authorized catalog command and that Moderator pricing stays 403 before buffering.
+Profile PUT is included through BEARER_COMMAND_ROUTES and capped at 16 KiB. `RouteSecurityTest` sends exactly 16 KiB and one byte more to every bounded route through the production chain, and shows that a denied caller on a late-bounded route (Moderator pricing included) keeps its `401` or `403` whatever the body size.
 
-Ticket 24 adds `USER_CART_COMMANDS` (PUT/DELETE `/api/user/me/cart/lines/*`, POST `/merges`, PUT `/seen-prices`) to the first (pre-authentication) route list in `SecurityConfiguration`. `AccountCartSecurityTest` and `AccountCartIT` IT-7 prove that exactly 16 KiB passes and one byte more is 400.
+Ticket 24 adds `USER_CART_COMMANDS` (PUT/DELETE `/api/user/me/cart/lines/*`, POST `/merges`, PUT `/seen-prices`) to the first (pre-authentication) route list in `SecurityConfiguration`. `RouteSecurityTest` and `AccountCartIT` IT-7 prove that exactly 16 KiB passes and one byte more is 400.

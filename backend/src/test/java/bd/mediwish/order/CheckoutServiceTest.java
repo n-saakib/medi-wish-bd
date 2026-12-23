@@ -20,6 +20,8 @@ import bd.mediwish.user.User;
 import bd.mediwish.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -45,6 +47,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -129,33 +132,6 @@ class CheckoutServiceTest {
         verify(orders, never()).insertOrder(any(), anyString());
     }
 
-    // U-B14
-    @Test
-    void anAccountPlacementLocksTheUserBeforeEveryOtherWriteStepCall() {
-        UUID saved = UUID.randomUUID();
-        var request = new CheckoutRequest(placementId, List.of(new Line(a, 2)), saved, null, new BigDecimal("77.25"));
-        var book = new SavedAddress(owner, saved, new AddressFields("Home", "Karim", "01812345678", "Road 1", "Khulna"),
-                true, STORED);
-        when(addresses.findById(any())).thenReturn(Optional.of(book));
-
-        var outcome = checkout.placeForAccount(owner, request);
-
-        assertThat(outcome.replayed()).isFalse();
-        assertThat(outcome.guestPassword()).isNull();
-        var order = inOrder(orders, products, prices, users, carts, addresses);
-        order.verify(orders).findPlacementByAccount(owner, placementId);
-        order.verify(products).findWithCategoryByIdIn(List.of(a));
-        order.verify(users).findByIdForUpdate(owner);
-        order.verify(orders).findPlacementByAccount(owner, placementId);
-        order.verify(carts).lines(owner);
-        order.verify(addresses).findById(argThat(key -> key.userId.equals(owner) && key.id.equals(saved)));
-        order.verify(orders).insertOrder(any(), anyString());
-        var captor = ArgumentCaptor.forClass(OrderRepository.NewOrder.class);
-        verify(orders).insertOrder(captor.capture(), anyString());
-        assertThat(captor.getValue().address()).isEqualTo(book.fields());
-        assertThat(captor.getValue().toString()).doesNotContain("Karim", "01812345678", "Khulna");
-    }
-
     @Test
     void aClosingAccountAChangedCartOrAForeignSavedAddressWritesNothing() {
         ReflectionTestUtils.setField(user, "accountState", AccountState.CLOSURE_REQUESTED);
@@ -229,10 +205,9 @@ class CheckoutServiceTest {
         assertThat(outcome.order().trackingNumber()).isEqualTo(numbers.getAllValues().get(4));
         verify(orders).insertLines(any(), any());
         verify(orders).insertOutbox(any(), any(), any());
-    }
 
-    @Test
-    void fiveTakenTrackingNumbersFailWithoutLinesOrOutbox() {
+        // All five taken: the placement fails and nothing else is written.
+        clearInvocations(orders);
         when(orders.insertOrder(any(), anyString())).thenReturn(0);
         assertThatThrownBy(() -> checkout.placeForGuest(BINDING, manual)).isInstanceOf(IllegalStateException.class);
         verify(orders, times(5)).insertOrder(any(), anyString());
@@ -240,13 +215,32 @@ class CheckoutServiceTest {
         verify(orders, never()).insertOutbox(any(), any(), any());
     }
 
-    // U-B17
-    @Test
-    void anAccountOrderInsertsOrderLinesAndOneOutboxRowThenEmptiesTheCart() {
-        var outcome = checkout.placeForAccount(owner, manual);
+    // U-B14, U-B17: the user is locked before every other step of the write, with a saved or a typed address
+    @ParameterizedTest(name = "saved address: {0}")
+    @ValueSource(booleans = {true, false})
+    void anAccountOrderInsertsOrderLinesAndOneOutboxRowThenEmptiesTheCart(boolean savedAddress) {
+        UUID saved = UUID.randomUUID();
+        var book = new SavedAddress(owner, saved, new AddressFields("Home", "Karim", "01812345678", "Road 1", "Khulna"),
+                true, STORED);
+        when(addresses.findById(any())).thenReturn(Optional.of(book));
+        var request = savedAddress
+                ? new CheckoutRequest(placementId, List.of(new Line(a, 2)), saved, null, new BigDecimal("77.25"))
+                : manual;
 
+        var outcome = checkout.placeForAccount(owner, request);
+
+        assertThat(outcome.replayed()).isFalse();
+        assertThat(outcome.guestPassword()).isNull();
         var captor = ArgumentCaptor.forClass(OrderRepository.NewOrder.class);
-        var order = inOrder(orders, carts);
+        var order = inOrder(orders, products, users, carts, addresses);
+        order.verify(orders).findPlacementByAccount(owner, placementId);
+        order.verify(products).findWithCategoryByIdIn(List.of(a));
+        order.verify(users).findByIdForUpdate(owner);
+        order.verify(orders).findPlacementByAccount(owner, placementId);
+        order.verify(carts).lines(owner);
+        if (savedAddress) {
+            order.verify(addresses).findById(argThat(key -> key.userId.equals(owner) && key.id.equals(saved)));
+        }
         order.verify(orders).insertOrder(captor.capture(), eq(outcome.order().trackingNumber()));
         var row = captor.getValue();
         order.verify(orders).insertLines(eq(row.id()), argThat(lines -> lines.size() == 1
@@ -257,7 +251,9 @@ class CheckoutServiceTest {
         assertThat(row.bindingHash()).isNull();
         assertThat(row.verifier()).isNull();
         assertThat(row.placedAt()).isEqualTo(STORED);
-        assertThat(row.fingerprint()).isEqualTo(PlacementFingerprint.of(Mode.ACCOUNT, manual));
+        assertThat(row.fingerprint()).isEqualTo(PlacementFingerprint.of(Mode.ACCOUNT, request));
+        assertThat(row.address()).isEqualTo(savedAddress ? book.fields() : address);
+        assertThat(row.toString()).doesNotContain("Karim", "01812345678", "Khulna", "Rahim", "01712345678", "Dhaka");
         assertThat(outcome).isEqualTo(PlacementOutcome.created(new PlacementOutcome.OrderSummary(
                 outcome.order().trackingNumber(), "PLACED", "COD", STORED, new BigDecimal("60.00"), new BigDecimal("0.00"),
                 new BigDecimal("17.25"), new BigDecimal("77.25"))));

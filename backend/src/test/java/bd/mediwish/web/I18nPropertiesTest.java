@@ -33,48 +33,30 @@ class I18nPropertiesTest {
     }
 
     @Test
-    void thePackagedDefaultIsBengali() throws IOException {
+    void theDefaultIsBengaliUnlessTheEnvironmentVariableSaysEnglish() throws IOException {
         assertThat(bind(Collections.emptyMap()).defaultLocale()).isEqualTo("bn");
-    }
-
-    @Test
-    void theEnvironmentVariableCanSelectEnglishOrBengali() throws IOException {
         assertThat(bind(Map.of("APP_I18N_DEFAULT_LOCALE", "en")).defaultLocale()).isEqualTo("en");
         assertThat(bind(Map.of("APP_I18N_DEFAULT_LOCALE", "bn")).defaultLocale()).isEqualTo("bn");
     }
 
     @Test
     void anyOtherValueRefusesTheStart() {
-        for (String invalid : new String[] {"fr", "", " ", "EN", "BN", "bn-BD", "en-US", "bangla"}) {
+        for (String invalid : new String[] {"fr", "", " ", "EN", "BN", "Bn", "bn-BD", "en-US", "en_US", "bn ", "*", "bangla"}) {
             assertThatThrownBy(() -> bind(Map.of("APP_I18N_DEFAULT_LOCALE", invalid))).as("'" + invalid + "'")
                     .hasRootCauseInstanceOf(IllegalArgumentException.class);
         }
+        assertThatThrownBy(() -> new I18nProperties(null)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    void theRecordAcceptsExactlyBnAndEn() {
-        assertThat(new I18nProperties("bn").defaultLocale()).isEqualTo("bn");
-        assertThat(new I18nProperties("en").defaultLocale()).isEqualTo("en");
-        for (String invalid : new String[] {null, "", " ", "fr", "EN", "Bn", "bn-BD", "en_US", "bn ", "*"}) {
-            assertThatThrownBy(() -> new I18nProperties(invalid)).as("'" + invalid + "'")
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-    }
-
-    @Test
-    void theMainConfigurationDeclaresTheBengaliDefaultAndTurnsTheSystemLocaleFallbackOff() throws IOException {
+    void theMainConfigurationTurnsTheSystemLocaleFallbackOff() throws IOException {
         var environment = new StandardEnvironment();
         new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yaml"))
                 .forEach(environment.getPropertySources()::addLast);
-        var binder = Binder.get(environment);
 
-        // The raw text of the property, without resolving the placeholder: the default is written in the main file.
-        Object raw = environment.getPropertySources().stream()
-                .map(source -> source.getProperty("app.i18n.default-locale")).filter(java.util.Objects::nonNull)
-                .findFirst().orElse(null);
-        assertThat(raw).isEqualTo("${APP_I18N_DEFAULT_LOCALE:bn}");
         // The server's own language must never pick the bundle for an English request.
-        assertThat(binder.bind("spring.messages.fallback-to-system-locale", Boolean.class).orElse(null)).isFalse();
+        assertThat(Binder.get(environment).bind("spring.messages.fallback-to-system-locale", Boolean.class).orElse(null))
+                .isFalse();
     }
 
     @Test

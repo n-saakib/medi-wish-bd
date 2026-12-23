@@ -739,14 +739,6 @@
     }
   },
   "errors": {
-    "badRequest": {
-      "status": 400,
-      "body": {
-        "code": "INVALID_REQUEST",
-        "message": "The request is invalid.",
-        "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f23"
-      }
-    },
     "unauthenticated": {
       "status": 401,
       "body": {

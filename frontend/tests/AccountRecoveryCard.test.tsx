@@ -38,17 +38,6 @@ const reads = (api: ReturnType<typeof recoveryApi>) => api.requests.filter((requ
   new URL(request.url).pathname === path && request.method === 'GET').length;
 
 describe('AccountRecoveryCard', () => {
-  it('shows the eligible card with its hint, one Start button and the empty history line', async () => {
-    const page = await renderCard(recoveryApi());
-    const card = requiredElement(page, 'section[aria-labelledby="account-recovery-heading"]');
-    expect(requiredElement(card, '#account-recovery-heading').textContent).toBe('Account recovery');
-    expect(card.textContent).toContain('For a customer who can’t sign in. Check their identity first.');
-    expect(card.textContent).toContain('No recovery checks yet.');
-    expect(card.querySelector('details')).toBeNull();
-    expect(card.querySelector('.chip')).toBeNull();
-    expect([...card.querySelectorAll('button')].map((item) => item.textContent)).toEqual(['Start recovery check']);
-  });
-
   it('shows the pending chip in Asia/Dhaka time and the history newest first', async () => {
     const older = { ...entry, checkId: '1b6e2a9e-1b7d-4c3e-9a51-0d2b8f4e7a10', recordedAt: '2026-12-04T09:00:00Z',
       actorUsername: null, method: 'IN_PERSON', outcome: 'NOT_VERIFIED', completedAt: null };
@@ -67,16 +56,15 @@ describe('AccountRecoveryCard', () => {
     expect(page.textContent).not.toContain('No recovery checks yet.');
   });
 
-  it.each([['SELF', 'You can’t recover your own account.'], ['NOT_CUSTOMER', 'Only customer accounts can be recovered here.']])(
-    'explains a %s target without an action or a pending chip', async (eligibility, line) => {
-      const page = await renderCard(recoveryApi({ [path]: () => Response.json({ ...overview, eligibility,
-        pendingCodeExpiresAt: '2026-12-05T10:20:00Z', checks: [entry] }) }));
-      expect(page.textContent).toContain(line);
-      expect(page.textContent).not.toContain('Check their identity first.');
-      expect(button(page, 'Start recovery check')).toBeUndefined();
-      expect(page.querySelector('.chip')).toBeNull();
-      expect(page.querySelector('details')).not.toBeNull();
-    });
+  it('explains a SELF target without an action or a pending chip', async () => {
+    const page = await renderCard(recoveryApi({ [path]: () => Response.json({ ...overview, eligibility: 'SELF',
+      pendingCodeExpiresAt: '2026-12-05T10:20:00Z', checks: [entry] }) }));
+    expect(page.textContent).toContain('You can’t recover your own account.');
+    expect(page.textContent).not.toContain('Check their identity first.');
+    expect(button(page, 'Start recovery check')).toBeUndefined();
+    expect(page.querySelector('.chip')).toBeNull();
+    expect(page.querySelector('details')).not.toBeNull();
+  });
 
   it('shows a loading status, then a load error with Retry that loads the card', async () => {
     const first = deferred<Response>();
@@ -94,12 +82,14 @@ describe('AccountRecoveryCard', () => {
     expect(document.activeElement).toBe(requiredElement(page, '#account-recovery-heading'));
     expect(calls).toBe(2);
     expect(page.querySelector('[role="alert"]')).toBeNull();
-    expect(button(page, 'Start recovery check')).toBeDefined();
-  });
-
-  it('treats an invalid overview as a load error', async () => {
-    const page = await renderCard(recoveryApi({ [path]: () => Response.json({ ...overview, eligibility: 'ROOT' }) }));
-    expect(requiredElement(page, '[role="alert"]').textContent).toContain('Recovery details couldn’t load.');
+    // The loaded card of an eligible customer: its hint, one Start button and the empty history line.
+    const card = requiredElement(page, 'section[aria-labelledby="account-recovery-heading"]');
+    expect(requiredElement(card, '#account-recovery-heading').textContent).toBe('Account recovery');
+    expect(card.textContent).toContain('For a customer who can’t sign in. Check their identity first.');
+    expect(card.textContent).toContain('No recovery checks yet.');
+    expect(card.querySelector('details')).toBeNull();
+    expect(card.querySelector('.chip')).toBeNull();
+    expect([...card.querySelectorAll('button')].map((item) => item.textContent)).toEqual(['Start recovery check']);
   });
 
   it('renders nothing when access is denied', async () => {

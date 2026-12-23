@@ -2,6 +2,4 @@
 
 Source: [`src/test/java/bd/mediwish/report/ReportControllerTest.java`](../../../../../../../src/test/java/bd/mediwish/report/ReportControllerTest.java)
 
-Ticket 50 U-B4, written test-first: exact key order, money strings and `asOf` forms, headers, the whole query passed to the service, and `400` for bad parameters before any summary is read. The controller is now built with a mocked `ReportCalendar` (a deliberate Ticket 50 test edit).
-
-Ticket 51 U-B5: the export route returns the stubbed summary's figures with `generatedAt` from `ReportCalendar.now()` and `dataAsOf` from the summary, and the file headers (type by regex, attachment name, nosniff, `Content-Length` including the BOM, `no-store`, request id); `columns` is refused before the summary or the calendar is read; a summary the writer refuses, called directly on the controller, leaves the response untouched (no content type, disposition or bytes, not committed) and lets the `IllegalStateException` propagate.
+Ticket 50 U-B4 and Ticket 51 U-B5 over a mocked service that parses with the real `ReportPeriod`: exact key order, money strings and `asOf` forms, headers and the whole query passed to the service; a missing, repeated or unknown parameter, a future end and an export with `columns` are `400 INVALID_REQUEST` with no file, no summary read and no generation time; the export returns the summary's figures with `generatedAt` from `ReportCalendar.now()` and `dataAsOf` from the summary, with the file headers; a summary the writer refuses leaves the response untouched. 4 tests.

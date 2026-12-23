@@ -36,8 +36,9 @@ const click = async (target: HTMLElement) => {
 };
 
 describe('StoreSettings (Ticket 32 D13)', () => {
-  it('shows the guest email card with the labelled checkbox, its help and Save disabled until changed', async () => {
-    const { page } = await mount(() => Response.json({ enabled: false }));
+  it('saves the change, announces it and disables Save again', async () => {
+    const held = deferred<Response>();
+    const { page, writes } = await mount(() => Response.json({ enabled: false }), () => held.promise);
     expect(requiredElement(page, 'h1').textContent).toBe('Store settings');
     expect(page.querySelectorAll('section.card')).toHaveLength(2);
     expect([...page.querySelectorAll('section.card h2')].map((heading) => heading.textContent))
@@ -51,15 +52,13 @@ describe('StoreSettings (Ticket 32 D13)', () => {
     expect(page.querySelector('.alert')).toBeNull();
     await click(box);
     expect(save(page).disabled).toBe(false);
+    // Back at the saved value there is nothing to save.
     await click(box);
     expect(save(page).disabled).toBe(true);
-  });
-
-  it('saves the change, announces it and disables Save again', async () => {
-    const held = deferred<Response>();
-    const { page, writes } = await mount(() => Response.json({ enabled: false }), () => held.promise);
-    await click(checkbox(page));
-    await click(save(page));
+    await click(box);
+    // Both presses reach the button before it can render as busy.
+    await act(async () => { save(page).click(); save(page).click(); });
+    await settle();
     expect([save(page).disabled, save(page).getAttribute('aria-busy')]).toEqual([true, 'true']);
     expect(writes()).toHaveLength(1);
     expect(await writes()[0].clone().text()).toBe('{"enabled":true}');
@@ -143,6 +142,8 @@ describe('StoreSettings cancellation cutoff (Ticket 38 U-F2)', () => {
     expect(card.textContent).toContain('After dispatch, cancellation always goes through support.');
     expect(saveCutoff(page).disabled).toBe(true);
     expect(page.querySelector('details')!.open).toBe(false);
+    expect(requiredElement(page, 'details').textContent).toContain('No changes yet.');
+    expect(page.querySelector('details table')).toBeNull();
   });
 
   it('enables Save only for a different choice, sends exactly { cutoff } once and updates the chip and history', async () => {
@@ -155,8 +156,9 @@ describe('StoreSettings cancellation cutoff (Ticket 38 U-F2)', () => {
     await click(radio(page, 'READY_FOR_DELIVERY'));
     expect(saveCutoff(page).disabled).toBe(true);
     await click(radio(page, 'OUT_FOR_DELIVERY'));
-    await click(saveCutoff(page));
-    await click(saveCutoff(page));
+    // Both presses reach the button before it can render as busy.
+    await act(async () => { saveCutoff(page).click(); saveCutoff(page).click(); });
+    await settle();
     expect([saveCutoff(page).disabled, saveCutoff(page).getAttribute('aria-busy')]).toEqual([true, 'true']);
     expect(cutoffWrites(api)).toHaveLength(1);
     expect(await cutoffWrites(api)[0].clone().text()).toBe('{"cutoff":"OUT_FOR_DELIVERY"}');
@@ -199,17 +201,18 @@ describe('StoreSettings cancellation cutoff (Ticket 38 U-F2)', () => {
       ['9 Dec 2026, 2:30 pm', 'Ready for delivery', 'Confirmed', 'owner.admin']]);
   });
 
-  it('says there are no changes yet', async () => {
-    const { page } = await mount(() => Response.json({ enabled: false }));
-    expect(requiredElement(page, 'details').textContent).toContain('No changes yet.');
-    expect(page.querySelector('details table')).toBeNull();
-  });
-
   it('keeps the guest email card working when the cutoff cannot be read, and the other way round', async () => {
-    const { page } = await mount(() => Response.json({ enabled: false }), undefined, () => apiErrorResponse(500, 'INTERNAL_ERROR'));
+    let fail = true;
+    const { page } = await mount(() => Response.json({ enabled: false }), undefined,
+      () => (fail ? apiErrorResponse(500, 'INTERNAL_ERROR') : Response.json({ cutoff: 'CONFIRMED', changes: [] })));
     expect(page.querySelectorAll('section.card')).toHaveLength(1);
     expect(requiredElement(page, '[role="alert"]').textContent).toBe("We couldn't load the settings. Try again.");
     expect(checkbox(page).checked).toBe(false);
+    fail = false;
+    await click([...page.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === 'Try again')!);
+    expect(radio(page, 'CONFIRMED').checked).toBe(true);
+    expect(requiredElement(cutoffCard(page), '.card-head .chip').textContent).toBe('Current: Confirmed');
+    expect(page.querySelector('[role="alert"]')).toBeNull();
     await unmountAll();
     const other = await mount(() => apiErrorResponse(500, 'INTERNAL_ERROR'));
     expect(other.page.querySelectorAll('section.card')).toHaveLength(1);

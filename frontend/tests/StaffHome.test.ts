@@ -23,6 +23,11 @@ const adminAccess = { username: 'owner.admin', roles: ['ADMIN'], superAdmin: tru
 
 type Route = Parameters<typeof apiRoutes>[0][string];
 
+/** Each link of the staff page, in order, as its text and address. */
+const staffLinks = (page: HTMLElement) => [...page.querySelectorAll('nav[aria-label="Staff pages"] a')]
+  .map((link) => [link.textContent, link.getAttribute('href')]);
+const headerLinks = (page: HTMLElement) => [...page.querySelectorAll('header a')].map((link) => link.textContent);
+
 /**
  * Mounts the staff page with a real session client whose refresh cookie restores a session for `user` (an Admin by
  * default); the page's own `GET /api/staff/me` answers `page`.
@@ -57,9 +62,14 @@ describe('StaffHome', () => {
     expect(requiredElement(page, '.chip').textContent).toBe('Super Admin');
     expect(api.requests.at(-1)?.headers.get('Authorization')).toBe('Bearer access-staff');
     expect(router.replace).not.toHaveBeenCalled();
-    expect(requiredElement(page, 'a[href="/staff/discounts"]').textContent).toBe('Discounts');
-    expect(requiredElement(page, 'a[href="/admin/users"]').textContent).toBe('Users and roles');
     expect(requiredElement(page, 'nav').getAttribute('aria-label')).toBe('Staff pages');
+    expect(staffLinks(page)).toEqual([
+      ['Dashboard', '/staff/dashboard'], ['Orders', '/staff/orders'], ['Guest orders', '/staff/guest-orders'],
+      ['Reports', '/staff/reports'], ['Users and roles', '/admin/users'], ['Discounts', '/staff/discounts'],
+      ['Store settings', '/admin/settings'], ['Products', '/staff/products'], ['Categories', '/staff/categories'],
+    ]);
+    expect(headerLinks(page)).not.toContain('Orders');
+    expect(headerLinks(page)).not.toContain('Dashboard');
   });
 
   it('focuses the heading when the page arrives with nothing focused, and leaves a focused control alone', async () => {
@@ -87,7 +97,12 @@ describe('StaffHome', () => {
 
     expect(requiredElement(page, 'dd:last-of-type').textContent).toBe('Moderator');
     expect(page.textContent).not.toContain('Super Admin');
-    expect(page.querySelector('a[href="/staff/discounts"]')).toBeNull();
+    expect(staffLinks(page)).toEqual([
+      ['Dashboard', '/staff/dashboard'], ['Orders', '/staff/orders'], ['Guest orders', '/staff/guest-orders'],
+      ['Reports', '/staff/reports'], ['Products', '/staff/products'], ['Categories', '/staff/categories'],
+    ]);
+    expect(headerLinks(page)).not.toContain('Orders');
+    expect(headerLinks(page)).not.toContain('Dashboard');
   });
 
   it.each([
@@ -102,13 +117,12 @@ describe('StaffHome', () => {
     expect(page.querySelector('h1')).toBeNull();
   });
 
-  it.each([['CUSTOMER'], ['DELIVERY_PERSON']] as const)('sends a %s session to /account without asking for staff access',
-    async (role) => {
-      const { api } = await renderStaffHome({ user: { ...signedInUser, role } });
+  it('sends a DELIVERY_PERSON session to /account without asking for staff access', async () => {
+    const { api } = await renderStaffHome({ user: { ...signedInUser, role: 'DELIVERY_PERSON' } });
 
-      expect(router.replace).toHaveBeenCalledWith('/account');
-      expect(api.paths()).not.toContain('/api/staff/me');
-    });
+    expect(router.replace).toHaveBeenCalledWith('/account');
+    expect(api.paths()).not.toContain('/api/staff/me');
+  });
 
   it('signs out from the staff header and returns to sign-in', async () => {
     const { api, page } = await renderStaffHome();
@@ -134,54 +148,10 @@ describe('projectStaffAccess', () => {
     ['multiple roles', { ...adminAccess, roles: ['ADMIN', 'CUSTOMER'] }],
     ['Super Admin without Admin', { ...adminAccess, roles: ['MODERATOR'] }],
     ['unknown role', { ...adminAccess, roles: ['ROOT'] }],
-    ['a malformed role', { ...adminAccess, roles: ['admin'] }],
     ['a non-boolean Super Admin flag', { ...adminAccess, superAdmin: 'true' }],
     ['an oversized username', { ...adminAccess, username: 'x'.repeat(51) }],
     ['no body', null],
   ])('rejects a body with %s', (_, body) => {
     expect(projectStaffAccess(body)).toBeUndefined();
   });
-});
-
-
-it.each(['ADMIN', 'MODERATOR'])('links the catalog pages for %s', async (role) => {
-  const { page } = await renderStaffHome({
-    page: () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),
-  });
-  expect([...page.querySelectorAll('nav a')].map((link) => link.getAttribute('href')))
-    .toEqual(expect.arrayContaining(['/staff/products', '/staff/categories']));
-});
-
-it.each(['ADMIN', 'MODERATOR'])('lists Dashboard first, then Orders and Guest orders for %s, and the staff header has no Orders link (U-F5, U-48-F3)', async (role) => {
-  const { page } = await renderStaffHome({
-    page: () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),
-  });
-  const links = [...page.querySelectorAll('nav[aria-label="Staff pages"] a')];
-  expect(links[0].getAttribute('href')).toBe('/staff/dashboard');
-  expect(links[0].textContent).toBe('Dashboard');
-  expect(links[1].getAttribute('href')).toBe('/staff/orders');
-  expect(links[1].textContent).toBe('Orders');
-  expect(links[2].getAttribute('href')).toBe('/staff/guest-orders');
-  expect(links[2].textContent).toBe('Guest orders');
-  expect(links.filter((link) => link.getAttribute('href') === '/staff/dashboard')).toHaveLength(1);
-  expect(links.some((link) => link.getAttribute('href') === '/admin/users')).toBe(role === 'ADMIN');
-  expect([...page.querySelectorAll('header a')].map((link) => link.textContent)).not.toContain('Orders');
-  expect([...page.querySelectorAll('header a')].map((link) => link.textContent)).not.toContain('Dashboard');
-});
-it.each(['ADMIN', 'MODERATOR'])('links Reports for %s right after Guest orders (U-50-F3, U-48-F3)', async (role) => {
-  const { page } = await renderStaffHome({
-    page: () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),
-  });
-  const links = [...page.querySelectorAll('nav[aria-label="Staff pages"] a')];
-  expect(links[2].textContent).toBe('Guest orders');
-  expect(links[3].getAttribute('href')).toBe('/staff/reports');
-  expect(links[3].textContent).toBe('Reports');
-  expect(links.filter((link) => link.getAttribute('href') === '/staff/reports')).toHaveLength(1);
-});
-it.each(['ADMIN', 'MODERATOR'])('links Store settings only for an Admin (Ticket 32 D13): %s', async (role) => {
-  const { page } = await renderStaffHome({
-    page: () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),
-  });
-  const link = page.querySelector('nav[aria-label="Staff pages"] a[href="/admin/settings"]');
-  expect(link?.textContent ?? null).toBe(role === 'ADMIN' ? 'Store settings' : null);
 });

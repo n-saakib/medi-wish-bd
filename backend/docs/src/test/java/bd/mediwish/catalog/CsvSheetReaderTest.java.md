@@ -1,3 +1,5 @@
-# CsvSheetReaderTest.java
+# `CsvSheetReaderTest.java`
 
-Unit tests of CSV reading: BOM, quoting, blank-line row numbers, strict field counts, unclosed quotes (including one in the last field of the last row), invalid UTF-8, zip content, the 70,000-character field refused by the 64 KiB buffer, and the 1,000-row limit. V4 (Ticket 22.01): a 20-column export CSV is read whole, its template cells parse as a 15-column file's, and its derived cells stay apart (`90.00`, `PRODUCT`, `PERCENTAGE`, `10`, `10.00`).
+Source: [`src/test/java/bd/mediwish/catalog/CsvSheetReaderTest.java`](../../../../../../../src/test/java/bd/mediwish/catalog/CsvSheetReaderTest.java)
+
+CSV reading: cells and sheet row numbers (formula-like text stays text; a byte order mark changes nothing), quoted commas, line breaks and a 4,000-character field, blank lines that still count as rows, and the 1,000-row limit. Invalid UTF-8, an unclosed quote, a wrong field count, a 70,000-character field and zip content are refused.

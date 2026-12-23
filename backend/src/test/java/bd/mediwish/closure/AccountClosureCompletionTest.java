@@ -8,18 +8,24 @@ import bd.mediwish.user.UserRepository;
 import bd.mediwish.user.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -58,14 +64,20 @@ class AccountClosureCompletionTest {
         when(openWork.count(user.id())).thenReturn(0);
     }
 
+    private enum Standing { MISSING, ACTIVE, CLOSING_WITH_AN_OPEN_ITEM, CLOSING_MODERATOR, CLOSED }
+
+    private enum Step { REMOVAL, CREDENTIAL_RETIREMENT, STAFF_HISTORY }
+
+    /** Every field the completion may write, and the ones it must keep. */
+    private static List<Object> fields(User user) {
+        return Arrays.asList(user.accountState(), user.role(), user.closureRequestedAt(), user.closedAt(),
+                user.username(), user.fullName(), user.dateOfBirth(), user.mobile(), user.email(), user.passwordHash());
+    }
+
     private static User closing() {
         var user = new User("closing_1", "01700000000", "closing@example.test", "encoded");
         user.requestClosure(REQUESTED);
         return user;
-    }
-
-    private void verifyNothingWritten() {
-        verifyNoInteractions(removal, credentials);
     }
 
     @Test
@@ -106,7 +118,7 @@ class AccountClosureCompletionTest {
     void theLockedEntryCompletesTheGivenUserWithoutALockOrACountAndKeepsTheGivenTime() {
         when(credentials.hadStaffRole(user.id())).thenReturn(false);
 
-        completion.completeLocked(user, MICROS);
+        completion.completeLocked(user, NOW);
 
         verify(users, never()).findByIdForUpdate(any());
         verify(openWork, never()).count(any());
@@ -117,108 +129,57 @@ class AccountClosureCompletionTest {
         assertThat(user.closedAt()).isEqualTo(MICROS);
     }
 
-    @Test
-    void theLockedEntryTruncatesATimeThatStillCarriesNanoseconds() {
-        when(credentials.hadStaffRole(user.id())).thenReturn(false);
+    @ParameterizedTest
+    @CsvSource({"MISSING, NOT_FOUND", "ACTIVE, NOT_REQUESTED", "CLOSING_WITH_AN_OPEN_ITEM, WAITING",
+            "CLOSING_MODERATOR, SKIPPED_NOT_CUSTOMER", "CLOSED, ALREADY_CLOSED"})
+    void everyOtherOutcomeWritesNothingAndLeavesTheUserAsItWas(Standing standing, ClosureOutcome expected) {
+        UUID id = user.id();
+        switch (standing) {
+            case MISSING -> {
+                id = UUID.randomUUID();
+                when(users.findByIdForUpdate(id)).thenReturn(Optional.empty());
+            }
+            case ACTIVE -> {
+                user = new User("active_1", "01700000001", null, "encoded");
+                id = user.id();
+                when(users.findByIdForUpdate(id)).thenReturn(Optional.of(user));
+            }
+            case CLOSING_WITH_AN_OPEN_ITEM -> when(openWork.count(id)).thenReturn(1);
+            case CLOSING_MODERATOR -> user.replaceRole(UserRole.MODERATOR);
+            case CLOSED -> {
+                completion.complete(id);
+                clearInvocations(removal, credentials, openWork);
+            }
+        }
+        var before = fields(user);
 
-        completion.completeLocked(user, NOW);
+        assertThat(completion.complete(id)).isEqualTo(expected);
 
-        assertThat(user.closedAt()).isEqualTo(MICROS);
+        verifyNoInteractions(removal, credentials);
+        // A missing User and a staff account are answered before any Order is counted.
+        if (standing == Standing.MISSING || standing == Standing.CLOSING_MODERATOR) verifyNoInteractions(openWork);
+        assertThat(fields(user)).isEqualTo(before);
     }
 
-    @Test
-    void aMissingUserIsNotFoundAndNothingIsCountedOrWritten() {
-        UUID unknown = UUID.randomUUID();
-        when(users.findByIdForUpdate(unknown)).thenReturn(Optional.empty());
+    @ParameterizedTest
+    @EnumSource(Step.class)
+    void aFailureInAnyStepPropagatesBeforeTheUserIsChanged(Step failing) {
+        var failure = new IllegalStateException("synthetic");
+        switch (failing) {
+            case REMOVAL -> doThrow(failure).when(removal).deleteFor(user.id());
+            case CREDENTIAL_RETIREMENT -> doThrow(failure).when(credentials).retire(user.id());
+            case STAFF_HISTORY -> when(credentials.hadStaffRole(user.id())).thenThrow(failure);
+        }
+        var before = fields(user);
 
-        assertThat(completion.complete(unknown)).isEqualTo(ClosureOutcome.NOT_FOUND);
+        assertThatThrownBy(() -> completion.complete(user.id())).isSameAs(failure);
 
-        verifyNoInteractions(openWork, removal, credentials);
-    }
-
-    @Test
-    void anActiveAccountIsNotRequestedAndNothingIsWritten() {
-        var active = new User("active_1", "01700000001", null, "encoded");
-        when(users.findByIdForUpdate(active.id())).thenReturn(Optional.of(active));
-
-        assertThat(completion.complete(active.id())).isEqualTo(ClosureOutcome.NOT_REQUESTED);
-
-        verifyNothingWritten();
-        assertThat(active.accountState()).isEqualTo(AccountState.ACTIVE);
-        assertThat(active.closedAt()).isNull();
-    }
-
-    @Test
-    void anOpenItemMakesTheAccountWaitAndWritesNothing() {
-        when(openWork.count(user.id())).thenReturn(1);
-
-        assertThat(completion.complete(user.id())).isEqualTo(ClosureOutcome.WAITING);
-
-        verifyNothingWritten();
-        assertThat(user.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
-        assertThat(user.closedAt()).isNull();
-        assertThat(user.username()).isEqualTo("closing_1");
-    }
-
-    @Test
-    void aClosingStaffAccountIsSkippedWithoutCountingOrWriting() {
-        user.replaceRole(UserRole.MODERATOR);
-
-        assertThat(completion.complete(user.id())).isEqualTo(ClosureOutcome.SKIPPED_NOT_CUSTOMER);
-
-        verifyNothingWritten();
-        verifyNoInteractions(openWork);                                 // the role is checked before the open-work count
-        assertThat(user.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
-        assertThat(user.closedAt()).isNull();
-    }
-
-    @Test
-    void aClosedAccountIsAnIdempotentNoOpThatKeepsTheFirstCompletionTime() {
-        when(credentials.hadStaffRole(user.id())).thenReturn(false);
-        completion.complete(user.id());
-        var firstClosedAt = user.closedAt();
-        var firstUsername = user.username();
-        org.mockito.Mockito.clearInvocations(removal, credentials, openWork);
-
-        assertThat(completion.complete(user.id())).isEqualTo(ClosureOutcome.ALREADY_CLOSED);
-
-        verifyNothingWritten();
-        assertThat(user.closedAt()).isEqualTo(firstClosedAt);
-        assertThat(user.username()).isEqualTo(firstUsername);
-    }
-
-    @Test
-    void aFailureInTheRemovalStopsTheCompletionBeforeAnyCredentialOrUserChange() {
-        doThrow(new IllegalStateException("synthetic")).when(removal).deleteFor(user.id());
-
-        assertThatThrownBy(() -> completion.complete(user.id())).isInstanceOf(IllegalStateException.class);
-
-        verifyNoInteractions(credentials);
-        assertThat(user.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
-        assertThat(user.closedAt()).isNull();
-    }
-
-    @Test
-    void aFailureInTheCredentialRetirementStopsTheCompletionBeforeTheUserUpdate() {
-        doThrow(new IllegalStateException("synthetic")).when(credentials).retire(user.id());
-
-        assertThatThrownBy(() -> completion.complete(user.id())).isInstanceOf(IllegalStateException.class);
-
-        verify(removal).deleteFor(user.id());
-        verify(credentials, never()).hadStaffRole(any());
-        assertThat(user.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
-        assertThat(user.closedAt()).isNull();
-        assertThat(user.passwordHash()).isEqualTo("encoded");
-    }
-
-    @Test
-    void aFailureReadingTheStaffHistoryPropagatesAndLeavesTheUserUnchanged() {
-        when(credentials.hadStaffRole(any())).thenThrow(new IllegalStateException("synthetic"));
-
-        assertThatThrownBy(() -> completion.complete(user.id())).isInstanceOf(IllegalStateException.class);
-
-        assertThat(user.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
-        assertThat(user.closedAt()).isNull();
+        if (failing == Step.REMOVAL) verifyNoInteractions(credentials);
+        if (failing == Step.CREDENTIAL_RETIREMENT) {
+            verify(removal).deleteFor(user.id());
+            verify(credentials, never()).hadStaffRole(any());
+        }
+        assertThat(fields(user)).isEqualTo(before);
     }
 
     @Test

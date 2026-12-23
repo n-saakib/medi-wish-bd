@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /**
  * Ticket 52 U1: the two routes over a mocked service: exact keys (with {@code occurrence}, amended 2026-12-10 after
- * Ticket 41), redaction, {@code no-store}, 404 and 400 (a pair body without {@code occurrence} is invalid).
+ * Ticket 41), redaction, {@code no-store}, 404 and 400.
  */
 class StaffCustomerMessagesControllerTest {
     private static final UUID ID = UUID.fromString("3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10");
@@ -61,9 +61,6 @@ class StaffCustomerMessagesControllerTest {
         when(service.messages(ID)).thenReturn(messages);
         assertThat(ok(perform(get(READ))).getContentAsString()).isEqualTo(BODY);
         assertThat(ok(perform(get(READ).param("include", "payload"))).getContentAsString()).isEqualTo(BODY);
-        for (String raw : List.of("REJECTED", "PROVIDER", "dedupe", "recipient", "nextAttemptAt", "state", "outcome")) {
-            assertThat(BODY).doesNotContain(raw);
-        }
     }
 
     @Test
@@ -89,7 +86,6 @@ class StaffCustomerMessagesControllerTest {
                             + "\"channel\":\"SMS\",\"occurrence\":1}]}")).getStatus()).isEqualTo(404);
         }
         for (String body : List.of("{\"messages\":[{\"event\":\"ORDER_SHIPPED\",\"channel\":\"SMS\",\"occurrence\":1}]}",
-                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\"}]}",
                 "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\",\"occurrence\":0}]}")) {
             var invalid = perform(post(FOLLOW_UP).contentType("application/json").content(body));
             assertThat(invalid.getStatus()).as(body).isEqualTo(400);

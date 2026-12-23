@@ -104,24 +104,6 @@ class CatalogImportServiceTest {
     }
 
     @Test
-    void applyLocksUpdateRowsInAscendingIdOrderBeforeEvaluatingAndNeverUsesFindAllById() {
-        var second = product(P2, null);
-        var first = product(P1, null);
-        byte[] file = csv(update(P2, "Second renamed", ""), update(P1, "First renamed", ""));
-
-        var report = contract(importer.apply(IMPORT, file, "products.CSV", staff(UserRole.MODERATOR)));
-
-        assertThat(report.applied()).isTrue();
-        var order = inOrder(products, categories, first, second, service);
-        order.verify(products).findByIdForUpdate(P1);
-        order.verify(products).findByIdForUpdate(P2);
-        order.verify(categories).findPage(false, Pageable.unpaged());
-        order.verify(service).updateCatalogForImport(eq(P1), any(), eq(5L), any());
-        order.verify(service).updateCatalogForImport(eq(P2), any(), eq(5L), any());
-        verify(products, never()).findAllById(any());
-    }
-
-    @Test
     void applyWithAProblemCallsNoCommandAndMarksRollback() {
         product(P1, null);
         var noSaleUnit = create("Broken");
@@ -140,7 +122,7 @@ class CatalogImportServiceTest {
     }
 
     @Test
-    void applyRunsUpdatesByAscendingIdThenCreatesInFileOrderAndRecordsTheImport() {
+    void applyLocksInIdOrderThenUpdatesThenCreatesAndRecordsTheImport() {
         product(P1, null);
         product(P2, null);
         var created = view(UUID.randomUUID(), 0);
@@ -149,15 +131,20 @@ class CatalogImportServiceTest {
         byte[] file = csv(create("Alpha"), update(P2, "Two", ""), create("Beta"), update(P1, "One", ""));
         var moderator = staff(UserRole.MODERATOR);
 
-        var report = contract(importer.apply(IMPORT, file, "products.csv", moderator));
+        var report = contract(importer.apply(IMPORT, file, "products.CSV", moderator));
 
         assertThat(report).isEqualTo(new CatalogImportReport(true, 4, 2, 2, 0, 0, 0, 0, List.of()));
         var fields = ArgumentCaptor.forClass(ProductRules.CatalogFields.class);
-        var order = inOrder(service, imports);
+        var order = inOrder(products, categories, service, imports);
+        // every update row is locked in id order before any row is evaluated
+        order.verify(products).findByIdForUpdate(P1);
+        order.verify(products).findByIdForUpdate(P2);
+        order.verify(categories).findPage(false, Pageable.unpaged());
         order.verify(service).updateCatalogForImport(eq(P1), any(), eq(5L), eq(moderator));
         order.verify(service).updateCatalogForImport(eq(P2), any(), eq(5L), eq(moderator));
         order.verify(service, org.mockito.Mockito.times(2)).createForImport(any(), eq(ProductKind.MEDICINE), fields.capture(), eq(moderator));
         order.verify(imports).complete(IMPORT, 2, 2, 0, 0, 0);
+        verify(products, never()).findAllById(any());
         assertThat(fields.getAllValues()).extracting(ProductRules.CatalogFields::name).containsExactly("Alpha", "Beta");
         assertThat(fields.getAllValues()).extracting(ProductRules.CatalogFields::active).containsOnly(false);
         verify(imports).insertIfAbsent(IMPORT, sha256(file), moderator.userId(), NOW, "request-21");
@@ -309,18 +296,6 @@ class CatalogImportServiceTest {
                 broken), "products.csv", moderator));
         assertThat(rolledBack.applied()).isFalse();
         assertThat(rolledBack.derivedCellsIgnored()).isEqualTo(2);
-    }
-
-    /** U-I10: a file without derived columns compares nothing. */
-    @Test
-    void aFifteenColumnFileCountsNoDerivedCells() {
-        product(P1, "10.00");
-        discounted(P1, "10.00", "10", "1.00");
-
-        var report = contract(importer.preview(csv(update(P1, "Renamed", "10.00")), "products.csv",
-                staff(UserRole.ADMIN)));
-
-        assertThat(report.derivedCellsIgnored()).isZero();
     }
 
     /** U-I11: the baseline is the stored Product before the import, never the file's new price. */

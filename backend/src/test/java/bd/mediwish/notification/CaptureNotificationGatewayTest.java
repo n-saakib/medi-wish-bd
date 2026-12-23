@@ -24,36 +24,31 @@ class CaptureNotificationGatewayTest {
 
     // U-N13
     @Test
-    void eachSmsSendWritesOneCompleteFileAndAResendWritesAnother() throws IOException {
+    void everySendWritesOneCompleteFileOfItsChannel() throws IOException {
         var gateway = new CaptureNotificationGateway(directory);
         var sms = new OutgoingSms("01700000000", "Medi Wish: synthetic text", KEY);
-
-        assertThat(gateway.send(sms)).isInstanceOf(SendResult.Accepted.class);
-        assertThat(gateway.send(sms)).isInstanceOf(SendResult.Accepted.class);
-
-        List<Path> files = files();
-        assertThat(files).hasSize(2).allSatisfy(file ->
-                assertThat(file.getFileName().toString()).matches("SMS-" + KEY + "-" + UUID_SHAPE + "\\.json"));
-        for (Path file : files) {
-            Map<String, Object> content = read(file);
-            assertThat(content).containsOnlyKeys("channel", "dedupeKey", "recipient", "text")
-                    .containsEntry("channel", "SMS").containsEntry("dedupeKey", KEY)
-                    .containsEntry("recipient", "01700000000").containsEntry("text", "Medi Wish: synthetic text");
-        }
-    }
-
-    @Test
-    void anEmailFileAlsoCarriesTheSubject() throws IOException {
-        var gateway = new CaptureNotificationGateway(directory);
         var email = new OutgoingEmail("buyer@example.test", "Your order", "Line one\nLine two", KEY);
 
+        // Each is sent twice: a resend writes another file.
+        assertThat(gateway.send(sms)).isInstanceOf(SendResult.Accepted.class);
+        assertThat(gateway.send(sms)).isInstanceOf(SendResult.Accepted.class);
+        assertThat(gateway.send(email)).isInstanceOf(SendResult.Accepted.class);
         assertThat(gateway.send(email)).isInstanceOf(SendResult.Accepted.class);
 
-        Path file = files().getFirst();
-        assertThat(file.getFileName().toString()).matches("EMAIL-" + KEY + "-" + UUID_SHAPE + "\\.json");
-        assertThat(read(file)).containsOnlyKeys("channel", "dedupeKey", "recipient", "subject", "text")
-                .containsEntry("channel", "EMAIL").containsEntry("recipient", "buyer@example.test")
-                .containsEntry("subject", "Your order").containsEntry("text", "Line one\nLine two");
+        assertThat(files()).hasSize(4);
+        var smsContent = Map.<String, Object>of("channel", "SMS", "dedupeKey", KEY, "recipient", "01700000000",
+                "text", "Medi Wish: synthetic text");
+        var emailContent = Map.<String, Object>of("channel", "EMAIL", "dedupeKey", KEY, "recipient",
+                "buyer@example.test", "subject", "Your order", "text", "Line one\nLine two");
+        for (var expected : List.of(smsContent, emailContent)) {
+            String channel = (String) expected.get("channel");
+            String name = channel + "-" + KEY + "-" + UUID_SHAPE + "\\.json";
+            var written = files().stream().filter(file -> file.getFileName().toString().matches(name)).toList();
+            assertThat(written).as(channel).hasSize(2);
+            for (Path file : written) {
+                assertThat(read(file)).as(channel).isEqualTo(expected);
+            }
+        }
     }
 
     @Test

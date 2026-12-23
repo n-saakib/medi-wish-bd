@@ -1,6 +1,8 @@
 package bd.mediwish.catalog;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.data.domain.PageRequest;
 
 import java.math.BigDecimal;
@@ -203,78 +205,46 @@ class PublicCatalogServiceTest {
         verify(prices).forProducts(List.of(medicine));
     }
 
-    // U1-01
-    @Test
-    void discountedProductsWithNoCandidatesAreEmptyWithoutImages() {
-        offers(List.of());
-
-        assertThat(service.discountedProducts().items()).isEmpty();
-        verifyNoInteractions(images);
-    }
-
-    // U1-02
+    // U1-01, U1-02
     @Test
     void discountedProductsExcludeCandidatesWithoutAnAppliedDiscount() {
+        offers(List.of());
+        assertThat(service.discountedProducts().items()).as("no candidates").isEmpty();
+
         var a = named("A", UUID.randomUUID());
         var b = named("B", UUID.randomUUID());
         offers(List.of(a, b), plain(a, "20.00"), plain(b, "20.00"));
-
-        assertThat(service.discountedProducts().items()).isEmpty();
+        assertThat(service.discountedProducts().items()).as("two undiscounted candidates").isEmpty();
         verifyNoInteractions(images);
     }
 
-    // U1-03
-    @Test
-    void discountedProductsAreOrderedByBiggestSavingPercentageFirst() {
-        // B saves the most money (50.00) but the smaller share (25 %), so it ranks after A (30 %).
-        var a = named("A", UUID.randomUUID());
-        var b = named("B", UUID.randomUUID());
-        var c = named("C", UUID.randomUUID());
-        offers(List.of(c, b, a), applied(a, "100.00", "30.00"), applied(b, "200.00", "50.00"),
-                applied(c, "40.00", "4.00"));
-
-        assertThat(service.discountedProducts().items()).extracting(PublicProductCard::id)
-                .containsExactly(a.id(), b.id(), c.id());
-    }
-
-    // U1-05
-    @Test
-    void discountedProductsCompareSavingRatiosExactlyWithoutRounding() {
-        // 33.33...% vs 33.33%: equal when rounded to 2 or 4 places, where the name tie-break would put "A" first.
-        var exactlyLarger = named("B", UUID.randomUUID());
-        var slightlySmaller = named("A", UUID.randomUUID());
-        offers(List.of(slightlySmaller, exactlyLarger), applied(exactlyLarger, "3.00", "1.00"),
-                applied(slightlySmaller, "300.00", "99.99"));
-
-        assertThat(service.discountedProducts().items()).extracting(PublicProductCard::id)
-                .containsExactly(exactlyLarger.id(), slightlySmaller.id());
-    }
-
-    // U1-14
-    @Test
-    void equalSavingPercentagesWithDifferentAmountsTieAndFallToTheName() {
-        var zeta = named("zeta", UUID.randomUUID());
-        var alpha = named("alpha", UUID.randomUUID());
-        offers(List.of(zeta, alpha), applied(zeta, "200.00", "20.00"), applied(alpha, "100.00", "10.00"));
+    // U1-03, U1-05, U1-06, U1-14. A candidate is name, selling price, saving and, for a fixed id, its last digit.
+    // Row 1: B saves the most money but the smaller share. Row 2: the shares are equal when rounded, where the
+    // name would put A first.
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            C 40.00 4.00, B 200.00 50.00, A 100.00 30.00                  | A B C
+            A 300.00 99.99, B 3.00 1.00                                   | B A
+            zeta 200.00 20.00, alpha 100.00 10.00                         | alpha zeta
+            beta 100.00 10.00 0, Alpha 100.00 10.00 2, alpha 100.00 10.00 1 | alpha Alpha beta
+            """)
+    void discountedProductsAreOrderedByExactSavingShareThenNameThenId(String candidates, String expected) {
+        var listed = new ArrayList<Product>();
+        var priced = new ArrayList<EffectivePrice>();
+        for (String candidate : candidates.split(", ")) {
+            String[] part = candidate.split(" ");
+            var product = named(part[0], part.length == 4
+                    ? UUID.fromString("00000000-0000-0000-0000-00000000000" + part[3]) : UUID.randomUUID());
+            listed.add(product);
+            priced.add(applied(product, part[1], part[2]));
+        }
+        offers(listed, priced.toArray(EffectivePrice[]::new));
 
         assertThat(service.discountedProducts().items()).extracting(PublicProductCard::name)
-                .containsExactly("alpha", "zeta");
+                .containsExactly(expected.split(" "));
     }
 
-    // U1-06
-    @Test
-    void discountedProductTiesAreOrderedByNameIgnoringCaseThenByIdText() {
-        var beta = named("beta", UUID.fromString("00000000-0000-0000-0000-000000000000"));
-        var upperAlpha = named("Alpha", UUID.fromString("00000000-0000-0000-0000-000000000002"));
-        var lowerAlpha = named("alpha", UUID.fromString("00000000-0000-0000-0000-000000000001"));
-        offers(List.of(beta, upperAlpha, lowerAlpha), applied(beta, "100.00", "10.00"),
-                applied(upperAlpha, "100.00", "10.00"), applied(lowerAlpha, "100.00", "10.00"));
-
-        assertThat(service.discountedProducts().items()).extracting(PublicProductCard::name)
-                .containsExactly("alpha", "Alpha", "beta");
-    }
-
-    // U1-07
+    // U1-07, U1-08. That a candidate without an applied Discount is left out is proved above.
     @Test
     void discountedProductsAreCappedAtFiveAndImagesAreReadOnlyForThoseFive() {
         var candidates = new ArrayList<Product>();
@@ -285,32 +255,21 @@ class PublicCatalogServiceTest {
             priced.add(applied(product, "100.00", saving + ".00"));
         }
         offers(candidates, priced.toArray(EffectivePrice[]::new));
+        var topIds = List.of(candidates.get(6).id(), candidates.get(5).id(), candidates.get(4).id(),
+                candidates.get(3).id(), candidates.get(2).id());
+        var mainImage = image(UUID.randomUUID(), topIds.getFirst(), "image/png", "Front", 800, 600);
+        when(images.findMainImages(topIds)).thenReturn(List.of(mainImage));
 
         var items = service.discountedProducts().items();
 
         assertThat(items).extracting(item -> item.price().saving())
                 .containsExactly("70.00", "60.00", "50.00", "40.00", "30.00");
-        verify(images, times(1)).findMainImages(anyCollection());
-        verify(images).findMainImages(items.stream().map(PublicProductCard::id).toList());
-    }
-
-    // U1-08
-    @Test
-    void discountedProductCardsReuseTheCategoryCardMappingAndReadTheCalendarOnce() {
-        var a = named("A", UUID.randomUUID());
-        var b = named("B", UUID.randomUUID());
-        var c = named("C", UUID.randomUUID());
-        offers(List.of(a, b, c), applied(a, "100.00", "30.00"), applied(b, "100.00", "20.00"), plain(c, "100.00"));
-        var mainImage = image(UUID.randomUUID(), a.id(), "image/png", "Front", 800, 600);
-        when(images.findMainImages(List.of(a.id(), b.id()))).thenReturn(List.of(mainImage));
-
-        var items = service.discountedProducts().items();
-
-        assertThat(items).extracting(PublicProductCard::id).containsExactly(a.id(), b.id());
         assertThat(items.getFirst().image()).isEqualTo(new PublicCatalogImage(
                 ProductImageRules.publicPath(mainImage.id(), "image/png"), "Front", 800, 600));
         assertThat(items.get(1).image()).isNull();
         assertThat(items).allSatisfy(item -> assertThat(item.price().discount()).isNotNull());
+        verify(images, times(1)).findMainImages(anyCollection());
+        verify(images).findMainImages(topIds);
         verify(calendar, times(1)).today();
     }
 

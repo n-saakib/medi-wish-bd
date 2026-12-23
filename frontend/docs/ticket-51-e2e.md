@@ -9,7 +9,7 @@ Authority: the plans `51-e2e-test-plan.md` and `51-implementation-plan.md` under
 | Case | Spec or test | Tags |
 | --- | --- | --- |
 | N-51-01, N-51-02 | [`reports.integration.test.ts`](tests/reports.integration.test.ts.md) | `@cross-34-51` |
-| U-51-F5 helper units | [`reportsSupport.test.ts`](tests/reportsSupport.test.ts.md) | |
+| U-51-F5 helper units | [`reportHelpers.test.ts`](tests/reportHelpers.test.ts.md) | |
 | E2E-51-01, 03, 05 | [`reportsCsv.spec.ts`](tests/browser/reportsCsv.spec.ts.md) | `@t51 @t51-T5` |
 | E2E-51-10, 11, 12, 14 | [`reportsCsv.spec.ts`](tests/browser/reportsCsv.spec.ts.md) | `@t51 @t51-T6` |
 | E2E-51-20 | [`reportsSmoke.spec.ts`](tests/browser/reportsSmoke.spec.ts.md) | `@t51 @t51-T7 @smoke` |
@@ -33,7 +33,7 @@ One schema is shared by every run, so cases assert deltas of the API figures. A 
 Run on 2026-12-20, revisions `257d08aa` then `fb0d66b1` (four test baselines fixed). Results: `reports.integration.test.ts` 9 of 9 under the harness; `@t51` on chrome and msedge 18 passed, 2 skipped (E2E-51-30 demo, needs `MEDI_WISH_DEMO_DIR`); the `@t50 @t22 @t44 @t49` guards passed in full; the `@t47` and `@t48` guards had failures recorded in `51-deferred-work.md`. Commands:
 
 ```powershell
-npx vitest run --project unit tests/reportsSupport.test.ts tests/reportsContract.test.ts
+npx vitest run --project unit tests/reportsSupport.test.ts tests/reports.test.ts
 npx playwright test --grep "@t51" --project chrome
 npx playwright test --grep "@t51" --project msedge
 ```

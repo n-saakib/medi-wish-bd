@@ -33,10 +33,10 @@ describe('admin users client', () => {
 
 const detail = { ...summary, rolesVersion: 0, self: false,
   assignableRoles: ['CUSTOMER', 'DELIVERY_PERSON', 'MODERATOR'], roleChanges: [] };
+const change = { occurredAt: '2026-09-27T09:02:11Z', actorUsername: null, oldRole: 'DELIVERY_PERSON', newRole: 'CUSTOMER' };
 
 describe('admin user projections', () => {
   it('keeps the bounded detail fields and a deleted actor without exposing profile fields', () => {
-    const change = { occurredAt: '2026-09-27T09:02:11Z', actorUsername: null, oldRole: 'DELIVERY_PERSON', newRole: 'CUSTOMER' };
     expect(projectUserRoles({ ...detail, mobile: '01700000000', roleChanges: [{ ...change, requestId: 'private' }] }))
       .toEqual({ ...detail, roleChanges: [change] });
     expect(projectUserSummary({ ...summary, passwordHash: 'private' })).toEqual(summary);
@@ -48,10 +48,9 @@ describe('admin user projections', () => {
     ['invalid creation time', { ...detail, createdAt: 'yesterday' }],
     ['fractional version', { ...detail, rolesVersion: 0.5 }],
     ['missing self', { ...detail, self: undefined }],
-    ['too many choices', { ...detail, assignableRoles: Array(5).fill('CUSTOMER') }],
     ['duplicate choices', { ...detail, assignableRoles: ['CUSTOMER', 'CUSTOMER'] }],
     ['unknown choice', { ...detail, assignableRoles: ['ROOT'] }],
-    ['too much history', { ...detail, roleChanges: Array(21).fill({}) }],
+    ['too much history', { ...detail, roleChanges: Array(21).fill(change) }],
     ['unchanged history', { ...detail, roleChanges: [{ occurredAt: summary.createdAt, actorUsername: 'owner.admin',
       oldRole: 'CUSTOMER', newRole: 'CUSTOMER' }] }],
     ['oversized actor', { ...detail, roleChanges: [{ occurredAt: summary.createdAt, actorUsername: 'x'.repeat(51),

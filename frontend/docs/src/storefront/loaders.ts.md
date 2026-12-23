@@ -10,7 +10,7 @@ Server-only React-cached request-time loaders for the category list, category pa
 
 ## Verification
 
-Storefront API units cover the client boundaries; browser page and outage tests cover the category-bar and home fallbacks. They passed in the [2026-10-21 completion verification](<../../ticket-17-e2e.md#completion-verification-2026-10-21>) on `c63359c` plus the Ticket 17 working tree: 1,024 units in `npm run verify` and 1,164 Chrome/Edge browser cases with zero failures. [`HomeOffers.test.tsx`](../../tests/HomeOffers.test.tsx.md) runs the real `discountedProductsOrNull()` against a mocked client (FU-10…FU-12).
+Storefront API units cover the client boundaries; browser page and outage tests cover the category-bar and home fallbacks. They passed in the [2026-10-21 completion verification](<../../ticket-17-e2e.md#completion-verification-2026-10-21>) on `c63359c` plus the Ticket 17 working tree: 1,024 units in `npm run verify` and 1,164 Chrome/Edge browser cases with zero failures. [`homeSections.test.tsx`](../../tests/homeSections.test.tsx.md) runs the real `discountedProductsOrNull()` against a mocked client (FU-10, FU-11).
 
 ## Ticket 20 catalog key
 

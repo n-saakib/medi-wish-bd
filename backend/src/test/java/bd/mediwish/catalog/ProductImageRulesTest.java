@@ -28,6 +28,11 @@ class ProductImageRulesTest {
   assertThat(ProductImageRules.altText(null)).isEmpty(); assertThat(ProductImageRules.altText("  ")).isEmpty();
   assertThat(ProductImageRules.altText(" front ")).contains("front"); assertThat(ProductImageRules.altText("x".repeat(160))).isPresent();
   for(String text:new String[]{"x".repeat(161),"front\n", "\u0000"}) assertThatThrownBy(()->ProductImageRules.altText(text)).isInstanceOf(InvalidCatalogException.class);
+  // the limit counts UTF-16 units, and the trim leaves a no-break space and a byte-order mark
+  String emoji="\uD83D\uDE00".repeat(80);
+  assertThat(ProductImageRules.altText(emoji)).contains(emoji);
+  assertThatThrownBy(()->ProductImageRules.altText(emoji+"x")).isInstanceOfSatisfying(InvalidCatalogException.class,refused->assertThat(refused.field()).isEqualTo("altText"));
+  assertThat(ProductImageRules.altText("  \u00a0Synthetic\ufeff  ")).contains("\u00a0Synthetic\ufeff");
  }
  @Test void orderingValidatesBothSetsAndTheObservedSequence() {
   UUID a=UUID.randomUUID(),b=UUID.randomUUID(); List<UUID> current=List.of(a,b);

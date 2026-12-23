@@ -13,7 +13,7 @@ Test-first preparation on 2026-12-01 in `ticket-18-discounted-homepage`, at revi
 
 | File | Ids | Tags |
 | --- | --- | --- |
-| [homeOffersSupport.ts](tests/browser/homeOffersSupport.ts.md) and its [unit test](tests/homeOffersSupport.test.ts.md) | Contract, reset, locators, card facts, failure adapter | Unit project |
+| [homeOffersSupport.ts](tests/browser/homeOffersSupport.ts.md) and its [unit test](tests/catalogHelpers.test.ts.md) | Contract, reset, locators, card facts, failure adapter | Unit project |
 | [homeOffersApi.spec.ts](tests/browser/homeOffersApi.spec.ts.md) | E2E-18-01…04 | `@t18 @t18-T5 @t18-api` |
 | [homeOffersPages.spec.ts](tests/browser/homeOffersPages.spec.ts.md) | E2E-18-05…12 | `@t18 @t18-T5 @t18-ui` |
 | [homeOffersRegression.spec.ts](tests/browser/homeOffersRegression.spec.ts.md) | E2E-18-13…15 | `@t18 @t18-T6 @t18-ui @regression` |

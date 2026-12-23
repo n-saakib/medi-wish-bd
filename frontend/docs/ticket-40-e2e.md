@@ -25,7 +25,7 @@ Assign a DeliveryPerson and dispatch only reviewed contents. Worktree `worktrees
 | E2E-40-30 | [`dispatchDemo.spec.ts`](tests/browser/dispatchDemo.spec.ts.md) | `@t40-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
 | N-40-01 | [`deliveryOrders.integration.test.ts`](tests/deliveryOrders.integration.test.ts.md) | Vitest `integration` | anonymous `401`, Customer `403`; under the harness the gated pickup |
 
-Helpers: [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), unit-checked by [`dispatchSupport.test.ts`](tests/dispatchSupport.test.ts.md). Edited for Ticket 40 (plan section 11): [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md), [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md), their unit tests, and E2E-34-05 in [`staffOrdersPages.spec.ts`](tests/browser/staffOrdersPages.spec.ts.md). `manualReviewSupport.ts`, `guestTrackingSupport.ts` and `guestOrdersSupport.ts` needed no edit: they read the edited lists.
+Helpers: [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), unit-checked by [`deliveryHelpers.test.ts`](tests/deliveryHelpers.test.ts.md). Edited for Ticket 40 (plan section 11): [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md), [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md), their unit tests, and E2E-34-05 in [`staffOrdersPages.spec.ts`](tests/browser/staffOrdersPages.spec.ts.md). `manualReviewSupport.ts`, `guestTrackingSupport.ts` and `guestOrdersSupport.ts` needed no edit: they read the edited lists.
 
 ## Isolation rules (plan section 4)
 

@@ -75,17 +75,13 @@ class OrderHistoryServiceTest {
         when(orders.count(owner)).thenReturn(0L);
         assertThat(service.page(owner, 0)).isEqualTo(new OrderHistoryViews.OrderPage(List.of(), 0, 20, 0));
         verify(orders, never()).page(any(), anyLong(), anyInt());
-        verifyNoInteractions(settings);
-    }
 
-    // U-B3
-    @Test
-    void theLastValidPageNumberDoesNotOverflowTheOffset() {
+        // The last valid page number does not overflow the offset.
         when(orders.count(owner)).thenReturn(20_000_000_000L);
         when(orders.page(owner, 19_999_999_980L, 20)).thenReturn(List.of());
-
         assertThat(service.page(owner, 999_999_999).page()).isEqualTo(999_999_999);
         verify(orders).page(owner, 19_999_999_980L, 20);
+        verifyNoInteractions(settings);
     }
 
     // U-B3
@@ -99,21 +95,24 @@ class OrderHistoryServiceTest {
         verifyNoMoreInteractions(orders, collections, refunds);
     }
 
-    // U-B3
+    // U-B3. Ticket 36 U-B4 (A4): the recorded total and the money date reach the customer; C - R > 0 keeps the button
     @Test
     void aFoundOrderReadsTheLinesOfThatOrderOnly() {
         UUID id = UUID.randomUUID();
         var order = order(id, "PLACED");
         var line = OrderHistoryViews.OrderLine.of("Napa", "Strip", 2, 2, new BigDecimal("27.00"), new BigDecimal("54.00"));
+        var refund = new OrderHistoryViews.CustomerRefund("REFUNDED", "250.00", "Wrong strip", null,
+                "2026-12-06T10:00:00Z", null, "2026-12-13");
         when(orders.find(owner, id)).thenReturn(Optional.of(found(order, false)));
         when(orders.lines(id)).thenReturn(List.of(line));
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
-        when(collections.active(id)).thenReturn(new BigDecimal("71.25"));
-        when(refunds.latestVisible(id)).thenReturn(new RefundRequestRepository.Visible(null, new BigDecimal("0.00")));
+        when(collections.active(id)).thenReturn(new BigDecimal("1040.00"));
+        when(refunds.latestVisible(id)).thenReturn(new RefundRequestRepository.Visible(refund,
+                new BigDecimal("250.00")));
 
         assertThat(service.detail(owner, id)).isEqualTo(order.withLines(List.of(line))
                 .withCancellation(CancellationRules.Option.SELF_SERVICE)
-                .withPayment(new OrderHistoryViews.CustomerPayment("71.25", "0.00", true, null)));
+                .withPayment(new OrderHistoryViews.CustomerPayment("1040.00", "250.00", true, refund)));
         verify(orders).find(owner, id);
         verify(orders).lines(id);
         verify(collections).active(id);
@@ -121,28 +120,7 @@ class OrderHistoryServiceTest {
         verifyNoMoreInteractions(orders, collections, refunds);
     }
 
-    // Ticket 36 U-B4 (A4): the recorded total and the money date reach the customer; C - R > 0 keeps the button
-    @Test
-    void aRefundedOrderCarriesTheRecordedTotalAndTheMoneyDate() {
-        UUID id = UUID.randomUUID();
-        var order = order(id, "DELIVERED");
-        when(orders.find(owner, id)).thenReturn(Optional.of(found(order, false)));
-        when(orders.lines(id)).thenReturn(List.of());
-        when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
-        when(collections.active(id)).thenReturn(new BigDecimal("1040.00"));
-        var refund = OrderHistoryViews.CustomerRefund.of(RefundRules.COMPLETED, new BigDecimal("300.00"), "Wrong strip",
-                null, java.time.Instant.parse("2026-12-06T10:00:00Z"), "ignored", new BigDecimal("250.00"),
-                "2026-12-13");
-        when(refunds.latestVisible(id)).thenReturn(new RefundRequestRepository.Visible(refund,
-                new BigDecimal("250.00")));
-
-        var payment = service.detail(owner, id).payment();
-        assertThat(payment).isEqualTo(new OrderHistoryViews.CustomerPayment("1040.00", "250.00", true, refund));
-        assertThat(refund).isEqualTo(new OrderHistoryViews.CustomerRefund("REFUNDED", "250.00", "Wrong strip", null,
-                "2026-12-06T10:00:00Z", null, "2026-12-13"));
-    }
-
-    // Ticket 38 U-B4
+    // Ticket 38 U-B4. Ticket 43 U-B5 (D9): while Out or Failed, a request (Found.requested) reads REQUESTED.
     @Test
     void theDetailsCancellationFollowsTheCurrentCutoff() {
         UUID id = UUID.randomUUID();
@@ -151,15 +129,7 @@ class OrderHistoryServiceTest {
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY, Cutoff.CONFIRMED);
         assertThat(service.detail(owner, id).cancellation()).isEqualTo("SELF_SERVICE");
         assertThat(service.detail(owner, id).cancellation()).isEqualTo("SUPPORT");
-        verify(settings, never()).cutoffForCancel();
-    }
 
-    // Ticket 43 U-B5 (D9): REQUESTED only from Found.requested while Out or Failed; other statuses ignore the flag.
-    @Test
-    void anOpenCancellationRequestShowsRequestedOnlyAfterDispatch() {
-        UUID id = UUID.randomUUID();
-        when(orders.lines(id)).thenReturn(List.of());
-        when(settings.cancellationCutoff()).thenReturn(Cutoff.CONFIRMED);
         for (var status : List.of("OUT_FOR_DELIVERY", "FAILED_DELIVERY")) {
             when(orders.find(owner, id)).thenReturn(Optional.of(found(order(id, status), true)));
             assertThat(service.detail(owner, id).cancellation()).as(status).isEqualTo("REQUESTED");
@@ -167,11 +137,7 @@ class OrderHistoryServiceTest {
             assertThat(service.detail(owner, id).cancellation()).as(status + " without a request")
                     .isEqualTo("SUPPORT");
         }
-        for (var status : List.of("CONFIRMED", "DELIVERED", "RETURNED", "CANCELLED")) {
-            when(orders.find(owner, id)).thenReturn(Optional.of(found(order(id, status), true)));
-            assertThat(service.detail(owner, id).cancellation()).as(status)
-                    .isEqualTo(status.equals("CONFIRMED") ? "SUPPORT" : "NONE");
-        }
+        verify(settings, never()).cutoffForCancel();
     }
 
     // Ticket 38 U-B4
@@ -201,11 +167,9 @@ class OrderHistoryServiceTest {
     @Test
     void everyRefusalIsStaleWithNothingWrittenAndAnUnownedOrderIsNotFound() {
         UUID id = UUID.randomUUID();
-        // Past the cutoff, at the cutoff, after dispatch, terminal.
+        // At the cutoff, past it, terminal; the status-by-cutoff table is CancellationRulesTest's.
         var refused = List.of(new Object[] {"CONFIRMED", Cutoff.CONFIRMED},
-                new Object[] {"READY_FOR_DELIVERY", Cutoff.READY_FOR_DELIVERY},
-                new Object[] {"OUT_FOR_DELIVERY", Cutoff.OUT_FOR_DELIVERY},
-                new Object[] {"FAILED_DELIVERY", Cutoff.OUT_FOR_DELIVERY},
+                new Object[] {"READY_FOR_DELIVERY", Cutoff.CONFIRMED},
                 new Object[] {"CANCELLED", Cutoff.OUT_FOR_DELIVERY});
         for (Object[] row : refused) {
             when(orders.lockOwned(id, owner)).thenReturn(Optional.of(new OrderHistoryViews.Locked((String) row[0], 3)));

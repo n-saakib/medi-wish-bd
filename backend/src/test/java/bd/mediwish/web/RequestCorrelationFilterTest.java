@@ -3,6 +3,7 @@ package bd.mediwish.web;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.MDC;
@@ -68,39 +69,26 @@ class RequestCorrelationFilterTest {
                 .doesNotContain("HTTP response status=200");
     }
 
-    @Test void replacesCallerSuppliedIdAndClearsRequestContext() throws Exception {
-        var request = new MockHttpServletRequest();
-        request.addHeader("X-Request-ID", "checkout-123_OK");
-        var response = new MockHttpServletResponse();
-        new RequestCorrelationFilter().doFilter(request, response, (req, res) -> {
-            String mdcId = MDC.get("requestId");
-            assertThat(mdcId)
-                    .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-                    .isNotEqualTo("checkout-123_OK");
-            assertThat(mdcId).isEqualTo(req.getAttribute("requestId")).isEqualTo(response.getHeader("X-Request-ID"));
-        });
-        assertThat(request.getAttribute("requestId")).isEqualTo(response.getHeader("X-Request-ID"));
-        assertThat(response.getHeader("X-Request-ID"))
-                .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-                .isNotEqualTo("checkout-123_OK");
-        assertThat(MDC.get("requestId")).isNull();
-    }
-
-    @Test void replacesMissingDuplicateAndUnsafeIds() throws Exception {
-        var missingResponse = new MockHttpServletResponse();
-        new RequestCorrelationFilter().doFilter(new MockHttpServletRequest(), missingResponse, (req, res) -> {});
-        assertThat(missingResponse.getHeader("X-Request-ID"))
-                .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
-
-        for (String value : new String[]{"", "x".repeat(65), "unsafe\r\nheader", "বাংলা", "duplicate"}) {
+    @Test
+    void everyRequestGetsAFreshIdWhateverTheCallerSentAndTheContextIsCleared() throws Exception {
+        // Each row is the X-Request-ID header values the caller sent.
+        String[][] rows = {{}, {"checkout-123_OK"}, {""}, {"x".repeat(65)}, {"unsafe\r\nheader"}, {"বাংলা"},
+                {"duplicate", "another"}};
+        for (String[] sent : rows) {
+            String row = Arrays.toString(sent);
             var request = new MockHttpServletRequest();
-            request.addHeader("X-Request-ID", value);
-            if (value.equals("duplicate")) request.addHeader("X-Request-ID", "another");
+            for (String value : sent) request.addHeader("X-Request-ID", value);
             var response = new MockHttpServletResponse();
-            new RequestCorrelationFilter().doFilter(request, response, (req, res) -> {});
-            assertThat(response.getHeader("X-Request-ID"))
-                    .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-                    .isNotEqualTo(value);
+
+            new RequestCorrelationFilter().doFilter(request, response, (req, res) ->
+                    assertThat(MDC.get("requestId")).as(row)
+                            .isEqualTo(req.getAttribute("requestId")).isEqualTo(response.getHeader("X-Request-ID")));
+
+            String id = response.getHeader("X-Request-ID");
+            assertThat(id).as(row).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+            for (String value : sent) assertThat(id).as(row).isNotEqualTo(value);
+            assertThat(request.getAttribute("requestId")).as(row).isEqualTo(id);
+            assertThat(MDC.get("requestId")).as(row).isNull();
         }
     }
 }

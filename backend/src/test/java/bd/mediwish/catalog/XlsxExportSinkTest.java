@@ -25,7 +25,7 @@ class XlsxExportSinkTest {
     @Test
     void theProductsSheetHoldsEveryCellAsTheSameString() throws IOException {
         var row = new ArrayList<String>(List.of("6c1d9a0e-2b7f-4e11-8d3a-5f0e9b2c7a14", "MEDICINE", "Napa",
-                "নাপা", "00123", "11.50", "true", "0", "", "He said \"x\", then\r\nleft"));
+                "নাপা", "00123", "11.50", "true", "0", "", "He said \"x\", then\r\nleft", "=1+1"));
         byte[] bytes = write(List.of(CatalogExportRows.HEADERS, row));
 
         try (var workbook = new ReadableWorkbook(new ByteArrayInputStream(bytes))) {
@@ -37,17 +37,7 @@ class XlsxExportSinkTest {
             assertThat(strings(rows.get(1))).isEqualTo(row);
             assertThat(rows.get(1).stream().map(Cell::getType)).containsOnly(CellType.STRING);
         }
-    }
-
-    @Test
-    void aFormulaLikeNameIsAPlainStringCellWithoutAFormulaElement() throws IOException {
-        byte[] bytes = write(List.of(List.of("id", "=1+1")));
-
-        try (var workbook = new ReadableWorkbook(new ByteArrayInputStream(bytes))) {
-            var cell = workbook.getFirstSheet().read().getFirst().getCell(1);
-            assertThat(cell.getType()).isEqualTo(CellType.STRING);
-            assertThat(cell.asString()).isEqualTo("=1+1");
-        }
+        // a formula-like name is stored as text, never as a formula
         String sheetXml = entry(bytes, "xl/worksheets/sheet1.xml");
         assertThat(sheetXml).contains("=1+1").doesNotContain("<f>").doesNotContain("<f ");
     }

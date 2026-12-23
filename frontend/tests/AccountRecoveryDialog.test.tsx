@@ -85,8 +85,9 @@ async function tab(shiftKey = false) {
 }
 
 describe('AccountRecoveryDialog form', () => {
-  it('opens a labelled modal with guidance, two unselected radio groups and an empty password', async () => {
-    const page = await renderCard(checkApi());
+  it('enables Save check only after both choices and the password are set', async () => {
+    const api = checkApi();
+    const page = await renderCard(api);
     const dialog = await open(page);
     expect(dialog.hasAttribute('open')).toBe(true);
     expect(requiredElement(page, `#${dialog.getAttribute('aria-labelledby')}`).textContent).toBe('Recovery check');
@@ -98,12 +99,6 @@ describe('AccountRecoveryDialog form', () => {
     expect(passwordField(dialog).type).toBe('password');
     expect(passwordField(dialog).autocomplete).toBe('current-password');
     expect(passwordField(dialog).value).toBe('');
-  });
-
-  it('enables Save check only after both choices and the password are set', async () => {
-    const api = checkApi();
-    const page = await renderCard(api);
-    const dialog = await open(page);
     expect(saveButton(dialog).disabled).toBe(true);
     await fill(dialog, ['IN_PERSON'], 'admin-secret');
     expect(saveButton(dialog).disabled).toBe(true);
@@ -111,18 +106,13 @@ describe('AccountRecoveryDialog form', () => {
     expect(api.bodies).toEqual([]);
     await fill(dialog, ['VERIFIED'], '');
     expect(saveButton(dialog).disabled).toBe(true);
-    setInputValue(dialog, '#account-recovery-password', 'admin-secret');
-    expect(saveButton(dialog).disabled).toBe(false);
-  });
-
-  it('keeps Save check disabled and sends nothing for a whitespace-only password', async () => {
-    const api = checkApi();
-    const page = await renderCard(api);
-    const dialog = await open(page);
-    await fill(dialog, ['VIDEO_CALL', 'VERIFIED'], '   ');
+    // A password of spaces only is still missing.
+    setInputValue(dialog, '#account-recovery-password', '   ');
     expect(saveButton(dialog).disabled).toBe(true);
     await save(dialog);
     expect(api.bodies).toEqual([]);
+    setInputValue(dialog, '#account-recovery-password', 'admin-secret');
+    expect(saveButton(dialog).disabled).toBe(false);
   });
 
   it('sends one commandId per opening, reuses it on a retry and makes a new one on reopening', async () => {
@@ -165,16 +155,18 @@ describe('AccountRecoveryDialog form', () => {
     expect(field.hasAttribute('aria-invalid')).toBe(false);
   });
 
+  // Answer, alert text, and overview reads after Cancel: the card reloads (2) only if the check may have been saved.
   it.each([
-    [failure('TOO_MANY_ATTEMPTS', 429), 'Too many wrong passwords. Try again later.'],
-    [failure('RECOVERY_REFUSED', 409), 'This account can’t be recovered here.'],
-    [failure('ID_CONFLICT', 409), 'This check changed. Close it and start again.'],
-    [failure('ACCESS_DENIED', 403), 'You no longer have access to this.'],
-    [failure('INTERNAL_ERROR', 500), 'We couldn’t save the check. Try again.'],
-    [() => Response.json({ ...issued, recoveryCode: 'bad' }), 'We couldn’t save the check. Try again.'],
-    [() => { throw new Error('network'); }, 'We couldn’t save the check. Try again.'],
-  ] as [Answer, string][])('shows a dialog-level alert linked to no field (%#)', async (answer, text) => {
-    const page = await renderCard(checkApi(answer));
+    [failure('TOO_MANY_ATTEMPTS', 429), 'Too many wrong passwords. Try again later.', 1],
+    [failure('RECOVERY_REFUSED', 409), 'This account can’t be recovered here.', 1],
+    [failure('ID_CONFLICT', 409), 'This check changed. Close it and start again.', 1],
+    [failure('ACCESS_DENIED', 403), 'You no longer have access to this.', 1],
+    [failure('INTERNAL_ERROR', 500), 'We couldn’t save the check. Try again.', 2],
+    [() => Response.json({ ...issued, recoveryCode: 'bad' }), 'We couldn’t save the check. Try again.', 2],
+    [() => { throw new Error('network'); }, 'We couldn’t save the check. Try again.', 2],
+  ] as [Answer, string, number][])('shows a dialog-level alert linked to no field (%#)', async (answer, text, reads) => {
+    const api = checkApi(answer);
+    const page = await renderCard(api);
     const dialog = await open(page);
     await fill(dialog);
     await save(dialog);
@@ -185,6 +177,9 @@ describe('AccountRecoveryDialog form', () => {
     expect(passwordField(dialog).value).toBe('');
     expect(dialog.querySelector('input[value="VIDEO_CALL"]')).toHaveProperty('checked', true);
     expect(dialog.textContent).not.toContain('private-server-text');
+    await click(dialog, 'Cancel');
+    expect(page.querySelector('dialog')).toBeNull();
+    expect(api.reads()).toBe(reads);
   });
 
   it('wraps Tab between the real first and last tab stops when a radio is checked', async () => {
@@ -215,10 +210,12 @@ describe('AccountRecoveryDialog form', () => {
   it('closes on Cancel or Escape without a reload and returns focus to the Start button', async () => {
     const api = checkApi();
     const page = await renderCard(api);
-    for (const close of ['Cancel', 'Escape']) {
+    for (const close of ['Cancel', 'Escape', 'browser close']) {
       const dialog = await open(page);
       await fill(dialog);
-      if (close === 'Cancel') await click(dialog, 'Cancel'); else await escape(dialog);
+      if (close === 'Cancel') await click(dialog, 'Cancel');
+      else if (close === 'Escape') await escape(dialog);
+      else await forcedClose(dialog);
       expect(page.querySelector('dialog')).toBeNull();
       expect(document.activeElement).toBe(button(page, 'Start recovery check'));
     }
@@ -239,50 +236,13 @@ describe('AccountRecoveryDialog form', () => {
     expect(button(dialog, 'Cancel')?.disabled).toBe(true);
     await escape(dialog);
     await save(dialog);
+    await forcedClose(dialog);
     expect(page.querySelector('dialog')).toBe(dialog);
+    expect(dialog.hasAttribute('open')).toBe(true);
     expect(api.bodies).toHaveLength(1);
     await act(async () => held.resolve(Response.json(issued)));
     await settle();
     expect(dialog.textContent).toContain(code);
-  });
-
-  it('reopens a dialog the browser closes while saving, so the issued code still shows', async () => {
-    const held = deferred<Response>();
-    const page = await renderCard(checkApi(() => held.promise));
-    const dialog = await open(page);
-    await fill(dialog);
-    await save(dialog);
-    await forcedClose(dialog);
-    expect(page.querySelector('dialog')).toBe(dialog);
-    expect(dialog.hasAttribute('open')).toBe(true);
-    await act(async () => held.resolve(Response.json(issued)));
-    await settle();
-    expect(dialog.textContent).toContain(code);
-  });
-
-  it('closes the form view on a browser close without a reload', async () => {
-    const api = checkApi();
-    const page = await renderCard(api);
-    await forcedClose(await open(page));
-    expect(page.querySelector('dialog')).toBeNull();
-    expect(api.reads()).toBe(1);
-    expect(document.activeElement).toBe(button(page, 'Start recovery check'));
-  });
-
-  it.each([
-    ['a lost answer', (() => { throw new Error('network'); }) as Answer, 2],
-    ['a server error', failure('INTERNAL_ERROR', 500), 2],
-    ['an invalid answer', (() => Response.json({ ...issued, recoveryCode: 'bad' })) as Answer, 2],
-    ['a definite refusal', failure('TOO_MANY_ATTEMPTS', 429), 1],
-  ])('after %s, Cancel reloads the card only if the check may have been saved', async (_, answer, reads) => {
-    const api = checkApi(answer);
-    const page = await renderCard(api);
-    const dialog = await open(page);
-    await fill(dialog);
-    await save(dialog);
-    await click(dialog, 'Cancel');
-    expect(page.querySelector('dialog')).toBeNull();
-    expect(api.reads()).toBe(reads);
   });
 });
 
@@ -332,13 +292,23 @@ describe('AccountRecoveryDialog results', () => {
     const reopened = await open(page);
     expect(reopened.textContent).not.toContain(code);
     expect(reopened.querySelector('form')).not.toBeNull();
+    // A browser close of the issued view does the same.
+    await fill(reopened);
+    await save(reopened);
+    expect(reopened.textContent).toContain(code);
+    await forcedClose(reopened);
+    expect(page.querySelector('dialog')).toBeNull();
+    expect(page.innerHTML).not.toContain(code);
+    expect(api.reads()).toBe(3);
+    expect(document.activeElement).toBe(button(page, 'Start recovery check'));
   });
 
+  // Name, the answers of the first and second opening, and the text of both. A replayed not-verified check reads the same.
   it.each([
-    ['not verified', notVerified, 'Check saved. No code was issued.'],
-    ['replayed', replayed, 'This check was already saved. Its code can’t be shown again. Start a new check if the customer still needs one.'],
-  ])('shows the %s result without a code and closes it with Done or Escape, reloading the card', async (_, body, text) => {
-    const api = checkApi(() => Response.json(body), () => Response.json(body));
+    ['not verified', notVerified, { ...notVerified, replayed: true }, 'Check saved. No code was issued.'],
+    ['replayed', replayed, replayed, 'This check was already saved. Its code can’t be shown again. Start a new check if the customer still needs one.'],
+  ])('shows the %s result without a code and closes it with Done or Escape, reloading the card', async (_, body, again, text) => {
+    const api = checkApi(() => Response.json(body), () => Response.json(again));
     const page = await renderCard(api);
     for (const close of ['Done', 'Escape']) {
       const dialog = await open(page);
@@ -355,28 +325,6 @@ describe('AccountRecoveryDialog results', () => {
       expect(page.querySelector('dialog')).toBeNull();
     }
     expect(api.reads()).toBe(3);
-  });
-
-  it('shows a replayed Couldn’t confirm check as saved without a code, not as a code that can’t be shown', async () => {
-    const page = await renderCard(checkApi(() => Response.json({ ...notVerified, replayed: true })));
-    const dialog = await open(page);
-    await fill(dialog, ['VIDEO_CALL', 'NOT_VERIFIED']);
-    await save(dialog);
-    expect(dialog.textContent).toContain('Check saved. No code was issued.');
-    expect(dialog.textContent).not.toContain('Its code can’t be shown again.');
-  });
-
-  it('closes the issued view on a browser close exactly as Done', async () => {
-    const api = checkApi();
-    const page = await renderCard(api);
-    const dialog = await open(page);
-    await fill(dialog);
-    await save(dialog);
-    expect(dialog.textContent).toContain(code);
-    await forcedClose(dialog);
-    expect(page.querySelector('dialog')).toBeNull();
-    expect(page.innerHTML).not.toContain(code);
-    expect(api.reads()).toBe(2);
   });
 
   it('removes the card and an issued code as soon as sign-out starts', async () => {

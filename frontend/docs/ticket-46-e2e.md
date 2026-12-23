@@ -16,7 +16,7 @@ Request account closure while finishing existing transactions. Worktree `worktre
 | E2E-46-30 | [`accountClosureDemo.spec.ts`](tests/browser/accountClosureDemo.spec.ts.md) | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
 | N-46-01 | [`accountClosure.integration.test.ts`](tests/accountClosure.integration.test.ts.md) | both halves of the Node failure path |
 
-Helpers: [`accountClosureSupport.ts`](tests/browser/accountClosureSupport.ts.md), unit-checked by [`accountClosureSupport.test.ts`](tests/accountClosureSupport.test.ts.md). Every spec is tagged `@t46` and a task tag (`@t46-T5` to `@t46-T8`); cross-story tags follow plan section 10. Production unit tests (U-F) belong to the implementation and are not written here.
+Helpers: [`accountClosureSupport.ts`](tests/browser/accountClosureSupport.ts.md), unit-checked by [`accountHelpers.test.ts`](tests/accountHelpers.test.ts.md). Every spec is tagged `@t46` and a task tag (`@t46-T5` to `@t46-T8`); cross-story tags follow plan section 10. Production unit tests (U-F) belong to the implementation and are not written here.
 
 ## Assumptions and deviations
 
@@ -36,7 +36,7 @@ The feature is built: `/account` has the **Close account** link, `/account/closu
 
 ## Commands
 
-From `frontend/`: `npx tsc --noEmit -p .`, `npx eslint tests`, `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npx vitest run --project unit tests/accountClosureSupport.test.ts`, `npx playwright test --list --grep @t46`. Browser specs run against ports 18115/3115 through the shared harness; the demo needs `MEDI_WISH_DEMO_DIR` set to an absolute path outside the repository. Never run `npm run verify` and Playwright together.
+From `frontend/`: `npx tsc --noEmit -p .`, `npx eslint tests`, `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npx vitest run --project unit tests/accountHelpers.test.ts`, `npx playwright test --list --grep @t46`. Browser specs run against ports 18115/3115 through the shared harness; the demo needs `MEDI_WISH_DEMO_DIR` set to an absolute path outside the repository. Never run `npm run verify` and Playwright together.
 
 ## Verification
 

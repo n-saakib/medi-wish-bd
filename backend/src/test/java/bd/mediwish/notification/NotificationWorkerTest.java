@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.description;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -86,7 +87,8 @@ class NotificationWorkerTest {
         when(repository.messageFacts(claim.eventId())).thenReturn(facts("COD", MOBILE, null));
         when(repository.record(any(), anyInt(), anyBoolean(), any(), any())).thenReturn(1);
 
-        worker().runOnce(NOW);
+        // The pass truncates its time to microseconds before any use.
+        worker().runOnce(NOW.plusNanos(789));
 
         InOrder order = inOrder(repository);
         var recovered = ArgumentCaptor.forClass(DeliveryPolicy.Transition.class);
@@ -174,16 +176,6 @@ class NotificationWorkerTest {
     }
 
     @Test
-    void nowIsTruncatedToMicrosecondsBeforeUse() {
-        Instant precise = NOW.plusNanos(789);
-
-        worker().runOnce(precise);
-
-        verify(repository).expiredLeases(NOW, 10);
-        verify(repository).claimNext(NOW, NOW.plus(LEASE));
-    }
-
-    @Test
     void theSchedulerPollsOnlyWhenTheWorkerIsEnabled() {
         worker(true).poll();
         verify(repository).claimNext(NOW, NOW.plus(LEASE));
@@ -191,18 +183,6 @@ class NotificationWorkerTest {
         new NotificationWorker(disabled, sms, email, messages(), properties(false),
                 signals(false), transactions, Clock.fixed(NOW, ZoneOffset.UTC), new Random(26), () -> 0L).poll();
         verify(disabled, never()).claimNext(any(), any());
-    }
-
-    // U-N16
-    @Test
-    void anEmailWithoutRecipientFailsWithoutCallingTheTransport() {
-        var claim = deliverOne(NotificationChannel.EMAIL, facts("COD", MOBILE, null));
-
-        worker().runOnce(NOW);
-
-        assertThat(emailsSent).isEmpty();
-        verify(repository).record(claim.id(), 1, false,
-                new DeliveryPolicy.Transition(DeliveryState.FAILED, OutcomeCode.NO_RECIPIENT, null), NOW);
     }
 
     @Test
@@ -223,50 +203,56 @@ class NotificationWorkerTest {
 
     @Test
     void eachSendResultMapsToItsOutcome() {
-        record Case(SendResult answer, DeliveryPolicy.Transition expected) {}
+        record Case(String name, SendResult answer, RuntimeException thrown, DeliveryPolicy.Transition expected) {}
         var retry = NOW.plusSeconds(30);
+        var unknown = new DeliveryPolicy.Transition(DeliveryState.PENDING, OutcomeCode.PROVIDER_UNKNOWN, retry);
         for (var c : List.of(
-                new Case(new SendResult.Rejected(), new DeliveryPolicy.Transition(DeliveryState.FAILED, OutcomeCode.REJECTED, null)),
-                new Case(new SendResult.Unavailable(), new DeliveryPolicy.Transition(DeliveryState.PENDING, OutcomeCode.PROVIDER_UNAVAILABLE, retry)),
-                new Case(new SendResult.Unknown(), new DeliveryPolicy.Transition(DeliveryState.PENDING, OutcomeCode.PROVIDER_UNKNOWN, retry)),
-                new Case(null, new DeliveryPolicy.Transition(DeliveryState.PENDING, OutcomeCode.PROVIDER_UNKNOWN, retry)))) {
+                new Case("rejected", new SendResult.Rejected(), null,
+                        new DeliveryPolicy.Transition(DeliveryState.FAILED, OutcomeCode.REJECTED, null)),
+                new Case("unavailable", new SendResult.Unavailable(), null,
+                        new DeliveryPolicy.Transition(DeliveryState.PENDING, OutcomeCode.PROVIDER_UNAVAILABLE, retry)),
+                new Case("unknown", new SendResult.Unknown(), null, unknown),
+                new Case("no answer", null, null, unknown),
+                new Case("gateway throws", null, new IllegalStateException("provider exploded"), unknown))) {
             var claim = deliverOne(NotificationChannel.SMS, facts("COD", MOBILE, null));
             smsAnswer = c.answer();
+            smsFailure = c.thrown();
 
             worker().runOnce(NOW);
 
-            verify(repository).record(claim.id(), 1, false, c.expected(), NOW);
+            verify(repository, description(c.name())).record(claim.id(), 1, false, c.expected(), NOW);
         }
     }
 
+    // U-N16
     @Test
-    void aThrowingGatewayIsAnUnknownOutcome() {
-        var claim = deliverOne(NotificationChannel.SMS, facts("COD", MOBILE, null));
-        smsFailure = new IllegalStateException("provider exploded");
-
-        worker().runOnce(NOW);
-
-        verify(repository).record(claim.id(), 1, false, new DeliveryPolicy.Transition(DeliveryState.PENDING,
-                OutcomeCode.PROVIDER_UNKNOWN, NOW.plusSeconds(30)), NOW);
-    }
-
-    @Test
-    void aMissingFactOrRenderFailureAfterTheClaimIsALocalFailure() {
-        var localFailure = new DeliveryPolicy.Transition(DeliveryState.FAILED, OutcomeCode.LOCAL_FAILURE, null);
-        for (Optional<NotificationRepository.Facts> facts : List.of(Optional.<NotificationRepository.Facts>empty(),
-                facts("CARD", MOBILE, null), facts("COD", null, null),
-                Optional.of(new NotificationRepository.Facts("ORDER_SHIPPED", order("COD", MOBILE, null))),
-                Optional.of(new NotificationRepository.Facts("ORDER_PLACED",
-                        new OrderMessage(TRACKING, null, "COD", MOBILE, null, null, null))),
+    void aDeliveryThatCannotBeRenderedOrAddressedFailsWithoutASend() {
+        record Case(String name, NotificationChannel channel, Optional<NotificationRepository.Facts> facts,
+                    OutcomeCode outcome) {}
+        var sms = NotificationChannel.SMS;
+        var localFailure = OutcomeCode.LOCAL_FAILURE;
+        for (var c : List.of(
+                new Case("no facts", sms, Optional.empty(), localFailure),
+                new Case("card payment", sms, facts("CARD", MOBILE, null), localFailure),
+                new Case("no mobile", sms, facts("COD", null, null), localFailure),
+                new Case("unknown type", sms, Optional.of(new NotificationRepository.Facts("ORDER_SHIPPED",
+                        order("COD", MOBILE, null))), localFailure),
+                new Case("no total", sms, Optional.of(new NotificationRepository.Facts("ORDER_PLACED",
+                        new OrderMessage(TRACKING, null, "COD", MOBILE, null, null, null))), localFailure),
                 // Ticket 37: a rejection notice whose reason cannot be read is never sent without it.
-                Optional.of(new NotificationRepository.Facts("ORDER_REJECTED", order("COD", MOBILE, null))))) {
-            var claim = deliverOne(NotificationChannel.SMS, facts);
+                new Case("no rejection reason", sms, Optional.of(new NotificationRepository.Facts("ORDER_REJECTED",
+                        order("COD", MOBILE, null))), localFailure),
+                new Case("email without an address", NotificationChannel.EMAIL, facts("COD", MOBILE, null),
+                        OutcomeCode.NO_RECIPIENT))) {
+            var claim = deliverOne(c.channel(), c.facts());
 
             worker().runOnce(NOW);
 
-            verify(repository).record(claim.id(), 1, false, localFailure, NOW);
+            verify(repository, description(c.name())).record(claim.id(), 1, false,
+                    new DeliveryPolicy.Transition(DeliveryState.FAILED, c.outcome(), null), NOW);
         }
         assertThat(smsSent).isEmpty();
+        assertThat(emailsSent).isEmpty();
     }
 
     @Test
@@ -286,9 +272,10 @@ class NotificationWorkerTest {
                 + DataAccessResourceFailureException.class.getName());
     }
 
-    // U-N17
+    // U-N17, U-53-08: the pass goes on, and each failed step counts once.
     @Test
     void aThrowingStepOrDeliveryDoesNotStopTheNext(CapturedOutput output) {
+        signals.bindTo(registry);
         when(repository.expiredLeases(any(), anyInt())).thenThrow(new DataAccessResourceFailureException("down"));
         when(repository.pendingFanOut(anyInt())).thenThrow(new DataAccessResourceFailureException("down"));
         var first = claim(NotificationChannel.SMS, 1);
@@ -303,6 +290,12 @@ class NotificationWorkerTest {
         assertThat(smsSent).hasSize(2);
         verify(repository).record(second.id(), 1, true, DeliveryPolicy.sent(), NOW);
         assertThat(output.getAll()).contains("step=recover", "step=fan-out", "step=record");
+        assertThat(failures("recover")).isEqualTo(1.0);
+        assertThat(failures("fan-out")).isEqualTo(1.0);
+        assertThat(failures("record")).isEqualTo(1.0);
+        assertThat(failures("claim")).isZero();
+        assertThat(failures("deliver")).isZero();
+        assertThat(failures("facts")).isZero();
     }
 
     @Test
@@ -342,28 +335,12 @@ class NotificationWorkerTest {
         worker().runOnce(NOW);
 
         assertThat(smsSent).hasSize(2);
+        // The accepted flag lets the repository record SENT on a row lease recovery moved to PENDING or UNKNOWN without a
+        // new claim (same attempt); any other outcome is fenced to SENDING only.
+        verify(repository).record(late.id(), 3, true, DeliveryPolicy.sent(), NOW);
         verify(repository).record(next.id(), 1, true, DeliveryPolicy.sent(), NOW);
         verify(repository, times(3)).claimNext(any(), any());
         assertThat(output.getAll()).doesNotContain("notification.worker.failed");
-    }
-
-    @Test
-    void onlyAnAcceptedResultAsksTheFenceToAdmitARecoveredRow() {
-        // The accepted flag lets the repository record SENT on a row lease recovery moved to PENDING or UNKNOWN
-        // without a new claim (same attempt); any other outcome is fenced to SENDING only.
-        var accepted = claim(NotificationChannel.SMS, 3);
-        var rejected = claim(NotificationChannel.SMS, 2);
-        when(repository.claimNext(any(), any())).thenReturn(Optional.of(accepted), Optional.empty(),
-                Optional.of(rejected), Optional.empty());
-        when(repository.messageFacts(any())).thenReturn(facts("COD", MOBILE, null));
-
-        worker().runOnce(NOW);
-        smsAnswer = new SendResult.Rejected();
-        worker().runOnce(NOW);
-
-        verify(repository).record(accepted.id(), 3, true, DeliveryPolicy.sent(), NOW);
-        verify(repository).record(rejected.id(), 2, false,
-                new DeliveryPolicy.Transition(DeliveryState.FAILED, OutcomeCode.REJECTED, null), NOW);
     }
 
     @Test
@@ -447,28 +424,6 @@ class NotificationWorkerTest {
         when(repository.claimNext(any(), any())).thenThrow(new DataAccessResourceFailureException("down"));
         worker().runOnce(NOW.plusSeconds(10));
         assertThat(signals.worker().lastPassAt()).as("after a claim failure").isEqualTo(NOW.plusSeconds(10));
-    }
-
-    @Test
-    void eachFailedStepIncrementsItsOwnCounter() {
-        signals.bindTo(registry);
-        when(repository.expiredLeases(any(), anyInt())).thenThrow(new DataAccessResourceFailureException("down"));
-        when(repository.pendingFanOut(anyInt())).thenThrow(new DataAccessResourceFailureException("down"));
-        var first = claim(NotificationChannel.SMS, 1);
-        var second = claim(NotificationChannel.SMS, 1);
-        when(repository.claimNext(any(), any())).thenReturn(Optional.of(first), Optional.of(second), Optional.empty());
-        when(repository.messageFacts(any())).thenReturn(facts("COD", MOBILE, null));
-        when(repository.record(eq(first.id()), anyInt(), anyBoolean(), any(), any()))
-                .thenThrow(new DataAccessResourceFailureException("down"));
-
-        worker().runOnce(NOW);
-
-        assertThat(failures("recover")).isEqualTo(1.0);
-        assertThat(failures("fan-out")).isEqualTo(1.0);
-        assertThat(failures("record")).isEqualTo(1.0);
-        assertThat(failures("claim")).isZero();
-        assertThat(failures("deliver")).isZero();
-        assertThat(failures("facts")).isZero();
     }
 
     private double failures(String step) {

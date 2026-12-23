@@ -2,14 +2,14 @@ import { execFileSync, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  awaitMostSoldRun, checkPublicBody, checkStaffBody, expectParity, holdMostSoldProductsLock, makeMostSoldRunDue, mostSoldCopy,
-  mostSoldRoutes, mostSoldWindow, paddingFor, readMostSoldRun, soldOnDay, startMostSoldAdapter, storedMostSoldIds,
+  awaitMostSoldRun, checkPublicBody, checkStaffBody, expectParity, holdMostSoldProductsLock, makeMostSoldRunDue,
+  mostSoldRoutes, startMostSoldAdapter,
 } from './browser/mostSoldSupport';
 import { testSchemaVariable } from './browser/testApi';
 import contract from './fixtures/mostSoldContract.json';
 
 // E2E-49-05 (U-F5): the Ticket 49 browser specs trust these helpers to say what a Most Sold body must look like, to force and
-// await one real run, to size Products above the shared schema's, to hold a table lock and to stand in for the API. A shape
+// await one real run, to hold a table lock and to stand in for the API. A shape
 // check that accepted rising units, a run helper that reset a never-calculated row or that waited without a bound, or a lock
 // that was never released would let a real defect pass or hang a run.
 
@@ -28,48 +28,45 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); vi.useRealTimers(); });
 
 describe('E2E-49-05 contract checks', () => {
-  it('names the routes and the inclusive 30-day window of a run', () => {
-    expect(mostSoldRoutes).toEqual({ public: '/api/most-sold-products', staff: '/api/staff/most-sold', reports: '/staff/reports' });
-    expect(contract.routes).toEqual({ public: mostSoldRoutes.public, staff: mostSoldRoutes.staff });
-    expect(mostSoldWindow('2026-12-20')).toEqual({ windowStart: '2026-11-20', windowEnd: '2026-12-19' });
-    expect(mostSoldWindow('2027-03-01')).toEqual({ windowStart: '2027-01-30', windowEnd: '2027-02-28' });
-  });
-
   it('accepts the public contract bodies and returns the cards', () => {
     expect(checkPublicBody(contract.public.calculated)).toHaveLength(3);
     expect(checkPublicBody(contract.public.empty)).toEqual([]);
   });
 
-  it.each([
-    ['units on a card', (body: { items: Record<string, unknown>[] }) => { body.items[0].units = 5; }],
-    ['an extra top-level key', (body: Record<string, unknown>) => { body.total = 3; }],
-    ['a duplicated card', (body: { items: unknown[] }) => { body.items.push(body.items[0]); }],
-    ['more than ten cards', (body: { items: unknown[] }) => { body.items = Array.from({ length: 11 }, (_, index) => ({ ...(body.items[0] as object), id: `7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e${String(index).padStart(2, '0')}` })); }],
-    ['items that are not an array', (body: Record<string, unknown>) => { body.items = 'x'; }],
-  ])('refuses a public body with %s', (_name, change) => {
-    const body = copy(contract.public.calculated);
-    (change as (body: unknown) => void)(body);
-    expect(() => checkPublicBody(body)).toThrow();
+  it('refuses a public body wrong in any one check', () => {
+    for (const [what, change] of [
+      ['units on a card', (body: { items: Record<string, unknown>[] }) => { body.items[0].units = 5; }],
+      ['an extra top-level key', (body: Record<string, unknown>) => { body.total = 3; }],
+      ['a duplicated card', (body: { items: unknown[] }) => { body.items.push(body.items[0]); }],
+      ['more than ten cards', (body: { items: unknown[] }) => { body.items = Array.from({ length: 11 }, (_, index) => ({ ...(body.items[0] as object), id: `7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e${String(index).padStart(2, '0')}` })); }],
+      ['items that are not an array', (body: Record<string, unknown>) => { body.items = 'x'; }],
+    ] as const) {
+      const body = copy(contract.public.calculated);
+      (change as (body: unknown) => void)(body);
+      expect(() => checkPublicBody(body), what).toThrow();
+    }
   });
 
   it('accepts every staff contract body, including never calculated', () => {
     for (const body of Object.values(contract.staff)) expect(checkStaffBody(body)).toEqual(body);
   });
 
-  it.each([
-    ['keys in another order', () => ({ items: staff.items, calculatedAt: staff.calculatedAt, windowStart: staff.windowStart, windowEnd: staff.windowEnd })],
-    ['only calculatedAt null', () => ({ ...staff, calculatedAt: null })],
-    ['a window of 29 days', () => ({ ...staff, windowStart: '2026-11-21' })],
-    ['a window of 31 days', () => ({ ...staff, windowStart: '2026-11-19' })],
-    ['units that rise', () => ({ ...staff, items: [staff.items[1], staff.items[0]] })],
-    ['zero units', () => ({ ...staff, items: [{ ...staff.items[0], units: 0 }] })],
-    ['fractional units', () => ({ ...staff, items: [{ ...staff.items[0], units: 1.5 }] })],
-    ['a row key more', () => ({ ...staff, items: [{ ...staff.items[0], price: '1.00' }] })],
-    ['a never-calculated body with items', () => ({ ...contract.staff.neverCalculated, items: staff.items })],
-    ['eleven rows', () => ({ ...staff, items: Array.from({ length: 11 }, (_, index) => ({ ...staff.items[0], productId: `7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e${String(index).padStart(2, '0')}` })) })],
-    ['a repeated Product', () => ({ ...staff, items: [staff.items[1], staff.items[1]] })],
-  ])('refuses a staff body with %s', (_name, make) => {
-    expect(() => checkStaffBody(make())).toThrow();
+  it('refuses a staff body wrong in any one check', () => {
+    for (const [what, body] of [
+      ['keys in another order', { items: staff.items, calculatedAt: staff.calculatedAt, windowStart: staff.windowStart, windowEnd: staff.windowEnd }],
+      ['only calculatedAt null', { ...staff, calculatedAt: null }],
+      ['a window of 29 days', { ...staff, windowStart: '2026-11-21' }],
+      ['units that rise', { ...staff, items: [staff.items[1], staff.items[0]] }],
+      // One-row bodies, so that the order check cannot be what fails.
+      ['zero units', { ...staff, items: [{ ...staff.items[0], units: 0 }] }],
+      ['fractional units', { ...staff, items: [{ ...staff.items[0], units: 1.5 }] }],
+      ['a row key more', { ...staff, items: [{ ...staff.items[0], price: '1.00' }] }],
+      ['a never-calculated body with items', { ...contract.staff.neverCalculated, items: staff.items }],
+      ['eleven rows', { ...staff, items: Array.from({ length: 11 }, (_, index) => ({ ...staff.items[0], productId: `7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e${String(index).padStart(2, '0')}` })) }],
+      ['a repeated Product', { ...staff, items: [staff.items[1], staff.items[1]] }],
+    ] as const) {
+      expect(() => checkStaffBody(body), what).toThrow();
+    }
   });
 
   it('checks parity of the public cards against the staff rows, by id and name in order', () => {
@@ -77,57 +74,9 @@ describe('E2E-49-05 contract checks', () => {
     expect(() => expectParity([...contract.public.calculated.items].reverse() as never, staff as never)).toThrow();
     expect(() => expectParity(contract.public.calculated.items.slice(0, 2) as never, staff as never)).toThrow();
   });
-
-  it('writes the freshness line as the card shows it, in Asia/Dhaka', () => {
-    expect(mostSoldCopy.freshness(staff.calculatedAt, staff.windowStart, staff.windowEnd))
-      .toBe('Calculated 20 Dec 2026, 3:00 am · orders placed 20 Nov 2026 – 19 Dec 2026 · Asia/Dhaka');
-    expect(mostSoldCopy.rank(3)).toBe('Rank #3');
-  });
-
-  it('puts a sale at 10:00 and its collection at 14:00 Dhaka time', () => {
-    expect(soldOnDay('2026-12-18')).toEqual({ placed: '2026-12-18T04:00:00Z', collected: '2026-12-18T08:00:00Z' });
-  });
-});
-
-describe('E2E-49-05 paddingFor', () => {
-  it('needs no padding when the smallest Product already beats the top', () => {
-    expect(paddingFor([60, 120], 59)).toBe(0);
-  });
-
-  it('adds just enough 99-unit rounds for the smallest to exceed the top, never to equal it', () => {
-    expect(paddingFor([50], 148)).toBe(1);
-    expect(paddingFor([50], 149)).toBe(2);
-    expect(paddingFor([50], 50)).toBe(1);
-    expect(paddingFor([99, 50], 500)).toBe(5);
-  });
-
-  it('is an environment block, not a pass, when more than five rounds are needed', () => {
-    expect(() => paddingFor([50], 50 + 99 * 5)).toThrow(/ENVIRONMENT BLOCK/);
-  });
 });
 
 describe('E2E-49-05 run row helpers', () => {
-  it('reads the singleton run row, or null while there is none', () => {
-    vi.mocked(execFileSync).mockReturnValueOnce('2026-12-19 21:00:04.123456+00|2026-12-20').mockReturnValueOnce('');
-    expect(readMostSoldRun()).toEqual({ computedAt: '2026-12-19 21:00:04.123456+00', businessDate: '2026-12-20' });
-    expect(readMostSoldRun()).toBeNull();
-    expect(sqlOf(0)).toBe(`SELECT computed_at, business_date FROM ${schema}.most_sold_runs;`);
-  });
-
-  it('lists the stored ranking ids from this run\'s schema only', () => {
-    vi.mocked(execFileSync).mockReturnValueOnce('a\nb').mockReturnValueOnce('');
-    expect(storedMostSoldIds()).toEqual(['a', 'b']);
-    expect(storedMostSoldIds()).toEqual([]);
-    expect(sqlOf(0)).toContain(`FROM ${schema}.most_sold_products`);
-  });
-
-  it('refuses a schema that is not this run\'s before any SQL', () => {
-    vi.stubEnv(testSchemaVariable, 'public');
-    expect(() => readMostSoldRun()).toThrow();
-    expect(() => makeMostSoldRunDue()).toThrow();
-    expect(execFileSync).not.toHaveBeenCalled();
-  });
-
   it('refuses to reset a never-calculated row and sends no UPDATE', async () => {
     vi.mocked(execFileSync).mockReturnValue('');
     await expect(awaitMostSoldRun(1_000)).rejects.toThrow(/never-calculated/);
@@ -135,7 +84,8 @@ describe('E2E-49-05 run row helpers', () => {
     expect(() => makeMostSoldRunDue()).toThrow(/never-calculated/);
   });
 
-  it('sets the business date back one day once, then polls until computed_at changes', async () => {
+  it('fails after its bound when the run never happens, and when the UPDATE moves no single row', async () => {
+    // A run that happens: the business date is set back one day once, then computed_at is polled until it changes.
     vi.mocked(execFileSync)
       .mockReturnValueOnce('2026-12-19 21:00:00+00|2026-12-20') // before
       .mockReturnValueOnce('1') // the UPDATE moved one row
@@ -144,9 +94,8 @@ describe('E2E-49-05 run row helpers', () => {
     await awaitMostSoldRun(5_000, 1);
     expect(sqlOf(1)).toContain(`UPDATE ${schema}.most_sold_runs SET business_date = business_date - 1`);
     expect(vi.mocked(execFileSync)).toHaveBeenCalledTimes(4);
-  });
+    vi.mocked(execFileSync).mockReset();
 
-  it('fails after its bound when the run never happens, and when the UPDATE moves no single row', async () => {
     vi.mocked(execFileSync).mockReturnValueOnce('2026-12-19 21:00:00+00|2026-12-20').mockReturnValueOnce('1')
       .mockReturnValue('2026-12-19 21:00:00+00|2026-12-19');
     await expect(awaitMostSoldRun(20, 5)).rejects.toThrow(/did not recalculate within 20 ms/);

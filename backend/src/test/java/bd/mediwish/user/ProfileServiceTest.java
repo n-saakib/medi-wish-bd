@@ -46,34 +46,55 @@ class ProfileServiceTest {
                 Clock.fixed(Instant.parse("2026-10-03T23:30:00Z"), ZoneOffset.UTC), currentPassword, contactChanges);
     }
 
-    @ParameterizedTest
-    @CsvSource(value = {"NULL,new@example.test", "alice@example.test,new@example.test", "alice@example.test,NULL"},
-            nullValues = "NULL")
-    void settingChangingOrClearingEmailConfirmsThePasswordAndKeepsOnlyTheSavingSession(String oldEmail, String newEmail) {
+    @ParameterizedTest(name = "email {0} to {1}, mobile {2}")
+    @CsvSource(value = {
+            "NULL, new@example.test, 01700000000, false",
+            "alice@example.test, new@example.test, 01700000000, false",
+            "alice@example.test, NULL, 01700000000, false",
+            // Both contacts together: one confirmation, both reported.
+            "alice@example.test, new@example.test, 01800000000, true"}, nullValues = "NULL")
+    void settingChangingOrClearingEmailConfirmsThePasswordAndKeepsOnlyTheSavingSession(String oldEmail, String newEmail,
+            String newMobile, boolean mobileChanged) {
         user.updateProfile(null, MOBILE, oldEmail, null);
         when(users.findByIdForUpdate(user.id())).thenReturn(Optional.of(user));
 
         ProfileView saved = service.update(user.id(), sessionId,
-                new ProfileEdit(null, newEmail, MOBILE, null, 0L, "  current-secret  "));
+                new ProfileEdit(null, newEmail, newMobile, null, 0L, "  current-secret  "));
 
         assertThat(saved.email()).isEqualTo(newEmail);
+        assertThat(saved.mobile()).isEqualTo(newMobile);
         assertThat(saved.version()).isOne();
         verify(currentPassword).confirm(user, "  current-secret  ");
-        verify(contactChanges).changed(user.id(), true, false, sessionId);
+        verify(contactChanges).changed(user.id(), true, mobileChanged, sessionId);
     }
 
-    @Test
-    void aNameAndDateOfBirthSaveNeedsNoPasswordAndRevokesNothing() {
+    @ParameterizedTest(name = "name {0}, date of birth {1}, mobile '{2}'")
+    @CsvSource(value = {
+            "New Name, 1990-05-01, 01700000000",
+            // The same mobile with spaces around it is no change.
+            "Alice, NULL, '  01700000000  '"}, nullValues = "NULL")
+    void aNameAndDateOfBirthSaveNeedsNoPasswordAndRevokesNothing(String name, LocalDate dateOfBirth, String mobile) {
         when(users.findByIdForUpdate(user.id())).thenReturn(Optional.of(user));
 
         ProfileView saved = service.update(user.id(), sessionId,
-                new ProfileEdit("New Name", user.email(), MOBILE, LocalDate.of(1990, 5, 1), 0L, null));
+                new ProfileEdit(name, user.email(), mobile, dateOfBirth, 0L, null));
 
-        assertThat(saved.fullName()).isEqualTo("New Name");
-        assertThat(saved.dateOfBirth()).isEqualTo(LocalDate.of(1990, 5, 1));
+        assertThat(saved.fullName()).isEqualTo(name);
+        assertThat(saved.dateOfBirth()).isEqualTo(dateOfBirth);
+        assertThat(saved.mobile()).isEqualTo(MOBILE);
         assertThat(saved.version()).isOne();
-        verifyNoInteractions(currentPassword);
         verify(contactChanges).changed(user.id(), false, false, sessionId);
+
+        // A change of the date of birth alone is stored too.
+        ProfileView again = service.update(user.id(), sessionId,
+                new ProfileEdit(name, user.email(), mobile, LocalDate.of(1992, 3, 4), 1L, null));
+
+        assertThat(again.dateOfBirth()).isEqualTo(LocalDate.of(1992, 3, 4));
+        assertThat(user.dateOfBirth()).isEqualTo(LocalDate.of(1992, 3, 4));
+        assertThat(again.version()).isEqualTo(2);
+        verify(contactChanges, times(2)).changed(user.id(), false, false, sessionId);
+        verifyNoInteractions(currentPassword);
+        verify(users, never()).existsByMobileAndIdNot(any(), any());
     }
 
     @Test
@@ -94,42 +115,18 @@ class ProfileServiceTest {
         verify(users, never()).existsByEmailIgnoreCaseAndIdNot(any(), any());
     }
 
-    @Test
-    void changingEmailAndMobileTogetherReportsBoth() {
+    @ParameterizedTest(name = "{0} password, {1} change")
+    @CsvSource({"wrong, mobile", "missing, email", "missing, mobile"})
+    void aWrongOrMissingPasswordRefusesAContactChangeBeforeOwnershipOrMutation(String password, String change) {
+        String sent = password.equals("missing") ? null : "wrong-secret";
         when(users.findByIdForUpdate(user.id())).thenReturn(Optional.of(user));
+        doThrow(new CurrentPasswordInvalidException()).when(currentPassword).confirm(user, sent);
+        var edit = change.equals("email")
+                ? new ProfileEdit("Changed Name", "new@example.test", MOBILE, null, 0L, sent)
+                : new ProfileEdit("Changed Name", user.email(), NEW_MOBILE, null, 0L, sent);
 
-        service.update(user.id(), sessionId,
-                new ProfileEdit(null, "new@example.test", NEW_MOBILE, null, 0L, "current-secret"));
-
-        verify(currentPassword, times(1)).confirm(user, "current-secret");
-        verify(contactChanges).changed(user.id(), true, true, sessionId);
-    }
-
-    @Test
-    void aWrongPasswordRefusesAMobileChangeBeforeOwnershipOrMutation() {
-        when(users.findByIdForUpdate(user.id())).thenReturn(Optional.of(user));
-        doThrow(new CurrentPasswordInvalidException()).when(currentPassword).confirm(user, "wrong-secret");
-
-        assertThatThrownBy(() -> service.update(user.id(), sessionId,
-                new ProfileEdit("Changed Name", user.email(), NEW_MOBILE, null, 0L, "wrong-secret")))
+        assertThatThrownBy(() -> service.update(user.id(), sessionId, edit))
                 .isInstanceOf(CurrentPasswordInvalidException.class);
-
-        assertUnchanged();
-        verify(users, never()).existsByMobileAndIdNot(any(), any());
-        verifyNoInteractions(contactChanges);
-    }
-
-    @Test
-    void aMissingCurrentPasswordRefusesAnEmailOrMobileChangeBeforeOwnershipOrMutation() {
-        when(users.findByIdForUpdate(user.id())).thenReturn(Optional.of(user));
-        doThrow(new CurrentPasswordInvalidException()).when(currentPassword).confirm(user, null);
-
-        for (ProfileEdit edit : new ProfileEdit[]{
-                new ProfileEdit("Changed Name", "new@example.test", MOBILE, null, 0L, null),
-                new ProfileEdit("Changed Name", user.email(), NEW_MOBILE, null, 0L, null)}) {
-            assertThatThrownBy(() -> service.update(user.id(), sessionId, edit))
-                    .isInstanceOf(CurrentPasswordInvalidException.class);
-        }
 
         assertUnchanged();
         verify(users, never()).existsByEmailIgnoreCaseAndIdNot(any(), any());
@@ -137,13 +134,20 @@ class ProfileServiceTest {
         verifyNoInteractions(contactChanges);
     }
 
-    @Test
-    void aTakenMobileIsRefusedAfterThePasswordWithoutChangingTheProfile() {
+    @ParameterizedTest
+    @CsvSource({"mobile", "email"})
+    void aTakenMobileOrEmailIsRefusedAfterThePasswordWithoutChangingTheProfile(String taken) {
         when(users.findByIdForUpdate(user.id())).thenReturn(Optional.of(user));
-        when(users.existsByMobileAndIdNot(NEW_MOBILE, user.id())).thenReturn(true);
+        ProfileEdit edit;
+        if (taken.equals("mobile")) {
+            when(users.existsByMobileAndIdNot(NEW_MOBILE, user.id())).thenReturn(true);
+            edit = new ProfileEdit(null, user.email(), NEW_MOBILE, null, 0L, "current-secret");
+        } else {
+            when(users.existsByEmailIgnoreCaseAndIdNot("taken@example.test", user.id())).thenReturn(true);
+            edit = new ProfileEdit(null, "taken@example.test", MOBILE, null, 0L, "current-secret");
+        }
 
-        assertThatThrownBy(() -> service.update(user.id(), sessionId,
-                new ProfileEdit(null, user.email(), NEW_MOBILE, null, 0L, "current-secret")))
+        assertThatThrownBy(() -> service.update(user.id(), sessionId, edit))
                 .isInstanceOf(UserService.DuplicateUserException.class);
 
         assertUnchanged();
@@ -167,40 +171,25 @@ class ProfileServiceTest {
         verifyNoInteractions(currentPassword, contactChanges);
     }
 
-    @Test
-    void aStaleMobileChangeIsRefusedBeforeThePasswordCheck() {
+    @ParameterizedTest
+    @CsvSource({"mobile change", "name only"})
+    void aStaleSaveIsRefusedBeforeThePasswordAndOwnershipChecks(String change) {
         user.bumpProfileVersion();
         when(users.findByIdForUpdate(user.id())).thenReturn(Optional.of(user));
+        var edit = change.equals("name only")
+                ? new ProfileEdit("Stale", user.email(), MOBILE, null, 0L, null)
+                : new ProfileEdit(null, user.email(), NEW_MOBILE, null, 0L, "current-secret");
 
-        assertThatThrownBy(() -> service.update(user.id(), sessionId,
-                new ProfileEdit(null, user.email(), NEW_MOBILE, null, 0L, "current-secret")))
+        assertThatThrownBy(() -> service.update(user.id(), sessionId, edit))
                 .isInstanceOf(StaleUpdateException.class);
 
+        assertThat(user.fullName()).isNull();
+        assertThat(user.email()).isEqualTo("alice@example.test");
         assertThat(user.mobile()).isEqualTo(MOBILE);
         assertThat(user.profileVersion()).isOne();
-        verifyNoInteractions(currentPassword, contactChanges);
-    }
-
-    @Test
-    void anUnchangedMobileWithSurroundingSpacesNeedsNoPassword() {
-        when(users.findByIdForUpdate(user.id())).thenReturn(Optional.of(user));
-
-        ProfileView saved = service.update(user.id(), sessionId,
-                new ProfileEdit("Alice", user.email(), "  " + MOBILE + "  ", null, 0L, null));
-
-        assertThat(saved.mobile()).isEqualTo(MOBILE);
-        assertThat(saved.fullName()).isEqualTo("Alice");
-        verifyNoInteractions(currentPassword);
+        verify(users, never()).existsByEmailIgnoreCaseAndIdNot(any(), any());
         verify(users, never()).existsByMobileAndIdNot(any(), any());
-        verify(contactChanges).changed(user.id(), false, false, sessionId);
-    }
-
-    @Test
-    void readsOneOwnerOnlyProjection() {
-        ProfileView expected = ProfileView.from(user);
-        when(users.findProfileById(user.id())).thenReturn(Optional.of(expected));
-
-        assertThat(service.profile(user.id())).isEqualTo(expected);
+        verifyNoInteractions(currentPassword, contactChanges);
     }
 
     @Test
@@ -227,32 +216,6 @@ class ProfileServiceTest {
         assertThat(saved.version()).isEqualTo(1);
         verify(users, never()).flush();
         verifyNoInteractions(currentPassword, contactChanges);
-    }
-
-    @Test
-    void aDifferentStaleSaveIsRefusedBeforeCheckingEmailOwnership() {
-        user.bumpProfileVersion();
-        when(users.findByIdForUpdate(user.id())).thenReturn(Optional.of(user));
-
-        assertThatThrownBy(() -> service.update(user.id(), sessionId,
-                new ProfileEdit("Stale", user.email(), MOBILE, null, 0L, null)))
-                .isInstanceOf(StaleUpdateException.class);
-        verify(users, never()).existsByEmailIgnoreCaseAndIdNot(any(), any());
-        assertThat(user.fullName()).isNull();
-        verifyNoInteractions(currentPassword, contactChanges);
-    }
-
-    @Test
-    void aTakenEmailIsRefusedWithoutChangingTheProfile() {
-        when(users.findByIdForUpdate(user.id())).thenReturn(Optional.of(user));
-        when(users.existsByEmailIgnoreCaseAndIdNot("taken@example.test", user.id())).thenReturn(true);
-
-        assertThatThrownBy(() -> service.update(user.id(), sessionId,
-                new ProfileEdit(null, "taken@example.test", MOBILE, null, 0L, "current-secret")))
-                .isInstanceOf(UserService.DuplicateUserException.class);
-        assertUnchanged();
-        verify(currentPassword).confirm(user, "current-secret");
-        verifyNoInteractions(contactChanges);
     }
 
     @Test
@@ -287,7 +250,11 @@ class ProfileServiceTest {
     }
 
     @Test
-    void aMissingCallerCannotReadOrUpdateAProfile() {
+    void aCallerReadsTheirOwnProfileAndAMissingCallerCannotReadOrUpdateOne() {
+        ProfileView own = ProfileView.from(user);
+        when(users.findProfileById(user.id())).thenReturn(Optional.of(own));
+        assertThat(service.profile(user.id())).isEqualTo(own);
+
         UUID missing = UUID.randomUUID();
         when(users.findProfileById(missing)).thenReturn(Optional.empty());
         when(users.findByIdForUpdate(missing)).thenReturn(Optional.empty());
@@ -296,6 +263,7 @@ class ProfileServiceTest {
         assertThatThrownBy(() -> service.update(missing, sessionId, new ProfileEdit(null, null, MOBILE, null, 0L, null)))
                 .isInstanceOf(AuthenticationRequiredException.class);
 
+        verify(users).findProfileById(user.id());
         verify(users).findProfileById(missing);
         verify(users).findByIdForUpdate(missing);
         verifyNoMoreInteractions(users);

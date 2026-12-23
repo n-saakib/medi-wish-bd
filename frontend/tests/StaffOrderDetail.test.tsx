@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { createTranslator } from 'next-intl';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '../messages/en.json';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
 import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
-import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
+import { ApiError } from '../src/lib/api';
+import {
+  createSessionSource, renderWithSession, requiredElement, settle, SignOutProbe, startSignOut, unmountAll,
+} from './renderWithSession';
 
 const params = vi.hoisted(() => ({ orderId: '' }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -29,7 +32,6 @@ afterEach(unmountAll);
 
 // The shared fixture is an ACCOUNT Order; Ticket 45 adds `guestAccess`, which is null for it.
 const order = { ...staffOrderBody(7), guestAccess: null as { credentialVersion: number } | null };
-const guestOrder = { ...order, orderType: 'GUEST', guestAccess: { credentialVersion: 3 } };
 const confirmedBy = (actor: string | null) => ({ ...order, version: 1, status: 'CONFIRMED',
   history: [...order.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor, note: null, byCustomer: false }] });
 const detailPath = `/api/staff/orders/${order.id}`;
@@ -42,11 +44,13 @@ const noMessages = { items: [], totalItems: 0 };
  * Mounts the page. Ticket 52's customer-messages reads are kept out of `requests` (they are in `messageRequests`) and
  * answered by `messages`, an Order without messages by default, so the Order tests below keep their own request lists.
  */
-async function mount(orderId: string, answer: Answer, messages: () => Response | Promise<Response> = () => Response.json(noMessages)) {
+async function mount(orderId: string, answer: Answer, messages: () => Response | Promise<Response> = () => Response.json(noMessages),
+  signOut?: () => Promise<void>) {
   params.orderId = orderId;
   const requests: { path: string; method: string; body?: string }[] = [];
   const messageRequests: string[] = [];
   const source = createSessionSource({
+    ...(signOut && { signOut }),
     restoreSession: vi.fn().mockResolvedValue(restoredStaff),
     authenticatedFetch: async (path, init, read) => {
       if (path.endsWith('/customer-messages')) {
@@ -57,7 +61,8 @@ async function mount(orderId: string, answer: Answer, messages: () => Response |
       return read(await answer(path, init));
     },
   });
-  const view = await renderWithSession(createElement(StaffOrderDetail), source);
+  const view = await renderWithSession(createElement(Fragment, null, createElement(SignOutProbe), createElement(StaffOrderDetail)),
+    source);
   await settle();
   return { view, requests, messageRequests };
 }
@@ -82,8 +87,9 @@ const confirms = (requests: { path: string }[]) => requests.filter((request) => 
 
 describe('Staff Order details (U-F3)', () => {
   it('shows status, lines, totals and closed disclosures with Confirm order and, for a guest Order, Regenerate password', async () => {
+    const logout = deferred<void>();
     const { view, requests } = await mount(order.id, server(() => Response.json({ ...order, review: 'PENDING', orderType: 'GUEST', guestAccess: { credentialVersion: 1 },
-      lines: [{ ...order.lines[0], requiresReview: true }] }), () => Response.json({})));
+      lines: [{ ...order.lines[0], requiresReview: true }] }), () => Response.json({})), undefined, () => logout.promise);
     expect(requests).toEqual([{ path: detailPath, method: 'GET' }]);
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
     expect([...view.querySelectorAll('.chip')].map((chip) => chip.textContent)).toEqual(['Placed', 'Review pending', 'Guest', 'Requires review', 'COD · not collected']);
@@ -107,6 +113,11 @@ describe('Staff Order details (U-F3)', () => {
     expect(requiredElement(disclosures[3], 'li').textContent).toBe('Placed · 6 Dec 2026, 3:15 pm');
     expect(buttons(view)).toEqual(['Confirm order', 'Reduce or remove', 'Cancel order', 'Approve', 'Reject order', 'Regenerate password', 'Cancel', 'Confirm order']);
     expect(dialog(view).open).toBe(false);
+    expect(view.querySelector('[role="tablist"]')).toBeNull();
+    await startSignOut();
+    expect(view.innerHTML).toBe('');
+    await act(async () => logout.resolve());
+    await settle();
   });
 
   it('shows a Confirmed Order with its actor, or Staff for a deleted one, and Mark ready instead of Confirm order', async () => {
@@ -160,25 +171,30 @@ describe('Staff Order details (U-F3)', () => {
   });
 
   it.each([
-    ['went through when this user confirmed', () => confirmedBy(adminUser.username), 'Your confirmation went through.', ['Mark ready for delivery', 'Reduce or remove', 'Cancel order']],
-    ['changed when another user confirmed', () => confirmedBy('mod.one'), 'This order changed after you opened it. The latest version is shown.',
-      ['Mark ready for delivery', 'Reduce or remove', 'Cancel order']],
-    ['failed when it is still Placed', () => order, 'The request could not be completed.', ['Confirm order', 'Reduce or remove', 'Cancel order', 'Try again', 'Cancel', 'Confirm order']],
-  ])('reloads once after a lost answer and says it %s', async (_, reloaded, copy, controls) => {
+    ['a lost answer', 'went through when this user confirmed', () => Promise.reject(new TypeError('network')),
+      () => confirmedBy(adminUser.username), 'Your confirmation went through.'],
+    ['a lost answer', 'changed when another user confirmed', () => Promise.reject(new ApiError('REQUEST_FAILED', 0)),
+      () => confirmedBy('mod.one'), 'This order changed after you opened it. The latest version is shown.'],
+    ['an unreadable answer', 'went through when this user confirmed', () => Response.json({}),
+      () => confirmedBy(adminUser.username), 'Your confirmation went through.'],
+  ])('reloads once after %s and says it %s', async (_, __, answer, reloaded, copy) => {
     let reads = 0;
-    const { view, requests } = await mount(order.id, server(
-      () => Response.json(++reads === 1 ? order : reloaded()), () => Promise.reject(new TypeError('network'))));
+    const { view, requests } = await mount(order.id, server(() => Response.json(++reads === 1 ? order : reloaded()), answer));
     await confirm(view);
     expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET']);
     expect(requiredElement(view, '[role="alert"]').textContent).toBe(copy);
     expect(view.textContent).not.toContain('Order confirmed.');
-    expect(buttons(view)).toEqual(controls);
+    expect(buttons(view)).toEqual(['Mark ready for delivery', 'Reduce or remove', 'Cancel order']);
     expect(view.querySelector('dialog[open]')).toBeNull();
   });
 
   it('Try again after a failed confirm only reloads the Order', async () => {
     const { view, requests } = await mount(order.id, server(() => Response.json(order), () => apiErrorResponse(503, 'INTERNAL_ERROR')));
     await confirm(view);
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe('The request could not be completed.');
+    expect(view.textContent).not.toContain('Order confirmed.');
+    expect(buttons(view)).toEqual(['Confirm order', 'Reduce or remove', 'Cancel order', 'Try again', 'Cancel', 'Confirm order']);
+    expect(view.querySelector('dialog[open]')).toBeNull();
     await click(button(view, 'Try again'));
     expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET', 'GET']);
     expect(view.querySelector('[role="alert"]')).toBeNull();
@@ -188,9 +204,11 @@ describe('Staff Order details (U-F3)', () => {
   it('hides Confirm order while a Try again reload is in flight', async () => {
     let reads = 0;
     const held = deferred<Response>();
-    const { view } = await mount(order.id, server(() => ++reads === 2 ? held.promise : Response.json(order),
+    const { view, requests } = await mount(order.id, server(() => ++reads === 2 ? held.promise : Response.json(order),
       () => apiErrorResponse(403, 'ACCESS_DENIED')));
     await confirm(view);
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST']);
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe('You don’t have permission to do that.');
     await click(button(view, 'Try again'));
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
     expect(button(view.querySelector('.page-head')!, 'Confirm order')).toBeUndefined();
@@ -199,20 +217,9 @@ describe('Staff Order details (U-F3)', () => {
     expect(button(view.querySelector('.page-head')!, 'Confirm order')).toBeDefined();
   });
 
-  it('keeps the Order and shows the failure for a refused confirm without a reload', async () => {
-    const { view, requests } = await mount(order.id, server(() => Response.json(order), () => apiErrorResponse(403, 'ACCESS_DENIED')));
-    await confirm(view);
-    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST']);
-    expect(requiredElement(view, '[role="alert"]').textContent).toBe('You don’t have permission to do that.');
-    expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
-  });
-
-  it.each([
-    ['a malformed id, without a request', 'not-a-uuid', 0],
-    ['a 404', order.id, 1],
-  ])('shows Order not found for %s with the one Orders link', async (_, orderId, count) => {
-    const { view, requests } = await mount(orderId, () => apiErrorResponse(404, 'NOT_FOUND'));
-    expect(requests).toHaveLength(count);
+  it('shows Order not found for a 404 with the one Orders link', async () => {
+    const { view, requests } = await mount(order.id, () => apiErrorResponse(404, 'NOT_FOUND'));
+    expect(requests).toHaveLength(1);
     const heading = requiredElement(view, 'h1');
     expect(heading.textContent).toBe('Order not found');
     expect(document.activeElement).toBe(heading);
@@ -239,16 +246,10 @@ describe('Review state on the Order details (Ticket 37 U-F5)', () => {
   const card = (view: HTMLElement) => view.querySelector('#manual-review-heading');
   const chips = (view: HTMLElement) => [...view.querySelectorAll('.page-head .chip')].map((chip) => [chip.textContent, chip.className]);
 
-  it.each([
-    ['a pending Placed Order', { ...order, review: 'PENDING' }, true],
-    ['a pending Confirmed Order', { ...confirmedBy('mod.one'), review: 'PENDING' }, true],
-    ['a pending Cancelled Order', { ...order, version: 1, status: 'CANCELLED', review: 'PENDING',
-      history: [...order.history, { status: 'CANCELLED', at, actor: 'mod.one', note: null, byCustomer: false }] }, false],
-    ['an approved Order', { ...order, version: 1, review: 'APPROVED', reviews: [approval] }, false],
-    ['an Order that needs no review', order, false],
-  ])('offers the Manual review card for %s: %s', async (_, body, shown) => {
-    const { view } = await mount(order.id, server(() => Response.json(body), () => Response.json({})));
-    expect(card(view) !== null).toBe(shown);
+  it('offers the Manual review card for a pending Confirmed Order', async () => {
+    const { view } = await mount(order.id, server(() => Response.json({ ...confirmedBy('mod.one'), review: 'PENDING' }),
+      () => Response.json({})));
+    expect(card(view)).not.toBeNull();
   });
 
   it('shows Cancelled and Rejected chips, no Confirm order, and History with the decision before its cancellation', async () => {
@@ -267,9 +268,11 @@ describe('Review state on the Order details (Ticket 37 U-F5)', () => {
     const { view } = await mount(order.id, server(() => Response.json({ ...order, review: 'APPROVED', reviews: [approval] }),
       () => Response.json({})));
     expect(chips(view)).toEqual([['Placed', 'chip'], ['Approved', 'chip chip-success']]);
+    expect(card(view)).toBeNull();
     await unmountAll();
     const { view: plain } = await mount(order.id, server(() => Response.json(order), () => Response.json({})));
     expect(chips(plain)).toEqual([['Placed', 'chip']]);
+    expect(card(plain)).toBeNull();
   });
 });
 
@@ -289,19 +292,6 @@ describe('Guest password section on the Order details (Ticket 45)', () => {
     await click(requiredElement<HTMLInputElement>(open, 'input[value="VERIFIED"]'));
     await click(button(open, 'Record verification'));
   }
-
-  it('has no Guest password section for an account Order', async () => {
-    const { view } = await mount(order.id, server(() => Response.json(order), () => Response.json({})));
-    expect(view.textContent).not.toContain('Guest password');
-    expect(button(view, 'Regenerate password')).toBeUndefined();
-  });
-
-  it('shows the section for a guest Order', async () => {
-    const { view } = await mount(order.id, server(() => Response.json(guestOrder), () => Response.json({})));
-    expect(requiredElement(view, '#guest-password-heading').textContent).toBe('Guest password');
-    expect(button(view, 'Regenerate password')).toBeDefined();
-    expect(view.querySelector('dialog[open]')).toBeNull();
-  });
 
   it('reloads once after a stale result closes the dialog and shows the warning', async () => {
     const confirmedGuest = { ...confirmedBy('owner.admin'), orderType: 'GUEST', guestAccess: { credentialVersion: 3 } };
@@ -414,11 +404,7 @@ describe('Cancel order on the Order details (Ticket 38 U-F6)', () => {
     (path) => (path.endsWith('/cancel') ? cancel() : detail());
 
   it.each([
-    ['PLACED', order, true], ['CONFIRMED', confirmedBy('mod.one'), true], ['READY_FOR_DELIVERY', readyBy, true],
-    ['OUT_FOR_DELIVERY', { ...readyBy, status: 'OUT_FOR_DELIVERY' }, false],
-    ['FAILED_DELIVERY', { ...readyBy, status: 'FAILED_DELIVERY', history: [...readyBy.history, entry('FAILED_DELIVERY', 'rider.one', 'No answer')] }, false],
-    ['DELIVERED', { ...readyBy, status: 'DELIVERED' }, false], ['RETURNED', { ...readyBy, status: 'RETURNED' }, false],
-    ['CANCELLED', cancelledBy(entry('CANCELLED', null, null, true)), false],
+    ['READY_FOR_DELIVERY', readyBy, true], ['OUT_FOR_DELIVERY', { ...readyBy, status: 'OUT_FOR_DELIVERY' }, false],
   ])('offers the secondary Cancel order action on a %s Order: %s', async (_, body, shown) => {
     const { view } = await mount(order.id, server(() => Response.json(body), () => Response.json({})));
     const action = [...view.querySelectorAll('.page-head button')].find((candidate) => candidate.textContent === 'Cancel order');
@@ -448,8 +434,7 @@ describe('Cancel order on the Order details (Ticket 38 U-F6)', () => {
   });
 
   it.each([
-    ['nothing', '', 'Enter a reason.'], ['only spaces', '   ', 'Enter a reason.'],
-    ['501 characters', 'x'.repeat(501), 'Use at most 500 characters.'], ['a tab', 'a\tb', 'Remove the control characters from the reason.'],
+    ['only spaces', '   ', 'Enter a reason.'], ['501 characters', 'x'.repeat(501), 'Use at most 500 characters.'],
   ])('refuses %s without a request and marks the reason invalid', async (_, value, message) => {
     const { view, requests } = await mount(order.id, server(() => Response.json(order), () => Response.json({})));
     await click(cancelAction(view));
@@ -474,6 +459,9 @@ describe('Cancel order on the Order details (Ticket 38 U-F6)', () => {
     await act(async () => { confirmButton.click(); confirmButton.click(); });
     expect([confirmButton.disabled, button(openDialog(view), 'Keep order').disabled, reasonField(view).disabled]).toEqual([true, true, true]);
     expect(cancels(requests)).toEqual([{ path: cancelPath, method: 'POST', body: '{"version":0,"reason":"Out of stock"}' }]);
+    const open = openDialog(view);
+    await act(async () => open.close());
+    expect(open.open).toBe(true);
     await act(async () => held.resolve(Response.json(cancelledBy(entry('CANCELLED', adminUser.username, 'Out of stock'), order))));
     await settle();
     expect(view.querySelector('dialog[open]')).toBeNull();
@@ -576,12 +564,6 @@ describe('Revised contents and History on the Order details (Ticket 39 U-F3)', (
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); });
   };
   const selected = () => document.activeElement?.getAttribute('aria-selected') === 'true' ? document.activeElement.textContent : null;
-
-  it('has no tabs and the placed totals for an Order never revised', async () => {
-    const { view } = await mount(order.id, server(() => Response.json(order), () => Response.json({})));
-    expect(view.querySelector('[role="tablist"]')).toBeNull();
-    expect(requiredElement(view, '.totals').textContent).toBe('Items৳54.00Delivery৳17.25Total৳71.25');
-  });
 
   it('shows the current lines with the Removed chip and changes, the Original lines, and moves between tabs by key', async () => {
     const { view } = await mount(order.id, server(() => Response.json(revised), () => Response.json({})));

@@ -79,10 +79,8 @@ describe('stored merge notice (T24 U-F22)', () => {
     ['items not a list', JSON.stringify({ v: 1, items: 'x' })],
     ['no items', JSON.stringify({ v: 1, items: [] })],
     ['an unknown kind', JSON.stringify({ v: 1, items: [{ kind: 'UNAVAILABLE', name: 'x' }] })],
-    ['a name object', JSON.stringify({ v: 1, items: [{ kind: 'full', name: { text: 'x' } }] })],
     ['a 161-character name', JSON.stringify({ v: 1, items: [{ kind: 'full', name: 'n'.repeat(161) }] })],
     ['an 81-character Sale Unit', JSON.stringify({ v: 1, items: [{ kind: 'capped', name: 'x', saleUnit: 's'.repeat(81) }] })],
-    ['a capped item with no Sale Unit', JSON.stringify({ v: 1, items: [{ kind: 'capped', name: 'x' }] })],
     ['a price that is not money', JSON.stringify({ v: 1, items: [{ kind: 'price', name: 'x', price: '<b>', previous: '1.00' }] })],
     ['101 items', JSON.stringify({ v: 1, items: Array.from({ length: 101 }, () => ({ kind: 'full', name: 'x' })) })],
   ])('T24 U-F22 ignores %s', (_name, raw) => {

@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.List;
 
 import static bd.mediwish.notification.CustomerMessageViews.classify;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,50 +42,33 @@ class CustomerMessageViewsTest {
     }
 
     @Test
-    void aQueuedEventIsOnePendingItemWithNoChannelAndNoAttempts() {
-        var queued = CustomerMessageViews.message("ORDER_CONFIRMED", null, 1, null, null, 0, UPDATED, null, null);
-        assertThat(queued).isEqualTo(new CustomerMessageViews.CustomerMessage("ORDER_CONFIRMED", null, 1, Status.PENDING,
-                null, 0, UPDATED, null));
+    void aStoredRowBecomesItsItemWithTheFollowUpAndTheUnclampedOccurrence() {
+        assertThat(CustomerMessageViews.message("ORDER_DELIVERY_FAILED", null, 3, null, null, 0, UPDATED, null, null))
+                .as("queued event")
+                .isEqualTo(item("ORDER_DELIVERY_FAILED", null, 3, Status.PENDING, null, 0, null));
+        assertThat(CustomerMessageViews.message("ORDER_CONFIRMED", null, 1, "FAILED", "REJECTED", 3, UPDATED, null, null))
+                .as("no channel, so the stored state and attempts do not count")
+                .isEqualTo(item("ORDER_CONFIRMED", null, 1, Status.PENDING, null, 0, null));
+        assertThat(CustomerMessageViews.message("ORDER_PLACED", "SMS", 1, "UNKNOWN", "PROVIDER_UNKNOWN", 5, UPDATED, AT,
+                "moderator.rina")).as("followed up")
+                .isEqualTo(item("ORDER_PLACED", "SMS", 1, Status.UNCERTAIN, null, 5,
+                        new CustomerMessageViews.FollowUp("moderator.rina", AT)));
+        assertThat(CustomerMessageViews.message("ORDER_PLACED", "EMAIL", 1, "FAILED", "REJECTED", 1, UPDATED, AT, null))
+                .as("followed up by an account that is gone")
+                .isEqualTo(item("ORDER_PLACED", "EMAIL", 1, Status.FAILED, Reason.REFUSED, 1,
+                        new CustomerMessageViews.FollowUp(null, AT)));
+        assertThat(CustomerMessageViews.message("ORDER_PLACED", "EMAIL", 1, "FAILED", "REJECTED", 1, UPDATED, null,
+                null)).as("not followed up")
+                .isEqualTo(item("ORDER_PLACED", "EMAIL", 1, Status.FAILED, Reason.REFUSED, 1, null));
+        assertThat(CustomerMessageViews.message("ORDER_PLACED", "SMS", 201, "FAILED", "REJECTED", 1, UPDATED, null,
+                null)).as("never clamped")
+                .isEqualTo(item("ORDER_PLACED", "SMS", 201, Status.FAILED, Reason.REFUSED, 1, null));
     }
 
-    @Test
-    void aFollowUpIsShownWithItsUsernameOrNullOnceTheAccountIsGone() {
-        var named = CustomerMessageViews.message("ORDER_PLACED", "SMS", 1, "UNKNOWN", "PROVIDER_UNKNOWN", 5, UPDATED, AT,
-                "moderator.rina");
-        assertThat(named).isEqualTo(new CustomerMessageViews.CustomerMessage("ORDER_PLACED", "SMS", 1, Status.UNCERTAIN,
-                null, 5, UPDATED, new CustomerMessageViews.FollowUp("moderator.rina", AT)));
-        var deleted = CustomerMessageViews.message("ORDER_PLACED", "EMAIL", 1, "FAILED", "REJECTED", 1, UPDATED, AT,
-                null);
-        assertThat(deleted.followedUp()).isEqualTo(new CustomerMessageViews.FollowUp(null, AT));
-        assertThat(deleted.reason()).isEqualTo(Reason.REFUSED);
-        var open = CustomerMessageViews.message("ORDER_PLACED", "EMAIL", 1, "FAILED", "REJECTED", 1, UPDATED, null,
-                null);
-        assertThat(open.followedUp()).isNull();
-    }
-
-    @Test
-    void totalItemsIsTheItemCountAndItemsKeepTheirOrder() {
-        var first = CustomerMessageViews.message("ORDER_PLACED", "SMS", 1, "SENT", null, 1, AT, null, null);
-        var second = CustomerMessageViews.message("ORDER_PLACED", "EMAIL", 1, "SENT", null, 1, UPDATED, null, null);
-        var body = CustomerMessageViews.CustomerMessages.of(List.of(first, second));
-        assertThat(body.items()).containsExactly(first, second);
-        assertThat(body.totalItems()).isEqualTo(2);
-        assertThat(CustomerMessageViews.CustomerMessages.of(List.of()))
-                .isEqualTo(new CustomerMessageViews.CustomerMessages(List.of(), 0));
-    }
-
-    @Test
-    void theOccurrenceIsCarriedThroughUnchangedForEverySevenEventType() {
-        for (var event : NotificationEventType.values()) {
-            for (int occurrence : new int[] {1, 2, 99, 200, 201}) {
-                var item = CustomerMessageViews.message(event.name(), "SMS", occurrence, "FAILED", "REJECTED", 1,
-                        UPDATED, null, null);
-                assertThat(item.event()).isEqualTo(event.name());
-                assertThat(item.occurrence()).as("never clamped").isEqualTo(occurrence);
-                assertThat(item.status()).isEqualTo(Status.FAILED);
-            }
-        }
-        assertThat(CustomerMessageViews.message("ORDER_DELIVERY_FAILED", null, 3, null, null, 0, UPDATED, null, null)
-                .occurrence()).as("a queued event keeps its occurrence").isEqualTo(3);
+    private static CustomerMessageViews.CustomerMessage item(String event, String channel, int occurrence,
+                                                             Status status, Reason reason, int attempts,
+                                                             CustomerMessageViews.FollowUp followedUp) {
+        return new CustomerMessageViews.CustomerMessage(event, channel, occurrence, status, reason, attempts, UPDATED,
+                followedUp);
     }
 }

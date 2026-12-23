@@ -8,7 +8,7 @@ Mounted jsdom coverage for [`SignInForm`](../src/auth/SignInForm.tsx.md) through
 
 ## Verification
 
-- The form uses `method="post"`, labels both fields, shows no alert or status initially and has a single link, to `/register`.
+- The form uses `method="post"`, labels both fields, shows no alert or status initially, and links to `/register` and, between the identifier and password fields, to `/recover-access`.
 - A submission calls `signIn` with the entered credentials, disables the button with `Signing in…` while pending, clears the password and redirects to `/account` on success. A staff sign-in goes straight to `/staff` instead.
 - A failure shows exactly one alert with the generic translated message (not the error detail), clears the password, returns focus to the identifier and does not redirect; editing a field removes the alert.
 - With the real session client, a login `401` `AUTHENTICATION_FAILED` shows `Those details don’t match an account.` while the API sends a different message.
@@ -18,4 +18,4 @@ Mounted jsdom coverage for [`SignInForm`](../src/auth/SignInForm.tsx.md) through
 
 On 2026-09-27 this suite passed as part of `npm run test:unit`. It does not replace the browser journey against the running API.
 
-Ticket 07: the form has two links, and the `Forgot?` link to `/recover-access` sits between the identifier and password fields in DOM order and carries the 44 px `.field-link` class.
+Ticket 07: the `Forgot?` link carries the 44 px `.field-link` class.

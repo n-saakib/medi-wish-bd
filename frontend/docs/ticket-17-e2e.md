@@ -55,7 +55,7 @@ Design deviations recorded here because the ticket drafts are ignored planning f
 
 | File | Ids | Tags |
 | --- | --- | --- |
-| [storefrontSupport.ts](tests/browser/storefrontSupport.ts.md) and its [unit test](tests/storefrontSupport.test.ts.md) | Shared contract, guards, fixtures, locators | Unit project |
+| [storefrontSupport.ts](tests/browser/storefrontSupport.ts.md) and its [unit test](tests/catalogHelpers.test.ts.md) | Shared contract, guards, fixtures, locators | Unit project |
 | [storefrontApi.spec.ts](tests/browser/storefrontApi.spec.ts.md) | E2E-17-01…04 | `@t17 @t17-T5 @t17-api` |
 | [storefrontPages.spec.ts](tests/browser/storefrontPages.spec.ts.md) | E2E-17-05…11 | `@t17 @t17-T5 @t17-ui` |
 | [storefrontRegression.spec.ts](tests/browser/storefrontRegression.spec.ts.md) | E2E-17-12…17 | `@t17 @t17-T6 @t17-ui @regression` |

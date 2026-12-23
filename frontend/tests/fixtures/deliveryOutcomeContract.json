@@ -57,12 +57,5 @@
     "assignments": [ { "deliveryPerson": "dp.rafiq", "at": "2026-12-10T05:30:00.000001Z", "actor": "moderator.m" } ],
     "cancellationRequest": null,
     "guestAccess": null
-  },
-  "commandBodies": {
-    "delivered": { "version": 9 },
-    "failed": { "version": 9, "note": "Nobody home, phone off." },
-    "retry": { "version": 8, "deliveryPersonId": "0b9e9c58-6f3c-4c35-9a52-6e5f6a3d1c01" },
-    "returned": { "version": 8 },
-    "staffFailed": { "version": 7, "note": "Assignee left; parcel recovered by store." }
   }
 }

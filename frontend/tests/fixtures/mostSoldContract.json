@@ -54,8 +54,6 @@
     "neverCalculated": { "calculatedAt": null, "windowStart": null, "windowEnd": null, "items": [] }
   },
   "errors": {
-    "badRequest": { "status": 400, "body": { "code": "INVALID_REQUEST", "message": "The request is invalid.", "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f23" } },
-    "unauthenticated": { "status": 401, "body": { "code": "AUTHENTICATION_REQUIRED", "message": "Authentication is required.", "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f24" } },
     "denied": { "status": 403, "body": { "code": "ACCESS_DENIED", "message": "Access is denied.", "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f25" } }
   }
 }

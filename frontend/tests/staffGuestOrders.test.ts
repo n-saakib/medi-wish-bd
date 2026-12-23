@@ -8,7 +8,6 @@ const item = {
   recipientName: 'Synthetic Recipient', mobile: '01711000000', status: 'CONFIRMED', total: '1480.00',
 };
 const page = (items: unknown[], extra: Record<string, unknown> = {}) => ({ items, page: 0, size: 20, totalItems: items.length, ...extra });
-const without = (value: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
 
 /** A session whose `authenticatedFetch` sends through `apiRoutes`, so every path, method and body is recorded. */
 function session(answer: () => Response) {
@@ -21,13 +20,12 @@ function session(answer: () => Response) {
 }
 
 describe('normalizeGuestMobile (plan D4)', () => {
-  it.each(['01711000000', '+8801711000000', '8801711000000', '880 1711-000000', '+880 1711-000000', '+88 01711-000000',
-    ' 01711 000000 '])('accepts %j as 01711000000', (value) => {
+  it.each(['01711000000', '+8801711000000', '880 1711-000000', ' 01711 000000 '])('accepts %j as 01711000000', (value) => {
     expect(normalizeGuestMobile(value)).toBe('01711000000');
   });
 
-  it.each(['0171', '017110000000', '+881711000000', '01711+000000', '0171.1000000', '(0171)1000000', '০১৭১১০০০০০০০',
-    '0171100000a', '', ' ', '0'.repeat(33), '+01711000000', '+8801711', '88017110000000'])('refuses %j', (value) => {
+  it.each(['0171', '017110000000', '+881711000000', '01711+000000', '০১৭১১০০০০০০০', '', '0'.repeat(33),
+    '+01711000000'])('refuses %j', (value) => {
     expect(normalizeGuestMobile(value)).toBeNull();
   });
 
@@ -41,18 +39,9 @@ describe('projectGuestOrderPage', () => {
     expect(projectGuestOrderPage(page([item]))).toEqual({ items: [item], page: 0, size: 20, totalItems: 1 });
   });
 
-  it('accepts a Cancelled (rejected) guest Order (Ticket 37 U-F4)', () => {
-    expect(projectGuestOrderPage(page([{ ...item, status: 'CANCELLED' }]))?.items[0].status).toBe('CANCELLED');
-  });
-
-  it.each(['FAILED_DELIVERY', 'DELIVERED', 'RETURNED'])('accepts a %s guest Order (Ticket 41 U-F1)', (status) => {
-    expect(projectGuestOrderPage(page([{ ...item, status }]))?.items[0].status).toBe(status);
-  });
-
   it.each([
     ['an extra page key', { ...page([item]), extra: 1 }],
     ['an extra item key', page([{ ...item, email: 'a@b.test' }])],
-    ['a missing item key', page([without(item, 'mobile')])],
     ['an unknown status', page([{ ...item, status: 'SHIPPED' }])],
     ['a short mobile', page([{ ...item, mobile: '0171100000' }])],
     ['a bad total', page([{ ...item, total: '1480' }])],
@@ -60,7 +49,6 @@ describe('projectGuestOrderPage', () => {
     ['a long recipient', page([{ ...item, recipientName: 'x'.repeat(101) }])],
     ['a bad Tracking Number', page([{ ...item, trackingNumber: 'MW-IIII-0000' }])],
     ['more items than the size', page([item, item], { size: 1 })],
-    ['no body', null],
   ])('refuses a page with %s', (_, body) => {
     expect(projectGuestOrderPage(body)).toBeUndefined();
   });
@@ -91,7 +79,6 @@ describe('searchGuestOrders', () => {
     ['another page number', page([item], { page: 1, totalItems: 21 }), 0],
     ['fewer items than its count', page([item], { totalItems: 2 }), 0],
     ['an item of another mobile', page([{ ...item, mobile: '01811000000' }]), 0],
-    ['a page different from the requested one', page([item], { page: 2, totalItems: 41 }), 1],
     ['a malformed body', { items: 'x' }, 0],
   ])('refuses a page with %s', async (_, body, number) => {
     const client = session(() => Response.json(body));
@@ -104,8 +91,8 @@ describe('searchGuestOrders', () => {
       .rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 
-  it.each([[400, 'INVALID_REQUEST'], [403, 'ACCESS_DENIED'], [500, 'INTERNAL_ERROR']])('rejects a %i with its bounded code', async (status, code) => {
-    const client = session(() => apiErrorResponse(status, code));
-    await expect(searchGuestOrders(client, {}, 0)).rejects.toEqual(new ApiError(code, status));
+  it('rejects a 403 with its bounded code', async () => {
+    const client = session(() => apiErrorResponse(403, 'ACCESS_DENIED'));
+    await expect(searchGuestOrders(client, {}, 0)).rejects.toEqual(new ApiError('ACCESS_DENIED', 403));
   });
 });

@@ -9,7 +9,7 @@ Ticket 19 test helper. Holds the search route, the page-shape check (`assertSear
 ## Running it alone
 
 ```powershell
-# Used by the Ticket 19 ITs; its unit test is SearchCatalogFixtureTest.
+# Used by the Ticket 19 ITs; its unit test is IntegrationHelperGuardTest.
 ```
 
 ## Verification

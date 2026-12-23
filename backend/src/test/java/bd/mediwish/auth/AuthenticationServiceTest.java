@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -60,10 +61,13 @@ class AuthenticationServiceTest {
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
-    @Test
-    void signsInTheOneUserAnIdentifierNamesAndReturnsItsProfile() {
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"CUSTOMER", "ADMIN"})
+    void signsInTheOneUserAnIdentifierNamesAndReturnsItsProfile(UserRole role) {
         var user = new User("alice_1", "01700000000", "alice@example.com", VALID_VERIFIER);
-        var session = new SessionService.SessionCredential(user.id(), UUID.randomUUID(), "raw-refresh", Instant.MAX);
+        user.replaceRole(role);
+        var session = new SessionService.SessionCredential(user.id(), UUID.randomUUID(), "raw-refresh",
+                NOW.plus(Duration.ofDays(30)));
         lookups(" Alice@Example.COM ", null, null, user);
         when(passwords.matches("correct-password", VALID_VERIFIER)).thenReturn(true);
         when(sessions.create(user.id(), VALID_VERIFIER)).thenReturn(new SessionService.PasswordSession(user, session));
@@ -71,29 +75,9 @@ class AuthenticationServiceTest {
 
         var result = service.signIn(" Alice@Example.COM ", "correct-password");
 
+        // Staff get the same full session and access lifetime as Customers.
         assertThat(result).isEqualTo(new AuthenticationService.AuthenticatedSession("access", 900, "raw-refresh",
-                Instant.MAX, new UserProfile("alice_1", "01700000000", "alice@example.com", UserRole.CUSTOMER)));
-    }
-
-    @Test
-    void aStaffPasswordSignInGetsAFullSessionAndAFullLengthAccessToken() {
-        for (UserRole role : new UserRole[]{UserRole.ADMIN, UserRole.MODERATOR}) {
-            var user = new User("owner_1", "01700000000", null, VALID_VERIFIER);
-            user.replaceRole(role);
-            var session = new SessionService.SessionCredential(user.id(), UUID.randomUUID(), "raw-refresh",
-                    NOW.plus(Duration.ofDays(30)));
-            lookups("owner_1", user, null, null);
-            when(passwords.matches("correct-password", VALID_VERIFIER)).thenReturn(true);
-            when(sessions.create(user.id(), VALID_VERIFIER)).thenReturn(new SessionService.PasswordSession(user, session));
-            when(accessTokens.issue(user.id(), session.sessionId()))
-                    .thenReturn(new AccessTokenCodec.IssuedAccessToken("access", 900));
-
-            var result = service.signIn("owner_1", "correct-password");
-
-            assertThat(result.expiresIn()).isEqualTo(900);
-            assertThat(result.refreshExpiresAt()).isEqualTo(NOW.plus(Duration.ofDays(30)));
-            assertThat(result.user()).isEqualTo(new UserProfile("owner_1", "01700000000", null, role));
-        }
+                NOW.plus(Duration.ofDays(30)), new UserProfile("alice_1", "01700000000", "alice@example.com", role)));
     }
 
     @Test
@@ -133,52 +117,39 @@ class AuthenticationServiceTest {
         verifyNoInteractions(sessions, accessTokens);
     }
 
-    @Test
-    void anUnknownIdentifierIsComparedAgainstTheDummyVerifier() {
-        lookups("missing", null, null, null);
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown", "two users", "blank", "unusable verifier"})
+    void anIdentifierThatNamesNoUsableUserIsComparedAgainstTheDummyVerifier(String account) {
+        String identifier = switch (account) {
+            case "unknown" -> {
+                lookups("missing", null, null, null);
+                yield "missing";
+            }
+            case "two users" -> {
+                // A legacy username from before the letter rule equals another User's mobile: neither may win.
+                lookups("01700000000", new User("01700000000", "01800000000", null, VALID_VERIFIER),
+                        new User("bob_1", "01700000000", null, VALID_VERIFIER), null);
+                yield "01700000000";
+            }
+            case "blank" -> {
+                when(users.findByUsername("")).thenReturn(Optional.empty());
+                when(users.findByMobile("")).thenReturn(Optional.empty());
+                yield "   ";
+            }
+            default -> {
+                lookups("alice_1", new User("alice_1", "01700000000", null, "not-an-argon2-verifier"), null, null);
+                yield "alice_1";
+            }
+        };
 
-        assertThatThrownBy(() -> service.signIn("missing", "candidate-password")).isInstanceOf(AuthenticationFailedException.class);
-        verify(passwords).matches("candidate-password", DUMMY_VERIFIER);
-        verifyNoInteractions(sessions, accessTokens);
-    }
-
-    @Test
-    void anIdentifierMatchingTwoUsersAcrossFieldsFailsWhateverThePassword() {
-        // A legacy username from before the letter rule equals another User's mobile: neither may win.
-        var usernameOwner = new User("01700000000", "01800000000", null, VALID_VERIFIER);
-        var mobileOwner = new User("bob_1", "01700000000", null, VALID_VERIFIER);
-        when(users.findByUsername("01700000000")).thenReturn(Optional.of(usernameOwner));
-        when(users.findByMobile("01700000000")).thenReturn(Optional.of(mobileOwner));
-        when(users.findByEmailIgnoreCase("01700000000")).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.signIn("01700000000", "candidate-password"))
+        assertThatThrownBy(() -> service.signIn(identifier, "candidate-password"))
                 .isInstanceOf(AuthenticationFailedException.class);
+
+        // A blank identifier never looks up a missing email.
+        if (account.equals("blank")) verify(users, never()).findByEmailIgnoreCase(any());
+        // One comparison, against the dummy: no stored verifier of these accounts is ever hashed.
+        verify(passwords).matches(any(), anyString());
         verify(passwords).matches("candidate-password", DUMMY_VERIFIER);
-        verify(passwords, never()).matches(anyString(), eq(VALID_VERIFIER));
-        verifyNoInteractions(sessions, accessTokens);
-    }
-
-    @Test
-    void aBlankIdentifierNeverLooksUpAMissingEmailAndFailsAgainstTheDummyVerifier() {
-        when(users.findByUsername("")).thenReturn(Optional.empty());
-        when(users.findByMobile("")).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.signIn("   ", "candidate-password"))
-                .isInstanceOf(AuthenticationFailedException.class);
-        verify(users, never()).findByEmailIgnoreCase(any());
-        verify(passwords).matches("candidate-password", DUMMY_VERIFIER);
-        verifyNoInteractions(sessions, accessTokens);
-    }
-
-    @Test
-    void anUnusablePersistedVerifierIsNeverHashedAndFailsAgainstTheDummy() {
-        var user = new User("alice_1", "01700000000", null, "not-an-argon2-verifier");
-        lookups("alice_1", user, null, null);
-
-        assertThatThrownBy(() -> service.signIn("alice_1", "candidate-password"))
-                .isInstanceOf(AuthenticationFailedException.class);
-        verify(passwords).matches("candidate-password", DUMMY_VERIFIER);
-        verify(passwords, never()).matches(anyString(), eq("not-an-argon2-verifier"));
         verifyNoInteractions(sessions, accessTokens);
     }
 

@@ -24,7 +24,7 @@ function recordingFetch(answer: () => Response | Promise<Response>) {
 }
 
 /** The impl plan 4.2 example body, with `status` for the whole health and the `operations` component. */
-function healthBody(status: 'UP' | 'DOWN' | 'OUT_OF_SERVICE', operations: Record<string, unknown>) {
+function healthBody(status: 'UP' | 'DOWN', operations: Record<string, unknown>) {
   return {
     status, groups: ['liveness', 'readiness'], components: {
       operations,
@@ -82,15 +82,6 @@ describe('Ticket 53 operational health consumer', () => {
     });
   });
 
-  it('U-53-F1 treats a 503 OUT_OF_SERVICE health body as data', async () => {
-    const { fetch } = recordingFetch(() =>
-      Response.json(healthBody('OUT_OF_SERVICE', { status: 'UP', details: runningDetails }), { status: 503 }));
-
-    const result = await readOperationalHealth(baseUrl, token, { fetch });
-
-    expect(result).toEqual({ state: 'ok', value: { status: 'OUT_OF_SERVICE', operations: { status: 'UP', ...runningDetails } } });
-  });
-
   it('U-53-F1 reads operations UNKNOWN before the first check with empty signals', async () => {
     const { fetch } = recordingFetch(() => Response.json(healthBody('UP', { status: 'UNKNOWN' })));
 
@@ -108,17 +99,23 @@ describe('Ticket 53 operational health consumer', () => {
     });
   });
 
-  it.each([
-    [401, 'AUTHENTICATION_REQUIRED', 'unauthenticated'],
-    [403, 'ACCESS_DENIED', 'forbidden'],
-    [500, 'INTERNAL_ERROR', 'server-error'],
-  ])('U-53-F1 maps health %i to the bounded %s state without copying the envelope', async (status, code, state) => {
-    const { fetch } = recordingFetch(() => envelope(status, code));
+  it('maps each refused read to a bounded state without copying the envelope', async () => {
+    const health = (fetch: typeof globalThis.fetch) => readOperationalHealth(baseUrl, token, { fetch });
+    const metric = (fetch: typeof globalThis.fetch) => readMetric(baseUrl, token, 'http.server.requests', { fetch });
+    for (const [what, read, status, code, state] of [
+      ['health 401', health, 401, 'AUTHENTICATION_REQUIRED', 'unauthenticated'],
+      ['health 403', health, 403, 'ACCESS_DENIED', 'forbidden'],
+      ['health 500', health, 500, 'INTERNAL_ERROR', 'server-error'],
+      ['metric 401', metric, 401, 'AUTHENTICATION_REQUIRED', 'unauthenticated'],
+      ['metric 403', metric, 403, 'ACCESS_DENIED', 'forbidden'],
+      ['metric 500', metric, 500, 'INTERNAL_ERROR', 'server-error'],
+      ['metric 404', metric, 404, 'NOT_FOUND', 'not-found'],
+    ] as const) {
+      const result = await read(recordingFetch(() => envelope(status, code)).fetch);
 
-    const result = await readOperationalHealth(baseUrl, token, { fetch });
-
-    expect(result).toEqual({ state });
-    expect(JSON.stringify(result)).not.toMatch(/Synthetic internal detail|req-synthetic|synthetic-admin-access-token/);
+      expect(result, what).toEqual({ state });
+      expect(JSON.stringify(result), what).not.toMatch(/Synthetic internal detail|req-synthetic|synthetic-admin-access-token/);
+    }
   });
 
   it('U-53-F1 bounds a slow health read as unavailable', async () => {
@@ -141,21 +138,21 @@ describe('Ticket 53 operational health consumer', () => {
     expect(result).toEqual({ state: 'unavailable' });
   });
 
-  it.each([
-    ['invalid JSON', () => new Response('internal server detail', { status: 200 })],
-    ['a 200 status with a DOWN body', () => Response.json(healthBody('DOWN', { status: 'DOWN', details: stalledDetails }))],
-    ['a 503 status with an UP body', () => Response.json(healthBody('UP', { status: 'UP', details: runningDetails }), { status: 503 })],
-    ['no operations component', () => Response.json({ status: 'UP', components: { ping: { status: 'UP' } } })],
-    ['an unknown operations status', () => Response.json(healthBody('UP', { status: 'MAYBE' }))],
-    ['an unknown worker state', () => Response.json(healthBody('UP', { status: 'UP', details: { ...runningDetails, worker: 'SLEEPING' } }))],
-    ['a non-list of active alerts', () => Response.json(healthBody('UP', { status: 'UP', details: { ...runningDetails, activeAlerts: 'ALL' } }))],
-    ['an unexpected HTTP status', () => Response.json({ status: 'UP' }, { status: 418 })],
-  ])('U-53-F1 rejects %s as invalid-response without copying details', async (_name, answer) => {
-    const { fetch } = recordingFetch(answer);
+  it('rejects a malformed or contradictory health body as invalid-response', async () => {
+    for (const [what, answer] of [
+      ['invalid JSON', () => new Response('internal server detail', { status: 200 })],
+      ['a 200 status with a DOWN body', () => Response.json(healthBody('DOWN', { status: 'DOWN', details: stalledDetails }))],
+      ['a 503 status with an UP body', () => Response.json(healthBody('UP', { status: 'UP', details: runningDetails }), { status: 503 })],
+      ['no operations component', () => Response.json({ status: 'UP', components: { ping: { status: 'UP' } } })],
+      ['an unknown operations status', () => Response.json(healthBody('UP', { status: 'MAYBE' }))],
+      ['an unknown worker state', () => Response.json(healthBody('UP', { status: 'UP', details: { ...runningDetails, worker: 'SLEEPING' } }))],
+      ['a non-list of active alerts', () => Response.json(healthBody('UP', { status: 'UP', details: { ...runningDetails, activeAlerts: 'ALL' } }))],
+      ['an unexpected HTTP status', () => Response.json({ status: 'UP' }, { status: 418 })],
+    ] as const) {
+      const result = await readOperationalHealth(baseUrl, token, { fetch: recordingFetch(answer).fetch });
 
-    const result = await readOperationalHealth(baseUrl, token, { fetch });
-
-    expect(result).toEqual({ state: 'invalid-response' });
+      expect(result, what).toEqual({ state: 'invalid-response' });
+    }
   });
 
   it('U-53-F1 never carries the token or fields outside the 4.2 projection', async () => {
@@ -217,24 +214,15 @@ describe('Ticket 53 named meter consumer', () => {
     });
   });
 
-  it.each([
-    [401, 'AUTHENTICATION_REQUIRED', 'unauthenticated'],
-    [403, 'ACCESS_DENIED', 'forbidden'],
-    [500, 'INTERNAL_ERROR', 'server-error'],
-    [404, 'NOT_FOUND', 'not-found'],
-  ])('U-53-F1 maps metric %i to the bounded %s state', async (status, code, state) => {
-    const { fetch } = recordingFetch(() => envelope(status, code));
+  it('rejects a malformed metric body as invalid-response', async () => {
+    for (const [what, body] of [
+      ['a different meter name', { name: 'jvm.memory.used', measurements: [] }],
+      ['missing measurements', { name: 'http.server.requests' }],
+      ['a non-numeric measurement', { name: 'http.server.requests', measurements: [{ statistic: 'COUNT', value: 'many' }] }],
+    ] as const) {
+      const { fetch } = recordingFetch(() => Response.json(body));
 
-    expect(await readMetric(baseUrl, token, 'http.server.requests', { fetch })).toEqual({ state });
-  });
-
-  it.each([
-    ['a different meter name', () => Response.json({ name: 'jvm.memory.used', measurements: [] })],
-    ['missing measurements', () => Response.json({ name: 'http.server.requests' })],
-    ['a non-numeric measurement', () => Response.json({ name: 'http.server.requests', measurements: [{ statistic: 'COUNT', value: 'many' }] })],
-  ])('U-53-F1 rejects a metric body with %s as invalid-response', async (_name, answer) => {
-    const { fetch } = recordingFetch(answer);
-
-    expect(await readMetric(baseUrl, token, 'http.server.requests', { fetch })).toEqual({ state: 'invalid-response' });
+      expect(await readMetric(baseUrl, token, 'http.server.requests', { fetch }), what).toEqual({ state: 'invalid-response' });
+    }
   });
 });

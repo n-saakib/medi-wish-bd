@@ -18,6 +18,7 @@ import bd.mediwish.user.AccountClosingException;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -36,6 +37,7 @@ import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -77,6 +79,10 @@ class ApiExceptionHandlerTest {
             Map.entry("account-closing", AccountClosingException::new),
             Map.entry("authentication-failed", AuthenticationFailedException::new),
             Map.entry("authentication-required", AuthenticationRequiredException::new),
+            Map.entry("image-invalid", InvalidImageException::new),
+            Map.entry("image-limit", ImageLimitReachedException::new),
+            Map.entry("storage", bd.mediwish.storage.StorageUnavailableException::new),
+            Map.entry("image-order-unique", () -> unique("uk_product_images_order", "23505")),
             Map.entry("data-access", () -> new DataAccessResourceFailureException("PRIVATE_ROW")),
             Map.entry("transaction", () -> new TransactionSystemException("PRIVATE_ROW")));
 
@@ -85,44 +91,41 @@ class ApiExceptionHandlerTest {
             .addFilters(new RequestCorrelationFilter())
             .build();
 
-    @ParameterizedTest
-    @CsvSource({"current-password-invalid,400,CURRENT_PASSWORD_INVALID",
-            "invalid-request,400,INVALID_REQUEST", "invalid-registration,400,INVALID_REQUEST",
-            "duplicate-user,409,DUPLICATE_USER", "invalid-profile,400,INVALID_REQUEST",
-            "account-closing,409,ACCOUNT_CLOSING", "authentication-failed,401,AUTHENTICATION_FAILED",
-            "authentication-required,401,AUTHENTICATION_REQUIRED", "data-access,500,INTERNAL_ERROR",
-            "transaction,500,INTERNAL_ERROR", "too-many-attempts,429,TOO_MANY_ATTEMPTS",
-            "invalid-catalog,400,INVALID_REQUEST", "invalid-money,400,INVALID_REQUEST",
-            "catalog-access,403,ACCESS_DENIED", "catalog-not-found,404,NOT_FOUND",
-            "stale-update,409,STALE_UPDATE", "price-required,409,PRICE_REQUIRED",
-            "category-name-taken,409,CATEGORY_NAME_TAKEN", "id-conflict,409,ID_CONFLICT",
-            "discount-ended,409,DISCOUNT_ENDED", "discount-exceeds-price,409,DISCOUNT_EXCEEDS_PRICE",
-            "category-unique,409,CATEGORY_NAME_TAKEN", "other-unique,500,INTERNAL_ERROR",
-            "other-category-failure,500,INTERNAL_ERROR", "role-refused,409,ROLE_CHANGE_REFUSED",
-            "user-not-found,404,NOT_FOUND", "invalid-address,400,INVALID_REQUEST",
-            "address-not-found,404,NOT_FOUND", "address-full,409,ADDRESS_BOOK_FULL",
-            "address-id-conflict,409,ID_CONFLICT", "address-change-limit,409,ADDRESS_CHANGE_LIMIT_REACHED",
-            "import-file-invalid,400,IMPORT_FILE_INVALID", "import-columns-invalid,400,IMPORT_COLUMNS_INVALID",
-            "import-too-many-rows,400,IMPORT_TOO_MANY_ROWS", "import-already-applied,409,IMPORT_ALREADY_APPLIED",
-            "import-unique,409,IMPORT_ALREADY_APPLIED", "other-import-failure,500,INTERNAL_ERROR"})
-    void mapsEachDomainFailureToItsBoundedError(String failure, int status, String code) throws Exception {
-        mvc.perform(post("/fail/" + failure).contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().is(status))
-                .andExpect(jsonPath("$.code").value(code))
-                .andExpect(jsonPath("$.requestId", matchesPattern(UUID_PATTERN)))
-                .andExpect(content().string(not(containsString("PRIVATE_ROW"))));
-    }
-
-    /** Ticket 51 U-B9: a caller that accepts only text/csv (the report export) still gets the JSON envelope. */
-    @ParameterizedTest
-    @CsvSource({"invalid-request,400,INVALID_REQUEST", "data-access,500,INTERNAL_ERROR", "catalog-access,403,ACCESS_DENIED"})
-    void anErrorIsJsonEvenForACallerThatAcceptsOnlyCsv(String failure, int status, String code) throws Exception {
-        mvc.perform(post("/fail/" + failure).contentType(MediaType.APPLICATION_JSON).content("{}")
-                        .accept("text/csv"))
+    @ParameterizedTest(name = "{0} accepting {3}")
+    @CsvSource({
+            "current-password-invalid,400,CURRENT_PASSWORD_INVALID,*/*", "invalid-request,400,INVALID_REQUEST,*/*",
+            "invalid-registration,400,INVALID_REQUEST,*/*", "duplicate-user,409,DUPLICATE_USER,*/*",
+            "invalid-profile,400,INVALID_REQUEST,*/*", "account-closing,409,ACCOUNT_CLOSING,*/*",
+            "authentication-failed,401,AUTHENTICATION_FAILED,*/*",
+            "authentication-required,401,AUTHENTICATION_REQUIRED,*/*", "data-access,500,INTERNAL_ERROR,*/*",
+            "transaction,500,INTERNAL_ERROR,*/*", "too-many-attempts,429,TOO_MANY_ATTEMPTS,*/*",
+            "invalid-catalog,400,INVALID_REQUEST,*/*", "invalid-money,400,INVALID_REQUEST,*/*",
+            "catalog-access,403,ACCESS_DENIED,*/*", "catalog-not-found,404,NOT_FOUND,*/*",
+            "stale-update,409,STALE_UPDATE,*/*", "price-required,409,PRICE_REQUIRED,*/*",
+            "category-name-taken,409,CATEGORY_NAME_TAKEN,*/*", "id-conflict,409,ID_CONFLICT,*/*",
+            "discount-ended,409,DISCOUNT_ENDED,*/*", "discount-exceeds-price,409,DISCOUNT_EXCEEDS_PRICE,*/*",
+            "category-unique,409,CATEGORY_NAME_TAKEN,*/*", "other-unique,500,INTERNAL_ERROR,*/*",
+            "other-category-failure,500,INTERNAL_ERROR,*/*", "role-refused,409,ROLE_CHANGE_REFUSED,*/*",
+            "user-not-found,404,NOT_FOUND,*/*", "invalid-address,400,INVALID_REQUEST,*/*",
+            "address-not-found,404,NOT_FOUND,*/*", "address-full,409,ADDRESS_BOOK_FULL,*/*",
+            "address-id-conflict,409,ID_CONFLICT,*/*", "address-change-limit,409,ADDRESS_CHANGE_LIMIT_REACHED,*/*",
+            "import-file-invalid,400,IMPORT_FILE_INVALID,*/*",
+            "import-columns-invalid,400,IMPORT_COLUMNS_INVALID,*/*",
+            "import-too-many-rows,400,IMPORT_TOO_MANY_ROWS,*/*",
+            "import-already-applied,409,IMPORT_ALREADY_APPLIED,*/*",
+            "import-unique,409,IMPORT_ALREADY_APPLIED,*/*", "other-import-failure,500,INTERNAL_ERROR,*/*",
+            "image-invalid,400,IMAGE_INVALID,*/*", "image-limit,409,IMAGE_LIMIT_REACHED,*/*",
+            "storage,503,STORAGE_UNAVAILABLE,*/*", "image-order-unique,409,STALE_UPDATE,*/*",
+            // Ticket 51 U-B9: a caller that accepts only text/csv (the report export) still gets the JSON envelope.
+            "invalid-request,400,INVALID_REQUEST,text/csv", "data-access,500,INTERNAL_ERROR,text/csv",
+            "catalog-access,403,ACCESS_DENIED,text/csv"})
+    void mapsEachDomainFailureToItsBoundedError(String failure, int status, String code, String accept) throws Exception {
+        mvc.perform(post("/fail/" + failure).contentType(MediaType.APPLICATION_JSON).content("{}").accept(accept))
                 .andExpect(status().is(status))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value(code))
-                .andExpect(jsonPath("$.requestId", matchesPattern(UUID_PATTERN)));
+                .andExpect(jsonPath("$.requestId", matchesPattern(UUID_PATTERN)))
+                .andExpect(content().string(not(containsString("PRIVATE_ROW"))));
     }
 
     @ParameterizedTest
@@ -144,50 +147,17 @@ class ApiExceptionHandlerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"POST,true,max,IMAGE_INVALID", "PUT,true,max,INVALID_REQUEST", "POST,false,max,INVALID_REQUEST", "POST,true,multipart,INVALID_REQUEST"})
-    void multipartFailuresUseImageMessageOnlyForAnExactUploadRoute(String method, boolean uuid, String failure, String code) throws Exception {
-        String id = uuid ? "8a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b" : "not-uuid";
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
-                        org.springframework.http.HttpMethod.valueOf(method), "/api/staff/products/" + id + "/images")
-                        .param("failure", failure)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(code));
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/user/me/profile")
-                        .param("failure", failure)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-    }
-    @ParameterizedTest
-    @CsvSource({"invalid,400,IMAGE_INVALID", "limit,409,IMAGE_LIMIT_REACHED", "storage,503,STORAGE_UNAVAILABLE", "order,409,STALE_UPDATE"})
-    void imageDomainFailuresRemainBounded(String failure, int expected, String code) throws Exception {
-        mvc.perform(post("/api/staff/products/8a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b/images").param("failure", failure))
-                .andExpect(status().is(expected)).andExpect(jsonPath("$.code").value(code));
-    }
-
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "discount-ended|This discount has ended and can no longer be changed.",
-            "discount-exceeds-price|The discount must be smaller than the product's selling price."})
-    void discountConflictsHaveExternalizedEnglishMessages(String failure, String message) throws Exception {
-        mvc.perform(post("/fail/" + failure).contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(message))
-                .andExpect(jsonPath("$.requestId", matchesPattern(UUID_PATTERN)));
-    }
-
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "import-file-invalid|The file could not be read. Upload a .csv or .xlsx file made from the template.",
-            "import-columns-invalid|The file's columns do not match the template.",
-            "import-too-many-rows|The file has too many rows. Import at most 1,000 rows at a time.",
-            "import-already-applied|This file was already imported.",
-            "import-unique|This file was already imported."})
-    void importFailuresHaveExternalizedEnglishMessages(String failure, String message) throws Exception {
-        mvc.perform(post("/fail/" + failure).contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(jsonPath("$.message").value(message))
-                .andExpect(jsonPath("$.requestId", matchesPattern(UUID_PATTERN)));
-    }
-
-    @ParameterizedTest
-    @CsvSource({"/api/staff/catalog-imports/preview", "/api/staff/catalog-imports"})
-    void anOversizedImportUploadIsAnInvalidRequest(String path) throws Exception {
-        mvc.perform(post(path).param("failure", "max")).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+    @CsvSource({"POST,/api/staff/products/8a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b/images,max,IMAGE_INVALID",
+            "PUT,/api/staff/products/8a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b/images,max,INVALID_REQUEST",
+            "POST,/api/staff/products/not-uuid/images,max,INVALID_REQUEST",
+            "POST,/api/staff/products/8a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b/images,multipart,INVALID_REQUEST",
+            "PUT,/api/user/me/profile,max,INVALID_REQUEST",
+            "POST,/api/staff/catalog-imports/preview,max,INVALID_REQUEST",
+            "POST,/api/staff/catalog-imports,max,INVALID_REQUEST"})
+    void multipartFailuresUseImageMessageOnlyForAnExactUploadRoute(String method, String path, String failure, String code)
+            throws Exception {
+        mvc.perform(request(HttpMethod.valueOf(method), path).param("failure", failure))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(code))
                 .andExpect(jsonPath("$.requestId", matchesPattern(UUID_PATTERN)));
     }
 
@@ -204,10 +174,6 @@ class ApiExceptionHandlerTest {
             throw switch (failure) {
                 case "max" -> new org.springframework.web.multipart.MaxUploadSizeExceededException(3145728);
                 case "multipart" -> new org.springframework.web.multipart.MultipartException("PRIVATE_BODY");
-                case "invalid" -> new InvalidImageException();
-                case "limit" -> new ImageLimitReachedException();
-                case "storage" -> new bd.mediwish.storage.StorageUnavailableException();
-                case "order" -> unique("uk_product_images_order", "23505");
                 default -> new IllegalArgumentException();
             };
         }

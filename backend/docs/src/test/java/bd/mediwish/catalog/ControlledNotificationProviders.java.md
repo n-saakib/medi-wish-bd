@@ -12,4 +12,4 @@ Ticket 26 controlled SMS and email providers (implementation plan 3.7). An expli
 | `awaitHeld(timeout)`, `release()` | Waits until a `HOLD` is reached; releases it and every later `HOLD` until `reset()`. |
 | `reset()` | Clears calls and scripts, releases any held send and arms a fresh hold. |
 
-The recorder and scripts are static, so they survive `TestApplication.restart()` and are shared by two processes on one schema; each test resets first. Values are synthetic. Unit-tested by [`ControlledNotificationProvidersTest`](ControlledNotificationProvidersTest.java.md).
+The recorder and scripts are static, so they survive `TestApplication.restart()` and are shared by two processes on one schema; each test resets first. Values are synthetic. Unit-tested by [`IntegrationHelperGuardTest`](IntegrationHelperGuardTest.java.md).

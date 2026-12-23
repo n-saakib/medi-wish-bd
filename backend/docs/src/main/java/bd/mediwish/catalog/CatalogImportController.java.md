@@ -17,4 +17,4 @@ File errors, duplicate files and id reuse come from the service and are mapped b
 
 ## Verification
 
-`CatalogImportControllerTest`; production security chain in `CatalogSecurityTest`.
+`CatalogImportControllerTest`; production security chain in `RouteSecurityTest`.

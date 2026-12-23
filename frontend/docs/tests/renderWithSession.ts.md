@@ -14,6 +14,8 @@ Shared helper for the mounted component tests. It is not a test file itself (it 
 - `settle()` — runs `fakeApi`'s `flushTasks` inside `act`, so pending promises and the effects they trigger finish.
 - `unmountAll()` — unmounts every mounted root and clears the document body; used in `afterEach`.
 - `requiredElement(container, selector)` — `querySelector` that throws if the element is missing.
+- `SignOutProbe` — a button, portalled into `document.body`, that calls `useSession().signOut()`; render it beside a page and hold the source's `signOut` to keep the session signing out.
+- `startSignOut()` — presses the probe and settles.
 - `setInputValue(container, selector, value)` — sets an input through the native value setter and dispatches `input`, so React's `onChange` runs.
 - `submitForm(container)` — dispatches a cancelable `submit` on the first form without waiting for the requests it starts.
 

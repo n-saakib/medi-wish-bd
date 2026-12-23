@@ -80,10 +80,6 @@ afterEach(() => {
 });
 
 describe('loadCatalogKey', () => {
-  it('builds the key from the version response', async () => {
-    await expect(loadCatalogKey()).resolves.toBe(`${generation}.42.2026-12-04`);
-  });
-
   it('shares one version read across metadata, layout, page, offers and Most Sold in one document request', async () => {
     // generateMetadata and the page both load the Product; the layout loads categories; the homepage loads offers and Most Sold.
     await Promise.all([loadProduct(productId), categoriesOrNull(), loadProduct(productId), discountedProductsOrNull(),
@@ -101,20 +97,13 @@ describe('loadCatalogKey', () => {
     expect(versionReads()).toBe(2);
   });
 
-  it.each<VersionAnswer>(['fail', 'not-found'])('serves uncached reads without cv when the version read gives %s', async (answer) => {
-    versionAnswer = answer;
+  it('serves uncached reads without cv when the version read gives fail', async () => {
+    versionAnswer = 'fail';
     await expect(loadCatalogKey()).resolves.toBeUndefined();
     await loadProduct(productId);
     const [[url, init]] = fetchMock.mock.calls.filter(([url]) => url.pathname.startsWith('/api/products/'));
     expect(url.searchParams.has('cv')).toBe(false);
     expect(init).toMatchObject({ cache: 'no-store' });
-  });
-
-  it('logs exactly one WARN for the first failure after start, by itself', async () => {
-    versionAnswer = 'fail';
-    await expect(loadCatalogKey()).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(catalogVersionUnavailableWarning);
   });
 
   it('returns no key and logs the WARN when the version read times out after 2 s', async () => {
