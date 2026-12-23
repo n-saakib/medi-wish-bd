@@ -19,4 +19,4 @@ Builds the Ticket 51 report file in memory, apart from how it is delivered: `ren
 
 ## Verification
 
-`ReportCsvTest` (layout, values, quoting, per-cell patterns, times, name) and `ReportExportIT`.
+`ReportCsvTest` (layout, values, quoting, per-cell patterns, times, name), `ReportIT` and `ReportExportIT`.

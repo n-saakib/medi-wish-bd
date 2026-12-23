@@ -1149,10 +1149,9 @@ Changeset `047-account-closed` adds the terminal state `CLOSED` and `users.close
 | Authorization and error content type | [`SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md), [`ApiExceptionHandler.java.md`](src/main/java/bd/mediwish/web/ApiExceptionHandler.java.md), [`ApiErrorController.java.md`](src/main/java/bd/mediwish/web/ApiErrorController.java.md) |
 | Unit tests (U-B1 to U-B9) | [`ReportCsvTest.java.md`](src/test/java/bd/mediwish/report/ReportCsvTest.java.md), [`ReportCalendarTest.java.md`](src/test/java/bd/mediwish/report/ReportCalendarTest.java.md), [`ReportControllerTest.java.md`](src/test/java/bd/mediwish/report/ReportControllerTest.java.md), [`RouteSecurityTest.java.md`](src/test/java/bd/mediwish/web/RouteSecurityTest.java.md), [`ApiExceptionHandlerTest.java.md`](src/test/java/bd/mediwish/web/ApiExceptionHandlerTest.java.md), [`ApiErrorsTest.java.md`](src/test/java/bd/mediwish/web/ApiErrorsTest.java.md) |
 | IT helper | [`ReportTestApi.java.md`](src/test/java/bd/mediwish/catalog/ReportTestApi.java.md) |
-| IT-51-01 contract | [`ReportExportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportExportIT.java.md) |
-| IT-51-02, IT-51-03 security and privacy | [`ReportExportSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/ReportExportSecurityIT.java.md) |
-| IT-51-04, IT-51-05 regression and recovery | [`ReportExportRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/ReportExportRegressionIT.java.md) |
-| Cross-ticket edits | [`ReportSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/ReportSecurityIT.java.md) (route inventory), [`ReportIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIsolationIT.java.md) (export isolation) |
+| IT-51-01 contract: the file and its figures | [`ReportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIT.java.md) |
+| IT-51-02 to IT-51-05: parameters, privacy, logs, recovery | [`ReportExportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportExportIT.java.md) |
+| Cross-ticket edits | [`RouteAccessIT.java.md`](src/test/java/bd/mediwish/catalog/RouteAccessIT.java.md) (route inventory), [`ReportIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIsolationIT.java.md) (export isolation) |
 
 The integration classes are compiled with the unit tests and are run separately against PostgreSQL.
 
@@ -1167,14 +1166,9 @@ The integration classes are compiled with the unit tests and are run separately 
 | Authorization | [`SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) |
 | Unit tests (U-B1 to U-B4) | [`ReportCalendarTest.java.md`](src/test/java/bd/mediwish/report/ReportCalendarTest.java.md), [`ReportPeriodTest.java.md`](src/test/java/bd/mediwish/report/ReportPeriodTest.java.md), [`ReportServiceTest.java.md`](src/test/java/bd/mediwish/report/ReportServiceTest.java.md), [`ReportControllerTest.java.md`](src/test/java/bd/mediwish/report/ReportControllerTest.java.md), [`RouteSecurityTest.java.md`](src/test/java/bd/mediwish/web/RouteSecurityTest.java.md) |
 | IT helper and the date source | [`ReportTestApi.java.md`](src/test/java/bd/mediwish/catalog/ReportTestApi.java.md), [`MovableReportCalendar.java.md`](src/test/java/bd/mediwish/catalog/MovableReportCalendar.java.md) |
-| IT-50-01, IT-50-02 | [`ReportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIT.java.md) |
-| IT-50-03 time zones | [`ReportTimeZoneIT.java.md`](src/test/java/bd/mediwish/catalog/ReportTimeZoneIT.java.md) |
-| IT-50-04 regression | [`ReportRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/ReportRegressionIT.java.md) |
-| IT-50-05 security | [`ReportSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/ReportSecurityIT.java.md) |
-| IT-50-06 concurrency | [`ReportConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/ReportConcurrencyIT.java.md) |
-| IT-50-07 recovery | [`ReportRecoveryIT.java.md`](src/test/java/bd/mediwish/catalog/ReportRecoveryIT.java.md) |
+| IT-50-01 to IT-50-04: figures, presets, Dhaka day edges | [`ReportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIT.java.md) |
+| IT-50-05 to IT-50-07 and IT-50-09: parameters, privacy, one statement, recovery, cost | [`ReportExportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportExportIT.java.md) |
 | IT-50-08 environment isolation | [`ReportIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIsolationIT.java.md) |
-| IT-50-09 performance | [`ReportPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/ReportPerformanceIT.java.md) |
 
 IT-50-10 is a compatibility record with no new class: the ticket adds no changeset (the tail stays `043-cancellation-requests`), so the existing `*MigrationIT` suites must pass unchanged, which they did in the run below.
 
@@ -1195,7 +1189,7 @@ Merged into `dev` as `e856719c` (no backend product change after `ef139c4f`). Po
 | IT helper and the one-transaction read | [`WorkQueueTestApi.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueTestApi.java.md), [`WorkQueueTestRead.java.md`](src/test/java/bd/mediwish/order/WorkQueueTestRead.java.md) |
 | IT-48-01 to IT-48-03 and IT-48-05 to IT-48-07: counts, parity, privacy, one snapshot, reads that change no table | [`WorkQueueIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueIT.java.md) |
 | IT-48-04 aging, delivery-load order and cap, statement cost (IT-48-10), configured boundaries | [`WorkQueueAgingIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueAgingIT.java.md) |
-| IT-48-08 recovery | [`WorkQueueRecoveryIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueRecoveryIT.java.md) |
+| IT-48-08 recovery: the report's lost-connection case stands for HTTP reads | [`ReportExportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportExportIT.java.md) |
 | IT-48-09 environment isolation | [`WorkQueueIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueIsolationIT.java.md) |
 
 IT-48-11 is a compatibility record with no new class: the ticket adds no changeset, so the existing `*MigrationIT` suites must pass unchanged.
