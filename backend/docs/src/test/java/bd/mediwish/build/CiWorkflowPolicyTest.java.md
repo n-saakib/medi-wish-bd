@@ -8,6 +8,7 @@ Regression and security tests for the CI contract ([`CiWorkflowPolicy`](CiWorkfl
 
 - `realFilesSatisfyEveryRule` is what stops a bad change: no rule reports a violation on the real files, `.github/workflows` holds only `ci.yml`, and `frontend/.npmrc` holds exactly `save-exact=true` and `engine-strict=true`.
 - `brokenWorkflowIsRejected` breaks one real file in memory and expects the rule to report that exact message.
+- `aMissingCompatibilityClassIsRejected` takes each of the two compatibility class files out of the real list and expects exactly that violation.
 - `noTestIsSwitchedOff` reads `backend/src/test/java/**/*.java` and `frontend/tests/**/*.{ts,tsx}` and fails with `path:line: text` on a disabled, skipped, focused, todo, fixme, expected-to-fail or retried test.
 
 ## Rows

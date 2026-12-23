@@ -6,9 +6,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import bd.mediwish.build.CiWorkflowPolicy.Rule;
 import org.junit.jupiter.api.Tag;
@@ -16,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -104,6 +108,8 @@ class CiWorkflowPolicyTest {
                     "if: github.event_name == 'pull_request'", "if: github.event_name != 'pull_request'", "migration condition"),
             arguments("compatibility run narrowed", COMMANDS, WORKFLOW,
                     "-Pcompatibility verify", "-Pcompatibility -DskipITs verify", "backend build steps differ from the documented ones"),
+            arguments("compatibility class dropped", COMMANDS, WORKFLOW,
+                    ",OperationalSignalsIT", "", "backend build steps differ from the documented ones"),
             arguments("offline Maven", COMMANDS, WORKFLOW, "-DskipTests package", "-o -DskipTests package", "offline Maven"),
             arguments("npm install instead of npm ci", COMMANDS, WORKFLOW, "run: npm ci", "run: npm install", "npm install; use npm ci"),
             arguments("failure ignored with continue-on-error", COMMANDS, WORKFLOW,
@@ -248,6 +254,16 @@ class CiWorkflowPolicyTest {
                     "path: frontend/playwright-output*.log", "path: ~/.m2/settings.xml", "cache/artifact target path"));
     }
 
+    /** A renamed, moved or deleted class would drop out of the compatibility run without failing it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"compatibility/DependencyCompatibilityIT.java", "catalog/OperationalSignalsIT.java"})
+    void aMissingCompatibilityClassIsRejected(String name) throws IOException {
+        String file = "backend/src/test/java/bd/mediwish/" + name;
+        var inputs = inputs(realFiles());
+        assertThat(inputs.backendTests().remove(file)).as("class file not found").isTrue();
+        assertThat(CiWorkflowPolicy.violations(COMMANDS, inputs)).containsExactly("compatibility test class missing: " + file);
+    }
+
     @Test
     void noTestIsSwitchedOff() throws IOException {
         var backend = sources("backend/src/test/java", ".java");
@@ -278,7 +294,7 @@ class CiWorkflowPolicyTest {
             while (match.find()) {
                 String before = text.substring(0, match.start());
                 int line = (int) before.chars().filter(character -> character == '\n').count();
-                found.add(new Found(file, before, ROOT.relativize(file).toString().replace('\\', '/') + ":" + (line + 1)
+                found.add(new Found(file, before, relative(file) + ":" + (line + 1)
                         + ": " + text.lines().toList().get(line).trim()));
             }
         }
@@ -294,11 +310,18 @@ class CiWorkflowPolicyTest {
         return files;
     }
 
-    private static CiWorkflowPolicy.Inputs inputs(Map<String, String> files) {
+    private static CiWorkflowPolicy.Inputs inputs(Map<String, String> files) throws IOException {
         return new CiWorkflowPolicy.Inputs(yaml(files.get(WORKFLOW)), yaml(files.get(ACTION)), files.get(POM),
                 files.get(WRAPPER_PROPERTIES), files.get(DOCKERFILE), yaml(files.get(PACKAGE_JSON)),
-                files.get(BROWSER_CONFIG), files.get(VITEST_CONFIG));
+                files.get(BROWSER_CONFIG), files.get(VITEST_CONFIG), backendTests());
     }
+
+    private static Set<String> backendTests() throws IOException {
+        return sources("backend/src/test/java", ".java").stream().map(CiWorkflowPolicyTest::relative)
+                .collect(Collectors.toCollection(HashSet::new));
+    }
+
+    private static String relative(Path file) { return ROOT.relativize(file).toString().replace('\\', '/'); }
 
     private static Map<?, ?> yaml(String text) {
         var options = new LoaderOptions();

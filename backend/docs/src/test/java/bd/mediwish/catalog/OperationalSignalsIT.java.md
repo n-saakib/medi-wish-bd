@@ -2,7 +2,7 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/OperationalSignalsIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/OperationalSignalsIT.java)
 
-Ticket 53 I1 signals over real HTTP and PostgreSQL, and Ticket 52 IT-52-04 (customer-message failures stay apart from service alerts). One application per test; the monitor runs only through `runOnce(now)` at explicit instants, except in R-53-06. Probe-group membership is not read directly (the minimal bodies hide it); it is implied by those bodies staying `{"status":"UP"}` and by readiness following the database. 9 tests.
+Ticket 53 I1 signals over real HTTP and PostgreSQL, and Ticket 52 IT-52-04 (customer-message failures stay apart from service alerts). One application per test; the monitor runs only through `runOnce(now)` at explicit instants, except in R-53-06. Probe-group membership is not read directly (the minimal bodies hide it); it is implied by those bodies staying `{"status":"UP"}` and by readiness following the database. 9 tests. CI also runs this class under the `compatibility` profile and pins its path ([compatibility step](../../../../../../ci.md#compatibility-step)).
 
 | Test | What it proves |
 | --- | --- |
