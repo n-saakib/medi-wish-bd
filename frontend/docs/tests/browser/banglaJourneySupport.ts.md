@@ -2,7 +2,7 @@
 
 Source: [`../../../tests/browser/banglaJourneySupport.ts`](../../../tests/browser/banglaJourneySupport.ts)
 
-Ticket 65 helpers shared by the Bangla [sanity](banglaSanity.spec.ts.md), [default](banglaDefault.spec.ts.md), [sweep](banglaSweep.spec.ts.md) and [journey](banglaJourney.spec.ts.md) specs. Not a spec. Every locator is built from `banglaCopy`, never from a Bangla literal.
+Ticket 65 helpers shared by [`bangla.spec.ts`](bangla.spec.ts.md) and [`banglaSweep.spec.ts`](banglaSweep.spec.ts.md). Not a spec. Every locator is built from `banglaCopy`, never from a Bangla literal.
 
 - **Switch and sign-in:** `languageSwitch(page, shownIn)` finds the one `role=button` named by the other language; `signInBangla` and `signInBanglaAndLand` use the Bangla labels; `expectBanglaPage` checks `lang="bn"`, a title that is the brand or `<page title> · <brand>` (the layout template), and Bengali script in the page text (the brand is the same in both catalogs, so the title alone cannot prove Bangla).
 - **Shopping:** `searchBangla`, `openResultBangla`, `addToCartBangla(page, count)` (waits for hydration), `cartLink`, `cartHeading`, `cartLine`, `lookUpGuestOrder`.
