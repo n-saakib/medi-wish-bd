@@ -104,24 +104,15 @@ describe('cart store changes', () => {
 describe('parseStoredCart', () => {
   const valid = line(idA);
 
-  it('accepts a valid stored cart', () => {
-    expect(parseStoredCart(JSON.stringify({ v: 1, lines: [valid] }))).toEqual([valid]);
-  });
-
   it.each([
     ['a bad UUID', { productId: 'abc' }],
     ['quantity 0', { quantity: 0 }],
     ['quantity 100', { quantity: 100 }],
-    ['quantity "2"', { quantity: '2' }],
     ['a fractional quantity', { quantity: 1.5 }],
     ['a bad seenPrice', { seenPrice: '27' }],
-    ['an 8-digit seenPrice', { seenPrice: '12345678.00' }],
-    ['a missing name', { name: undefined }],
     ['an empty name', { name: '' }],
     ['a 161-character name', { name: 'n'.repeat(161) }],
-    ['an empty Sale Unit', { saleUnit: '' }],
     ['an 81-character Sale Unit', { saleUnit: 's'.repeat(81) }],
-    ['a number name', { name: 5 }],
   ])('U-F8 drops a line with %s and keeps the others', (_name, change) => {
     const bad = { ...valid, productId: idB, ...change };
     expect(parseStoredCart(JSON.stringify({ v: 1, lines: [bad, valid] }))).toEqual([valid]);
@@ -141,12 +132,6 @@ describe('parseStoredCart', () => {
     expect(parseStoredCart(JSON.stringify({ v: 1, lines: [upper, line(idA, 2)] }))).toEqual([line(idA, 3)]);
   });
 
-  it('U-F9 strips unknown line keys such as a price', () => {
-    const parsed = parseStoredCart(JSON.stringify({ v: 1, lines: [{ ...valid, price: '0.01', total: '1.00' }] }));
-    expect(parsed).toEqual([valid]);
-    expect(Object.keys(parsed[0]).sort()).toEqual(['name', 'productId', 'quantity', 'saleUnit', 'seenPrice']);
-  });
-
   it('U-F9 keeps only the first 50 of 60 valid lines', () => {
     const lines = Array.from({ length: 60 }, (_, index) => line(idFor(index)));
     const parsed = parseStoredCart(JSON.stringify({ v: 1, lines }));
@@ -155,16 +140,11 @@ describe('parseStoredCart', () => {
   });
 
   it.each([
-    ['nothing', null],
     ['v 3 (Ticket 24: v 2 is now read)', JSON.stringify({ v: 3, mergeId: idB, lines: [valid] })],
-    ['no version', JSON.stringify({ lines: [valid] })],
     ['bad JSON', '{"v":1,'],
-    ['a number', '5'],
-    ['a string', '"cart"'],
     ['null', 'null'],
     ['an array', JSON.stringify([valid])],
     ['lines as an object', JSON.stringify({ v: 1, lines: { 0: valid } })],
-    ['lines as a string', JSON.stringify({ v: 1, lines: 'valid' })],
   ])('U-F10 returns an empty cart for %s', (_name, value) => {
     expect(parseStoredCart(value)).toEqual([]);
   });

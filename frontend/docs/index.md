@@ -1475,7 +1475,7 @@ Tests written before the implementation. T2 (locale, switch, digits, formatters,
 | `tests/LanguageSwitch.test.tsx` | [LanguageSwitch](tests/LanguageSwitch.test.tsx.md) — U-F8, the one-button switch in the four headers and its cookie write |
 | `tests/localePins.test.ts` | [localePins](tests/localePins.test.ts.md) — U-F14, the English pins in `playwright.config.ts` and `storefrontEnvironment` |
 | `tests/digitInputs.test.tsx` | [digitInputs](tests/digitInputs.test.tsx.md) — U-F13, typed numeric fields show and send Latin digits; passwords, usernames, emails and search text stay as typed |
-| `tests/localeCallSites.test.ts` | [localeCallSites](tests/localeCallSites.test.ts.md) — U-F15, every formatter call under `src/` passes a locale |
+| `tests/localeCallSites.test.ts` | [localeCallSites](tests/localeCallSites.test.ts.md) — U-F15: every formatter call under `src/` passes the locale; Ticket 69 G69-48: no text is written straight into a component |
 | `tests/localeSupport.test.ts` | [localeSupport](tests/localeSupport.test.ts.md) — U-F7, unit checks of the browser locale helpers |
 | `tests/browser/localeSupport.ts` | [browser/localeSupport](tests/browser/localeSupport.ts.md) — locale cookie, digit-class and catalog helpers of the Ticket 65 specs, not a spec |
 | `tests/fixtures/messageNumericArguments.json` | [Catalog parity fixture](tests/fixtures/messageNumericArguments.json.md) — numeric-argument inventory and the format-example and identical-in-both allowlists (T3) |

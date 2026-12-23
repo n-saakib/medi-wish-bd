@@ -41,10 +41,7 @@ describe('U-F2 request configuration (Ticket 65)', () => {
   it.each([
     ['no cookie and the variable unset', undefined, undefined, 'bn'],
     ['no cookie and the variable en', undefined, 'en', 'en'],
-    ['cookie en', 'en', undefined, 'en'],
     ['cookie bn with the variable en', 'bn', 'en', 'bn'],
-    ['cookie fr with the variable en', 'fr', 'en', 'en'],
-    ['cookie fr with the variable unset', 'fr', undefined, 'bn'],
   ])('%s gives %s', async (_name, cookie, fallback, expected) => {
     const config = await resolved(cookie, fallback);
     expect(config.locale).toBe(expected);

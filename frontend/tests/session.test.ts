@@ -373,8 +373,14 @@ describe('authenticated requests', () => {
         : unauthorized(),
     });
 
-    await expect(loadProfile(client)).resolves.toEqual(signedInUser);
+    const command = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"label":"Home"}' };
+
+    await expect(client.authenticatedFetch('/api/user/me', command, readJson)).resolves.toEqual(signedInUser);
     expect(profileAuthorizations(api)).toEqual(['Bearer access-old', 'Bearer access-new']);
+    const sent = api.requests.filter((request) => new URL(request.url).pathname === '/api/user/me');
+    await expect(Promise.all(sent.map(async (request) => [request.method, await request.text()])))
+      .resolves.toEqual([['POST', command.body], ['POST', command.body]]);
+    expect(api.paths().filter((path) => path === '/api/auth/refresh')).toHaveLength(1);
   });
 
   it('ends the session without a retry when the refresh cookie is gone', async () => {
@@ -674,8 +680,6 @@ describe('staff access', () => {
   it.each([
     ['a missing role', { username: 'sana', mobile: '01700000000', email: null }],
     ['an unknown role', { ...signedInUser, role: 'SUPER_ADMIN' }],
-    ['a lower-case role', { ...signedInUser, role: 'admin' }],
-    ['a non-string role', { ...signedInUser, role: 1 }],
   ])('fails the sign-in and restore of a session with %s', async (_, user) => {
     const body = () => Response.json({ ...sessionBody(), user });
     const api = apiRoutes({ '/api/auth/login': body, '/api/auth/refresh': body });

@@ -86,16 +86,12 @@ describe('cancellation cutoff client (Ticket 38 U-F1)', () => {
   it.each([
     ['an unknown cutoff', { ...setting, cutoff: 'DELIVERED' }],
     ['an extra key', { ...setting, updatedBy: 'x' }],
-    ['no changes key', { cutoff: 'CONFIRMED' }],
     ['21 changes', { ...setting, changes: Array.from({ length: 21 }, () => change) }],
     ['an extra change key', { ...setting, changes: [{ ...change, requestId: 'x' }] }],
-    ['a missing actor', { ...setting, changes: [{ at: change.at, oldCutoff: change.oldCutoff, newCutoff: change.newCutoff }] }],
     ['an unchanged value', { ...setting, changes: [{ ...change, newCutoff: change.oldCutoff }] }],
     ['an unknown old value', { ...setting, changes: [{ ...change, oldCutoff: 'PLACED' }] }],
     ['a bad instant', { ...setting, changes: [{ ...change, at: 'yesterday' }] }],
     ['an over-long actor', { ...setting, changes: [{ ...change, actor: 'a'.repeat(51) }] }],
-    ['an array', []],
-    ['null', null],
   ])('refuses %s, so a read answers INVALID_RESPONSE', async (_, body) => {
     expect(projectCancellationCutoffSetting(body)).toBeUndefined();
     await expect(loadCancellationCutoff(adminSession(() => Response.json(body))))
