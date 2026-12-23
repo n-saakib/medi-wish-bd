@@ -33,6 +33,7 @@ class CsvExportSinkTest {
         var row = cells(CatalogImportRules.NAME, "Napa, extra");
         row.set(3, "He said \"x\"");
         row.set(9, "first\r\nsecond");
+        row.set(4, "নাপা");
 
         assertThat(read(write(row))).containsExactly(row);
     }
@@ -50,20 +51,6 @@ class CsvExportSinkTest {
             String expected = CatalogExportRows.TEXT_COLUMNS.contains(column) ? "'=x" + column : "=x" + column;
             assertThat(written.get(column)).as("column %d", column).isEqualTo(expected);
         }
-    }
-
-    @Test
-    void aHyperlinkFormulaInATextColumnIsWrittenWithOneLeadingQuote() throws IOException {
-        var row = cells(CatalogImportRules.NAME, "=HYPERLINK(\"http://x\",\"y\")");
-
-        assertThat(read(write(row)).getFirst().get(CatalogImportRules.NAME))
-                .isEqualTo("'=HYPERLINK(\"http://x\",\"y\")");
-    }
-
-    @Test
-    void bengaliTextRoundTrips() throws IOException {
-        assertThat(read(write(cells(CatalogImportRules.NAME, "নাপা"))).getFirst().get(CatalogImportRules.NAME))
-                .isEqualTo("নাপা");
     }
 
     /** A 15-cell row with the given cell changed; every other cell is ordinary text. */

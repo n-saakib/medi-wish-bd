@@ -474,7 +474,6 @@ Admin and Moderator download every Product matching the staff Products list filt
 | `GET /api/staff/products/export` HTTP adapter | [`CatalogExportController.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportController.java.md) |
 | Shared literal search pattern (changed) | [`ProductService.java.md`](src/main/java/bd/mediwish/catalog/ProductService.java.md) |
 | CORS exposed `Content-Disposition` (changed) | [`SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) |
-| Format units | [`CatalogExportFormatTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportFormatTest.java.md) |
 | Schema and guard units U-R1-U-R5 | [`CatalogExportRowsTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportRowsTest.java.md) |
 | CSV units U-C1-U-C5 | [`CsvExportSinkTest.java.md`](src/test/java/bd/mediwish/catalog/CsvExportSinkTest.java.md) |
 | XLSX units U-X1-U-X3 | [`XlsxExportSinkTest.java.md`](src/test/java/bd/mediwish/catalog/XlsxExportSinkTest.java.md) |

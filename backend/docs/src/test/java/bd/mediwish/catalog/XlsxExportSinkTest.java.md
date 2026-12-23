@@ -1,5 +1,5 @@
 # `XlsxExportSinkTest.java`
 
-Unit test of `XlsxExportSink`, reading back with the test-scope `fastexcel-reader`. U-X1: the sheet is `Products` and header and data rows read back as identical string cells (`00123`, `11.50`, Bengali text, an empty cell, and `He said "x", then` CRLF `left`, whose quotes and carriage return survive). U-X2: `=1+1` is a string cell with the raw value, and `xl/worksheets/sheet1.xml` has no `<f>` element; the entry is read with `ZipFile` from a temporary file because the streamed workbook's local headers carry no sizes for `ZipInputStream`. U-X3: 1,201 rows, across several 500-row flushes, read back in order.
+Source: [`src/test/java/bd/mediwish/catalog/XlsxExportSinkTest.java`](../../../../../../../src/test/java/bd/mediwish/catalog/XlsxExportSinkTest.java)
 
-Verified 2026-11-30 on working changes over `00accb4`: `.\mvnw.cmd -o test`, with the ticket `pom.xml` and no dependency pins, passed all 1,100 unit tests (61 for Ticket 22; 0 failures, errors or skips); focused catalog integration `CatalogRegressionIT,StaffCatalogIT` passed 8 tests with the export service in the application context before the review fixes.
+The XLSX sink: the `Products` sheet holds every value as the same string cell, a formula-like name is text without a formula element, and rows across several flushes read back in order.

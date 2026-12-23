@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -55,8 +56,10 @@ class CatalogExportServiceTest {
     private final CurrentPrices prices = mock(CurrentPrices.class);
     private final CatalogExportService service = new CatalogExportService(products, entityManager, calendar, prices);
 
+    /** U-D8: each batch is priced once, every batch and the file name use the one date read at the start. */
     @Test
-    void everyMatchingProductIsWrittenInBatchesOfFiveHundredWithTheContextCleared() throws IOException {
+    @SuppressWarnings("unchecked")
+    void everyBatchIsPricedOnceWithTheSameDateAndTheFileNameUsesIt() throws IOException {
         var product = product();
         when(products.search(eq("%na%"), eq(CATEGORY_ID), eq("ACTIVE"), eq(true), any(Pageable.class)))
                 .thenAnswer(call -> {
@@ -64,54 +67,53 @@ class CatalogExportServiceTest {
                     int size = page.getPageNumber() < 2 ? 500 : 1;
                     return new PageImpl<>(Collections.nCopies(size, product), page, 1_001);
                 });
+        when(prices.forProducts(any(), any(LocalDate.class))).thenReturn(Map.of(PRODUCT_ID, discounted()));
 
-        Path file = service.export(CatalogExportFormat.CSV, "Na", CATEGORY_ID, ProductStatus.ACTIVE, true).file();
+        var export = service.export(CatalogExportFormat.CSV, "Na", CATEGORY_ID, ProductStatus.ACTIVE, true);
         try {
             var pages = ArgumentCaptor.forClass(Pageable.class);
             verify(products, times(3)).search(eq("%na%"), eq(CATEGORY_ID), eq("ACTIVE"), eq(true), pages.capture());
             assertThat(pages.getAllValues()).containsExactly(PageRequest.of(0, 500), PageRequest.of(1, 500),
                     PageRequest.of(2, 500));
             verify(entityManager, times(3)).clear();
-            try (var reader = CsvReader.builder().detectBomHeader(true).ofCsvRecord(file, StandardCharsets.UTF_8)) {
-                var records = reader.stream().toList();
-                assertThat(records).hasSize(1 + 1_001);
-                assertThat(records.getFirst().getFields()).isEqualTo(CatalogExportRows.HEADERS);
-            }
+            var batches = ArgumentCaptor.forClass(java.util.Collection.class);
+            var dates = ArgumentCaptor.forClass(LocalDate.class);
+            verify(prices, times(3)).forProducts(batches.capture(), dates.capture());
+            assertThat(batches.getAllValues()).extracting(java.util.Collection::size).containsExactly(500, 500, 1);
+            assertThat(dates.getAllValues()).containsOnly(TODAY);
+            verify(calendar, times(1)).today();
+            assertThat(export.fileName()).isEqualTo("medi-wish-catalog-20200115.csv");
+            var rows = csv(export.file());
+            assertThat(rows).hasSize(1 + 1_001);
+            assertThat(rows.getFirst()).isEqualTo(CatalogExportRows.HEADERS);
+            assertThat(rows.subList(1, rows.size())).allSatisfy(row ->
+                    assertThat(row.subList(15, 20)).containsExactly("10.35", "PRODUCT", "PERCENTAGE", "10", "1.15"));
         } finally {
-            Files.deleteIfExists(file);
+            Files.deleteIfExists(export.file());
         }
     }
 
-    /** U-S1: no match still gives a header-only file after one search. */
+    /** U-S1: no match still gives a header-only file; neither it nor exactly one full batch needs a second search. */
     @Test
-    void noMatchWritesOnlyTheHeaderAfterOneSearch() throws IOException {
-        when(products.search(any(), any(), any(), any(), any(Pageable.class)))
-                .thenAnswer(call -> new PageImpl<>(List.<Product>of(), call.getArgument(4), 0));
-
-        Path file = service.export(CatalogExportFormat.CSV, null, null, null, false).file();
-        try {
-            verify(products, times(1)).search(any(), any(), any(), any(), any(Pageable.class));
-            verify(entityManager, times(1)).clear();
-            assertThat(csv(file)).containsExactly(CatalogExportRows.HEADERS);
-        } finally {
-            Files.deleteIfExists(file);
-        }
-    }
-
-    /** U-S1: exactly one full batch needs no second search. */
-    @Test
-    void exactlyOneFullBatchIsReadWithOneSearch() throws IOException {
+    void aLastPageNeedsNoFurtherSearch() throws IOException {
         var product = product();
-        when(products.search(any(), any(), any(), any(), any(Pageable.class)))
-                .thenAnswer(call -> new PageImpl<>(Collections.nCopies(500, product), call.getArgument(4), 500));
+        for (int matches : new int[] {0, 500}) {
+            clearInvocations(products, entityManager);
+            doAnswer(call -> new PageImpl<>(Collections.nCopies(matches, product), call.getArgument(4), matches))
+                    .when(products).search(any(), any(), any(), any(), any(Pageable.class));
 
-        Path file = service.export(CatalogExportFormat.CSV, null, null, null, false).file();
-        try {
-            verify(products, times(1)).search(any(), any(), any(), any(), eq(PageRequest.of(0, 500)));
-            verify(entityManager, times(1)).clear();
-            assertThat(csv(file)).hasSize(1 + 500);
-        } finally {
-            Files.deleteIfExists(file);
+            Path file = service.export(CatalogExportFormat.CSV, null, null, null, false).file();
+            try {
+                verify(products, times(1).description(matches + " matches"))
+                        .search(any(), any(), any(), any(), any(Pageable.class));
+                verify(products).search(any(), any(), any(), any(), eq(PageRequest.of(0, 500)));
+                verify(entityManager, times(1).description(matches + " matches")).clear();
+                var rows = csv(file);
+                assertThat(rows).as("%d matches", matches).hasSize(1 + matches);
+                assertThat(rows.getFirst()).isEqualTo(CatalogExportRows.HEADERS);
+            } finally {
+                Files.deleteIfExists(file);
+            }
         }
     }
 
@@ -125,8 +127,10 @@ class CatalogExportServiceTest {
         var price = discounted();
         when(prices.forProducts(any(), eq(TODAY))).thenReturn(Map.of(PRODUCT_ID, price));
 
-        Path file = service.export(CatalogExportFormat.XLSX, null, null, null, false).file();
+        var export = service.export(CatalogExportFormat.XLSX, null, null, null, false);
+        Path file = export.file();
         try (var workbook = new ReadableWorkbook(file.toFile())) {
+            assertThat(export.fileName()).isEqualTo("medi-wish-catalog-20200115.xlsx");
             assertThat(file.getFileName().toString()).startsWith("medi-wish-catalog-").endsWith(".xlsx");
             var rows = workbook.getFirstSheet().read().stream()
                     .map(row -> row.stream().map(Cell::asString).toList()).toList();
@@ -139,7 +143,7 @@ class CatalogExportServiceTest {
         }
     }
 
-    /** U-S2: a failed page is rethrown and the temporary file this call created is removed. */
+    /** U-S2 and U-D9: a failed page or pricing read is rethrown and the temporary file this call created is removed. */
     @Test
     void aFailedPageIsRethrownAndLeavesNoTemporaryFile() throws IOException {
         var product = product();
@@ -156,20 +160,56 @@ class CatalogExportServiceTest {
                 return new PageImpl<>(Collections.nCopies(500, product), page, 1_001);
             }).when(products).search(any(), any(), any(), any(), any(Pageable.class));
 
-            assertThatThrownBy(() -> service.export(format, null, null, null, false)).isSameAs(failure);
+            assertThatThrownBy(() -> service.export(format, null, null, null, false)).as("%s page", format)
+                    .isSameAs(failure);
 
             assertThat(created).as("%s file created by this call", format).isNotEmpty();
             assertThat(created).allSatisfy(path -> assertThat(path).doesNotExist());
         }
+
+        doAnswer(call -> new PageImpl<>(List.of(product), call.getArgument(4), 1))
+                .when(products).search(any(), any(), any(), any(), any(Pageable.class));
+        var pricingFailure = new IllegalStateException("synthetic");
+        Set<Path> before = exportFiles();
+        Set<Path> created = new HashSet<>();
+        when(prices.forProducts(any(), any(LocalDate.class))).thenAnswer(call -> {
+            created.addAll(createdSince(before, CatalogExportFormat.CSV));
+            throw pricingFailure;
+        });
+
+        assertThatThrownBy(() -> service.export(CatalogExportFormat.CSV, null, null, null, false)).as("pricing")
+                .isSameAs(pricingFailure);
+
+        assertThat(created).as("pricing file created by this call").isNotEmpty();
+        assertThat(created).allSatisfy(path -> assertThat(path).doesNotExist());
     }
 
-    /** U-S2: a write failure is wrapped as UncheckedIOException and the temporary file is removed. */
+    /**
+     * U-S2: an I/O failure on open or on write is wrapped as UncheckedIOException and the temporary file is removed;
+     * when the sink cannot open, the output stream is still closed and no Product is read.
+     */
     @Test
-    void aWriteFailureIsUncheckedAndLeavesNoTemporaryFile() throws IOException {
+    void anIoFailureIsUncheckedAndLeavesNoTemporaryFile() throws IOException {
+        var failure = new IOException("synthetic");
+        Set<Path> beforeOpen = exportFiles();
+        Set<Path> createdForOpen = new HashSet<>();
+        try (var open = mockStatic(CatalogExportSink.class)) {
+            open.when(() -> CatalogExportSink.open(eq(CatalogExportFormat.XLSX), any(OutputStream.class)))
+                    .thenAnswer(call -> {
+                        createdForOpen.addAll(createdSince(beforeOpen, CatalogExportFormat.XLSX));
+                        throw failure;
+                    });
+
+            assertThatThrownBy(() -> service.export(CatalogExportFormat.XLSX, null, null, null, false)).as("open")
+                    .isInstanceOf(UncheckedIOException.class).hasCause(failure);
+        }
+        assertThat(createdForOpen).as("file created before open").isNotEmpty();
+        assertThat(createdForOpen).allSatisfy(path -> assertThat(path).doesNotExist());
+        verifyNoInteractions(products);
+
         var product = product();
         when(products.search(any(), any(), any(), any(), any(Pageable.class)))
                 .thenAnswer(call -> new PageImpl<>(List.of(product), call.getArgument(4), 1));
-        var failure = new IOException("synthetic");
         Set<Path> before = exportFiles();
         Set<Path> created = new HashSet<>();
         var sink = mock(CatalogExportSink.class);
@@ -182,93 +222,11 @@ class CatalogExportServiceTest {
             open.when(() -> CatalogExportSink.open(eq(CatalogExportFormat.CSV), any(OutputStream.class)))
                     .thenReturn(sink);
 
-            assertThatThrownBy(() -> service.export(CatalogExportFormat.CSV, null, null, null, false))
+            assertThatThrownBy(() -> service.export(CatalogExportFormat.CSV, null, null, null, false)).as("write")
                     .isInstanceOf(UncheckedIOException.class).hasCause(failure);
         }
 
-        assertThat(created).isNotEmpty();
-        assertThat(created).allSatisfy(path -> assertThat(path).doesNotExist());
-    }
-
-    /** U-S2: when the sink cannot open, the output stream is still closed so the temporary file is removed. */
-    @Test
-    void aSinkThatFailsToOpenLeavesNoTemporaryFile() throws IOException {
-        var failure = new IOException("synthetic");
-        Set<Path> before = exportFiles();
-        Set<Path> created = new HashSet<>();
-
-        try (var open = mockStatic(CatalogExportSink.class)) {
-            open.when(() -> CatalogExportSink.open(eq(CatalogExportFormat.XLSX), any(OutputStream.class)))
-                    .thenAnswer(call -> {
-                        created.addAll(createdSince(before, CatalogExportFormat.XLSX));
-                        throw failure;
-                    });
-
-            assertThatThrownBy(() -> service.export(CatalogExportFormat.XLSX, null, null, null, false))
-                    .isInstanceOf(UncheckedIOException.class).hasCause(failure);
-        }
-
-        assertThat(created).isNotEmpty();
-        assertThat(created).allSatisfy(path -> assertThat(path).doesNotExist());
-        verifyNoInteractions(products);
-    }
-
-    @Test
-    void theFileNameUsesTheBusinessDateAndFormatExtension() {
-        assertThat(CatalogExportService.fileName(CatalogExportFormat.CSV, TODAY))
-                .isEqualTo("medi-wish-catalog-20200115.csv");
-        assertThat(CatalogExportService.fileName(CatalogExportFormat.XLSX, TODAY))
-                .isEqualTo("medi-wish-catalog-20200115.xlsx");
-    }
-
-    /** U-D8: each batch is priced once, every batch and the file name use the one date read at the start. */
-    @Test
-    @SuppressWarnings("unchecked")
-    void everyBatchIsPricedOnceWithTheSameDateAndTheFileNameUsesIt() throws IOException {
-        var product = product();
-        when(products.search(any(), any(), any(), any(), any(Pageable.class)))
-                .thenAnswer(call -> {
-                    Pageable page = call.getArgument(4);
-                    int size = page.getPageNumber() < 2 ? 500 : 1;
-                    return new PageImpl<>(Collections.nCopies(size, product), page, 1_001);
-                });
-        when(prices.forProducts(any(), any(LocalDate.class))).thenReturn(Map.of(PRODUCT_ID, discounted()));
-
-        var export = service.export(CatalogExportFormat.CSV, null, null, null, false);
-        try {
-            var batches = ArgumentCaptor.forClass(java.util.Collection.class);
-            var dates = ArgumentCaptor.forClass(LocalDate.class);
-            verify(prices, times(3)).forProducts(batches.capture(), dates.capture());
-            assertThat(batches.getAllValues()).extracting(java.util.Collection::size).containsExactly(500, 500, 1);
-            assertThat(dates.getAllValues()).containsOnly(TODAY);
-            verify(calendar, times(1)).today();
-            assertThat(export.fileName()).isEqualTo("medi-wish-catalog-20200115.csv");
-            var rows = csv(export.file());
-            assertThat(rows).hasSize(1 + 1_001);
-            assertThat(rows.subList(1, rows.size())).allSatisfy(row ->
-                    assertThat(row.subList(15, 20)).containsExactly("10.35", "PRODUCT", "PERCENTAGE", "10", "1.15"));
-        } finally {
-            Files.deleteIfExists(export.file());
-        }
-    }
-
-    /** U-D9: a pricing failure is rethrown and the temporary file this call created is removed. */
-    @Test
-    void aPricingFailureIsRethrownAndLeavesNoTemporaryFile() throws IOException {
-        var product = product();
-        when(products.search(any(), any(), any(), any(), any(Pageable.class)))
-                .thenAnswer(call -> new PageImpl<>(List.of(product), call.getArgument(4), 1));
-        var failure = new IllegalStateException("synthetic");
-        Set<Path> before = exportFiles();
-        Set<Path> created = new HashSet<>();
-        when(prices.forProducts(any(), any(LocalDate.class))).thenAnswer(call -> {
-            created.addAll(createdSince(before, CatalogExportFormat.CSV));
-            throw failure;
-        });
-
-        assertThatThrownBy(() -> service.export(CatalogExportFormat.CSV, null, null, null, false)).isSameAs(failure);
-
-        assertThat(created).isNotEmpty();
+        assertThat(created).as("file created before the write").isNotEmpty();
         assertThat(created).allSatisfy(path -> assertThat(path).doesNotExist());
     }
 
