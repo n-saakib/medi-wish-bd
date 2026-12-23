@@ -518,12 +518,13 @@ class OrderMigrationIT {
         var softly = new SoftAssertions();
         index(softly, "ix_orders_guest_mobile").contains("(mobile, placed_at, id)", "WHERE (customer_user_id IS NULL)")
                 .doesNotContain("UNIQUE");
-        index(softly, "ix_orders_status_placed").contains("(status, placed_at, id)");
+        index(softly, "ix_orders_status_placed").endsWith("(status, placed_at, id)");
         index(softly, "ix_orders_delivery_person").contains("READY_FOR_DELIVERY", "OUT_FOR_DELIVERY")
                 .doesNotContain("FAILED_DELIVERY", "'DELIVERED'", "RETURNED");
         index(softly, "ix_outbox_events_order").contains("(order_id)").doesNotContain("UNIQUE");
         index(softly, "ix_notification_deliveries_due").contains("(next_attempt_at)", "'PENDING'");
         index(softly, "ix_notification_deliveries_lease").contains("(claimed_until)", "'SENDING'");
+        index(softly, "ix_cancellation_cutoff_changes_occurred").endsWith("(occurred_at DESC, id DESC)");
         softly.assertAll();
     }
 

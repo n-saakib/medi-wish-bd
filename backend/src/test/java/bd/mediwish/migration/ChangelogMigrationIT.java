@@ -59,6 +59,27 @@ class ChangelogMigrationIT {
     /** The rows a fresh install has; every other table starts empty. */
     private static final Map<String, Long> START_ROWS =
             Map.of("catalog_version", 1L, "store_settings", 1L, "most_sold_runs", 1L);
+    /**
+     * Tables whose types or nullability the constraint probes do not pin down: each column's name and type in table
+     * order, with {@code null} where it takes one.
+     */
+    private static final Map<String, String> COLUMNS = Map.of(
+            "cart_lines", "user_id uuid, product_id uuid, quantity integer, position integer, "
+                    + "seen_price numeric(9,2) null, created_at timestamp with time zone, "
+                    + "updated_at timestamp with time zone",
+            "cart_merges", "user_id uuid, merge_id uuid, outcome jsonb, applied_at timestamp with time zone",
+            "order_revisions", "id uuid, order_id uuid, revision_number integer, order_version bigint, "
+                    + "items_total numeric(13,2), saving_total numeric(13,2), delivery_fee numeric(9,2), "
+                    + "total numeric(13,2), note character varying(500), actor_user_id uuid null, "
+                    + "occurred_at timestamp with time zone, request_id character varying(64) null",
+            "order_revision_lines", "order_id uuid, revision_number integer, line_number smallint, "
+                    + "previous_quantity integer, quantity integer, line_total numeric(11,2)",
+            "cancellation_requests", "id uuid, order_id uuid, reason character varying(24), "
+                    + "note character varying(500), order_version bigint, actor_user_id uuid null, "
+                    + "requested_at timestamp with time zone, request_id character varying(64) null",
+            "cancellation_request_notes", "id uuid, order_id uuid, note character varying(500), "
+                    + "order_version bigint, actor_user_id uuid null, noted_at timestamp with time zone, "
+                    + "request_id character varying(64) null");
 
     @Test
     void aFreshInstallAppliesEveryChangeSetOnceInFileOrderAndASecondRunChangesNothing() throws Exception {
@@ -80,6 +101,15 @@ class ChangelogMigrationIT {
                     + "AND cancellation_cutoff = 'READY_FOR_DELIVERY'")).isOne();
             assertThat(count(db, "most_sold_runs WHERE id = 1 AND business_date IS NULL AND window_start IS NULL "
                     + "AND window_end IS NULL AND computed_at IS NULL")).isOne();
+            var columns = new SoftAssertions();
+            for (var table : COLUMNS.entrySet()) {
+                columns.assertThat(db.single("SELECT string_agg(attname || ' ' || format_type(atttypid, atttypmod) "
+                        + "|| CASE WHEN attnotnull THEN '' ELSE ' null' END, ', ' ORDER BY attnum) FROM pg_attribute "
+                        + "WHERE attrelid = to_regclass(?) AND attnum > 0 AND NOT attisdropped", String.class,
+                        db.schema() + "." + table.getKey())).as("the columns of " + table.getKey())
+                        .isEqualTo(table.getValue());
+            }
+            columns.assertAll();
             assertThat(db.single("SELECT exectype FROM databasechangelog WHERE id = ?",
                     String.class, "021-search-trigram-extension")).as("pg_trgm already exists").isEqualTo("MARK_RAN");
             assertThat(db.single("SELECT n.nspname FROM pg_extension e JOIN pg_namespace n "
@@ -468,9 +498,14 @@ class ChangelogMigrationIT {
                         + "order_id, actor_user_id, methods, outcome, note, expected_version, credential_version, "
                         + "occurred_at) VALUES (?, " + ids.get("guest") + ", ?, 'CALLBACK', 'VERIFIED', "
                         + "'Synthetic note', 1, 2, now())", UUID.randomUUID(), users.get("MODERATOR"));
-                case "032-guest-password-email" -> sql("INSERT INTO guest_password_emails(id, order_id, "
-                        + "credential_version, message_id, state, requested_at) VALUES (" + literal() + ", "
-                        + ids.get("guest") + ", 2, '" + "M".repeat(20) + "', 'SENDING', now())");
+                case "032-guest-password-email" -> {
+                    sql("INSERT INTO guest_password_emails(id, order_id, credential_version, message_id, state, "
+                            + "requested_at) VALUES (" + literal() + ", " + ids.get("guest") + ", 2, '"
+                            + "M".repeat(20) + "', 'SENDING', now())");
+                    // Settings that are not the defaults, so that a later change set cannot reset them unseen.
+                    sql("UPDATE store_settings SET guest_password_email_enabled = TRUE, updated_at = now(), "
+                            + "updated_by = " + user("MODERATOR"));
+                }
                 case "037-manual-order-review" -> {
                     review("account", "APPROVED", "NULL");
                     order("rejected", OrderRows.guest(), false);

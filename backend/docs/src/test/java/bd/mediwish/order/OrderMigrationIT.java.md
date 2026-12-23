@@ -10,7 +10,7 @@ What the database refuses for Orders and the records under them, on one migrated
 - **Status changes:** the whole 8 x 8 transition table, note and by-Customer rules, version, foreign keys.
 - **Outbox and deliveries:** each event type with its once-per-Order, repeatable or once-per-refund-request rule; delivery key, channel, state shape, outcomes and follow-up.
 - **Reviews, assignments, revisions and cancellations:** every CHECK, unique key and foreign key, including the cutoff and its change record.
-- **Indexes:** columns, condition and uniqueness of the Order, outbox and delivery indexes.
+- **Indexes:** columns, condition and uniqueness of the Order, outbox, delivery and cutoff change indexes.
 - **Deleting a User** keeps every record that named them, with only that column empty.
 
 Upgrades that keep existing Order rows are in [`ChangelogMigrationIT`](../migration/ChangelogMigrationIT.java.md); legacy notification intents are in [`ApplicationUpgradeMigrationIT`](../catalog/ApplicationUpgradeMigrationIT.java.md).
