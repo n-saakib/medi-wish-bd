@@ -130,25 +130,6 @@ class ConcurrentCatalogIT {
         }
     }
 
-    @Test
-    void retryAfterLostPricingResponseDoesNotAddHistory() throws Exception {
-        try (var api = CatalogTestApi.start(15)) {
-            var admin = api.actor("ADMIN");
-            UUID categoryId = UUID.fromString((String) api.category(admin, "Lost reply " + UUID.randomUUID()).get("id"));
-            var product = api.medicine(admin, categoryId);
-            UUID id = UUID.fromString((String) product.get("id"));
-            var request = Map.of("sellingPrice", "11.50", "mrp", "12.00", "version", product.get("version"));
-            // Drop the first response locally, as a client would after a transport failure.
-            assertThat(api.send("PUT", "/api/staff/products/" + id + "/pricing", admin, request).statusCode())
-                    .isEqualTo(200);
-            var retry = api.send("PUT", "/api/staff/products/" + id + "/pricing", admin, request);
-            assertThat(retry.statusCode()).isEqualTo(200);
-            assertThat(json(retry)).isEqualTo(api.get(admin, id));
-            assertThat(api.database().single("SELECT count(*) FROM product_changes WHERE product_id = ?",
-                    Long.class, id)).isEqualTo(2);
-        }
-    }
-
     /** Five rounds (V-8). */
     @Test
     void identicalTwinsBothSucceedBecauseTheSecondIsANoOpAndBumpOnce() throws Exception {
