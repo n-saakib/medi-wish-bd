@@ -492,8 +492,6 @@ final class AccountClosureTestApi {
             return all;
         }
 
-        int expectedOpenItems() { return placed2 == null ? 2 : 4; }
-
         /** The saved cart's lines as a placement body takes them. */
         List<Map<String, Object>> cartLines() {
             return cartProducts.stream().map(id -> PublicCartQuoteIT.line(id, 1)).toList();
@@ -804,7 +802,6 @@ final class AccountClosureTestApi {
                      ManualReviewTestApi.Placed guest, List<UUID> addressIds, List<String> cartProducts) {
         UUID id() { return s1.id(); }
         CatalogTestApi.Actor k() { return s1.actor(); }
-        int expectedOpenItems() { return 2; }
         List<ManualReviewTestApi.Placed> orders() { return List.of(refundable.order(), uncollected, settled); }
     }
 

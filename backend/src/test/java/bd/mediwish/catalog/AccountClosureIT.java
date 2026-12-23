@@ -128,6 +128,7 @@ class AccountClosureIT {
         var first = closure.progress(f.k());
         var second = closure.progress(f.s2().actor());
         var again = closure.progress(f.k());
+        assertThat(first.body()).as("the read answers as the request did").isEqualTo(response.body());
         assertThat(rawRequestedAt(view(first, CLOSING, 2))).as("E2 equals E1, as sent").isEqualTo(raw);
         assertThat(rawRequestedAt(view(second, CLOSING, 2))).as("E2 from S2, as sent").isEqualTo(raw);
         assertThat(second.body()).as("other session").isEqualTo(first.body());
@@ -160,6 +161,7 @@ class AccountClosureIT {
     void aWrongPasswordIsCountedAndAuditedOnceAndTheRightOneClearsIt() throws Exception {
         var f = closure.closingFixture();
         var before = withoutAudit(closure.fingerprint(f.id()));
+        var secrets = closure.secretsOf(f);
         var rows = new LinkedHashMap<String, String>();
         rows.put("wrong text", WRONG);
         rows.put("spaces only", "   ");
@@ -175,6 +177,7 @@ class AccountClosureIT {
             count++;
             assertThat(response.statusCode()).as(name).isEqualTo(400);
             assertError(response, 400, "CURRENT_PASSWORD_INVALID");
+            assertOmits(response, secrets);
             if (!row.getValue().isBlank()) {
                 assertOmits(response, List.of(name.startsWith("a control") ? marker : row.getValue()));
             }

@@ -50,7 +50,9 @@ class OperationalAlertIT {
     void eachRecipientGetsEachNoticeOnceWithOnlyTheAllowedFields() throws Exception {
         // Ticket 54 E5: the subject label is the deployment identity; the harness runs as testing.
         try (var m = MonitoringTestApi.start(Map.of("app.monitoring.alert-recipients", OPS_A + "," + OPS_B,
-                "app.monitoring.http-server-errors-alert", "1"))) {
+                "app.monitoring.http-server-errors-alert", "1",
+                // A leftover label of a deployment: it neither refuses the start nor reaches a subject.
+                "app.monitoring.environment", "production"))) {
             var order = m.notifications.guestOrder();
             long outbox = count(m, "outbox_events");
             long deliveries = count(m, "notification_deliveries");

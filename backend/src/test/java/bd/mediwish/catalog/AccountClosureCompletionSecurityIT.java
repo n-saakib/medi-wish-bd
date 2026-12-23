@@ -244,6 +244,8 @@ class AccountClosureCompletionSecurityIT {
 
         // as("closed")
         assertThat(closure.cancels.customerCancel(k.actor(), order.id()).statusCode()).isEqualTo(200);
+        assertThat(closure.closedState(k.id()).accountState()).as("a resolving command never completes the account")
+                .isEqualTo(CLOSING);
         closure.runClosurePass();
         assertThat(closure.closedState(k.id()).accountState()).isEqualTo(CLOSED);
         String pseudonym = AccountClosureTestApi.closedUsername(k.id());

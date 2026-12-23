@@ -89,7 +89,8 @@ class AccountClosureControllerTest {
         for (String body : new String[]{"{}", "{\"currentPassword\":\"x\",\"extra\":1}", "{\"currentPassword\":1}",
                 "{\"currentPassword\":null}", "{\"currentPassword\":\"\"}",
                 "{\"currentPassword\":\"" + "x".repeat(129) + "\"}", "{\"currentPassword\":\"x\"", "",
-                "[\"x\"]", "\"x\"", "null"}) {
+                "[\"x\"]", "\"x\"", "null", "{\"currentPassword\":\"x\"}{}", "{'currentPassword':'x'}",
+                "\u0000x"}) {
             envelope(body, perform(request().content(body)), 400, "INVALID_REQUEST");
         }
         envelope("text/plain", perform(post(CLOSURE).contentType(MediaType.TEXT_PLAIN)

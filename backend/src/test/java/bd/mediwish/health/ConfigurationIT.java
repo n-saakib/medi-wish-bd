@@ -62,7 +62,8 @@ class ConfigurationIT {
 
     /**
      * One broken setting per validator refuses a real web start with that rule, which shows that the check is connected;
-     * the other values of each rule are in the unit tests. With no profile the hosted rules apply.
+     * the other values of each rule are in the unit tests. With no profile the hosted rules apply. One
+     * row is a binder failure.
      * CFG-26-01, CT-53-04, E11; Ticket 54 R-54-01: fail closed, no fallback to a live provider, tagged regression.
      */
     @Tag("regression")
@@ -109,6 +110,9 @@ class ConfigurationIT {
                 Arguments.of("test", "app.checkout.delivery-fee", "",
                         "app.checkout.delivery-fee must be an amount from 0.00 to 9999999.99"),
                 Arguments.of("test", "app.notifications.provider", "", NotificationConfiguration.PROVIDER_RULE),
+                // A binder failure: the rule is thrown while the properties are bound.
+                Arguments.of("test", "app.auth.current-password.attempts-per-window", "0",
+                        "auth current-password attempts-per-window must be at least one"),
                 // The lease must outlast a claimed batch: 50 x PT10S >= PT2M.
                 Arguments.of("test", "app.notifications.batch-size", "50", NotificationConfiguration.LEASE_RULE),
                 Arguments.of("test", "app.monitoring.alert-recipients", "ops-a@example.test,ops-secret-without-at",

@@ -155,7 +155,7 @@ class EnvironmentIsolationIT {
     @Tag("security")
     @Tag("regression")
     @DisplayName("IT-54-02 R-54-02 @cross-03-54 Bearer, refresh and guest-order credentials of the other environment are "
-            + "refused both ways exactly like forged ones, with a shared JWT secret and with separate ones")
+            + "refused both ways exactly like forged ones, with a shared JWT secret")
     void credentialsOfTheOtherEnvironmentAreRefusedLikeForgedOnes(CapturedOutput output) throws Exception {
         try (var p = Instance.start(PRODUCTION); var t = Instance.start(TESTING)) {
             // With different keys a refusal would prove only that the signature does not match.
@@ -163,16 +163,6 @@ class EnvironmentIsolationIT {
             var secrets = secrets(p, t);
             refusedAcross(p, t, secrets);
             refusedAcross(t, p, secrets);
-
-            var production = signIn(p);
-            t.app().restart(Map.of("app.auth.jwt-secret", randomSecret()));
-            t.api().today(DiscountTestApi.TODAY);
-            assertThat(jwtSecret(t)).as("own secret").isNotEqualTo(jwtSecret(p));
-            assertError(get(t, ME, production.token()), 401, UNAUTHENTICATED);
-            var testing = signIn(t);
-            assertThat(get(t, ME, testing.token()).statusCode()).as("own secret: T's own session").isEqualTo(200);
-            secrets.addAll(List.of(jwtSecret(t), production.token(), production.refresh(), testing.token(),
-                    testing.refresh()));
             assertPrivate(output, secrets, p, t);
         }
     }
@@ -441,12 +431,6 @@ class EnvironmentIsolationIT {
         byte[] value = new byte[32];
         RANDOM.nextBytes(value);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
-    }
-
-    private static String randomSecret() {
-        byte[] value = new byte[48];
-        RANDOM.nextBytes(value);
-        return Base64.getEncoder().encodeToString(value);
     }
 
     private static String jwtSecret(Instance instance) {

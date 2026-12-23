@@ -13,7 +13,7 @@ Ticket 46 IT helper (T1; package-private). It reaches the production code only o
 - R1 fingerprint: `fingerprint(userId)` is the users row without `account_state` and `closure_requested_at`, saved addresses, the account cart, the Orders and every Order-side table, and the audit count; `withoutAudit`, `userRow`, `orderSide` slice it.
 - Race gate: `holdUser` (`SELECT ... FOR UPDATE` on the users row) and `closeAndRelease` write the closing state and commit while a command waits in authentication.
 - Restricted commands over HTTP: `profile`, `editName` (also with an already read profile, so a gated call is a single PUT), `editMobile`, `editMobileWith`, `addressCreate`, `addresses`, `addressEdit`, `addressDelete`, `cartMerge`, `checkoutTyped`, `checkoutSaved`.
-- Fixture: `closingFixture(extended)` builds a Customer K with two sessions S1 and S2, the Orders `placed`, `refundable` (pending refund request), `cancelled` and `settled` (collected), plus `placed2` and `out` when extended, saved addresses, a two-line cart and a guest Order with the same mobile; `guestOrder`. `expectedOpenItems()` is 2 (4 extended).
+- Fixture: `closingFixture(extended)` builds a Customer K with two sessions S1 and S2, the Orders `placed`, `refundable` (pending refund request), `cancelled` and `settled` (collected), plus `placed2` and `out` when extended, saved addresses, a two-line cart and a guest Order with the same mobile; `guestOrder`.
 - Recovery: `recoveryAdmin`, `recoveryCode`, `completeRecovery` (Ticket 07 routes).
 
 ## Ticket 47 additions (T5; tests first, the production classes they name do not exist yet)
