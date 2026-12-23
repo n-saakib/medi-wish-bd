@@ -10,7 +10,7 @@ Ticket 68: the route table. `ROUTES` has one row per mapped route with the lowes
 
 | Method | What fails it |
 | --- | --- |
-| `everyMappedRouteHasARow` | a handler method and pattern without a row, or a row without a handler; a handler for every method other than `/error`; an actuator endpoint other than `health` and `metrics`; a route with `mobile` in its path |
+| `everyMappedRouteHasARow` | a handler method and pattern without a row, or a row without a handler; a handler for every method other than `/error`; an actuator endpoint other than `health` and `metrics`; a route with `mobile` in its path; a closure, closed-account or sweep route other than `GET` and `POST /api/user/me/closure` (no route completes or reopens a closure, Ticket 47) |
 | `callersWithoutAnActiveSessionGet401` | a protected route that answers anything but `401 AUTHENTICATION_REQUIRED` with `WWW-Authenticate: Bearer` and no cookie to: no token, a malformed token, a logged-out Moderator's token, a guest access cookie, a live refresh cookie with its CSRF token. Each also with a query the route does not take and the body `[]` |
 | `everyRoleBelowTheMinimumGets403` | a role below the minimum that is not `403 ACCESS_DENIED`, with a valid or invalid request |
 | `theMinimumRoleAndEveryRoleAboveGetIn` | the minimum role or one above it not getting the row's status. Account closure is the exception: the service admits exactly a Customer, and staff get `403` |

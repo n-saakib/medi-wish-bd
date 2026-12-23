@@ -10,11 +10,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
 import java.sql.SQLException;
-import java.util.Map;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import static bd.mediwish.catalog.AccountClosureTestApi.ACTIVE;
+import static bd.mediwish.catalog.AccountClosureTestApi.view;
 import static bd.mediwish.catalog.ClosureRetentionClassification.Treatment.DELETED;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,16 +32,17 @@ import static org.assertj.core.api.Assertions.assertThat;
  * ({@code information_schema.columns}) is classified, and every classified column exists. The comparison itself is
  * proved to bite on a synthetic unclassified column and a synthetic classified-but-missing one. The {@code DELETED}
  * entries equal the four {@code ClosureDataRemoval} tables plus the current-password attempt table.</li>
- * <li><b>b</b> A Customer with every kind of retained Order (collected, refunded, cancelled, returned, a rejected
- * request) with outbox and notification delivery rows completes: the retained evidence is byte-identical to the read
- * before, and only the users row, the deleted rows, the sessions and one audit row differ; a bystander Customer is
- * untouched.</li>
+ * <li><b>b</b> (also IT-47-01 b, IT-47-06 another Customer, IT-47-09 d) A Customer with every kind of retained Order
+ * (collected, refunded, cancelled, returned, a rejected request) with outbox and notification delivery rows completes
+ * in the request: history does not keep the account open, the retained evidence is byte-identical to the read before,
+ * only the users row, the deleted rows, the sessions and one audit row differ, the Ticket 50 report for the Asia/Dhaka
+ * day is unchanged, and a bystander Customer's rows, session and refresh are untouched.</li>
  * <li><b>c</b> Former staff: Moderator P records a collection and decides a refund, Admin A demotes P to Customer, P
  * requests closure with nothing open and completes at once: P keeps its username (a role change targets the account)
  * and loses every other profile field, Moderator M's staff detail of the Order still names P as the collector and the
  * decider, P cannot sign in, and a Customer-only K in the same run is pseudonymised ({@code closed:<32 hex>}).</li>
  * </ul>
- * Every Order is built before the closure request. Fails until completion exists.
+ * Every Order is built before the closure request.
  */
 @Tag("integration")
 @Tag("regression")
@@ -103,8 +107,15 @@ class AccountClosureCompletionRetentionIT {
 
     // IT-47-10 b
     @Test
-    @DisplayName("IT-47-10 b completion keeps every retained Order, outbox and delivery row byte for byte")
+    @Tag("contract")
+    @Tag("security")
+    @DisplayName("IT-47-10 b, IT-47-01 b, IT-47-09 d completion keeps every retained Order, outbox and delivery row byte "
+            + "for byte, the day's report and another Customer (@cross-11-47 @cross-12-47 @cross-24-47 @cross-46-47)")
     void completionKeepsTheEvidenceByteForByte() throws Exception {
+        RefundTestApi.withinDhakaDay(this::completionKeepsTheEvidenceOf);
+    }
+
+    private void completionKeepsTheEvidenceOf(LocalDate today) throws Exception {
         var bystander = closure.customer();
         closure.review.plain(bystander.actor());
         var bystanderBefore = closure.fingerprint(bystander.id());
@@ -127,6 +138,14 @@ class AccountClosureCompletionRetentionIT {
         var orderSide = closure.orderSide(h.id());
         long auditsBefore = closure.auditTotal(h.id());
         assertThat(closure.activeSessions(h.id())).as("K has sessions to revoke").isGreaterThanOrEqualTo(2);
+        assertThat(closure.orderCount(h.id())).isEqualTo(5);
+        var removable = closure.removedData(h.id());
+        assertThat(removable.addresses()).isEqualTo(3);
+        assertThat(removable.cartLines()).isEqualTo(2);
+        assertThat(removable.cartMerges()).as("a cart_merges row exists").isOne();
+        var report = report(today);
+        assertThat(report.ordersPlaced()).as("K's Orders are in the day's figures").isGreaterThanOrEqualTo(5);
+        assertThat(report.collected().signum()).isPositive();
 
         var answer = closure.request(k, h.s1().password());
         assertThat(answer.statusCode()).as("nothing is open: completion is immediate").isEqualTo(200);
@@ -135,14 +154,30 @@ class AccountClosureCompletionRetentionIT {
         assertThat(closure.retainedEvidence(h.id())).as("retained evidence is byte-identical").isEqualTo(evidence);
         assertThat(closure.orderSide(h.id())).as("the Order side is unchanged").isEqualTo(orderSide);
         assertThat(closure.outbox(h.id())).as("no outbox row added or removed").isEqualTo(outbox);
-        assertThat(closure.orderCount(h.id())).as("orders.customer_user_id still points at K").isEqualTo(
-                (int) closure.orderSide(h.id()).stream().filter(row -> row.startsWith("orders|")).count());
+        assertThat(closure.orderCount(h.id())).as("orders.customer_user_id still points at K").isEqualTo(5);
         closure.assertRemoved(h.id());
         assertThat(closure.activeSessions(h.id())).as("sessions revoked").isZero();
         assertThat(closure.sessionReasons(h.id())).containsOnly("account-closed");
         assertThat(closure.completionAudits(h.id())).as("one ACCOUNT_CLOSED audit row").isOne();
         assertThat(closure.auditTotal(h.id())).as("and no other audit row").isEqualTo(auditsBefore + 1);
+        var after = report(today);
+        assertThat(after.figures()).as("the day's report is unchanged").isEqualTo(report.figures());
+        assertThat(after.netCollections()).isEqualByComparingTo(report.netCollections());
+
         assertThat(closure.fingerprint(bystander.id())).as("another Customer is untouched").isEqualTo(bystanderBefore);
+        view(closure.progress(bystander.actor()), ACTIVE, 1);
+        assertThat(api.send("GET", "/api/user/me/profile", bystander.actor(), null).statusCode()).isEqualTo(200);
+        assertThat(api.send("GET", "/api/user/me/addresses", bystander.actor(), null).statusCode()).isEqualTo(200);
+        var refreshed = closure.refreshed(bystander);                        // a 200 refresh with a rotated cookie
+        view(closure.progress(refreshed.actor()), ACTIVE, 1);
+        assertThat(closure.closureState(bystander.id()))
+                .isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
+        assertThat(closure.activeSessions(bystander.id())).isPositive();
+    }
+
+    private ReportTestApi.Report report(LocalDate today) throws Exception {
+        return ReportTestApi.expectReport(api.send("GET", ReportTestApi.ROUTE + ReportTestApi.range(today, today),
+                closure.moderator, null));
     }
 
     // IT-47-10 c

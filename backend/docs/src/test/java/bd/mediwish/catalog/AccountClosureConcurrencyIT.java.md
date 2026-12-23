@@ -2,13 +2,16 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/AccountClosureConcurrencyIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/AccountClosureConcurrencyIT.java)
 
-Ticket 46 IT-46-03 (tags `integration`, `concurrency`, `recovery`; 15 connections; cross tags 25, 11, 12, 24, 35, 38, 07 as in the plan). "Closure first" is forced by a gate holding the users row `FOR UPDATE` while the command waits in authentication; "command first" is sequential; genuine races use a `CyclicBarrier` and assert allowed outcome sets only.
+Account closure races, lost connections and failures at commit (Ticket 46 IT-46-03, Ticket 47 IT-47-05; tags `integration` plus `concurrency`, `recovery` or `regression`; 15 connections; `OutputCaptureExtension`). "Closure first" is forced by a gate holding the users row `FOR UPDATE` while the command waits in authentication; a checkout ahead of a waiting request is forced by a `FOR SHARE` holder; genuine races (`AccountClosureTestApi.race`) assert allowed outcome sets only. The completion races are in [`AccountClosureCompletionConcurrencyIT`](AccountClosureCompletionConcurrencyIT.java.md), the scheduled trigger and restarts in [`AccountClosureCompletionSweepIT`](AccountClosureCompletionSweepIT.java.md).
 
-- a to c: closure with checkout, profile save, address create, cart line, cart merge, cancel and refund request. Each gated HTTP command is one request (the profile is read before the gate is taken, so only the PUT waits); a race asserts the allowed outcome set and that a `200`/`201` left its write (fingerprint changed) and a `409` left nothing (fingerprint unchanged). Row b is also driven at service level (`ProfileService.update`, `AddressBookService.create`, public services called through the application context) with the gate writing the closure: each fails with `AccountClosingException` and writes nothing. Checkout, cart, cancel and refund services are package-private, so their rows use HTTP.
-- d1, d2: recovery first revokes S1 (`401`, state ACTIVE, no time); closure first then recovery keeps the state, revokes sessions and a new sign-in stays restricted.
-- e: two requests released together give one `200` and one `409`; the stored time is the winner's.
-- f: a lost database connection during the lock wait (`DisconnectableTcpProxy`) is a bounded `500 INTERNAL_ERROR` with no secret in it, nothing stored, and the retry succeeds once.
-- g: a failing update trigger on `users` gives `500`, state ACTIVE and no time; the retry succeeds.
-- h: an application restart keeps state and time; the S2 refresh token still works and stays restricted.
+| Test | What it proves |
+| --- | --- |
+| `closureAndCheckout` | Request first refuses the checkout (`409`, nothing written); a checkout first is counted; a checkout that is ahead while the request waits for the User row (Order inserted by SQL) is counted and nothing is removed; a race allows `201` counted or `409` with nothing written |
+| `closureAndOwnerCommands` | Profile, address, cart line and merge in both orders and as a race; a profile save and an address create at service level behind the gate fail with `AccountClosingException` and write nothing |
+| `closureDoesNotBlockExistingWork` | A cancel and a refund request beside the request both answer `200` on a waiting account; on an account the request closes at once, a refund request stays in the B17 set and a cancel of the only Order always succeeds, with one completion |
+| `recoveryAndTheRequestInBothOrders` | Recovery first: the old session is `401` and nothing is stored, a new one can request. Request first: recovery ends the sessions and keeps state, time, Order side and outbox; the new session reads and may cancel but cannot edit profile or cart |
+| `twoRequestsHaveOneWinner` | Two requests at once: one `200`, one `409` with the winner's time on a waiting account; `409` or `401` and one audit row on an account with nothing open |
+| `aFailureAtCommitRollsEverythingBack` | A failing `users` trigger at COMMIT: a waiting request and an immediate completion are `500 INTERNAL_ERROR` with nothing written or removed and no secret; in a pass only that account keeps everything, another completes, and one fixed `closure.sweep.failed error=<class>` line is logged; the same call then succeeds once |
+| `aLostConnectionWritesNothingAndTheNextTrySucceeds` | In one application behind `DisconnectableTcpProxy`: a request cut during the lock wait is `500`, writes nothing and the retry succeeds once; a pass cut while waiting on a row removes nothing and the next pass completes the account |
 
-Ticket 47 change: IT-46-03 d1, d2 and f seed one Placed Order for the Customer before the closure request and expect `CLOSING, 1` instead of `CLOSING, 0` (a zero-count request now completes immediately); the races, gates and outcome sets are unchanged.
+Checkout, cart, cancel and refund services are package-private, so their rows use HTTP.

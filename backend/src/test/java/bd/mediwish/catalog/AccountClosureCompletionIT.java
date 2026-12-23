@@ -11,7 +11,10 @@ import org.junit.jupiter.api.TestInstance;
 
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
+import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,49 +22,51 @@ import java.util.UUID;
 
 import static bd.mediwish.catalog.AccountClosureTestApi.ACTIVE;
 import static bd.mediwish.catalog.AccountClosureTestApi.CLOSED;
+import static bd.mediwish.catalog.AccountClosureTestApi.CLOSED_PASSWORD;
 import static bd.mediwish.catalog.AccountClosureTestApi.CLOSING;
 import static bd.mediwish.catalog.AccountClosureTestApi.view;
+import static bd.mediwish.catalog.ControlledNotificationProviders.UNAVAILABLE;
 import static bd.mediwish.catalog.DiscountTestApi.items;
 import static bd.mediwish.catalog.DiscountTestApi.object;
+import static bd.mediwish.catalog.NotificationTestApi.message;
+import static bd.mediwish.catalog.NotificationTestApi.t0;
+import static bd.mediwish.catalog.NotificationTestApi.triples;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 47 account closure completion (e2e plan section 8.1): IT-47-01 (immediate completion), IT-47-02 (I1: waiting,
- * resolved, completed, replayed, corrected late, probed), IT-47-03 (the last-item paths beyond I1) and IT-47-09 (the
- * retained records seen by staff, guests and reports). Real PostgreSQL, the in-process application, the controlled
- * notification providers; the sweep is off ({@code TestDatabase}) and every pass is an explicit
- * {@link AccountClosureTestApi#runClosurePass()}.
+ * Ticket 47 account closure completion (e2e plan section 8.1): IT-47-01 (immediate completion, also a Customer with no
+ * data at all), IT-47-02 (I1: waiting, resolved, completed, replayed, corrected late), IT-47-03 and IT-47-04 (which
+ * accounts one pass completes, notification states that never block, an EMAIL whose recipient disappears) and IT-47-09
+ * (the retained records seen by staff and guests, and the freed identifiers). Real PostgreSQL, the in-process
+ * application, the controlled notification providers; the sweep is off ({@code TestDatabase}) and every pass is an
+ * explicit {@link AccountClosureTestApi#runClosurePass()}. Probes of a closed account, the Admin views and the log are
+ * in {@link AccountClosureCompletionSecurityIT}; the retained evidence and reports in
+ * {@code AccountClosureCompletionRetentionIT}; races in {@code AccountClosureConcurrencyIT}.
  *
- * <p>Cross-story labels: IT-47-01 {@code @cross-11-47 @cross-12-47 @cross-24-47 @cross-46-47}; IT-47-02
- * {@code @cross-35-47 @cross-36-47 @cross-41-47 @cross-42-47 @cross-26-47 @cross-03-47}; IT-47-03
- * {@code @cross-38-47 @cross-41-47 @cross-36-47}; IT-47-09 {@code @cross-13-47 @cross-30-47 @cross-34-47
- * @cross-40-47 @cross-44-47 @cross-45-47 @cross-50-47 @cross-52-47}.
- *
- * <p>Every test builds its own fresh Customers: a really closed account is never reset or reused. Every refusal or
- * "still waiting" assertion is paired, in the same test, with an accepted command or a control account that completes
- * in the same pass (the positive-control rule). Retained evidence is compared byte for byte only here, where the
- * notification worker is off (C5). Production symbols named: none; the sweep and the notification worker are reached
- * through {@link AccountClosureTestApi}, HTTP and SQL.
+ * <p>Every test builds its own fresh Customers: a really closed account is never reset or reused. A pass sees every
+ * waiting account of the schema, so each test ends with its own accounts closed or waiting for a stated reason. Every
+ * refusal or "still waiting" assertion is paired with an accepted command or a control account that completes in the
+ * same pass. Retained evidence is compared byte for byte only here and in the retention test, where the notification
+ * worker is off (C5).
  */
 @Tag("integration")
-@DisplayName("Ticket 47 account closure completion (IT-47-01, IT-47-02, IT-47-03, IT-47-09)")
+@DisplayName("Ticket 47 account closure completion (IT-47-01, IT-47-02, IT-47-03, IT-47-04, IT-47-09)")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AccountClosureCompletionIT {
     private static final String X01 = " (@cross-11-47 @cross-12-47 @cross-24-47 @cross-46-47)";
     private static final String X02 = " (@cross-35-47 @cross-36-47 @cross-41-47 @cross-42-47 @cross-26-47 @cross-03-47)";
     private static final String X03 = " (@cross-38-47 @cross-41-47 @cross-36-47)";
+    private static final String X04 = " (@cross-11-47 @cross-12-47 @cross-26-47 @cross-52-47)";
+    private static final String X06 = " (@cross-03-47 @cross-07-47 @cross-08-47 @cross-13-47)";
     private static final String X09 = " (@cross-13-47 @cross-30-47 @cross-34-47 @cross-40-47 @cross-44-47 @cross-45-47"
             + " @cross-50-47 @cross-52-47)";
     private static final String AUTHENTICATION_REQUIRED = "AUTHENTICATION_REQUIRED";
-    private static final String AUTHENTICATION_FAILED = "AUTHENTICATION_FAILED";
     private static final String STALE = "STALE_UPDATE";
-    /** The wire code of {@code UserNotFoundException} (the plan's {@code USER_NOT_FOUND}); see the docs page. */
-    private static final String USER_NOT_FOUND = "NOT_FOUND";
     private static final String ACCOUNT_CLOSED_REASON = "account-closed";
-    /** Keys a staff or delivery body about a retained Order never carries: the Customer's profile or address book. */
+    /** Keys a staff body about a retained Order never carries: the Customer's profile or address book. */
     private static final Set<String> PROFILE_KEYS = Set.of("email", "fullName", "dateOfBirth", "addresses",
             "savedAddresses", "customerId", "customerUserId", "userId", "accountState");
 
@@ -93,40 +98,105 @@ class AccountClosureCompletionIT {
     // IT-47-01 immediate completion
     // ======================================================================================================
 
-    // IT-47-01 a
+    // IT-47-01 a, c, f, g; IT-46-01 c; IT-47-05 e; IT-47-06 responses
     @Test
     @Tag("contract")
-    @DisplayName("IT-47-01 a a request with nothing open answers CLOSED at once and removes the profile, sessions, "
-            + "addresses, cart and recovery code" + X01)
+    @Tag("security")
+    @Tag("concurrency")
+    @DisplayName("IT-47-01 a, c, f, g a request with nothing open answers CLOSED at once and erases the person; a wrong "
+            + "password first removes nothing, a repeat is 401 and a later pass changes nothing" + X01 + X06)
     void aRequestWithNothingOpenCompletesInTheSameCall() throws Exception {
+        // The full account: a cancelled Order to another recipient, mobile and address, two saved addresses, a cart with
+        // a merge, two sessions and a live recovery code.
         var admin = closure.recoveryAdmin();
         var k = closure.customer();
-        closure.signIn(k.account());                                            // the second session S2
-        saveData(k.actor(), 3);
+        var s2 = closure.signIn(k.account());
+        var order = closure.review.plain(k.actor());
+        assertThat(closure.cancels.customerCancel(k.actor(), order.id()).statusCode()).as("cancel").isEqualTo(200);
+        saveData(k.actor(), 2);
         assertThat(api.database().update("UPDATE users SET date_of_birth = DATE '1990-01-01' WHERE id = ?", k.id()))
                 .isOne();
         assertThat(closure.editName(k.actor()).statusCode()).isEqualTo(200);
-        assertError(closure.request(k.actor(), AccountClosureTestApi.password(12)), 400, "CURRENT_PASSWORD_INVALID");
-        String code = closure.recoveryCode(admin, k.id());
-        assertThat(code).isNotBlank();
+        assertThat(closure.recoveryCode(admin, k.id())).isNotBlank();
+        // The second Customer holds no data and no Order at all.
+        var empty = closure.customer();
 
+        // as("wrong password first"): counted, and nothing is removed.
+        var held = closure.removedData(k.id());
+        var rows = closure.fingerprint(k.id());
+        assertError(closure.request(k.actor(), AccountClosureTestApi.password(12)), 400, "CURRENT_PASSWORD_INVALID");
+        assertThat(closure.closedState(k.id())).as("wrong password first: still active")
+                .isEqualTo(new AccountClosureTestApi.ClosedState(ACTIVE, null, null));
+        assertThat(AccountClosureTestApi.withoutAudit(closure.fingerprint(k.id())))
+                .as("wrong password first: nothing removed").isEqualTo(AccountClosureTestApi.withoutAudit(rows));
         var before = closure.removedData(k.id());
+        assertThat(before).as("wrong password first: nothing removed").usingRecursiveComparison()
+                .ignoringFields("attemptRows").isEqualTo(held);
+        assertThat(closure.attempts(k.id())).as("the wrong password is counted").isOne();
+        assertThat(closure.completionAudits(k.id())).isZero();
+
         assertThat(before.mobile()).isNotNull();
         assertThat(before.email()).isNotNull();
         assertThat(before.fullName()).isNotNull();
         assertThat(before.dateOfBirth()).isNotNull();
-        assertThat(before.addresses()).isEqualTo(3);
+        assertThat(before.addresses()).isEqualTo(2);
         assertThat(before.addressChanges()).isPositive();
-        // The correct password in E1 deletes this row itself (CurrentPasswordConfirmation), so it is no proof that
-        // completion deletes it: IT-47-08 d and the sweep rows (IT-47-02, 05) seed it where no password check runs.
+        // The correct password deletes this row itself (CurrentPasswordConfirmation), so it is no proof that completion
+        // deletes it: IT-47-08 d and the sweep rows (IT-47-02, 05) seed it where no password check runs.
         assertThat(before.attemptRows()).as("the wrong password left an attempt row").isOne();
         assertThat(before.cartLines()).isOne();
         assertThat(before.cartMerges()).as("a cart_merges row exists before completion").isOne();
         assertThat(before.activeSessions()).isEqualTo(2);
         assertThat(before.liveRecoveryCodes()).isOne();
-        assertThat(closure.completionAudits(k.id())).isZero();
+
+        var person = person(k);
+        for (var text : person.entrySet()) {
+            assertThat(closure.tablesHolding(text.getValue())).as("before the request: %s", text.getKey()).isNotEmpty();
+        }
+        var secrets = new ArrayList<>(List.of(k.password(), k.actor().token(), s2.actor().token(), k.refreshToken(),
+                s2.refreshToken(), "$argon2"));
+        secrets.addAll(List.of(person.get("mobile"), person.get("email"), person.get("full name")));
+        var emptyShown = closure.profile(empty.actor());
+        var emptySecrets = List.of(empty.password(), empty.actor().token(), empty.refreshToken(), "$argon2",
+                (String) emptyShown.get("mobile"), (String) emptyShown.get("email"));
         long outbox = checkout.count("outbox_events");
 
+        // as("answer") and as("removed")
+        assertClosedAtOnce(k, secrets, 2, 1);
+        assertClosedAtOnce(empty, emptySecrets, 1, 0);
+        assertThat(checkout.count("outbox_events")).as("completion sends no message (R4)").isEqualTo(outbox);
+        // as("no table holds the person"): the Order keeps its own recipient snapshot, nothing keeps the profile.
+        for (var text : person.entrySet()) {
+            assertThat(closure.tablesHolding(text.getValue())).as("no table holds the %s", text.getKey()).isEmpty();
+        }
+
+        // as("lost answer"): the same request again, from every session, is refused before the service.
+        for (var actor : List.of(k.actor(), s2.actor())) {
+            assertError(closure.request(actor, k.password()), 401, AUTHENTICATION_REQUIRED);
+        }
+        assertError(closure.request(empty.actor(), empty.password()), 401, AUTHENTICATION_REQUIRED);
+        assertError(closure.progress(empty.actor()), 401, AUTHENTICATION_REQUIRED);
+        for (var account : List.of(k, empty)) {
+            assertThat(closure.completionAudits(account.id())).as("lost answer: still one audit row").isOne();
+            assertThat(closure.activeSessions(account.id())).isZero();
+        }
+
+        // as("later pass"): a pass after a completion changes nothing.
+        var state = closure.closedState(k.id());
+        var removed = closure.removedData(k.id());
+        var reasons = closure.sessionReasons(k.id());
+        long audits = closure.auditTotal(k.id());
+        passWithControl();
+        assertThat(closure.closedState(k.id())).as("later pass").isEqualTo(state);
+        assertThat(closure.removedData(k.id())).as("later pass").isEqualTo(removed);
+        assertThat(closure.sessionReasons(k.id())).as("later pass").isEqualTo(reasons);
+        assertThat(closure.auditTotal(k.id())).as("later pass").isEqualTo(audits);
+        assertThat(closure.completionAudits(k.id())).isOne();
+    }
+
+    /** The accepted request of an account with nothing open: the answer, what it removed and what it wrote. */
+    private void assertClosedAtOnce(AccountClosureTestApi.Session k, List<String> secrets, int sessions, int orders)
+            throws Exception {
         Instant lower = AccountClosureTestApi.micros(Instant.now());
         var response = closure.request(k.actor(), k.password());
         Instant upper = Instant.now();
@@ -136,171 +206,41 @@ class AccountClosureCompletionIT {
         assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
         assertThat(response.headers().allValues("X-Request-ID")).hasSize(1);
         assertThat(response.headers().allValues("Set-Cookie")).as("no cookie is set or cleared").isEmpty();
+        assertOmits(response, secrets);
         var state = closure.closedState(k.id());
         assertThat(state.closedAt()).isBetween(lower, upper);
         assertThat(state.closedAt()).as("stored with microsecond precision")
                 .isEqualTo(AccountClosureTestApi.micros(state.closedAt()));
         assertThat(state.closureRequestedAt()).isEqualTo(state.closedAt());
         closure.assertRemoved(k.id());
-        assertThat(closure.sessionReasons(k.id())).containsExactly(ACCOUNT_CLOSED_REASON, ACCOUNT_CLOSED_REASON);
+        assertThat(closure.sessionReasons(k.id())).hasSize(sessions).containsOnly(ACCOUNT_CLOSED_REASON);
         assertThat(closure.completionAudits(k.id())).isOne();
         assertThat(closure.audits(k.id(), "ACCOUNT_CLOSED")).isOne();
-        assertThat(checkout.count("outbox_events")).as("completion sends no message (R4)").isEqualTo(outbox);
-        assertThat(closure.outbox(k.id())).isZero();
+        assertThat(closure.orderCount(k.id())).isEqualTo(orders);
+        // The audit rows name the subject by id only.
+        var audit = api.database().query("SELECT r::text FROM security_audit_events r WHERE subject_user_id = ?",
+                row -> row.getString(1), k.id());
+        assertThat(audit).isNotEmpty();
+        for (String row : audit) assertOmits("audit row", row, secrets);
     }
 
-    // IT-47-01 b
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-47-01 b a Customer whose Orders are all settled, cancelled or rejected completes at once and "
-            + "keeps every Order row byte for byte" + X01)
-    void historyAloneDoesNotKeepTheAccountOpen() throws Exception {
-        var f = closure.historyFixture();
-        var before = closure.retainedEvidence(f.id());
-        assertThat(closure.orderCount(f.id())).isEqualTo(3);
-        assertThat(closure.removedData(f.id()).addresses()).isEqualTo(3);
-        assertThat(closure.removedData(f.id()).cartLines()).isEqualTo(2);
-        assertThat(closure.removedData(f.id()).cartMerges()).as("a cart_merges row exists").isOne();
-
-        closure.closedView(closure.request(f.k(), f.s1().password()), f.id());
-
-        closure.assertRemoved(f.id());
-        assertThat(closure.completionAudits(f.id())).isOne();
-        assertThat(closure.retainedEvidence(f.id())).as("C5: the Order-side evidence is untouched").isEqualTo(before);
-        assertThat(closure.orderCount(f.id())).isEqualTo(3);
-    }
-
-    // IT-47-01 c
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-47-01 c a wrong password on a count-0 account is 400 CURRENT_PASSWORD_INVALID and removes nothing"
-            + X01)
-    void theWrongPasswordIsCheckedBeforeCompletion() throws Exception {
-        var k = closure.customer();
-        saveData(k.actor(), 1);
-        var before = closure.fingerprint(k.id());
-        var removed = closure.removedData(k.id());
-
-        assertError(closure.request(k.actor(), AccountClosureTestApi.password(12)), 400, "CURRENT_PASSWORD_INVALID");
-
-        assertThat(closure.closedState(k.id()).accountState()).isEqualTo(ACTIVE);
-        assertThat(closure.closedState(k.id()).closedAt()).isNull();
-        assertThat(AccountClosureTestApi.withoutAudit(closure.fingerprint(k.id()))).as("nothing removed")
-                .isEqualTo(AccountClosureTestApi.withoutAudit(before));
-        assertThat(closure.removedData(k.id()).addresses()).isEqualTo(removed.addresses());
-        assertThat(closure.removedData(k.id()).activeSessions()).isEqualTo(removed.activeSessions());
-        assertThat(closure.attempts(k.id())).as("the wrong password is counted").isOne();
-        assertThat(closure.completionAudits(k.id())).isZero();
-
-        // Positive control: the right password then completes the same account.
-        closure.closedView(closure.request(k.actor(), k.password()), k.id());
-        closure.assertRemoved(k.id());
-    }
-
-    // IT-47-01 d
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-47-01 d after completion every old token and the old refresh cookie are 401 and nothing is written"
-            + X01)
-    void everyOldCredentialIsRefusedAfterCompletion() throws Exception {
-        var k = closure.customer();
-        var s2 = closure.signIn(k.account());
-        saveData(k.actor(), 1);
-        closure.closedView(closure.request(k.actor(), k.password()), k.id());
-
-        var removed = closure.removedData(k.id());
-        var reasons = closure.sessionReasons(k.id());
-        long audits = closure.auditTotal(k.id());
-        var state = closure.closedState(k.id());
-        var stale = k.actor();
-
-        assertError(closure.progress(stale), 401, AUTHENTICATION_REQUIRED);
-        assertError(api.send("GET", "/api/user/me/profile", stale, null), 401, AUTHENTICATION_REQUIRED);
-        assertError(api.send("GET", "/api/user/me/addresses", stale, null), 401, AUTHENTICATION_REQUIRED);
-        assertError(checkout.history(stale, ""), 401, AUTHENTICATION_REQUIRED);
-        assertError(closure.refresh(s2), 401, AUTHENTICATION_REQUIRED);
-        assertError(closure.progress(s2.actor()), 401, AUTHENTICATION_REQUIRED);
-
-        assertThat(closure.removedData(k.id())).isEqualTo(removed);
-        assertThat(closure.sessionReasons(k.id())).as("no session row is created").isEqualTo(reasons);
-        assertThat(closure.auditTotal(k.id())).isEqualTo(audits);
-        assertThat(closure.closedState(k.id())).isEqualTo(state);
-
-        // Positive control: an ACTIVE Customer's same calls are accepted.
-        var control = closure.customer();
-        assertThat(closure.profile(control.actor())).containsKey("email");
-        view(closure.progress(control.actor()), ACTIVE, 0);
-        assertThat(closure.addresses(control.actor())).isEmpty();
-    }
-
-    // IT-47-01 e
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-47-01 e a request with open work keeps the 46 behaviour: waiting, nothing removed, no audit" + X01)
-    void aRequestWithOpenWorkStillWaits() throws Exception {
-        var f = closure.closingFixture();
-        var removed = closure.removedData(f.id());
-        assertThat(f.expectedOpenItems()).isEqualTo(2);
-
-        view(closure.request(f.k(), f.s1().password()), CLOSING, 2);
-
-        assertThat(closure.closedState(f.id()).accountState()).isEqualTo(CLOSING);
-        assertThat(closure.closedState(f.id()).closedAt()).isNull();
-        assertThat(closure.removedData(f.id())).as("nothing removed").isEqualTo(removed);
-        assertThat(closure.activeSessions(f.id())).isEqualTo(2);
-        assertThat(closure.completionAudits(f.id())).isZero();
-        view(closure.progress(f.k()), CLOSING, 2);
-
-        // Positive control: a pass completes a control account with nothing open and leaves K waiting.
-        passWithControl();
-        assertThat(closure.closedState(f.id()).accountState()).isEqualTo(CLOSING);
-        assertThat(closure.removedData(f.id())).isEqualTo(removed);
-        assertThat(closure.completionAudits(f.id())).isZero();
-    }
-
-    // IT-47-01 f
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-47-01 f a pass right after completion changes nothing and writes no second audit row" + X01)
-    void aPassAfterCompletionIsANoOp() throws Exception {
-        var k = closure.customer();
-        saveData(k.actor(), 2);
-        closure.closedView(closure.request(k.actor(), k.password()), k.id());
-        var state = closure.closedState(k.id());
-        var removed = closure.removedData(k.id());
-        var reasons = closure.sessionReasons(k.id());
-        long audits = closure.auditTotal(k.id());
-
-        passWithControl();
-
-        assertThat(closure.closedState(k.id())).isEqualTo(state);
-        assertThat(closure.removedData(k.id())).isEqualTo(removed);
-        assertThat(closure.sessionReasons(k.id())).isEqualTo(reasons);
-        assertThat(closure.auditTotal(k.id())).isEqualTo(audits);
-        assertThat(closure.completionAudits(k.id())).isOne();
-    }
-
-    // IT-47-01 g
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-47-01 g a replay of the request with the old token is 401 before the service and adds no audit row"
-            + X01)
-    void aLostAnswerRetryIsRefusedAsUnauthenticated() throws Exception {
-        var k = closure.customer();
-        closure.closedView(closure.request(k.actor(), k.password()), k.id());
-        var state = closure.closedState(k.id());
-        long audits = closure.auditTotal(k.id());
-
-        assertError(closure.request(k.actor(), k.password()), 401, AUTHENTICATION_REQUIRED);
-
-        assertThat(closure.completionAudits(k.id())).isOne();
-        assertThat(closure.auditTotal(k.id())).isEqualTo(audits);
-        assertThat(closure.closedState(k.id())).isEqualTo(state);
-
-        // Positive control: the first request of another Customer completes.
-        var control = closure.customer();
-        closure.closedView(closure.request(control.actor(), control.password()), control.id());
-        assertThat(closure.completionAudits(control.id())).isOne();
+    /** The profile and saved-address texts of an account that has data: none of them may survive the completion. */
+    private Map<String, String> person(AccountClosureTestApi.Session k) throws Exception {
+        var shown = closure.profile(k.actor());
+        var texts = new LinkedHashMap<String, String>();
+        texts.put("mobile", (String) shown.get("mobile"));
+        texts.put("email", (String) shown.get("email"));
+        texts.put("full name", (String) shown.get("fullName"));
+        texts.put("username", k.account().username());
+        int index = 0;
+        for (var address : closure.addresses(k.actor())) {
+            for (String key : List.of("recipientName", "mobile", "addressLine", "city")) {
+                texts.put("saved address " + index + " " + key, (String) address.get(key));
+            }
+            index++;
+        }
+        assertThat(texts).hasSize(12).doesNotContainValue(null);
+        return texts;
     }
 
     // ======================================================================================================
@@ -308,17 +248,14 @@ class AccountClosureCompletionIT {
     // ======================================================================================================
 
     /**
-     * K for the I1 rows: the finishing fixture (a refundable Order and an uncollected one, {@code openItems = 2}), a
-     * recovery code issued while K is still active, and the bodies of the two resolving commands so a row can replay
-     * them. Each row builds its own story; none depends on another.
+     * K for the I1 rows: the finishing fixture (a refundable Order and an uncollected one, {@code openItems = 2}) and the
+     * bodies of the two resolving commands, so that the story can replay them.
      */
     private final class Story {
         final AccountClosureTestApi.Finishing f;
         final UUID id;
         final String refundableId;
         final String uncollectedId;
-        final String code;
-        final List<String> personal;
         Map<String, Object> refundBody;
         Map<String, Object> collectionBody;
 
@@ -327,8 +264,6 @@ class AccountClosureCompletionIT {
             id = f.id();
             refundableId = f.refundable().id();
             uncollectedId = f.uncollected().id();
-            personal = personal(f.s1());
-            code = closure.recoveryCode(closure.recoveryAdmin(), id);
         }
 
         void request() throws Exception { view(closure.request(f.k(), f.s1().password()), CLOSING, 2); }
@@ -363,59 +298,32 @@ class AccountClosureCompletionIT {
         }
     }
 
-    // IT-47-02 a
+    // IT-47-02 a to d, g
     @Test
     @Tag("contract")
     @Tag("regression")
-    @DisplayName("IT-47-02 a K waits with open work while a control account completes in the same pass" + X02)
-    void iOneStartsWaiting() throws Exception {
-        var s = new Story();
-        s.request();
-        var removed = closure.removedData(s.id);
-        assertThat(removed.activeSessions()).isEqualTo(2);
-        assertThat(removed.addresses()).isEqualTo(3);
-        assertThat(removed.cartLines()).isEqualTo(2);
-
-        passWithControl();
-
-        assertThat(closure.closedState(s.id).accountState()).isEqualTo(CLOSING);
-        assertThat(closure.closedState(s.id).closedAt()).isNull();
-        assertThat(closure.removedData(s.id)).as("data intact").isEqualTo(removed);
-        assertThat(closure.completionAudits(s.id)).isZero();
-        view(closure.progress(s.f.k()), CLOSING, 2);
-    }
-
-    // IT-47-02 b
-    @Test
-    @Tag("contract")
-    @Tag("regression")
-    @DisplayName("IT-47-02 b after the refund is recorded K still waits: Delivered alone does not complete" + X02)
-    void aDeliveredOrderWithoutACollectionKeepsKWaiting() throws Exception {
-        var s = new Story();
-        s.request();
-        s.refunded();
-        var removed = closure.removedData(s.id);
-
-        passWithControl();
-
-        assertThat(closure.refunds.refundRows(s.refundableId).getLast().state()).isEqualTo(RefundTestApi.COMPLETED);
-        assertThat(closure.collections.status(s.uncollectedId)).isEqualTo(CodCollectionTestApi.DELIVERED);
-        assertThat(closure.collections.activeRows(s.uncollectedId)).isEmpty();
-        assertThat(closure.closedState(s.id).accountState()).isEqualTo(CLOSING);
-        assertThat(closure.removedData(s.id)).isEqualTo(removed);
-        view(closure.progress(s.f.k()), CLOSING, 1);
-    }
-
-    // IT-47-02 c
-    @Test
-    @Tag("contract")
-    @Tag("regression")
-    @DisplayName("IT-47-02 c the last collection resolves the last item and the next pass completes K with one audit "
-            + "row and the evidence untouched" + X02)
+    @DisplayName("IT-47-02 a to d, g K waits while the refund and then the collection are open; the pass after the last "
+            + "one completes K, staff still read the money, and replays change nothing" + X02)
     void theLastResolvedItemCompletesKOnTheNextPass() throws Exception {
         var s = new Story();
         s.request();
-        s.refunded();
+        var waiting = closure.removedData(s.id);
+        assertThat(waiting.activeSessions()).isEqualTo(2);
+        assertThat(waiting.addresses()).isEqualTo(3);
+        assertThat(waiting.cartLines()).isEqualTo(2);
+
+        passWithControl();                                                             // both Orders are open
+        assertStillWaiting(s.id, waiting);
+        view(closure.progress(s.f.k()), CLOSING, 2);
+
+        s.refunded();                                                                  // Delivered alone does not complete
+        passWithControl();
+        assertThat(closure.refunds.refundRows(s.refundableId).getLast().state()).isEqualTo(RefundTestApi.COMPLETED);
+        assertThat(closure.collections.status(s.uncollectedId)).isEqualTo(CodCollectionTestApi.DELIVERED);
+        assertThat(closure.collections.activeRows(s.uncollectedId)).isEmpty();
+        assertStillWaiting(s.id, waiting);
+        view(closure.progress(s.f.k()), CLOSING, 1);
+
         s.collected();
         assertThat(closure.closedState(s.id).accountState()).as("a resolving command never completes the account")
                 .isEqualTo(CLOSING);
@@ -435,24 +343,22 @@ class AccountClosureCompletionIT {
         assertThat(closure.retainedEvidence(s.id)).as("equal to the pre-pass read").isEqualTo(evidence);
         assertThat(closure.refunds.refundRows(s.refundableId)).hasSameSizeAs(states);
         assertThat(closure.orderCount(s.id)).isEqualTo(3);
-    }
 
-    // IT-47-02 d
-    @Test
-    @Tag("contract")
-    @Tag("regression")
-    @DisplayName("IT-47-02 d a second pass and a replay of both resolving commands change nothing: 409 STALE_UPDATE"
-            + X02)
-    void replaysChangeNothing() throws Exception {
-        var s = new Story();
-        s.completed();
-        var state = closure.closedState(s.id);
-        var evidence = closure.retainedEvidence(s.id);
+        // Staff still read the money of the retained Orders.
+        var refundable = RefundTestApi.staffDetail(checkout.staffDetail(closure.moderator, s.refundableId));
+        assertThat(object(refundable.get("payment"))).containsEntry("refunded",
+                CodCollectionTestApi.text(s.f.refundable().paid()));
+        var uncollected = RefundTestApi.staffDetail(checkout.staffDetail(closure.moderator, s.uncollectedId));
+        assertThat(object(uncollected.get("payment"))).containsEntry("collected",
+                CodCollectionTestApi.text(closure.collections.payable(s.uncollectedId)));
+        assertThat(uncollected.get("status")).isEqualTo(CodCollectionTestApi.DELIVERED);
+        assertThat(closure.refunds.refundRecords(s.refundableId)).hasSize(1);
+        assertThat(closure.collections.collectionRows(s.uncollectedId)).hasSize(1);
+        assertThat(closure.collections.collectionRows(s.f.settled().id())).hasSize(1);
+
+        // One more pass, then both resolving commands again.
         long refundVersion = closure.refunds.version(s.refundableId);
         long collectionVersion = closure.review.version(s.uncollectedId);
-        int refundRecords = closure.refunds.refundRecords(s.refundableId).size();
-        int collectionRows = closure.collections.collectionRows(s.uncollectedId).size();
-
         passWithControl();
         assertThat(closure.closedState(s.id)).as("the sweep is a no-op").isEqualTo(state);
 
@@ -460,8 +366,8 @@ class AccountClosureCompletionIT {
         assertError(closure.collections.recordCollection(closure.moderator, s.uncollectedId, s.collectionBody), 409,
                 STALE);
 
-        assertThat(closure.refunds.refundRecords(s.refundableId)).hasSize(refundRecords);
-        assertThat(closure.collections.collectionRows(s.uncollectedId)).hasSize(collectionRows);
+        assertThat(closure.refunds.refundRecords(s.refundableId)).hasSize(1);
+        assertThat(closure.collections.collectionRows(s.uncollectedId)).hasSize(1);
         assertThat(closure.refunds.version(s.refundableId)).isEqualTo(refundVersion);
         assertThat(closure.review.version(s.uncollectedId)).isEqualTo(collectionVersion);
         assertThat(closure.completionAudits(s.id)).isOne();
@@ -519,167 +425,242 @@ class AccountClosureCompletionIT {
         assertStillClosed(s.id, closedAt);
     }
 
-    // IT-47-02 f
+    // ======================================================================================================
+    // IT-47-03, IT-47-04 which accounts a pass completes
+    // ======================================================================================================
+
+    // IT-47-01 e; IT-47-03 rejected; IT-47-04 a, g
     @Test
     @Tag("contract")
     @Tag("regression")
-    @DisplayName("IT-47-02 f old tokens, refresh cookies, sign-in and recovery by the old username are all refused"
-            + X02)
-    void everyProbeAfterCompletionIsRefused() throws Exception {
-        var s = new Story();
-        s.completed();
-        var reasons = closure.sessionReasons(s.id);
-        var removed = closure.removedData(s.id);
-        String password = s.f.s1().password();
+    @DisplayName("IT-47-01 e, IT-47-03, IT-47-04 a, g one pass completes exactly the accounts with nothing open: open "
+            + "Orders keep theirs, a rejected last request resolves one, a staff role is skipped" + X01 + X03 + X04)
+    void aPassCompletesExactlyTheAccountsWithNothingOpen() throws Exception {
+        var staff = closure.moderator;
+        var d1 = closure.d1;
 
-        for (var session : List.of(s.f.s1(), s.f.s2())) {
-            assertError(closure.progress(session.actor()), 401, AUTHENTICATION_REQUIRED);
-            assertError(closure.refresh(session), 401, AUTHENTICATION_REQUIRED);
-        }
-        for (String identifier : s.personal) {
-            assertError(login(identifier, password), 401, AUTHENTICATION_FAILED);
-        }
-        assertError(login("unknown_" + UUID.randomUUID().toString().substring(0, 8), password), 401,
-                AUTHENTICATION_FAILED);
-        assertError(closure.completeRecovery(s.f.s1().username(), s.code, AccountClosureTestApi.newPassword()), 400,
-                "RECOVERY_CODE_INVALID");
+        // Waiting: five open Orders, one per open state.
+        var k = closure.customer();
+        var a = k.actor();
+        closure.signIn(k.account());
+        closure.collections.deliveredOrder(DispatchTestApi.Kind.PLAIN, a, staff, d1);  // delivered without cash
+        closure.refunds.pendingRequest(a, staff, d1);                                  // refund pending
+        var approved = closure.refunds.pendingRequest(a, staff, d1);
+        closure.refunds.approve(approved, staff, approved.paid().toPlainString());     // APPROVED, not yet recorded
+        var voided = closure.refunds.collected(a, staff, d1);
+        closure.refunds.voided(staff, voided.id());                                    // Delivered, collection voided
+        closure.outcomes.failedOrder(DispatchTestApi.Kind.PLAIN, a, staff, d1);        // failed delivery
+        saveData(a, 3);
+        closure.requested(k);
+        view(closure.progress(a), CLOSING, 5);
 
-        assertThat(closure.sessionReasons(s.id)).as("no session row is created").isEqualTo(reasons);
-        assertThat(closure.removedData(s.id)).isEqualTo(removed);
-        assertThat(closure.removedData(s.id).passwordHash()).isEqualTo(AccountClosureTestApi.CLOSED_PASSWORD);
-        assertThat(closure.activeSessions(s.id)).isZero();
-
-        // Positive control: an ACTIVE Customer signs in with the same call shape.
-        var control = closure.customer();
-        assertThat(login(control.username(), control.password()).statusCode()).isEqualTo(200);
-    }
-
-    // IT-47-02 g
-    @Test
-    @Tag("contract")
-    @Tag("regression")
-    @DisplayName("IT-47-02 g staff still read both retained Orders: snapshot, money and history, no profile field"
-            + X02)
-    void staffReadTheRetainedOrders() throws Exception {
-        var s = new Story();
-        s.completed();
-
-        var refundable = checkout.staffDetail(closure.moderator, s.refundableId);
-        var refundableBody = RefundTestApi.staffDetail(refundable);
-        assertOmits(refundable, s.personal);
-        assertThat(object(refundableBody.get("payment"))).containsEntry("refunded",
-                CodCollectionTestApi.text(s.f.refundable().paid()));
-        var uncollected = checkout.staffDetail(closure.moderator, s.uncollectedId);
-        var uncollectedBody = RefundTestApi.staffDetail(uncollected);
-        assertOmits(uncollected, s.personal);
-        assertThat(object(uncollectedBody.get("payment"))).containsEntry("collected",
-                CodCollectionTestApi.text(closure.collections.payable(s.uncollectedId)));
-
-        for (var detail : List.of(refundableBody, uncollectedBody)) {
-            assertThat(detail.get("status")).isNotNull();
-            assertSnapshot(detail);
-            assertThat(items(detail, "lines")).isNotEmpty();
-            assertThat(items(detail, "history")).isNotEmpty();
-            assertThat(DispatchTestApi.keys(detail)).doesNotContainAnyElementsOf(PROFILE_KEYS);
-        }
-        assertThat(uncollectedBody.get("status")).isEqualTo(CodCollectionTestApi.DELIVERED);
-        assertThat(closure.refunds.refundRecords(s.refundableId)).hasSize(1);
-        assertThat(closure.collections.collectionRows(s.uncollectedId)).hasSize(1);
-        assertThat(closure.collections.collectionRows(s.f.settled().id())).hasSize(1);
-    }
-
-    // ======================================================================================================
-    // IT-47-03 last-item paths
-    // ======================================================================================================
-
-    @FunctionalInterface
-    private interface Resolve {
-        void run() throws Exception;
-    }
-
-    /**
-     * K requests with exactly one open item; a pass makes K wait (a control account completes in it); the last open
-     * Order reaches its outcome through the real flow; one pass then completes K.
-     */
-    private void lastItem(AccountClosureTestApi.Session k, Resolve resolve) throws Exception {
-        saveData(k.actor(), 1);
-        view(closure.request(k.actor(), k.password()), CLOSING, 1);
-        var waiting = closure.removedData(k.id());
-
-        passWithControl();
-        assertThat(closure.closedState(k.id()).accountState()).isEqualTo(CLOSING);
-        assertThat(closure.removedData(k.id())).isEqualTo(waiting);
-
-        resolve.run();
-        assertThat(closure.closedState(k.id()).accountState()).as("a resolving command never completes the account")
+        // Completing: the last refund request is rejected, the only resolution that changes no Order status.
+        var done = closure.customer();
+        var pending = closure.refunds.pendingRequest(done.actor(), staff, d1);
+        saveData(done.actor(), 1);
+        view(closure.request(done.actor(), done.password()), CLOSING, 1);
+        closure.rejectRefund(pending);
+        assertThat(closure.closedState(done.id()).accountState()).as("a resolving command never completes the account")
                 .isEqualTo(CLOSING);
+
+        // Skipped: nothing open, but the account has a staff role by now.
+        var odd = closure.customer();
+        var oddPending = closure.refunds.pendingRequest(odd.actor(), staff, d1);
+        closure.requested(odd);
+        assertThat(api.database().update("UPDATE user_roles SET role = 'MODERATOR' WHERE user_id = ?", odd.id()))
+                .isOne();
+        closure.resolveRefund(oddPending);                                             // the count is 0 now
+
+        var accounts = List.of(k, done, odd);
+        var held = new ArrayList<List<String>>();
+        for (var account : accounts) held.add(closure.fingerprint(account.id()));
+        var states = List.of(closure.closureState(k.id()), closure.closureState(odd.id()));
+        var removed = List.of(closure.removedData(k.id()), closure.removedData(odd.id()));
         var evidence = closure.retainedEvidence(k.id());
+        var doneEvidence = closure.retainedEvidence(done.id());
+        long oddAudits = closure.auditTotal(odd.id());
+        assertThat(removed.getFirst().activeSessions()).isEqualTo(2);
+        assertThat(removed.getLast().mobile()).isNotNull();
 
         closure.runClosurePass();
 
-        assertThat(closure.closedState(k.id()).accountState()).isEqualTo(CLOSED);
-        assertThat(closure.closedState(k.id()).closedAt()).isNotNull();
-        closure.assertRemoved(k.id());
-        assertThat(closure.completionAudits(k.id())).isOne();
-        assertThat(closure.sessionReasons(k.id())).containsOnly(ACCOUNT_CLOSED_REASON);
+        assertThat(closure.closedState(done.id()).accountState()).as("rejected last request: closed").isEqualTo(CLOSED);
+        assertThat(closure.closedState(done.id()).closedAt()).isNotNull();
+        closure.assertRemoved(done.id());
+        assertThat(closure.completionAudits(done.id())).isOne();
+        assertThat(closure.sessionReasons(done.id())).containsOnly(ACCOUNT_CLOSED_REASON);
+        assertThat(closure.retainedEvidence(done.id())).isEqualTo(doneEvidence);
+        assertThat(closure.refunds.refundRows(pending.id())).singleElement()
+                .satisfies(row -> assertThat(row.state()).isEqualTo(RefundTestApi.REJECTED));
+
+        assertThat(closure.closureState(k.id())).as("open Orders: still waiting").isEqualTo(states.getFirst());
+        assertThat(closure.closureState(k.id()).accountState()).isEqualTo(CLOSING);
+        assertThat(closure.removedData(k.id())).as("open Orders: nothing removed").isEqualTo(removed.getFirst());
+        assertThat(closure.fingerprint(k.id())).as("open Orders: nothing changed").isEqualTo(held.getFirst());
         assertThat(closure.retainedEvidence(k.id())).isEqualTo(evidence);
+        assertThat(closure.completionAudits(k.id())).isZero();
+
+        assertThat(closure.closureState(odd.id())).as("staff role: skipped, still closing").isEqualTo(states.getLast());
+        assertThat(closure.closureState(odd.id()).accountState()).isEqualTo(CLOSING);
+        assertThat(closure.removedData(odd.id())).as("staff role: all data kept").isEqualTo(removed.getLast());
+        assertThat(closure.fingerprint(odd.id())).isEqualTo(held.getLast());
+        assertThat(closure.auditTotal(odd.id())).as("staff role: no audit row").isEqualTo(oddAudits);
+        assertThat(closure.completionAudits(odd.id())).isZero();
+        assertThat(closure.activeSessions(odd.id())).isEqualTo(1);
+
+        var after = new ArrayList<String>();
+        for (var account : accounts) after.addAll(snapshot(account.id()));
+        closure.runClosurePass();
+        var again = new ArrayList<String>();
+        for (var account : accounts) again.addAll(snapshot(account.id()));
+        assertThat(again).as("a second pass changes no row").isEqualTo(after);
+
+        // The skipped account would be seen by every later pass of this file.
+        assertThat(api.database().update("UPDATE users SET account_state = 'ACTIVE', closure_requested_at = NULL "
+                + "WHERE id = ?", odd.id())).isOne();
     }
 
-    // IT-47-03 cancel
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-47-03 a Customer cancel of the last Placed Order completes the account" + X03)
-    void cancellingTheLastPlacedOrderCompletes() throws Exception {
-        var k = closure.customer();
-        var order = closure.review.plain(k.actor());
-
-        lastItem(k, () -> assertThat(closure.cancels.customerCancel(k.actor(), order.id()).statusCode())
-                .as("customer cancel").isEqualTo(200));
-
-        assertThat(closure.cancels.storedStatus(order.id())).isEqualTo("CANCELLED");
+    private List<String> snapshot(UUID id) throws Exception {
+        var rows = new ArrayList<>(closure.fingerprint(id));
+        rows.add(String.valueOf(closure.closedState(id)));
+        rows.add(String.valueOf(closure.removedData(id)));
+        rows.add(String.valueOf(closure.sessionReasons(id)));
+        return rows;
     }
 
-    // IT-47-03 returned
+    // ---- notification states never block completion ----
+
+    // IT-47-04 b
     @Test
-    @Tag("contract")
-    @DisplayName("IT-47-03 a Failed delivery that staff mark Returned completes the account" + X03)
-    void returningTheLastFailedDeliveryCompletes() throws Exception {
-        var k = closure.customer();
-        var order = closure.outcomes.failedOrder(DispatchTestApi.Kind.PLAIN, k.actor(), closure.moderator, closure.d1);
+    @Tag("regression")
+    @DisplayName("IT-47-04 b a FAILED, followed-up, UNKNOWN or PENDING SMS delivery never blocks completion; its rows "
+            + "are retained and the Ticket 52 list still shows what is open" + X04)
+    void noDeliveryStateBlocksCompletion() throws Exception {
+        var failed = completesWith("FAILED", "REJECTED", false);
+        assertThat(notifications.listed(closure.moderator, failed.tracking())).as("failed: in the failed list")
+                .isTrue();
+        assertThat(message(failed.messages(), "ORDER_PLACED", "SMS")).as("failed").containsEntry("status", "FAILED")
+                .containsEntry("reason", "REFUSED").containsEntry("followedUp", null);
 
-        lastItem(k, () -> assertThat(closure.outcomes.returned(closure.moderator, order.id(),
-                closure.review.version(order.id())).statusCode()).as("returned").isEqualTo(200));
+        var followed = completesWith("FAILED", "REJECTED", true);
+        assertThat(notifications.listed(closure.moderator, followed.tracking()))
+                .as("followed up: it leaves the open list").isFalse();
+        assertThat(message(followed.messages(), "ORDER_PLACED", "SMS")).as("followed up")
+                .containsEntry("status", "FAILED")
+                .satisfies(item -> assertThat(item.get("followedUp")).isNotNull());
 
-        assertThat(closure.cancels.storedStatus(order.id())).isEqualTo("RETURNED");
+        var unknown = completesWith("UNKNOWN", "PROVIDER_UNKNOWN", false);
+        assertThat(message(unknown.messages(), "ORDER_PLACED", "SMS")).as("unknown").containsEntry("status", "UNCERTAIN");
+        assertThat(notifications.listed(closure.moderator, unknown.tracking())).as("unknown: listed").isTrue();
+
+        // Last: a worker run of another row would take the pending delivery.
+        var pending = completesWith("PENDING", "PROVIDER_UNAVAILABLE", false);
+        assertThat(message(pending.messages(), "ORDER_PLACED", "SMS")).as("pending").containsEntry("status", "PENDING");
+        assertThat(notifications.listed(closure.moderator, pending.tracking())).as("pending: not listed").isFalse();
     }
 
-    // IT-47-03 rejected
-    @Test
-    @Tag("contract")
-    @DisplayName("IT-47-03 a refund request rejected while PENDING_REVIEW completes the account" + X03)
-    void rejectingTheLastPendingRefundCompletes() throws Exception {
+    private record Completed(String tracking, java.util.Map<String, Object> messages) {}
+
+    /**
+     * K's only Order is a Delivered, collected one with a rejected refund request; after its last event is sent the
+     * SMS delivery of {@code ORDER_PLACED} is set to {@code state}/{@code outcome} (guarded SQL on a {@code SENT} row).
+     * The request is accepted while the request is open (count 1), the request is rejected (count 0) and one pass
+     * completes K; a second account (control) completes in the same pass. The Order evidence, delivery rows included, is
+     * byte-equal before and after.
+     */
+    private Completed completesWith(String state, String outcome, boolean followUp) throws Exception {
         var k = closure.customer();
         var pending = closure.refunds.pendingRequest(k.actor(), closure.moderator, closure.d1);
+        String tracking = pending.order().tracking();
+        closure.requested(k);
+        view(closure.progress(k.actor()), CLOSING, 1);
+        closure.rejectRefund(pending);                                                 // the last open item resolves
+        notifications.drain();                                                         // every delivery is SENT
+        var seeded = notifications.seedOutcome(tracking, "ORDER_PLACED", "SMS", state, outcome);
+        assertThat(seeded.state()).isEqualTo(state);
+        if (followUp) {
+            var body = notifications.followUp(closure.moderator, pending.order().id(), triples("ORDER_PLACED/SMS"));
+            assertThat(message(body, "ORDER_PLACED", "SMS").get("followedUp")).isNotNull();
+        }
+        var control = waitingControl();
+        var evidence = closure.retainedEvidence(k.id());
+        view(closure.progress(k.actor()), CLOSING, 0);
 
-        lastItem(k, () -> closure.rejectRefund(pending));
+        closure.runClosurePass();
 
-        assertThat(closure.refunds.refundRows(pending.id())).hasSize(1);
-        assertThat(closure.refunds.refundRows(pending.id()).getFirst().state()).isEqualTo(RefundTestApi.REJECTED);
+        assertThat(closure.closureState(k.id()).accountState()).isEqualTo(CLOSED);
+        closure.assertRemoved(k.id());
+        assertThat(closure.completionAudits(k.id())).isOne();
+        assertThat(closure.retainedEvidence(k.id())).as("the delivery rows are retained").isEqualTo(evidence);
+        assertThat(notifications.delivery(tracking, "ORDER_PLACED", "SMS").state()).isEqualTo(state);
+        assertCompleted(control);
+        var messages = NotificationTestApi.messagesBody(
+                notifications.messagesResponse(closure.moderator, notifications.orderId(tracking)));
+        return new Completed(tracking, messages);
+    }
+
+    // ---- an EMAIL delivery whose recipient disappears ----
+
+    // IT-47-04 f
+    @Test
+    @DisplayName("IT-47-04 f an EMAIL delivery retrying when the email is removed ends FAILED/NO_RECIPIENT, reads NO_CONTACT and K stays CLOSED")
+    void aRetryingEmailEndsWithoutARecipient() throws Exception {
+        var k = closure.customer();
+        var pending = closure.refunds.pendingRequest(k.actor(), closure.moderator, closure.d1);
+        String tracking = pending.order().tracking();
+        notifications.drain();                                                         // the earlier events are sent
+        closure.requested(k);
+        view(closure.progress(k.actor()), CLOSING, 1);
+
+        ControlledNotificationProviders.script("EMAIL", UNAVAILABLE);
+        closure.rejectRefund(pending);                                                 // K's last resolving event
+        Instant start = t0();
+        notifications.runOnce(start);
+        var email = notifications.delivery(tracking, "REFUND_REJECTED", "EMAIL");
+        assertThat(email.state()).as("backing off").isEqualTo("PENDING");
+        assertThat(email.attempts()).isOne();
+        assertThat(notifications.delivery(tracking, "REFUND_REJECTED", "SMS").state()).isEqualTo("SENT");
+        var control = waitingControl();
+
+        closure.runClosurePass();                                                      // the email is nulled here
+
+        assertThat(closure.closureState(k.id()).accountState()).isEqualTo(CLOSED);
+        assertThat(closure.removedData(k.id()).email()).isNull();
+        assertCompleted(control);
+        notifications.runOnce(start.plus(notifications.backoff(1)));                   // the next notification pass
+
+        var ended = notifications.delivery(tracking, "REFUND_REJECTED", "EMAIL");
+        assertThat(ended.state()).isEqualTo("FAILED");
+        assertThat(ended.outcome()).isEqualTo("NO_RECIPIENT");
+        assertThat(ControlledNotificationProviders.calls(email.dedupeKey())).as("no call without a recipient")
+                .hasSize(1);
+        assertThat(closure.closureState(k.id()).accountState()).as("K stays closed").isEqualTo(CLOSED);
+        var body = NotificationTestApi.messagesBody(
+                notifications.messagesResponse(closure.moderator, notifications.orderId(tracking)));
+        assertThat(message(body, "REFUND_REJECTED", "EMAIL")).containsEntry("status", "FAILED")
+                .containsEntry("reason", "NO_CONTACT");
+        assertThat(notifications.listed(closure.moderator, tracking)).isTrue();
     }
 
     // ======================================================================================================
-    // IT-47-09 projections, guests, reports
+    // IT-47-09 projections, guests, freed identifiers
     // ======================================================================================================
 
     // IT-47-09 a
     @Test
     @Tag("contract")
     @Tag("regression")
-    @DisplayName("IT-47-09 a staff read the retained Orders, the queue lists them and the customer messages show "
-            + "no email for new events" + X09)
+    @Tag("security")
+    @DisplayName("IT-47-09 a, IT-47-02 g staff read the retained Orders, the queue lists them and the customer messages "
+            + "show no email for new events" + X09 + X02 + X06)
     void staffReadRetainedOrdersWithoutProfileFields() throws Exception {
         var f = closure.historyFixture();
         var personal = personal(f.s1());
+        String hash = api.database().single("SELECT password_hash FROM users WHERE id = ?", String.class, f.id());
+        assertThat(hash).startsWith("$argon2");
+        var credentials = new ArrayList<>(List.of(f.s1().password(), hash, "$argon2", CLOSED_PASSWORD, f.k().token(),
+                f.s2().actor().token(), f.s1().refreshToken(), f.s2().refreshToken()));
+        for (UUID id : f.addressIds()) credentials.add(id.toString());
         closure.closedView(closure.request(f.k(), f.s1().password()), f.id());
         var staff = closure.moderator;
 
@@ -687,6 +668,7 @@ class AccountClosureCompletionIT {
             var response = checkout.staffDetail(staff, order.id());
             var detail = RefundTestApi.staffDetail(response);
             assertOmits(response, personal);
+            assertOmits(response, credentials);
             assertThat(detail).containsEntry("trackingNumber", order.tracking());
             assertSnapshot(detail);
             assertThat(items(detail, "lines")).isNotEmpty();
@@ -729,123 +711,18 @@ class AccountClosureCompletionIT {
                 .extracting(item -> item.get("channel")).as("the new event goes by SMS only").containsExactly("SMS");
     }
 
-    // IT-47-09 b
+    // IT-46-02 i; IT-47-09 e
     @Test
     @Tag("contract")
     @Tag("regression")
-    @DisplayName("IT-47-09 b a DeliveryPerson sees the waiting account's Order with snapshot fields only, and no Order "
-            + "of the completed account afterwards" + X09)
-    void deliveryViewsCarryTheSnapshotOnly() throws Exception {
-        var k = closure.customer();
-        var personal = personal(k);
-        var d = closure.dispatch.deliveryPerson();
-        var out = closure.outcomes.outOrder(DispatchTestApi.Kind.PLAIN, k.actor(), closure.moderator, d);
-        var other = closure.outcomes.outOrder(DispatchTestApi.Kind.PLAIN, closure.customer().actor(),
-                closure.moderator, d);
-        saveData(k.actor(), 1);
-        view(closure.request(k.actor(), k.password()), CLOSING, 1);
-
-        var item = closure.dispatch.item(d.session(), DispatchTestApi.OUT, out.id());
-        assertThat(item).as("the waiting account's Order is in the DeliveryPerson's list").isNotNull();
-        assertThat(item.get("trackingNumber")).isEqualTo(out.tracking());
-        for (String key : List.of("recipientName", "mobile", "addressLine", "city", "cashToCollect")) {
-            assertThat(item.get(key)).as(key).isNotNull();
-        }
-        assertThat(DispatchTestApi.keys(item)).doesNotContainAnyElementsOf(PROFILE_KEYS);
-        assertOmits("delivery item", String.valueOf(item), personal);
-
-        // D1 records the delivery, M the collection, one pass completes K; the Order then leaves D1's lists.
-        var delivered = closure.outcomes.delivered(d.session(), out.id(), closure.review.version(out.id()));
-        assertThat(DeliveryOutcomeTestApi.outcomeItem(delivered)).containsEntry("status", "DELIVERED");
-        closure.collect(out);
-        closure.runClosurePass();
-
-        assertThat(closure.closedState(k.id()).accountState()).isEqualTo(CLOSED);
-        closure.assertRemoved(k.id());
-        assertThat(closure.dispatch.listed(d.session(), DispatchTestApi.OUT)).doesNotContain(out.id());
-        assertThat(closure.dispatch.listed(d.session(), DispatchTestApi.READY)).doesNotContain(out.id());
-        assertThat(closure.dispatch.listed(d.session(), DispatchTestApi.OUT)).as("positive control: the list works")
-                .contains(other.id());
-    }
-
-    // IT-47-09 c
-    @Test
-    @Tag("contract")
-    @Tag("regression")
-    @DisplayName("IT-47-09 c the Admin profile and role views omit the completed account and answer 404 for it" + X09)
-    void adminViewsOmitTheClosedAccount() throws Exception {
-        var admin = closure.admin();
+    @DisplayName("IT-46-02 i, IT-47-09 e the guest Orders with K's mobile keep lookup, tracking, cancel, search and "
+            + "password regeneration while K is closing and after K is closed" + X09)
+    void guestOrdersAreIndependentOfTheAccount() throws Exception {
         var f = closure.historyFixture();
-        var control = closure.customer();
-        var mobile = f.mobile();
-        String username = f.s1().username();
-        assertThat(profileSearch(admin, Map.of("mobile", mobile))).as("visible while ACTIVE").contains(f.id());
-
-        closure.closedView(closure.request(f.k(), f.s1().password()), f.id());
-        String closed = AccountClosureTestApi.closedUsername(f.id());
-
-        assertThat(profileSearch(admin, Map.of("mobile", mobile))).doesNotContain(f.id());
-        assertThat(profileSearch(admin, Map.of("username", username))).doesNotContain(f.id());
-        assertThat(profileSearch(admin, Map.of("username", closed))).as("the pseudonym matches nothing")
-                .doesNotContain(f.id());
-        assertThat(profileSearch(admin, Map.of("username", "closed:"))).doesNotContain(f.id());
-        assertThat(roleSearch(admin, Map.of("username", closed))).doesNotContain(f.id());
-        assertThat(roleSearch(admin, Map.of("username", "closed:"))).doesNotContain(f.id());
-
-        // Positive controls: the ACTIVE control is listed and readable on every route K is refused on.
-        assertThat(profileSearch(admin, Map.of("username", control.username()))).containsExactly(control.id());
-        assertThat(roleSearch(admin, Map.of("username", control.username()))).containsExactly(control.id());
-        assertThat(api.send("GET", "/api/admin/users/" + control.id() + "/profile", admin, null).statusCode())
-                .isEqualTo(200);
-        assertThat(api.send("GET", "/api/admin/users/" + control.id(), admin, null).statusCode()).isEqualTo(200);
-        assertThat(api.send("GET", "/api/admin/users/" + control.id() + "/account-recovery", admin, null)
-                .statusCode()).isEqualTo(200);
-
-        assertError(api.send("GET", "/api/admin/users/" + f.id() + "/profile", admin, null), 404, USER_NOT_FOUND);
-        assertError(api.send("GET", "/api/admin/users/" + f.id(), admin, null), 404, USER_NOT_FOUND);
-        assertError(api.send("PUT", "/api/admin/users/" + f.id() + "/roles", admin,
-                Map.of("role", "MODERATOR", "rolesVersion", 0)), 404, USER_NOT_FOUND);
-        assertError(api.send("GET", "/api/admin/users/" + f.id() + "/account-recovery", admin, null), 404,
-                USER_NOT_FOUND);
-        assertThat(closure.closedState(f.id()).accountState()).isEqualTo(CLOSED);
-        assertThat(closure.liveRecoveryCodes(f.id())).isZero();
-    }
-
-    // IT-47-09 d
-    @Test
-    @Tag("contract")
-    @Tag("regression")
-    @DisplayName("IT-47-09 d the Ticket 50 report figures for the day are equal before and after completion" + X09)
-    void reportFiguresAreUnchangedByCompletion() throws Exception {
-        RefundTestApi.withinDhakaDay(today -> {
-            var f = closure.historyFixture();
-            String query = ReportTestApi.range(today, today);
-            var before = ReportTestApi.expectReport(api.send("GET", ReportTestApi.ROUTE + query, closure.moderator,
-                    null));
-            assertThat(before.ordersPlaced()).as("K's Orders are in the day's figures").isGreaterThanOrEqualTo(3);
-            assertThat(before.collected().signum()).isPositive();
-
-            closure.closedView(closure.request(f.k(), f.s1().password()), f.id());
-
-            var after = ReportTestApi.expectReport(api.send("GET", ReportTestApi.ROUTE + query, closure.moderator,
-                    null));
-            assertThat(after.figures()).isEqualTo(before.figures());
-            assertThat(after.netCollections()).isEqualByComparingTo(before.netCollections());
-            assertThat(closure.orderCount(f.id())).isEqualTo(3);
-        });
-    }
-
-    // IT-47-09 e
-    @Test
-    @Tag("contract")
-    @Tag("regression")
-    @DisplayName("IT-47-09 e the guest Order with K's mobile keeps lookup, tracking, cancel, search and password "
-            + "regeneration" + X09)
-    void guestOrdersAreIndependentOfTheCompletedAccount() throws Exception {
-        var f = closure.historyFixture();
-        // An account Order whose recipient mobile is K's mobile X (cancelled, so nothing is open): only the
-        // "account Orders are not guest Orders" rule keeps it out of the guest search below.
-        // Placed from the saved cart (an account Order must match it), which the placement then empties.
+        var staff = closure.moderator;
+        // An account Order whose recipient mobile is K's mobile X: it keeps K closing, and only the "account Orders are
+        // not guest Orders" rule keeps it out of the guest searches below. Placed from the saved cart (an account Order
+        // must match it), which the placement then empties.
         var sameMobileLines = f.cartProducts().stream().map(id -> PublicCartQuoteIT.line(id, 1)).toList();
         var sameMobileAddress = CheckoutApi.address();
         sameMobileAddress.put("mobile", f.mobile());
@@ -853,40 +730,66 @@ class AccountClosureCompletionIT {
         var accountAnswer = CheckoutApi.placed(checkout.placeAccount(f.k(), CheckoutApi.body(UUID.randomUUID(),
                 sameMobileLines, sameMobileAddress, checkout.expectedTotal(sameMobileLines))), 201, false);
         String accountOrderToX = CheckoutApi.trackingNumber(accountAnswer);
-        assertThat(closure.cancels.customerCancel(f.k(), closure.review.orderId(accountOrderToX)).statusCode())
-                .as("cancel before collection").isEqualTo(200);
-        closure.closedView(closure.request(f.k(), f.s1().password()), f.id());
-        var staff = closure.moderator;
         var guest = f.guest();
+        view(closure.request(f.k(), f.s1().password()), CLOSING, 1);
+        var userRow = AccountClosureTestApi.userRow(closure.fingerprint(f.id()));
 
-        String cookie = closure.cancels.open(guest);                                  // lookup 204 plus the cookie
-        var tracked = checkout.trackedOrder(cookie);
-        assertThat(tracked.statusCode()).isEqualTo(200);
-        assertOmits(tracked, List.of("accountState", "openItems"));
-
-        int credential = api.database().single("SELECT guest_credential_version FROM orders WHERE id = ?::uuid",
-                Integer.class, guest.id());
-        var regenerated = GuestPasswordRegenerationIT.result(checkout.regenerateGuestPassword(staff, guest.id(),
-                GuestPasswordRegenerationIT.command(UUID.randomUUID(), credential, List.of("ADDRESS"), "VERIFIED",
-                        "Caller confirmed the address.")));
-        var lookup = checkout.lookupGuest(guest.tracking(), regenerated.password());
-        assertThat(lookup.statusCode()).isEqualTo(204);
-        assertThat(closure.cancels.guestCancel(CheckoutApi.accessCookie(lookup)).statusCode()).as("guest cancel")
-                .isEqualTo(200);
-
-        var second = closure.guestOrder(f.mobile());                                  // a new signed-out checkout, 201
-        assertThat(checkout.trackedOrder(closure.cancels.open(second)).statusCode()).isEqualTo(200);
-
-        // Ticket 44: staff search by K's mobile finds exactly the guest Orders and none of K's account Orders.
+        // as("closing")
+        var tracked = checkout.trackedOrder(closure.cancels.open(guest));               // lookup 204 plus the cookie
+        assertThat(tracked.statusCode()).as("closing: tracking").isEqualTo(200);
+        assertOmits(tracked, List.of("closure", CLOSING, "accountState", "openItems"));
+        var lookup = checkout.lookupGuest(guest.tracking(), regenerate(guest));
+        assertThat(lookup.statusCode()).as("closing: a new password").isEqualTo(204);
+        var second = closure.guestOrder(f.mobile());                                    // a new signed-out checkout, 201
+        String secondCookie = closure.cancels.open(second);
+        assertOmits(checkout.trackedOrder(secondCookie), List.of("closure", CLOSING, "openItems"));
+        assertThat(closure.cancels.guestCancel(secondCookie).statusCode()).as("closing: guest cancel").isEqualTo(200);
+        // Ticket 44: staff search by K's mobile finds exactly the two guest Orders and none of K's account Orders.
         var search = checkout.staffGuestSearch(staff, Map.of("mobile", f.mobile()));
         assertThat(search.statusCode()).isEqualTo(200);
         var found = items(json(search), "items");
-        assertThat(found).extracting(item -> item.get("trackingNumber")).contains(guest.tracking(), second.tracking());
+        assertThat(found).extracting(item -> item.get("trackingNumber"))
+                .containsExactlyInAnyOrder(guest.tracking(), second.tracking());
+        assertThat(found).extracting(item -> item.get("id")).containsExactlyInAnyOrder(guest.id(), second.id());
         for (var order : f.orders()) assertThat(search.body()).doesNotContain(order.tracking());
-        assertThat(search.body()).as("an account Order to mobile X is not a guest Order").doesNotContain(accountOrderToX);
+        assertThat(search.body()).doesNotContain(accountOrderToX);
+        assertThat(AccountClosureTestApi.userRow(closure.fingerprint(f.id()))).as("no users row touched")
+                .isEqualTo(userRow);
+        view(closure.progress(f.k()), CLOSING, 1);                                      // guest Orders are never counted
 
+        // K cancels the account Order; the next pass closes the account.
+        assertThat(closure.cancels.customerCancel(f.k(), closure.review.orderId(accountOrderToX)).statusCode())
+                .as("cancel before collection").isEqualTo(200);
+        closure.runClosurePass();
         assertThat(closure.closedState(f.id()).accountState()).isEqualTo(CLOSED);
+
+        // as("closed")
+        lookup = checkout.lookupGuest(guest.tracking(), regenerate(guest));
+        assertThat(lookup.statusCode()).as("closed: a new password").isEqualTo(204);
+        String cookie = CheckoutApi.accessCookie(lookup);
+        tracked = checkout.trackedOrder(cookie);
+        assertThat(tracked.statusCode()).as("closed: tracking").isEqualTo(200);
+        assertOmits(tracked, List.of("accountState", "openItems"));
+        assertThat(closure.cancels.guestCancel(cookie).statusCode()).as("closed: guest cancel").isEqualTo(200);
+        var third = closure.guestOrder(f.mobile());
+        assertThat(checkout.trackedOrder(closure.cancels.open(third)).statusCode()).isEqualTo(200);
+        search = checkout.staffGuestSearch(staff, Map.of("mobile", f.mobile()));
+        assertThat(search.statusCode()).isEqualTo(200);
+        assertThat(items(json(search), "items")).extracting(item -> item.get("trackingNumber"))
+                .containsExactlyInAnyOrder(guest.tracking(), second.tracking(), third.tracking());
+        for (var order : f.orders()) assertThat(search.body()).doesNotContain(order.tracking());
+        assertThat(search.body()).as("an account Order to mobile X is not a guest Order")
+                .doesNotContain(accountOrderToX);
         closure.assertRemoved(f.id());
+    }
+
+    /** Staff give the guest a new password for the Order. */
+    private String regenerate(ManualReviewTestApi.Placed guest) throws Exception {
+        int credential = api.database().single("SELECT guest_credential_version FROM orders WHERE id = ?::uuid",
+                Integer.class, guest.id());
+        return GuestPasswordRegenerationIT.result(checkout.regenerateGuestPassword(closure.moderator, guest.id(),
+                GuestPasswordRegenerationIT.command(UUID.randomUUID(), credential, List.of("ADDRESS"), "VERIFIED",
+                        "Caller confirmed the address."))).password();
     }
 
     // IT-47-09 f
@@ -977,6 +880,14 @@ class AccountClosureCompletionIT {
         assertThat(closure.completionAudits(control.id())).isOne();
     }
 
+    /** The pass left the account waiting with all its data. */
+    private void assertStillWaiting(UUID id, AccountClosureTestApi.RemovedData data) throws Exception {
+        assertThat(closure.closedState(id).accountState()).isEqualTo(CLOSING);
+        assertThat(closure.closedState(id).closedAt()).isNull();
+        assertThat(closure.removedData(id)).as("data intact").isEqualTo(data);
+        assertThat(closure.completionAudits(id)).isZero();
+    }
+
     /** A late correction left the account as it was: CLOSED at the same time, nothing recreated, one audit row. */
     private void assertStillClosed(UUID id, Instant closedAt) throws Exception {
         assertThat(closure.closedState(id).accountState()).isEqualTo(CLOSED);
@@ -985,9 +896,22 @@ class AccountClosureCompletionIT {
         assertThat(closure.completionAudits(id)).isOne();
     }
 
-    private HttpResponse<String> login(String identifier, String password) throws Exception {
-        return api.application().send("POST", "/api/auth/login", Map.of("Content-Type", "application/json"),
-                PublicCartQuoteIT.encode(Map.of("identifier", identifier, "password", password)));
+    /** A Customer whose last open item is resolved while closing: it waits for exactly one pass. */
+    private AccountClosureTestApi.Session waitingControl() throws Exception {
+        var control = closure.customer();
+        var pending = closure.refunds.pendingRequest(control.actor(), closure.moderator, closure.d1);
+        assertThat(closure.requested(control)).containsEntry("openItems", 1);
+        closure.resolveRefund(pending);
+        assertThat(closure.closureState(control.id()).accountState()).isEqualTo(CLOSING);
+        return control;
+    }
+
+    /** The positive control: the account completed with its data removed and exactly one audit row. */
+    private void assertCompleted(AccountClosureTestApi.Session control) throws SQLException {
+        assertThat(closure.closureState(control.id()).accountState()).as("the control account completed")
+                .isEqualTo(CLOSED);
+        closure.assertRemoved(control.id());
+        assertThat(closure.completionAudits(control.id())).isOne();
     }
 
     private static String shortId() { return UUID.randomUUID().toString().replace("-", "").substring(0, 12); }
@@ -1005,19 +929,5 @@ class AccountClosureCompletionIT {
                 .isEqualTo(201);
         UUID id = api.database().single("SELECT id FROM users WHERE username = ?", UUID.class, username);
         return new AccountCartApi.Account(id, username, password);
-    }
-
-    /** The ids the Admin profile search returns for the filter. */
-    private List<UUID> profileSearch(CatalogTestApi.Actor admin, Map<String, Object> filter) throws Exception {
-        var response = api.send("POST", "/api/admin/users/profile-search", admin, filter);
-        assertThat(response.statusCode()).as("profile search").isEqualTo(200);
-        return items(json(response), "items").stream().map(DiscountTestApi::id).toList();
-    }
-
-    /** The ids the Admin role search returns for the filter. */
-    private List<UUID> roleSearch(CatalogTestApi.Actor admin, Map<String, Object> filter) throws Exception {
-        var response = api.send("POST", "/api/admin/users/search", admin, filter);
-        assertThat(response.statusCode()).as("role search").isEqualTo(200);
-        return items(json(response), "items").stream().map(DiscountTestApi::id).toList();
     }
 }

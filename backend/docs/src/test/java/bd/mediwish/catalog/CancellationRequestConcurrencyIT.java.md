@@ -2,9 +2,13 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/CancellationRequestConcurrencyIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/CancellationRequestConcurrencyIT.java)
 
-Ticket 43 IT-43-06 (tags `integration`; rows a-g also `concurrency`, rows h-j also `recovery`, set per method; 15 connections). Races never sleep: symmetric ones start behind a `CyclicBarrier`; ordered ones use an Order-row blocker on its own JDBC connection (`CancellationRequestTestApi.holdOrder`/`pid`), the first command starts, `awaitBlocked(db, pid, 1)`, the second starts, `awaitBlocked(db, pid, 2)`, release. Exactly one winner per race, the loser `409 STALE_UPDATE`, never `403` or `500` except the injected failures; one record per accepted command, a request or note writes no status row or outbox row.
+Ticket 43 IT-43-06 (tag `integration`; races `concurrency`, the last two `recovery`; 15 connections). Races never sleep and use no barrier: a blocker holds the Order row on its own JDBC connection and both commands are queued behind it with `awaitBlocked`, so both orderings are forced. Exactly one winner per race, the loser `409 STALE_UPDATE`.
 
-- a two staff request at one version (Moderator and Admin, two Moderators, queued): one `200`, one `409`, one request row with the winner's reason, note and actor, one version bump. b two staff add a note at one version: one note row, the request unchanged.
-- c request x the assignee's Delivered (request first: Delivered `409`, the list shows `cancellationRequested` at the new version, the retry is `200` with `outcome = "DELIVERED"`; Delivered first: the request is `409` and nothing is recorded). d request x a failed attempt by the assignee and by staff for an ineligible assignee (41 OD3), both orderings: one winner, never Returned.
-- e staff Returned x Delivered on a requested Out Order: one terminal outcome, one status row, one notice of the winning type. f request x staff retry and x staff Returned on a Failed Order (a request on Failed survives the retry and reaches the new assignee's card). g note x outcome: a note then the outcome at the new version; an outcome first makes the note `409`.
-- h a lost connection during the lock wait (`DisconnectableTcpProxy`) answers a bounded `500 INTERNAL_ERROR` with nothing written, then the retry succeeds once, for a request and for a note; the proxied pool is soft-evicted after each cut so the second command cannot start on a connection the first cut killed. i failing triggers on `cancellation_requests`, `cancellation_request_notes`, `order_status_changes`, `outbox_events` and an update trigger on `orders` roll the whole command back before a successful retry. j a restart after each command keeps the requests, notes and pending notices; each notice is sent once.
+- Two requests or two notes at one version: one row and one version bump.
+- A request against the assignee's Delivered; against a failed attempt by the assignee and by staff for an ineligible assignee (never Returned); and against retry or Returned on a Failed Order.
+- Staff Returned against the assignee's Delivered on a requested Order: one terminal outcome and one notice.
+- A note against Delivered and Returned: a note queued after the outcome is `409`.
+- A failure at commit (deferred trigger on `orders` for request, note and Returned from Out, and on `outbox_events` for Returned from Out) writes nothing, names no note, contact or Tracking Number, and the retry succeeds once.
+- One restart with three requested Orders (returned, delivered, still open): rows, versions, views and waiting notices are kept and each notice is sent once.
+
+The lost connection of this area is `OrderRevisionConcurrencyIT`'s.
