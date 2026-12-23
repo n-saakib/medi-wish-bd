@@ -285,11 +285,13 @@ test.describe('in a browser outside Asia/Dhaka', () => {
       const m2 = syntheticMobile();
       expect((await kAuth.save({ mobile: m2 })).mobile, 'K\'s mobile is M2').toBe(m2);
       await registerThroughApi(api, later);
-      const listed = historyResponseWhere(page);
-      await page.reload();
-      await expectHistoryResponse(await listed, { page: 0 });
+      // The mobile change ended the session of this page, so K signs in again.
+      await recorded.settled();
+      await signInWithCart(page, customer);
+      await expectHistoryResponse(await openOrdersFromAccount(page), { page: 0 });
       await expect.poll(() => history.trackingNumbers(), 'K still sees exactly A2 and A1').toEqual([a2, a1]);
 
+      await recorded.settled();
       await signOutOfAccount(page);
       await signInWithCart(page, later);
       const empty = await expectHistoryResponse(await openOrdersFromAccount(page), { page: 0 });
