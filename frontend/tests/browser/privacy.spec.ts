@@ -86,7 +86,9 @@ test('credentials, tokens and contacts stay out of the log, console, storage, UR
   }
 });
 
-test('a staff password sign-in keeps the password and tokens out of storage, URLs, the console and the log', async ({ page }) => {
+test('a staff sign-in keeps the password and tokens out of every surface, and staff and Admin pages are no-store', {
+  tag: ['@t08', '@t08-T5'],
+}, async ({ page }) => {
   const admin = syntheticCustomer();
   const surfaces = recordSurfaces(page);
   const storage: string[] = [];
@@ -98,7 +100,7 @@ test('a staff password sign-in keeps the password and tokens out of storage, URL
   });
   page.on('response', async (response) => {
     const { pathname } = new URL(response.url());
-    if (response.request().resourceType() === 'document' && pathname.startsWith('/staff')) {
+    if (response.request().resourceType() === 'document' && /^\/(staff|admin)(\/|$)/.test(pathname)) {
       staffDocuments.push(`${pathname} ${await response.headerValue('cache-control')}`);
     }
   });
@@ -116,12 +118,19 @@ test('a staff password sign-in keeps the password and tokens out of storage, URL
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Staff access verified' })).toBeVisible();
   await snapshotStorage();
+  // And a full load of one Admin page, which has its own header rule.
+  await page.goto('/admin/users');
+  await expect(page.getByRole('heading', { level: 1, name: 'Users and roles' })).toBeVisible();
+  await snapshotStorage();
 
   for (const snapshot of storage) expect(JSON.parse(snapshot).indexedDb).toEqual([]);
   expect(tokens.size, 'staff access tokens captured').toBeGreaterThan(0);
   const secrets = [admin.password, ...tokens];
+  // Response-status events prove the scan read the request log, not an empty file.
+  const apiLog = readFileSync(apiLogPath, 'utf8');
+  expect(apiLog).toContain('"message":"HTTP response status=');
   const surfacesByName = {
-    'backend log': readFileSync(apiLogPath, 'utf8'),
+    'backend log': apiLog,
     console: surfaces.consoleText.join('\n'),
     'URLs and history': surfaces.urls.join('\n'),
     'storage and history state': storage.join('\n'),
@@ -131,8 +140,10 @@ test('a staff password sign-in keeps the password and tokens out of storage, URL
     expect(leaked, `staff secrets found in the ${surface}`).toBe(0);
   }
 
-  // Every staff document the browser loaded, and the staff route fetched directly, is marked no-store.
-  expect(new Set(staffDocuments.map((entry) => entry.split(' ')[0]))).toEqual(new Set(['/staff']));
+  // Every staff and Admin document the browser loaded, and each route fetched directly, is marked no-store.
+  expect(new Set(staffDocuments.map((entry) => entry.split(' ')[0]))).toEqual(new Set(['/staff', '/admin/users']));
   for (const entry of staffDocuments) expect(entry).toMatch(/ no-store$/);
-  expect((await page.request.get('/staff')).headers()['cache-control'], '/staff').toBe('no-store');
+  for (const path of ['/staff', '/admin/users']) {
+    expect((await page.request.get(path)).headers()['cache-control'], path).toBe('no-store');
+  }
 });

@@ -110,13 +110,10 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/browser/catalogSupport.ts`](../tests/browser/catalogSupport.ts) | [`tests/browser/catalogSupport.ts.md`](tests/browser/catalogSupport.ts.md) — shared catalog-spec helpers and contract strings, not a spec |
 | [`tests/browser/journey.spec.ts`](../tests/browser/journey.spec.ts) | [`tests/browser/journey.spec.ts.md`](tests/browser/journey.spec.ts.md) |
 | [`tests/browser/privacy.spec.ts`](../tests/browser/privacy.spec.ts) | [`tests/browser/privacy.spec.ts.md`](tests/browser/privacy.spec.ts.md) — credential privacy and restored-session navigation |
-| [`tests/browser/profileApi.spec.ts`](../tests/browser/profileApi.spec.ts) | [`tests/browser/profileApi.spec.ts.md`](tests/browser/profileApi.spec.ts.md) — Ticket 11 API acceptance tests, including all-role route permissions and proof that the removed mobile-change, verification, reset and authenticator routes run no handler (`@t11-T4`; E2E-11-50 `@t11-T2`) |
 | [`tests/browser/profile.spec.ts`](../tests/browser/profile.spec.ts) | [`tests/browser/profile.spec.ts.md`](tests/browser/profile.spec.ts.md) — Ticket 11 browser acceptance tests (`@t11-T5`), including native successful-stage focus, modal focus confinement and filled-field privacy |
 | [`tests/browser/profileSupport.ts`](../tests/browser/profileSupport.ts) | [`tests/browser/profileSupport.ts.md`](tests/browser/profileSupport.ts.md) — Ticket 11 spec helpers and contract strings, not a spec |
 | [`tests/browser/matrix.spec.ts`](../tests/browser/matrix.spec.ts) | [`tests/browser/matrix.spec.ts.md`](tests/browser/matrix.spec.ts.md) |
 | [`tests/browser/staffRoles.spec.ts`](../tests/browser/staffRoles.spec.ts) | [`tests/browser/staffRoles.spec.ts.md`](tests/browser/staffRoles.spec.ts.md) — Ticket 08 Users and roles pages, including keyboard/reload and guarded-document readiness |
-| [`tests/browser/staffRolesApi.spec.ts`](../tests/browser/staffRolesApi.spec.ts) | [`tests/browser/staffRolesApi.spec.ts.md`](tests/browser/staffRolesApi.spec.ts.md) — Ticket 08 role API contract (written before the feature) |
-| [`tests/browser/staffRolesPricing.spec.ts`](../tests/browser/staffRolesPricing.spec.ts) | [`tests/browser/staffRolesPricing.spec.ts.md`](tests/browser/staffRolesPricing.spec.ts.md) — Tickets 08 and 14 cross-ticket checks: Moderator pricing refusal and role-API demotion revoking the session before pricing is refused |
 | [`tests/browser/support.ts`](../tests/browser/support.ts) | [`tests/browser/support.ts.md`](tests/browser/support.ts.md) — shared browser-spec helpers, not a spec |
 | [`tests/browser/apiSession.ts`](../tests/browser/apiSession.ts) | [`tests/browser/apiSession.ts.md`](tests/browser/apiSession.ts.md) — test-only API client, role-API, refresh/pinned-token and noncacheable enrollment assertions, not a spec |
 | [`tests/browser/testApi.ts`](../tests/browser/testApi.ts) | [`tests/browser/testApi.ts.md`](tests/browser/testApi.ts.md) — Playwright global setup with guarded PostgreSQL routing and run-owned resources |
@@ -158,8 +155,6 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/catalogImport.integration.test.ts`](../tests/catalogImport.integration.test.ts) | [`tests/catalogImport.integration.test.ts.md`](tests/catalogImport.integration.test.ts.md) — Ticket 21 anonymous 401 and Customer 403 on the import routes |
 | [`tests/browser/addressSupport.ts`](../tests/browser/addressSupport.ts) | [`tests/browser/addressSupport.ts.md`](tests/browser/addressSupport.ts.md) — guarded Ticket 12 fixtures, full-row no-write checks and API contract assertions |
 | [`tests/browser/addresses.spec.ts`](../tests/browser/addresses.spec.ts) | [`tests/browser/addresses.spec.ts.md`](tests/browser/addresses.spec.ts.md) — Ticket 12 browser validation, privacy, authentication and malformed-mutation recovery, keyboard and layouts |
-| [`tests/browser/addressesApi.spec.ts`](../tests/browser/addressesApi.spec.ts) | [`tests/browser/addressesApi.spec.ts.md`](tests/browser/addressesApi.spec.ts.md) — Ticket 12 submitted-value API contracts, normalization, privacy, unexpired revocation and concurrent outcomes |
-| [`tests/browser/addressesDatabase.spec.ts`](../tests/browser/addressesDatabase.spec.ts) | [`tests/browser/addressesDatabase.spec.ts.md`](tests/browser/addressesDatabase.spec.ts.md) — rollback-only PostgreSQL constraints and snapshot boundary |
 
 ## Commands and environment
 
@@ -436,7 +431,6 @@ Ticket 13 keeps Roles as the default Admin user mode, adds explicit body-only pr
 | --- | --- |
 | `tests/adminProfiles.integration.test.ts` | [tests/adminProfiles.integration.test.ts](tests/adminProfiles.integration.test.ts.md) |
 | `tests/browser/adminProfiles.spec.ts` | [tests/browser/adminProfiles.spec.ts](tests/browser/adminProfiles.spec.ts.md) |
-| `tests/browser/adminProfilesApi.spec.ts` | [tests/browser/adminProfilesApi.spec.ts](tests/browser/adminProfilesApi.spec.ts.md) |
 | `tests/browser/adminProfileSupport.ts` | [tests/browser/adminProfileSupport.ts](tests/browser/adminProfileSupport.ts.md) |
 
 T5 adds E2E-13-01–07 and E2E-13-11 with `@t13-T5` plus the documented cross-story/regression tags. E2E-13-DEMO is opt-in under `@t13-demo` and runs in T8. The accepted E2E-08-45 amendment retains `@t08`/`@t08-T6` and adds `@cross-08-13`; only the opened target's two displayed contact values are exempted from detail-text privacy checks. T5/T7 and final T8 live gates passed on 2026-10-25/26 at 505299c plus working changes; helper units remain separate evidence.
@@ -1434,4 +1428,4 @@ Tests written before the implementation. T2 (locale, switch, digits, formatters,
 | `tests/browser/banglaSecurity.spec.ts` | [tests/browser/banglaSecurity.spec.ts](tests/browser/banglaSecurity.spec.ts.md) — SEC-65-01, 03 |
 | `tests/browser/banglaA11y.spec.ts` | [tests/browser/banglaA11y.spec.ts](tests/browser/banglaA11y.spec.ts.md) — A-65-01..03, P-65-01, 02 |
 | `tests/dateTime.test.ts`, `tests/catalog.test.ts`, `tests/reports.test.ts`, `tests/testApi.test.ts`, `tests/renderWithSession.ts`, `tests/homeSections.test.tsx`, `tests/StorefrontComponents.test.tsx` | Ticket 65 sections of their pages: `bn` formatting cases, the API locale knob, the optional `{ locale }` render option, `getLocale`/`getFormatter` mock stubs |
-| `tests/browser/checkoutPages.spec.ts`, `addresses.spec.ts`, `addressesApi.spec.ts`, `profileApi.spec.ts`, `catalogApi.spec.ts` | Ticket 65 sections of their pages: the six cases that expected Bengali digits to be refused now expect them accepted and stored Latin |
+| `tests/browser/checkoutPages.spec.ts`, `addresses.spec.ts`, `catalogApi.spec.ts` | Ticket 65 sections of their pages: the six cases that expected Bengali digits to be refused now expect them accepted and stored Latin |

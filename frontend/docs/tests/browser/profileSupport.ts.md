@@ -4,7 +4,7 @@ Source: [`../../../tests/browser/profileSupport.ts`](../../../tests/browser/prof
 
 ## Purpose
 
-Shared helpers for the Ticket 11 specs, [`profileApi.spec.ts`](profileApi.spec.ts.md) and [`profile.spec.ts`](profile.spec.ts.md). It is not a spec. Its data is synthetic, and it never prints a profile value.
+Shared helpers for the Ticket 11 spec, [`profile.spec.ts`](profile.spec.ts.md). It is not a spec. Its data is synthetic, and it never prints a profile value.
 
 ## Exports
 
