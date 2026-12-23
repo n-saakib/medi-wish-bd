@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import {
   expect, type APIRequest, type APIRequestContext, type APIResponse, type Page, type Request, type Response, type Route,
 } from '@playwright/test';
@@ -7,8 +7,7 @@ import { apiStaff, type ApiSession } from './apiSession';
 import { addFromCard, openCart, seedCartProduct, test as cartTest, type QuoteRequestLine } from './cartSupport';
 import { createCategory, token as uniqueToken, type ApiActor as CatalogActor } from './catalogSupport';
 import {
-  checkoutCopy, checkoutUi, csrfToken, expectCheckoutError, openCheckoutByLink, placeGuestOrderInContext, ready, secretForms,
-  type PlacementAnswer, type Recipient,
+  checkoutCopy, checkoutUi, expectCheckoutError, openCheckoutByLink, ready, secretForms,
 } from './checkoutSupport';
 import { word } from './searchSupport';
 import { openStorefront, storefront } from './storefrontSupport';
@@ -18,8 +17,8 @@ import { apiUrl, checkedTarget, psql, testNotificationCaptureVariable } from './
 /**
  * Ticket 32 (a guest emails the just-displayed Guest Access Password once to the checkout email) end-to-end helpers:
  * the test-owned contract of implementation plan sections 3 and 4 (D2, D5, D6, D10, D11, D13), the Admin setting over an
- * `ApiSession` with a scoped change that always restores, a guest placement that keeps its bound request context, the
- * raw send, capture and outcome-table readers that return booleans, counts and states only, request matchers, the
+ * `ApiSession` with a scoped change that always restores, the
+ * capture and outcome-table readers that return booleans, counts and states only, request matchers, the
  * exact UI copy and the page objects of the confirmation action and `/admin/settings`. Independent of production code,
  * so a drift fails here. Not a spec.
  *
@@ -36,22 +35,18 @@ export const guestEmailRoutes = {
   send: '/api/checkout/guest-orders/password-email',
 } as const;
 
-export const sendOutcomes = ['SENT', 'FAILED', 'UNKNOWN'] as const;
-export type SendOutcome = typeof sendOutcomes[number];
+type SendOutcome = 'SENT' | 'FAILED' | 'UNKNOWN';
 
 /** The `200` send answer (plan D10): exactly these keys, sorted. */
-export const sendResultKeys = ['commandId', 'outcome', 'replayed'];
-export type SendResult = { commandId: string; outcome: SendOutcome; replayed: boolean };
+const sendResultKeys = ['commandId', 'outcome', 'replayed'];
+type SendResult = { commandId: string; outcome: SendOutcome; replayed: boolean };
 
 /** The send body (plan D6): exactly these keys. */
-export type SendBody = { commandId: string; trackingNumber: string; password: string };
+type SendBody = { commandId: string; trackingNumber: string; password: string };
 
 /** The bounded error codes of the send and the setting routes (plan section 4). */
-export type GuestEmailErrorCode = 'INVALID_REQUEST' | 'AUTHENTICATION_FAILED' | 'AUTHENTICATION_REQUIRED' | 'ACCESS_DENIED'
+type GuestEmailErrorCode = 'INVALID_REQUEST' | 'AUTHENTICATION_FAILED' | 'AUTHENTICATION_REQUIRED' | 'ACCESS_DENIED'
   | 'ID_CONFLICT' | 'PASSWORD_EMAIL_UNAVAILABLE' | 'TOO_MANY_ATTEMPTS' | 'PLACEMENT_CONFLICT';
-
-/** The per-Order send cap (plan Q1). */
-export const sendCap = 3;
 
 /**
  * The English strings of plan D11 to D13, section 8 and the design (`admin-settings.html`) as the specs read them. The
@@ -75,7 +70,7 @@ export const guestEmailCopy = {
   save: 'Save',
 } as const;
 /** The settings page's saved status (wording not pinned by the plan). */
-export const savedPattern = /saved/i;
+const savedPattern = /saved/i;
 /** The Moderator refusal every `/admin` page shows ("Only Admins can …"; the settings wording is not pinned). */
 export const adminOnlyPattern = /^Only Admins can /;
 
@@ -92,12 +87,12 @@ export async function seedGuestEmailProduct(admin: CatalogActor) {
   const product = await seedCartProduct(admin, category.id, `${word()} email`, '23.00');
   return { categoryId: category.id, product, lines: [{ productId: product.id, quantity: 1 }] as QuoteRequestLine[] };
 }
-export type GuestEmailProduct = Awaited<ReturnType<typeof seedGuestEmailProduct>>;
+type GuestEmailProduct = Awaited<ReturnType<typeof seedGuestEmailProduct>>;
 
 // ───────────────────────────────────────────── Admin setting ─────────────────────────────────────────────
 
 /** The setting route over `session`: `read` and `write` send valid requests; `send` any body and content type. */
-export function guestEmailSettingApi(session: ApiSession) {
+function guestEmailSettingApi(session: ApiSession) {
   return {
     read: (token?: string | null) => session.call('GET', guestEmailRoutes.setting, token === undefined ? {} : { token }),
     write: (enabled: unknown, token?: string | null) => session.call('PUT', guestEmailRoutes.setting, {
@@ -125,7 +120,7 @@ export async function readGuestEmailOption(session: ApiSession): Promise<boolean
 }
 
 /** Sets the option to `enabled` as an Admin `session`; the answer must echo it. */
-export async function setGuestEmailOption(session: ApiSession, enabled: boolean): Promise<void> {
+async function setGuestEmailOption(session: ApiSession, enabled: boolean): Promise<void> {
   expect(await expectSettingAnswer(await guestEmailSettingApi(session).write(enabled)), 'the saved value').toBe(enabled);
 }
 
@@ -191,50 +186,7 @@ export const test = cartTest.extend<{ guestEmailOptionReset: void }>({
   }, { auto: true }],
 });
 
-// ───────────────────────────────────────────── Placement and send ─────────────────────────────────────────────
-
-/** A guest Order placed in a request context that is kept open: it holds the binding cookie and the CSRF token. */
-export type BoundGuestOrder = {
-  http: APIRequestContext; token: string; trackingNumber: string; password: string; body: PlacementAnswer;
-};
-
-/**
- * Like `placeGuestOrderThroughApi`, but keeps the context: places a guest Order of `lines` to `recipient` (with the
- * optional checkout `email`) and returns the open context, its CSRF token, the Tracking Number, the password and the
- * `201` body. Given `{http, token}` it places another Order in that context (same binding, which the server re-sets
- * unchanged) instead of creating one. The caller disposes the context.
- */
-export async function placeBoundGuestOrder(playwright: { request: APIRequest }, lines: QuoteRequestLine[],
-  recipient: Recipient, options: { email?: string; http?: APIRequestContext; token?: string } = {}): Promise<BoundGuestOrder> {
-  const owned = options.http === undefined;
-  const http = options.http ?? await playwright.request.newContext({ baseURL: apiUrl });
-  try {
-    const token = options.token ?? await csrfToken(http);
-    const body = await placeGuestOrderInContext(http, token, lines, recipient, options.email);
-    return { http, token, trackingNumber: body.order.trackingNumber, password: body.guestPassword!, body };
-  } catch (reason) {
-    if (owned) await http.dispose();
-    throw reason;
-  }
-}
-
-/** Posts `data` to the send route from `http`, with the CSRF header when `token` is not null. */
-export function postPasswordEmail(http: APIRequestContext, token: string | null, data: string,
-  contentType = 'application/json'): Promise<APIResponse> {
-  return http.post(`${apiUrl}${guestEmailRoutes.send}`, {
-    data, failOnStatusCode: false,
-    headers: { 'Content-Type': contentType, ...(token === null ? {} : { 'X-XSRF-TOKEN': token }) },
-  });
-}
-
-/**
- * A raw send from `http` (its cookies: own binding, another guest's, or none): a fresh `commandId` unless given, and any
- * `overrides` added or replacing keys, so a case can also build an invalid body.
- */
-export function sendPasswordEmail(http: APIRequestContext, token: string | null,
-  fields: Partial<SendBody> & { trackingNumber: string; password: string } & Record<string, unknown>): Promise<APIResponse> {
-  return postPasswordEmail(http, token, JSON.stringify({ commandId: randomUUID(), ...fields }));
-}
+// ───────────────────────────────────────────── Send answers ─────────────────────────────────────────────
 
 /**
  * Asserts a `200` send answer (plan D10): `no-store`, a request id, exactly `commandId, outcome, replayed`, the
@@ -301,15 +253,6 @@ export function expectPasswordEmail(file: CapturedFile,
   expect(message.text.includes(expected.trackingNumber), 'the text holds the Tracking Number').toBe(true);
 }
 
-/** The `EMAIL` capture files of this run with a recipient other than `allowed` (any case): must stay empty. */
-export function emailsToOthers(directory: string, baseline: Set<string>, allowed: string[]): string[] {
-  const lower = allowed.map((value) => value.toLowerCase());
-  return capturedMessages(directory).filter((file) => !baseline.has(file.file)).filter((file) => {
-    const message = parseCapturedMessage(file);
-    return message.channel === 'EMAIL' && !lower.includes(message.recipient.toLowerCase());
-  }).map((file) => file.file);
-}
-
 const lowerUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The `guest_password_emails` rows of `orderId` (plan D9): the count and the states, oldest first. Never a secret. */
@@ -355,7 +298,7 @@ export const isCheckoutOptionsRequest: RequestMatch = (url, method) => method ==
  * Settles when the page's next options read ends: its response (a real or fulfilled answer) or `null` when it failed
  * (aborted). Start it before the navigation so an absence check can wait for the read instead of passing before it.
  */
-export function checkoutOptionsSettled(page: Pick<Page, 'on' | 'off'>, timeout = 30_000): Promise<Response | null> {
+function checkoutOptionsSettled(page: Pick<Page, 'on' | 'off'>, timeout = 30_000): Promise<Response | null> {
   return new Promise((resolve, reject) => {
     const matches = (request: Request) => isCheckoutOptionsRequest(new URL(request.url()), request.method());
     const stop = () => {
@@ -380,15 +323,6 @@ export function checkoutOptionsSettled(page: Pick<Page, 'on' | 'off'>, timeout =
     page.on('requestfinished', onFinished);
     page.on('requestfailed', onFailed);
   });
-}
-
-/** Counts the page's options reads from now on, for the account checkout that must make none. */
-export function recordOptionsReads(page: Pick<Page, 'on'>): { count: () => number } {
-  let reads = 0;
-  page.on('request', (request) => {
-    if (isCheckoutOptionsRequest(new URL(request.url()), request.method())) reads += 1;
-  });
-  return { count: () => reads };
 }
 
 /** The next answered send response of the page; start it before the action. */
@@ -448,7 +382,6 @@ export function passwordEmailUi(page: Page) {
     addressInputs: main.locator('input[type="email"]'),
   };
 }
-export type PasswordEmailUi = ReturnType<typeof passwordEmailUi>;
 
 /** `/admin/settings` (plan D13; design `admin-settings.html`, guest-email card only). */
 export function guestEmailSettingsUi(page: Page) {
@@ -467,7 +400,6 @@ export function guestEmailSettingsUi(page: Page) {
     staffHomeLink: page.getByRole('link', { name: guestEmailCopy.staffHomeLink, exact: true }),
   };
 }
-export type GuestEmailSettingsUi = ReturnType<typeof guestEmailSettingsUi>;
 
 /**
  * Opens guest `/checkout` with one unit of `product` (from its Category card) in the cart and waits for the page's ready

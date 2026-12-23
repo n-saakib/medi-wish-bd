@@ -3,8 +3,8 @@ import path from 'node:path';
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from '@playwright/test';
 
 /*
- * Ticket 65 test support: the opt-in routes to Bangla, the digit-class map and the catalog readers shared by the Bangla
- * specs (Playwright) and `tests/localeSupport.test.ts` (Vitest). Nothing here imports a runner at load time, so Vitest
+ * Ticket 65 test support: the opt-in routes to Bangla and the catalog readers shared by the Bangla
+ * specs (Playwright) and `tests/browserGuards.test.ts` (Vitest). Nothing here imports a runner at load time, so Vitest
  * can import it; the Playwright-only helpers load `storefrontServer` and `testApi` lazily.
  */
 
@@ -63,43 +63,12 @@ export async function readHtmlLang(page: Page): Promise<string | null> {
 
 /* ------------------------------------------------------------------ digits (plan 2.1, 4.3) */
 
-export const bengaliDigits = '০১২৩৪৫৬৭৮৯';
-
 /** Maps Bengali digits U+09E6..U+09EF to 0..9 and changes nothing else (the same map as `src/lib/digits.ts`). */
 export function latinDigits(text: string): string {
   return text.replace(/[\u09E6-\u09EF]/g, (digit) => String(digit.charCodeAt(0) - 0x09e6));
 }
 
-export type DigitSet = 'beng' | 'latn';
-
-/** The number classes of the plan (section 2.1). */
-export const digitClassNames = [
-  'price', 'date', 'time', 'quantity', 'count', 'percent', 'limit',
-  'formatExample', 'trackingNumber', 'password', 'mobile', 'inputValue', 'csv', 'api',
-] as const;
-export type DigitClass = (typeof digitClassNames)[number];
-
-/** The digit set each class shows in `bn`; in `en` every class is Latin. */
-export const digitClasses: Record<DigitClass, DigitSet> = {
-  price: 'beng',
-  date: 'beng',
-  time: 'beng',
-  quantity: 'beng',
-  count: 'beng',
-  percent: 'beng',
-  limit: 'beng',
-  formatExample: 'latn',
-  trackingNumber: 'latn',
-  password: 'latn',
-  mobile: 'latn',
-  inputValue: 'latn',
-  csv: 'latn',
-  api: 'latn',
-};
-
-export function expectedDigitSet(digitClass: DigitClass, locale: Locale): DigitSet {
-  return locale === 'en' ? 'latn' : digitClasses[digitClass];
-}
+type DigitSet = 'beng' | 'latn';
 
 /**
  * Throws unless `text` shows digits of exactly one set: every digit is in `set`, and there is at least one (a text with

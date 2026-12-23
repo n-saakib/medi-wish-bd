@@ -8,19 +8,20 @@ Anyone, signed in or not, presses **Add** on a home offer, a Category card, a se
 
 ## Coverage by acceptance and task
 
-| Contract | Executable targets |
-| --- | --- |
-| AC1 one cart action on home, Category, search and Product page | E2E-23-01, 23-09; units U-F24–U-F33 |
-| AC2 the cart survives a reload in the same tab | E2E-23-02, R-4; units U-F1–U-F16 |
-| AC3 prices come only from the API; changes and unavailable Products are shown | E2E-23-03, 23-04, 23-05, 23-10, R-5; units U-F17–U-F23, U-F34–U-F46 |
-| AC4 no account, no reservation, no state change | E2E-23-07, R-2, R-3 |
-| AC5 bounded quantities and lines, Sale Unit pricing | E2E-23-08, R-1 |
-| AC6 loading, failure and **Try again**; keyboard and narrow screens | E2E-23-06; `cartA11y.spec.ts`; smoke |
-| Real browser client against the real API | [`tests/catalog.integration.test.ts`](tests/catalog.integration.test.ts.md) |
+Ticket 71 merged the guest cart browser specs into [`cart.spec.ts`](tests/browser/cart.spec.ts.md). Every case carries `@t23` and `@t23-ui`.
 
-Files: [`cartPages.spec.ts`](tests/browser/cartPages.spec.ts.md) (E2E-23-01–04, 07–10), [`cartApi.spec.ts`](tests/browser/cartApi.spec.ts.md) (E2E-23-05), [`cartOutage.spec.ts`](tests/browser/cartOutage.spec.ts.md) (E2E-23-06), [`cartRegression.spec.ts`](tests/browser/cartRegression.spec.ts.md) (R-1–R-5), [`cartSmoke.spec.ts`](tests/browser/cartSmoke.spec.ts.md) and [`cartA11y.spec.ts`](tests/browser/cartA11y.spec.ts.md) (T7), helpers [`cartSupport.ts`](tests/browser/cartSupport.ts.md) and their units [`cartCheckoutHelpers.test.ts`](tests/cartCheckoutHelpers.test.ts.md). Tags: `@t23` plus one of `@t23-T5` … `@t23-T7` and one of `@t23-ui`, `@t23-api`, `@regression`, `@smoke`, `@a11y`. Earlier stories whose pages gained the cart action were updated in place: E2E-17-14, E2E-18-16 and E2E-19-10, and the Tab walk in `storefrontA11y.spec.ts`.
+| Case (`cart.spec.ts`) | Covers | Tags | Projects |
+| --- | --- | --- | --- |
+| E2E-23-01, 02, 07, 09 | Add on home, Category, search and Product page; `/cart` equals the quote; reload keeps edits; no account (AC1, AC2, AC4) | `@t23-T5`, `@t23-T7`, `@smoke`, `@security` | both |
+| E2E-23-09, R-4 | Empty cart sends no quote; a new tab starts empty | `@t23-T5`, `@t23-T6`, `@security`, `@regression` | both |
+| E2E-23-03, 04, 10 | Price change and unavailable Product (AC3) | `@t23-T5` | Chrome |
+| E2E-23-06, R-3 | Failed quote and **Try again** (AC6) | `@t23-T5`, `@recovery`, `@a11y` | Chrome |
+| E2E-23-09 | Keyboard on every surface | `@t23-T5`, `@t23-T7`, `@a11y` | both |
+| R-3 | 320 px and 1280 px layout, 44 px targets, double-click | `@t23-T6`, `@t23-T7`, `@a11y`, `@regression` | both |
 
-Every test has a positive control that holds only once the feature exists: an **Add** button, the header cart link, `/cart`, or a `200` quote. Before implementation `/cart` was a 404 and the quote route was refused with `403` by the CSRF filter, so a refusal alone would have passed. The red run (78 tests, 76 failed; the 2 passing tests are unchanged Ticket 19 checks) is recorded in the ticket's tracker evidence.
+The quote API rules and limits (E2E-23-05, E2E-23-08) are proved by backend and unit tests. The real browser client against the real API is in [`tests/catalog.integration.test.ts`](tests/catalog.integration.test.ts.md). The helpers are [`cartSupport.ts`](tests/browser/cartSupport.ts.md), unit-tested by [`cartCheckoutHelpers.test.ts`](tests/cartCheckoutHelpers.test.ts.md). Earlier stories' cases whose pages gained the cart action were updated at the time; they are now in `storefront.spec.ts`, `homeSections.spec.ts` and `search.spec.ts`.
+
+The first browser tests each had a positive control that holds only once the feature exists: an **Add** button, the header cart link, `/cart`, or a `200` quote. Before implementation `/cart` was a 404 and the quote route was refused with `403` by the CSRF filter, so a refusal alone would have passed. The red run (78 tests, 76 failed; the 2 passing tests are unchanged Ticket 19 checks) is recorded in the ticket's tracker evidence.
 
 ## Frontend implementation (T3)
 

@@ -6,16 +6,14 @@ import {
 } from './browser/deliveryOutcomeSupport';
 import type { StoredOrder } from './browser/checkoutSupport';
 import {
-  collectionTotal, expectRecordRequestBody, isCollectionCommand, isCollectionRequest, isVoidRequest,
+  collectionTotal, expectRecordRequestBody, isCollectionRequest, isVoidRequest,
 } from './browser/codCollectionSupport';
 import {
-  cashPattern, deliveryItemKeys, deliveryItemStatuses, expectDeliveryItem, expectDeliveryPage, expectDeliveryPeople,
-  expectDeliveryQuery, isAssignmentRequest, isDeliveryApiRequest, isDeliveryOrdersRequest, isDeliveryPeopleRequest,
-  isPickupRequest, isReadyRequest,
+  cashPattern, deliveryItemKeys, deliveryItemStatuses, expectDeliveryItem, expectDeliveryPage, expectDeliveryQuery,
+  isAssignmentRequest, isDeliveryApiRequest, isDeliveryOrdersRequest, isPickupRequest, isReadyRequest,
 } from './browser/dispatchSupport';
 import {
-  expectNoReviewLeak, expectRejectedOrder, expectReviewBlock, isApproveRequest, isRejectRequest, isReviewQueueRequest,
-  moneyFingerprint,
+  expectReviewBlock, isApproveRequest, isRejectRequest, isReviewQueueRequest, moneyFingerprint,
 } from './browser/manualReviewSupport';
 import { isConfirmRequest, isQueueRequest, isStaffDetailRequest, type StaffOrderDetail } from './browser/staffOrdersSupport';
 import { apiUrl, testSchemaVariable } from './browser/testApi';
@@ -136,15 +134,6 @@ describe('dispatchSupport', () => {
         { status: 'READY_FOR_DELIVERY', page: 1 }).items).toEqual([]);
     });
 
-    it('expectDeliveryPeople needs exactly {id, username}, ascending usernames and every person under the cap', () => {
-      const people = { items: [{ id: idA, username: 'aa.dp.1' }, { id: idB, username: 'aa.dp.2' }], totalItems: 2 };
-      expect(expectDeliveryPeople(people).items).toHaveLength(2);
-      expect(() => expectDeliveryPeople({ ...people, items: [...people.items].reverse() })).toThrow();
-      expect(() => expectDeliveryPeople({ ...people, totalItems: 3 })).toThrow();
-      expect(() => expectDeliveryPeople({ ...people, items: [{ ...people.items[0], role: 'DELIVERY_PERSON' }],
-        totalItems: 1 })).toThrow();
-    });
-
     it('expectDeliveryQuery takes a status and an optional page, each once', () => {
       expect(expectDeliveryQuery('?status=READY_FOR_DELIVERY')).toEqual({ status: 'READY_FOR_DELIVERY', page: 0 });
       expect(expectDeliveryQuery('?status=OUT_FOR_DELIVERY&page=2')).toEqual({ status: 'OUT_FOR_DELIVERY', page: 2 });
@@ -158,7 +147,7 @@ describe('dispatchSupport', () => {
   describe('request matchers and waiters', () => {
     const at = (requestPath: string, origin = apiUrl) => new URL(`${origin}${requestPath}`);
 
-    it('tells ready, assignment, pickup, the delivery list and delivery people apart on the API origin', () => {
+    it('tells ready, assignment, pickup and the delivery list apart on the API origin', () => {
       expect(isReadyRequest(at(`/api/staff/orders/${idA}/ready`), 'POST')).toBe(true);
       expect(isReadyRequest(at(`/api/staff/orders/${idA}/ready`), 'GET')).toBe(false);
       expect(isReadyRequest(at(`/api/staff/orders/${idA}/confirm`), 'POST')).toBe(false);
@@ -169,7 +158,6 @@ describe('dispatchSupport', () => {
       expect(isPickupRequest(at('/api/delivery/orders?status=READY_FOR_DELIVERY'), 'GET')).toBe(false);
       expect(isDeliveryOrdersRequest(at('/api/delivery/orders?status=READY_FOR_DELIVERY&page=0'), 'GET')).toBe(true);
       expect(isDeliveryOrdersRequest(at(`/api/delivery/orders/${idA}/pickup`), 'POST')).toBe(false);
-      expect(isDeliveryPeopleRequest(at('/api/staff/delivery-people'), 'GET')).toBe(true);
       expect(isDeliveryApiRequest(at(`/api/delivery/orders/${idA}/pickup`), 'POST')).toBe(true);
       expect(isDeliveryApiRequest(at('/api/staff/delivery-people'), 'GET')).toBe(false);
       expect(isConfirmRequest(at(`/api/staff/orders/${idA}/ready`), 'POST')).toBe(false);
@@ -299,9 +287,6 @@ describe('codCollectionSupport', () => {
       expect(isCollectionRequest(at(`/api/staff/orders/${idA}/collection`, 'http://example.test'), 'POST')).toBe(false);
       expect(isCollectionRequest(at(`/api/staff/orders/${idA}/confirm`), 'POST')).toBe(false);
       expect(isCollectionRequest(at('/api/staff/orders?collection=DUE&page=0'), 'GET')).toBe(false);
-      expect(isCollectionCommand(at(`/api/staff/orders/${idA}/collection`), 'POST')).toBe(true);
-      expect(isCollectionCommand(at(`/api/staff/orders/${idA}/collection/void`), 'POST')).toBe(true);
-      expect(isCollectionCommand(at(`/api/staff/orders/${idA}`), 'GET')).toBe(false);
     });
   });
 });
@@ -343,27 +328,6 @@ describe('manualReviewSupport', () => {
       ] }), 'order matters').toThrow();
       expect(() => expectReviewBlock(rejected(), { review: 'REJECTED',
         decisions: [{ decision: 'REJECTED', contentsRevision: 1, reason: 'Other.' }] })).toThrow();
-    });
-
-    it('expectRejectedOrder needs CANCELLED, REJECTED, a last rejection and the earlier lines, totals and delivery', () => {
-      const before = detail({ review: 'PENDING', reviews: [] });
-      expect(() => expectRejectedOrder(rejected(), before)).not.toThrow();
-      expect(() => expectRejectedOrder(detail())).toThrow();
-      expect(() => expectRejectedOrder(rejected(), detail({ summary: { ...base.summary, total: '1.00' } }))).toThrow();
-      expect(() => expectRejectedOrder(rejected(), detail({ delivery: { ...base.delivery, city: 'Khulna' } }))).toThrow();
-      expect(() => expectRejectedOrder({ ...rejected(), reviews: [rejection, approval] } as StaffOrderDetail)).toThrow();
-    });
-
-    it('expectNoReviewLeak finds a nested review key, the reason or "not approved" in any case', () => {
-      const clean = JSON.stringify({ trackingNumber: tracking, status: 'CANCELLED', lines: [{ name: 'Napa' }] });
-      expect(() => expectNoReviewLeak(clean, ['Out of stock'], 'clean')).not.toThrow();
-      expect(() => expectNoReviewLeak(JSON.stringify({ lines: [{ reason: 'x' }] }), [], 'nested')).toThrow();
-      expect(() => expectNoReviewLeak(JSON.stringify({ status: 'CANCELLED', reviews: [] }), [], 'reviews')).toThrow();
-      expect(() => expectNoReviewLeak(JSON.stringify({ note: 'OUT OF STOCK' }), ['Out of stock'], 'reason')).toThrow();
-      expect(() => expectNoReviewLeak(JSON.stringify({ note: 'Not Approved' }), [], 'wording')).toThrow();
-      for (const key of ['actor', 'genericName', 'email', 'guestBindingHash']) {
-        expect(() => expectNoReviewLeak(JSON.stringify({ lines: [{ [key]: 'x' }] }), [], key), key).toThrow();
-      }
     });
   });
 

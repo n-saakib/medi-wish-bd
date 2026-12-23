@@ -113,7 +113,7 @@ function paisaOf(value: string): bigint {
 }
 
 /** `a + b` of two canonical money strings, exact in paisa. */
-export function moneyPlus(a: string, b: string): string {
+function moneyPlus(a: string, b: string): string {
   const sum = (paisaOf(a) + paisaOf(b)).toString().padStart(3, '0');
   return `${sum.slice(0, -2)}.${sum.slice(-2)}`;
 }
@@ -138,8 +138,8 @@ export type PlacementBody = {
   /** Ticket 32 (plan D3): guest route only; trimmed and lower-cased by the server. */
   email?: string;
 };
-export type OrderSummary = { items: string; saving: string; deliveryFee: string; total: string };
-export type PlacedOrder = {
+type OrderSummary = { items: string; saving: string; deliveryFee: string; total: string };
+type PlacedOrder = {
   trackingNumber: string;
   /** `PLACED` on a new Order; a replay answers the stored status (Ticket 38 D18). */
   status: CustomerOrderStatus;
@@ -147,7 +147,7 @@ export type PlacedOrder = {
   placedAt: string;
   summary: OrderSummary;
 };
-export type PlacementAnswer = { order: PlacedOrder; replayed: boolean; guestPassword?: string; passwordEmail?: boolean };
+type PlacementAnswer = { order: PlacedOrder; replayed: boolean; guestPassword?: string; passwordEmail?: boolean };
 
 const placementAnswerKeys = ['order', 'replayed'];
 const placedOrderKeys = ['paymentMethod', 'placedAt', 'status', 'summary', 'trackingNumber'];
@@ -157,13 +157,13 @@ const orderSummaryKeys = ['deliveryFee', 'items', 'saving', 'total'];
  * What a placement check expects: the status, the route, on a guest `201` optionally the Ticket 32 flag's value, and the
  * Order status (default `PLACED`; a `200` replay answers the stored status, Ticket 38 D18).
  */
-export type PlacementExpectation = { status: 200 | 201; guest: boolean; passwordEmail?: boolean; orderStatus?: CustomerOrderStatus };
+type PlacementExpectation = { status: 200 | 201; guest: boolean; passwordEmail?: boolean; orderStatus?: CustomerOrderStatus };
 
 /**
  * Asserts a success body of plan §4.3 and returns it typed: `201` new (`replayed: false`) or `200` replay
  * (`replayed: true`); `guestPassword` and Ticket 32's boolean `passwordEmail` (plan D5b) present exactly on a guest
  * `201`, `passwordEmail` equal to `options.passwordEmail` when given; Delivery Fee = the illustrative fee and
- * total = items + fee. Pure, so `tests/checkoutSupport.test.ts` covers it.
+ * total = items + fee. Pure, so `tests/cartCheckoutHelpers.test.ts` covers it.
  */
 export function expectPlacementBody(body: unknown, options: PlacementExpectation): PlacementAnswer {
   expect(body !== null && typeof body === 'object', 'a JSON object').toBe(true);
@@ -245,7 +245,7 @@ export function checkoutRouteOf(url: string): string | null {
   return (Object.values(checkoutRoutes) as string[]).includes(path) ? path : null;
 }
 
-export type CheckoutMatch = (request: Request) => boolean;
+type CheckoutMatch = (request: Request) => boolean;
 
 const checkoutRequest = (method: string, routes: string[]): CheckoutMatch => (request) => request.method() === method
   && routes.includes(checkoutRouteOf(request.url()) ?? '');
@@ -261,9 +261,9 @@ export function placementBodyOf(request: Request): PlacementBody | null {
   return quoteBody(request) as PlacementBody | null;
 }
 
-export type CheckoutCallKind = 'placement' | 'binding' | 'fee';
+type CheckoutCallKind = 'placement' | 'binding' | 'fee';
 /** One checkout request attempt; `status` is `0` when it failed before any response. */
-export type CheckoutCall = { kind: CheckoutCallKind; route: string; status: number; body: PlacementBody | null; postData: string | null };
+type CheckoutCall = { kind: CheckoutCallKind; route: string; status: number; body: PlacementBody | null; postData: string | null };
 
 function kindOf(request: Request): CheckoutCallKind | null {
   if (isPlacementRequest(request)) return 'placement';
@@ -309,7 +309,7 @@ export function placementResponseWhere(page: Page): Promise<Response> {
 const apiRequests = (url: URL) => url.href.startsWith(apiUrl);
 
 /** A server answer the page did not see; `text` may hold a Tracking Number or password, so it is never printed. */
-export type LostAnswer = { status: number; text: string };
+type LostAnswer = { status: number; text: string };
 
 /**
  * Sends each request matching `match` to the server, then resets the connection in the browser until `stop()`: the
@@ -375,7 +375,7 @@ export async function failCheckout(page: Page, match: CheckoutMatch) {
 
 // ──────────────────────────────────────────── Storage ────────────────────────────────────────────
 
-export type StoredPlacement = { v: 1; placementId: string; mode: 'guest' | 'account' };
+type StoredPlacement = { v: 1; placementId: string; mode: 'guest' | 'account' };
 
 /** Parses the raw `mediwish.checkout` value as stored (no normalising, so a spec compares it exactly); `null` stays null. */
 export function parseStoredPlacement(raw: string | null): StoredPlacement | null {
@@ -394,7 +394,7 @@ export async function storedPlacement(page: Page): Promise<StoredPlacement | nul
 
 // ──────────────────────────────────────────── SQL readers ────────────────────────────────────────────
 
-export type StoredOrderLine = {
+type StoredOrderLine = {
   lineNumber: number; itemType: string; itemId: string; name: string; genericName: string | null; saleUnit: string;
   requireValidation: boolean; quantity: number; sellingPrice: string; mrp: string | null; unitPrice: string;
   unitSaving: string; discountId: string | null; discountTargetType: string | null; discountKind: string | null;
@@ -408,7 +408,7 @@ export type StoredOrder = {
   lines: StoredOrderLine[]; outbox: number;
 };
 
-export type OrderScope = { customer: string } | { placementIds: string[] } | { trackingNumbers: string[] };
+type OrderScope = { customer: string } | { placementIds: string[] } | { trackingNumbers: string[] };
 
 /** The `WHERE` clause of an `OrderScope`, after checking every value it puts in the SQL. Exported for unit tests. */
 export function orderScopeSql(schema: string, scope: OrderScope): string {
@@ -594,7 +594,7 @@ export function checkoutUi(page: Page) {
 export type CheckoutUi = ReturnType<typeof checkoutUi>;
 
 /** The money amount after `label` in `text` (`৳1,234.50` → `1234.50`), or `null`. */
-export function amountAfter(text: string, label: RegExp): string | null {
+function amountAfter(text: string, label: RegExp): string | null {
   const match = new RegExp(`${label.source}\\s*৳\\s?([0-9,]+\\.[0-9]{2})`).exec(text);
   return match ? match[1].replace(/,/g, '') : null;
 }
@@ -745,7 +745,7 @@ export async function csrfToken(http: APIRequestContext): Promise<string> {
  * with the four `address` fields of `recipient` and, when given, Ticket 32's top-level `email`, checked as a guest
  * `201`. Returns the answer; the caller keeps the context.
  */
-export async function placeGuestOrderInContext(http: APIRequestContext, token: string, lines: QuoteRequestLine[],
+async function placeGuestOrderInContext(http: APIRequestContext, token: string, lines: QuoteRequestLine[],
   recipient: Recipient, email?: string): Promise<PlacementAnswer> {
   const quote = await cartApi(http).quote(lines);
   const binding = await http.post(`${apiUrl}${checkoutRoutes.guestBinding}`, { headers: { 'X-XSRF-TOKEN': token } });

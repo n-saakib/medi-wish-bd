@@ -10,16 +10,17 @@ Targets stay fixed; a started Discount retains its start date. End now is immedi
 
 ## Coverage by acceptance and sub-ticket
 
-| Contract | Executable targets |
-| --- | --- |
-| AC1, T3/T4: kinds, targets, dates, current Admin/MFA permissions | `discountApi.spec.ts` E2E-16-01/02/05/06/07 plus input/auth/CORS variants; `discountUi.spec.ts` E2E-16-09/10/11/13 |
-| AC2, T2/T4/T6: one greatest saving, rounding, eligibility, ties, no coupons | E2E-16-03/04, calculator/eligibility variants, strict create/update bodies, database tie fixtures and retained catalog price guards |
-| AC3, T1/T5: deterministic dates, start/end, rounding and tie hierarchy | Browser helper unit boundaries; database historical fixtures and inclusive today; backend `DiscountCalendarTest`, `StaffDiscountIT` controlled-calendar transitions and tie cases |
-| AC4, T6: no Product writes, fresh recomputation, immutable price evidence | E2E-16-14 and database fingerprints/audit; backend `StaffDiscountIT`, `EffectivePriceTest` |
-| AC5, T5/T8: actual browser → backend → PostgreSQL | E2E-16-10/11/12/13 CRUD/reload/permission/failure journeys; one opt-in `discountDemo.spec.ts` test implements demo steps 1–7 |
-| AC6, T5/T6/T7: regression, recovery, resources, accessibility | Lost real committed responses, pending/duplicate submits, latest-only reads, pagination/payload, locale, keyboard/focus/labels/errors/44 px targets and narrow/wide layouts; backend migration/race/restart/query/log tests |
+Ticket 71 merged the discount browser specs into [`discounts.spec.ts`](tests/browser/discounts.spec.ts.md) and removed the optional demo. Every case carries `@t16`.
 
-`discountDatabase.spec.ts` verifies the migrated schema, constraints/FKs, audit exactly once, table fingerprints, historical/tie fixtures and bounded derived history. All writes are confined to the existing guarded run-owned test schema. `discountSupport.test.ts` verifies the new calendar/guard/body/HTTP assertion helpers. The ordinary API and persistence journeys use real responses. Controlled empty/loading/network/malformed response cases prove frontend states only; they are not persistence acceptance.
+| Case (`discounts.spec.ts`) | Covers | Projects |
+| --- | --- | --- |
+| E2E-16-09 | Access for visitors, Customers, Moderators and Admins | Chrome |
+| E2E-16-10, `@smoke` | Keyboard Category discount, counts, price, history and reload | both |
+| E2E-16-11 | Scheduled Product discount, one winner, edit and End now | both |
+| E2E-16-12 | Lost update and End responses replay; a pending Save or End sends once | Chrome |
+| E2E-16-10 | List and dialog at 375 px, a short viewport and 1280 px | both |
+
+Calculation, calendar, authorization, migration, concurrency and log rules are backend tests (`StaffDiscountIT`, `DiscountRulesTest`, `ConcurrentDiscountIT`). Form errors, list recovery and late responses are in `tests/DiscountManager.test.ts` and `tests/discounts.test.ts`. Helper guards are unit-tested in `tests/catalogHelpers.test.ts`.
 
 ## Final local verification
 
@@ -33,7 +34,7 @@ Targets stay fixed; a started Discount retains its start date. End now is immedi
 
 Actual logs, failed attempts, source applicability and cleanup live in this worktree's ignored `.scratch/ticket-16-implementation/`, including `cumulative-evidence.md`, `frontend-final-verify-8.log`, `browser-final-full-6.log`, `browser-final-demo-2.log`, `source-change-since-cumulative.json` and `final-resource-cleanup.json`. Only the opted-in demo readiness barrier changed after the cumulative pass; the other 80 source hashes remained unchanged and final frontend/demo checks cover that change. Commit/revision mapping is separate from this local proof.
 
-Both configured Playwright projects (`chrome`, `msedge`) run the unconditional scenarios. The only optional skip is the single demo, once per browser project without `MEDI_WISH_DEMO_DIR`. No expected-failure markers turn missing features green. A per-test guard refuses date-based fixtures near 17:55–18:05 UTC; rerun after the guard window rather than interpreting this as feature success.
+Both configured Playwright projects (`chrome`, `msedge`) run these specs; `@chrome-only` cases run on Chrome only. A per-test guard refuses date-based fixtures near 17:55–18:05 UTC; rerun after the guard window rather than interpreting this as feature success.
 
 ## Historical preparation and review
 
@@ -50,13 +51,12 @@ From the worktree's `frontend`, after `npm ci`:
 ```powershell
 npm run verify
 npm run test:browser -- --list --grep "@t16"
-npm run test:browser -- --grep "@t16-T3|@t16-T4"
-npm run test:browser -- --grep "@t16-T3|@t16-T4|@t16-T5|@t14"
+npm run test:browser -- --grep "@t14"
 npm run test:browser -- --grep "@t16"
 npm run test:browser -- --grep "@smoke"
 ```
 
-Browser execution needs the current built jar, PostgreSQL 18 **UTF8** `medi_wish_test` on the task-owned port 55436 and free ports 18080/3100. Earlier runs used owned 55433 before that port became another task's cluster. In the **same** PowerShell process set `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55436` and `PSQL=C:\Program Files\PostgreSQL\18\bin\psql.exe`. Check the cluster/encoding and occupied ports first. The existing `testApi.ts` starts its own API with random secrets and a disposable role/schema, positively verifies migration ownership, and cleans up only its objects. Never fall back to port 5432 or copy development `.env`. Do not stop a shared cluster or another task's processes.
+Browser execution needs the current built jar, PostgreSQL 18 **UTF8** `medi_wish_test` on the task-owned port 55436 and free ports 18115/3115. Earlier runs used owned 55433 before that port became another task's cluster. In the **same** PowerShell process set `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55436` and `PSQL=C:\Program Files\PostgreSQL\18\bin\psql.exe`. Check the cluster/encoding and occupied ports first. The existing `testApi.ts` starts its own API with random secrets and a disposable role/schema, positively verifies migration ownership, and cleans up only its objects. Never fall back to port 5432 or copy development `.env`. Do not stop a shared cluster or another task's processes.
 
 Backend production types and additive Product price/history projections are implemented and passed final native suites. Use ordinary `-DskipTests package` inside the guarded browser wrapper. Historical missing-feature/compiler-only runs are not current acceptance evidence.
 
@@ -69,6 +69,8 @@ Snapshot, migration, controlled-calendar, restart, concurrent-write, query and l
 Cart 23/24 must read current prices; Order 25 must copy the accepted price/discount snapshot and add the real accepted-order immutability regression; reduction 39 must retain that snapshot. Public storefront 17, offers 18, price filtering 19, cache invalidation 20 and import/export 21/22 remain their named later boundaries. No cart, Order or provider behavior is fabricated here. D9 Preview and “loses to” hints remain excluded.
 
 Actual counts, commands, results, source hashes and cleanup are recorded in this Ticket 16 worktree's ignored `.scratch/ticket-16-implementation/` evidence and continuation handoff. Discovery and helper passes are not proof that the Discount feature works.
+
+The review regressions in the next three paragraphs ran as browser cases at the time; Ticket 71 later moved them to component tests or merged them into the cases above.
 
 Review recovery regressions extend the existing real API manager journeys: selecting the same status/page preserves rows and counts, repeated selection while a real read is held does not duplicate it, and selecting a later-page tab returns to page zero. Stale edit Reload closes and reads current data without announcing a save, retains the other Admin's stored version/value, and leaves focus on the selected status tab. These added assertions passed in the final integrated run recorded below.
 

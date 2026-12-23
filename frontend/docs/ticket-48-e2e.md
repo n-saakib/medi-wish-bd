@@ -8,11 +8,9 @@ Monitor current fulfillment, review and refund work: the staff `/staff/dashboard
 
 | Case | Spec | Tags (all also `@t48`) | Proves |
 | --- | --- | --- | --- |
-| E2E-48-01 to 06 | [`dashboardPages.spec.ts`](tests/browser/dashboardPages.spec.ts.md) | `@t48-T5` | two-role journey, drill-downs, failure and reload, server time in two zones, real timer, Delivery load |
-| E2E-48-10 to 16 | [`dashboardRegression.spec.ts`](tests/browser/dashboardRegression.spec.ts.md) | `@t48-T6` | old Orders vs Reports, no profile access, schedule, failures, overlap, authority, privacy |
-| E2E-48-20 | [`dashboardSmoke.spec.ts`](tests/browser/dashboardSmoke.spec.ts.md) | `@t48-T7 @smoke` | smoke (Sanity) |
-| E2E-48-21, 22 | [`dashboardA11y.spec.ts`](tests/browser/dashboardA11y.spec.ts.md) | `@t48-T7 @a11y @compat` | keyboard, labels, announcements, focus, layouts, staff home spacing |
-| E2E-48-30 | [`dashboardDemo.spec.ts`](tests/browser/dashboardDemo.spec.ts.md) | `@t48-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
+| E2E-48-01 | [`dashboard.spec.ts`](tests/browser/dashboard.spec.ts.md) | `@smoke @regression @security` | Orders change, both dashboards follow on the next 30 s read, a tile opens the same Orders, a reload agrees |
+| E2E-48-21 | [`dashboard.spec.ts`](tests/browser/dashboard.spec.ts.md) | `@a11y` | every control by keyboard, failures and the denial announced, routine reads never move focus |
+| E2E-48-22 | [`dashboard.spec.ts`](tests/browser/dashboard.spec.ts.md) | `@compat` | fits at 375, 768 and 1280 px and at 200 % text, also with the largest figures |
 | N-48-01, 02 | [`reports.integration.test.ts`](tests/reports.integration.test.ts.md) | Vitest `integration` | the packaged answer through the client; the refusal is a row of [`refusals.integration.test.ts`](tests/refusals.integration.test.ts.md), the rest is `WorkQueueIT` |
 | U-F1 | [`workQueues.test.ts`](tests/workQueues.test.ts.md) | Vitest `unit` | client, projection, contract examples |
 | U-F2 | [`DashboardView.test.tsx`](tests/DashboardView.test.tsx.md) | Vitest `unit` | the view |
@@ -28,7 +26,7 @@ Monitor current fulfillment, review and refund work: the staff `/staff/dashboard
 - The schema is shared, so figures are deltas of an API baseline read before the case's fixtures. Ages move by SQL (`ageOrder`, `olderThanAll`); the fake clock drives only the polling timers.
 - Every read trigger is followed by `awaitDashboardSettled` (real time) before a `runFor` of 10 s or more; a remount under a paused clock needs `runFor(100)` and a settle.
 - Every Order a case makes is closed in `finally` by `closeOutAll` (cancel, reject, deliver and record, or return, by status).
-- No Tracking Number, id, name, mobile, address, username or password in a title, assertion message or demo line.
+- No Tracking Number, id, name, mobile, address, username or password in a title, assertion message or log line.
 
 ## Deviations and open points
 
@@ -40,8 +38,8 @@ Monitor current fulfillment, review and refund work: the staff `/staff/dashboard
 ## Running (focused, from `frontend`)
 
 ```powershell
-npx vitest run --project unit tests/dashboardSupport.test.ts
+npx vitest run --project unit tests/reportHelpers.test.ts
 npx vitest run --project unit tests/workQueues.test.ts tests/DashboardView.test.tsx tests/staffOrders.test.ts tests/StaffOrderList.test.tsx tests/StaffHome.test.ts
 npx playwright test --grep "@t48"
-npx playwright test --grep "E2E-48-20"
+npx playwright test --grep "E2E-48-01"
 ```

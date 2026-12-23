@@ -1,15 +1,13 @@
-import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import {
-  apiMessages, getProduct, listProducts, literal, medicineDraft, token, type ApiActor, type ApiErrorCode, type Product,
-  type ProductSummary,
+  getProduct, listProducts, literal, medicineDraft, token, type ApiActor, type Product, type ProductSummary,
 } from './catalogSupport';
 import { row, type ImportColumn, type ImportRow } from './catalogImportFixtures';
 import { apiUrl, checkedTarget, psql } from './testApi';
 
 /**
- * Ticket 21 (catalog import) end-to-end helpers: the import contract of plan §4.0.3, API calls with Playwright's
- * multipart and with a hand-built body, report and error assertions, database reads and the Import page's locators.
+ * Ticket 21 (catalog import) end-to-end helpers: the import contract of plan §4.0.3, the apply call with
+ * Playwright's multipart, report assertions, database reads and the Import page's locators.
  * Not a spec.
  */
 
@@ -19,19 +17,10 @@ export const importRoutes = {
 } as const;
 
 /** The exact, sorted keys of an import report (with Ticket 22.01's `derivedCellsIgnored`) and of one problem. */
-export const reportKeys = [
+const reportKeys = [
   'applied', 'created', 'derivedCellsIgnored', 'priceCellsIgnored', 'problemRows', 'problems', 'rows', 'unchanged', 'updated',
 ];
-export const problemKeys = ['code', 'column', 'product', 'row'];
-
-/** The four new error messages, exactly as plan §4.0.3 words them. */
-export const importMessages = {
-  IMPORT_FILE_INVALID: 'The file could not be read. Upload a .csv or .xlsx file made from the template.',
-  IMPORT_COLUMNS_INVALID: 'The file\'s columns do not match the template.',
-  IMPORT_TOO_MANY_ROWS: 'The file has too many rows. Import at most 1,000 rows at a time.',
-  IMPORT_ALREADY_APPLIED: 'This file was already imported.',
-} as const;
-export type ImportErrorCode = keyof typeof importMessages | ApiErrorCode;
+const problemKeys = ['code', 'column', 'product', 'row'];
 
 /** `1 row` or `{n} rows`. */
 function rowsText(n: number): string {
@@ -65,11 +54,11 @@ export const importCopy = {
 /** "Nothing changed" leaves out the session tables, which change whenever a token is renewed (E2E plan §1). */
 export const sessionTables = ['user_sessions', 'user_session_refresh_tokens'];
 
-export type ImportProblemCode =
+type ImportProblemCode =
   'REQUIRED' | 'INVALID' | 'FORMULA' | 'UNKNOWN_PRODUCT' | 'DUPLICATE_ID' | 'KIND_MISMATCH' | 'UNKNOWN_CATEGORY'
   | 'STALE' | 'PRICE_REQUIRED' | 'PRICE_ABOVE_MRP' | 'MRP_NEEDS_PRICE';
-export type ImportProblem = { row: number; column: ImportColumn | null; code: ImportProblemCode; product: string | null };
-export type ImportReport = {
+type ImportProblem = { row: number; column: ImportColumn | null; code: ImportProblemCode; product: string | null };
+type ImportReport = {
   applied: boolean; rows: number; created: number; updated: number; unchanged: number; priceCellsIgnored: number;
   derivedCellsIgnored: number; problemRows: number; problems: ImportProblem[];
 };
@@ -85,46 +74,12 @@ async function headersOf(actor: ApiActor | null): Promise<Record<string, string>
   return actor ? actor.authorization() : {};
 }
 
-/** `POST` preview with one `file` part; `actor` null sends no token. */
-export async function previewImport(api: APIRequestContext, actor: ApiActor | null, name: string, buffer: Buffer,
-                                    mimeType = mimeFor(name)): Promise<APIResponse> {
-  return api.post(`${apiUrl}${importRoutes.preview}`, {
-    headers: await headersOf(actor),
-    multipart: { file: { name, mimeType, buffer } },
-  });
-}
-
 /** `POST` apply with the `id` and `file` parts; `actor` null sends no token. */
 export async function applyImport(api: APIRequestContext, actor: ApiActor | null, id: string, name: string, buffer: Buffer,
                                   mimeType = mimeFor(name)): Promise<APIResponse> {
   return api.post(`${apiUrl}${importRoutes.apply}`, {
     headers: await headersOf(actor),
     multipart: { id, file: { name, mimeType, buffer } },
-  });
-}
-
-export type RawPart = { name: string; filename?: string; contentType?: string; body: Buffer | string };
-
-/**
- * A hand-built multipart `POST` for repeated, extra, missing or filename-less parts, which Playwright's `multipart`
- * object cannot express; `query` adds URL parameters.
- */
-export async function rawImport(api: APIRequestContext, actor: ApiActor | null, path: string, parts: readonly RawPart[],
-                                query: Record<string, string> = {}): Promise<APIResponse> {
-  const boundary = `t21-${randomUUID()}`;
-  const buffers: Buffer[] = [];
-  for (const part of parts) {
-    buffers.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${part.name}"`
-      + (part.filename !== undefined ? `; filename="${part.filename}"` : '') + '\r\n'
-      + (part.contentType ? `Content-Type: ${part.contentType}\r\n` : '') + '\r\n'));
-    buffers.push(Buffer.isBuffer(part.body) ? part.body : Buffer.from(part.body));
-    buffers.push(Buffer.from('\r\n'));
-  }
-  buffers.push(Buffer.from(`--${boundary}--\r\n`));
-  const search = new URLSearchParams(query).toString();
-  return api.post(`${apiUrl}${path}${search ? `?${search}` : ''}`, {
-    headers: { ...await headersOf(actor), 'Content-Type': `multipart/form-data; boundary=${boundary}` },
-    data: Buffer.concat(buffers),
   });
 }
 
@@ -143,21 +98,8 @@ export async function expectReport(response: APIResponse, expected: Partial<Impo
   return report;
 }
 
-/** Asserts the error envelope: status, exactly `code`, `message`, `requestId`, the exact message, no-store, correlation. */
-export async function expectImportError(response: APIResponse, status: number, code: ImportErrorCode): Promise<void> {
-  expect(response.status(), await response.text()).toBe(status);
-  const body = await response.json() as Record<string, unknown>;
-  expect(Object.keys(body).sort()).toEqual(['code', 'message', 'requestId']);
-  expect(body.code).toBe(code);
-  expect(body.message).toBe(code in importMessages
-    ? importMessages[code as keyof typeof importMessages] : apiMessages[code as ApiErrorCode]);
-  expect(typeof body.requestId).toBe('string');
-  expect(response.headers()['x-request-id']).toBe(body.requestId);
-  expect(response.headers()['cache-control']).toBe('no-store');
-}
-
 /** The file row that updates `product` to exactly its current values (a staff Product view); null becomes blank. */
-export function exportRow(product: Product): Record<ImportColumn, string> {
+function exportRow(product: Product): Record<ImportColumn, string> {
   return row({
     id: product.id,
     version: String(product.version),
@@ -207,7 +149,7 @@ export function twoNew(category: string, prefix = 'Import new'): { names: string
   return { names, rows: [newMedicineRow(category, { name: names[0] }), newEquipmentRow(category, { name: names[1] })] };
 }
 
-/** An update row from a fresh read of the Product with `changes` applied (`updateP1(name)` when given a name). */
+/** An update row from a fresh read of the Product with `changes` applied. */
 export async function freshRow(actor: ApiActor, productId: string, changes: ImportRow = {}): Promise<ImportRow> {
   return { ...exportRow(await getProduct(actor, productId)), ...changes };
 }
@@ -222,11 +164,6 @@ export async function onlyProduct(actor: ApiActor, name: string): Promise<Produc
   const found = await productsNamed(actor, name);
   expect(found, `exactly one Product named ${name}`).toHaveLength(1);
   return found[0];
-}
-
-/** The one Product named exactly `name`, read in full. */
-export async function onlyProductNamed(actor: ApiActor, name: string): Promise<Product> {
-  return getProduct(actor, (await onlyProduct(actor, name)).id);
 }
 
 function tableExists(schema: string, table: string): boolean {
@@ -283,13 +220,13 @@ export function importPage(page: Page) {
 }
 
 /** Chooses a file through the page's file button: clicks it while waiting for the file chooser, then sets the bytes. */
-export async function chooseFile(page: Page, name: string, buffer: Buffer, mimeType = mimeFor(name)): Promise<void> {
+async function chooseFile(page: Page, name: string, buffer: Buffer, mimeType = mimeFor(name)): Promise<void> {
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), importPage(page).choose.click()]);
   await chooser.setFiles({ name, mimeType, buffer });
 }
 
 /** Chooses a file from whatever state the page is in: a shown file is removed first. */
-export async function chooseFresh(page: Page, name: string, buffer: Buffer, mimeType?: string): Promise<void> {
+async function chooseFresh(page: Page, name: string, buffer: Buffer, mimeType?: string): Promise<void> {
   const ui = importPage(page);
   if (await ui.remove.isVisible()) await ui.remove.click();
   await chooseFile(page, name, buffer, mimeType);

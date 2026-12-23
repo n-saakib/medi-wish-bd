@@ -1,40 +1,31 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import type { APIRequestContext, APIResponse, Page } from '@playwright/test';
-import {
-  activeProduct, createCategory, createProduct, equipmentDraft, expect, getProduct, medicineDraft, priceProduct, sendJson,
-  token, type ApiActor, type Category, type Product, type ProductSummary,
-} from './catalogSupport';
-import { checkedTarget, psql, removeRole } from './testApi';
+import type { Page } from '@playwright/test';
+import type { ProductSummary } from './catalogSupport';
 
 /**
- * Tickets 22 and 22.01 (catalog export) end-to-end helpers: the 20-column exchange schema (15 stored, 5 derived), the
- * export request, a CSV and an XLSX reader written for these tests (no extra dependency), the expected row of a Product,
- * the export dialog's locators and SQL helpers that change an issued token's role or session. Not a spec.
+ * Tickets 22 and 22.01 (catalog export) end-to-end helpers: the 20-column exchange schema (15 stored, 5 derived), a CSV
+ * and an XLSX reader written for these tests (no extra dependency), the expected derived cells of a Product, and the
+ * export dialog's locators and download. Not a spec.
  */
 
 export type ExportFormat = 'csv' | 'xlsx';
 
 /** The 15 import template columns (Ticket 21 plan §4.0.1), in order: export and import share one schema. */
-export const STORED_HEADERS = [
+const STORED_HEADERS = [
   'id', 'version', 'kind', 'name', 'brandName', 'genericName', 'dosageForm', 'manufacturer', 'category', 'saleUnit',
   'description', 'requireValidation', 'active', 'sellingPrice', 'mrp',
 ];
 
 /** The five derived columns of Ticket 22.01 (implementation plan P1), appended after `mrp`; the import never reads them. */
-export const DERIVED_HEADERS = [
+const DERIVED_HEADERS = [
   'derived.effectivePrice', 'derived.discountTargetType', 'derived.discountKind', 'derived.discountValue',
   'derived.discountSaving',
 ];
 
 /** The 20 export columns: the stored ones, then the derived ones. */
 export const HEADERS = [...STORED_HEADERS, ...DERIVED_HEADERS];
-
-/** The eight text columns that get the CSV formula guard. */
-export const TEXT_HEADERS = [
-  'name', 'brandName', 'genericName', 'dosageForm', 'manufacturer', 'category', 'saleUnit', 'description',
-];
 
 const messages = JSON.parse(readFileSync(path.join(import.meta.dirname, '../../messages/en.json'), 'utf8')) as {
   errors: Record<string, string>;
@@ -60,33 +51,6 @@ export const exportCopy = {
 };
 
 export const exportFileName = /^medi-wish-catalog-\d{8}\.(csv|xlsx)$/;
-
-/** The export route with `format` first; pass `undefined` as the format for the missing-format case. */
-export function exportPath(format: string | undefined, query: Record<string, string> = {}): string {
-  return `/api/staff/products/export?${new URLSearchParams({ ...(format ? { format } : {}), ...query })}`;
-}
-
-/**
- * One export request by `actor`. Without `extra` it is `actor.get`; with `extra` the actor's current Bearer header and
- * `extra.headers` go out on `extra.api` (`ApiActor.http` is private). Never throws on a non-2xx status.
- */
-export async function exportFile(actor: ApiActor, format: string | undefined, query: Record<string, string> = {},
-                                 extra?: { api: APIRequestContext; headers: Record<string, string> }): Promise<APIResponse> {
-  const target = exportPath(format, query);
-  if (!extra) return actor.get(target);
-  return sendJson(extra.api, 'GET', target, undefined, { ...(await actor.authorization()), ...extra.headers });
-}
-
-/** The same export request with no credentials at all. */
-export function anonymousExport(api: APIRequestContext, format: string | undefined,
-                                query: Record<string, string> = {}): Promise<APIResponse> {
-  return sendJson(api, 'GET', exportPath(format, query));
-}
-
-/** Sends a Bearer header captured earlier with `await actor.authorization()`; `actor.get` would renew it. */
-export function sendWithBearer(api: APIRequestContext, bearer: Record<string, string>, target: string): Promise<APIResponse> {
-  return sendJson(api, 'GET', target, undefined, bearer);
-}
 
 /**
  * Parses an export CSV: asserts and strips the UTF-8 BOM, then reads RFC 4180 records (comma, `"` quoting, `""` inside
@@ -214,7 +178,7 @@ function columnIndex(reference: string): number {
   return [...letters].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 }
 
-export type ParsedXlsx = { sheetName: string; rows: string[][]; cellTypes: Set<string>; formulaCount: number };
+type ParsedXlsx = { sheetName: string; rows: string[][]; cellTypes: Set<string>; formulaCount: number };
 
 /**
  * Reads the first worksheet of an XLSX file: its name from `xl/workbook.xml`, shared strings (`t="s"`) from
@@ -284,9 +248,6 @@ export function parseXlsx(bytes: Buffer): ParsedXlsx {
   return { sheetName, rows, cellTypes, formulaCount };
 }
 
-/** First characters that make a CSV text cell look like a formula (implementation plan E5). */
-const guardedStart = new Set(['=', '+', '-', '@', '\t', '\r', '\n', '＝', '＋', '－', '＠', "'"]);
-
 /**
  * The five expected derived cells of a staff list or detail entry, in `DERIVED_HEADERS` order: the effective price and
  * the applied Discount's target type, kind, value and saving, `''` when absent. Never guarded: these are not text columns.
@@ -297,84 +258,18 @@ export function expectedDerived(item: ProductSummary): string[] {
     discount?.saving ?? ''];
 }
 
-/**
- * The 20 expected cells of `product` (a staff detail response): the 15 stored cells (`null` → `''`; for `csv` one `'`
- * before a text-column value that starts with a guarded character; for `xlsx` raw values), then `expectedDerived`.
- */
-export function expectedRow(product: Product, format: ExportFormat): string[] {
-  const cells: (string | number | boolean | null)[] = [
-    product.id, product.version, product.kind, product.name, product.brandName, product.genericName,
-    product.dosageForm, product.manufacturer, product.categoryName, product.saleUnit, product.description,
-    product.requireValidation, product.active, product.sellingPrice, product.mrp,
-  ];
-  const stored = cells.map((cell, index) => {
-    const text = cell === null ? '' : String(cell);
-    const guarded = format === 'csv' && TEXT_HEADERS.includes(STORED_HEADERS[index]) && guardedStart.has(text.charAt(0));
-    return guarded ? `'${text}` : text;
-  });
-  return [...stored, ...expectedDerived(product)];
-}
-
 /** The five derived cells of an exported row (columns 16–20). */
 export function derivedOf(row: string[]): string[] {
   return row.slice(STORED_HEADERS.length, HEADERS.length);
 }
 
-/** The cell of `row` under the header named `name`; throws when the header has no such column. */
-export function cellOf(header: string[], row: string[], name: string): string {
-  const index = header.indexOf(name);
-  if (index < 0) throw new Error(`The header has no ${name} column`);
-  return row[index];
-}
-
-export type ExportedRows = { header: string[]; rows: string[][]; byId: Map<string, string[]> };
+type ExportedRows = { header: string[]; rows: string[][]; byId: Map<string, string[]> };
 
 /** Parses export bytes with the format's reader; `byId` maps the `id` cell to its row. */
 export function fileRows(bytes: Buffer, format: ExportFormat): ExportedRows {
   const all = format === 'csv' ? parseCsv(bytes) : parseXlsx(bytes).rows;
   const [header = [], ...rows] = all;
   return { header, rows, byId: new Map(rows.map((row) => [row[0], row])) };
-}
-
-/** Parses an export response body with the format's reader; `byId` maps the `id` cell to its row. */
-export async function rowsOf(response: APIResponse, format: ExportFormat): Promise<ExportedRows> {
-  return fileRows(await response.body(), format);
-}
-
-/**
- * The fail-first positive control (test plan §3; 22.01 plan §3.2): an export by `actor` in `format` answers `200` and
- * its first row is the 20-column header. Returns the parsed file.
- */
-export async function expectExportWorks(actor: ApiActor, query: Record<string, string> = {}, format: ExportFormat = 'csv') {
-  const response = await exportFile(actor, format, query);
-  expect(response.status(), 'the export route answers 200 (fails until Ticket 22 exists)').toBe(200);
-  const parsed = await rowsOf(response, format);
-  expect(parsed.header).toEqual(HEADERS);
-  return parsed;
-}
-
-export type F3 = { category: Category; a: Product; b: Product; c: Product };
-
-/**
- * Standard fixture F3 in a fresh category, created by `admin` and reread: A a fully filled, priced (`11.50`, MRP
- * `12.00`) and active Medicine; B an Equipment with empty optional fields, never priced; C a Medicine priced `100.00`
- * without MRP, left inactive. Names sort A, B, C.
- */
-export async function createF3(admin: ApiActor): Promise<F3> {
-  const mark = token();
-  const category = await createCategory(admin, `Export F3 ${mark}`);
-  const created = await activeProduct(admin, medicineDraft(category.id, {
-    name: `Alpha export ${mark}`, description: 'Take after food.', saleUnit: 'Strip of 10 tablets',
-  }), '11.50', '12.00');
-  const unpriced = await createProduct(admin, equipmentDraft(category.id, { name: `Bravo export ${mark}`, manufacturer: null }));
-  const inactive = await priceProduct(admin,
-    await createProduct(admin, medicineDraft(category.id, { name: `Charlie export ${mark}` })), '100.00');
-  return {
-    category,
-    a: await getProduct(admin, created.id),
-    b: await getProduct(admin, unpriced.id),
-    c: await getProduct(admin, inactive.id),
-  };
 }
 
 /** The export dialog and its trigger, by role and accessible name. */
@@ -402,16 +297,4 @@ export async function downloadFrom(page: Page, action: () => Promise<unknown>): 
   const [download] = await Promise.all([page.waitForEvent('download'), action()]);
   const saved = await download.path();
   return { fileName: download.suggestedFilename(), bytes: readFileSync(saved) };
-}
-
-/** Makes the synthetic Admin `username` a Customer with SQL, so a token already issued belongs to a Customer. */
-export function demote(username: string): void {
-  removeRole(username, 'ADMIN');
-}
-
-/** Revokes every session of the synthetic User `username` with SQL, storing the reason code a sign-out stores. */
-export function revokeSessions(username: string): void {
-  const schema = checkedTarget('revokeSessions', username);
-  psql(`UPDATE ${schema}.user_sessions SET revoked_at = now(), revoked_reason = 'logout' WHERE user_id = (SELECT id FROM`
-    + ` ${schema}.users WHERE username = '${username}');`);
 }

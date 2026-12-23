@@ -5,7 +5,7 @@ import { moneyPattern, storedOrders, trackingNumberPattern, type StoredOrder } f
 import { capturedMessages, type CapturedFile } from './notificationStatus';
 import {
   detailDeliveryKeys, detailSummaryKeys, expectSame, forbiddenOrderKeys, orderSnapshot, revisedFigures,
-  type OrderSnapshot, type RevisedFigures,
+  type OrderSnapshot,
 } from './orderHistorySupport';
 import { lowerUuid } from './storefrontSupport';
 import type { Customer } from './support';
@@ -53,8 +53,8 @@ export type StaffOrderStatus = typeof staffOrderStatuses[number];
  * The `status` values the queue accepts: Ticket 34's two, Ticket 40's Ready tab (Ticket 40 plan 10.2, D19) and Ticket
  * 41's Failed delivery tab (Ticket 41 D18).
  */
-export const queueStatusFilters = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY'] as const;
-export type QueueStatusFilter = typeof queueStatusFilters[number];
+const queueStatusFilters = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY'] as const;
+type QueueStatusFilter = typeof queueStatusFilters[number];
 /**
  * The queue tabs (Ticket 37 V5, Ticket 40 10.2): a status filter, `REVIEW` (`?review=PENDING`, the Pending Approval
  * queue), Ticket 42's `CASH_TO_RECORD` (`?collection=DUE`: Delivered Orders with no active collection, oldest first),
@@ -64,20 +64,19 @@ export type QueueStatusFilter = typeof queueStatusFilters[number];
  * key). Split from
  * `staffOrderStatuses`, so a test can never ask for a `CANCELLED` tab.
  */
-export const queueFilters = [
-  'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'REFUNDS', 'REFUNDS_TO_SEND', 'MESSAGES', 'ALL',
-] as const;
-export type QueueFilter = typeof queueFilters[number];
+export type QueueFilter =
+  | 'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'FAILED_DELIVERY' | 'REVIEW' | 'CASH_TO_RECORD' | 'REFUNDS'
+  | 'REFUNDS_TO_SEND' | 'MESSAGES' | 'ALL';
 /** The derived Manual Order Review states (Ticket 37 D2, D13). */
-export const reviewStates = ['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED'] as const;
+const reviewStates = ['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED'] as const;
 export type ReviewState = typeof reviewStates[number];
 /** The recorded review decisions of a detail's `reviews` entries (Ticket 37 D4). */
-export const reviewDecisions = ['APPROVED', 'REJECTED'] as const;
+const reviewDecisions = ['APPROVED', 'REJECTED'] as const;
 export type ReviewDecision = typeof reviewDecisions[number];
 /** The longest rejection reason in UTF-16 code units (Ticket 37 D10). */
 export const reasonMaxLength = 500;
-export const orderTypes = ['GUEST', 'ACCOUNT'] as const;
-export type OrderType = typeof orderTypes[number];
+const orderTypes = ['GUEST', 'ACCOUNT'] as const;
+type OrderType = typeof orderTypes[number];
 
 /**
  * The English `staffOrders` strings of plan §7.2–7.3 and §13 as the specs read them, with Ticket 37's Review tab,
@@ -180,7 +179,7 @@ export const staffOrdersCopy = {
 /** The queue's Payment cell: the design shows `COD` and plan §7.2 names the method, so either text passes. */
 export const paymentCellText = /^\s*(Cash on Delivery|COD)\s*$/;
 
-export const queuePageKeys = ['items', 'page', 'size', 'totalItems'];
+const queuePageKeys = ['items', 'page', 'size', 'totalItems'];
 /** Ticket 43 (impl plan 4.2): `cancellationRequested` joins the queue item, right after `status`. */
 export const queueItemKeys = [
   'cancellationRequested', 'id', 'orderType', 'paymentMethod', 'placedAt', 'review', 'status', 'total', 'trackingNumber',
@@ -191,18 +190,17 @@ export const staffDetailKeys = [
   'placedAt', 'review', 'reviews', 'revision', 'revisions', 'status', 'summary', 'trackingNumber', 'version',
 ];
 /** Ticket 39 (plan 4.2, C6): `line`, `originalQuantity` and `originalLineTotal` join the staff line. */
-export const staffLineKeys = [
+const staffLineKeys = [
   'genericName', 'line', 'lineTotal', 'name', 'originalLineTotal', 'originalQuantity', 'quantity', 'requiresReview',
   'saleUnit', 'unitPrice',
 ];
 /** Ticket 39 (plan 4.2): one `revisions` entry and one of its `changes`. */
-export const revisionEntryKeys = ['actor', 'at', 'changes', 'note', 'revision'];
-export const revisionChangeKeys = ['from', 'line', 'to'];
-export { revisedFigures, type RevisedFigures };
+const revisionEntryKeys = ['actor', 'at', 'changes', 'note', 'revision'];
+const revisionChangeKeys = ['from', 'line', 'to'];
 /** Ticket 39 (D12): an Order holds at most 20 revisions, so `revision` is 1..21. */
-export const maxRevisions = 20;
-export const staffSummaryKeys = detailSummaryKeys;
-export const staffDeliveryKeys = detailDeliveryKeys;
+const maxRevisions = 20;
+const staffSummaryKeys = detailSummaryKeys;
+const staffDeliveryKeys = detailDeliveryKeys;
 /**
  * Ticket 35 (implementation plan A7): the keys that follow `collections` in the staff `payment`, in order. Every staff
  * `payment` carries them (E2E plan section 12, first bullet; section 13 step 1), so earlier tickets' staff-detail checks
@@ -210,26 +208,26 @@ export const staffDeliveryKeys = detailDeliveryKeys;
  */
 export const refundPaymentKeyOrder = ['refunded', 'openRefund', 'refundable', 'minApproval', 'ownOrder', 'refunds'];
 /** Tickets 42 and 35: the key order of `payment`, and of one `collections` entry (oldest first). */
-export const paymentKeyOrder = ['method', 'state', 'payable', 'collected', 'excess', 'collections', ...refundPaymentKeyOrder];
+const paymentKeyOrder = ['method', 'state', 'payable', 'collected', 'excess', 'collections', ...refundPaymentKeyOrder];
 /** The detail's `payment` keys; the order is checked by `expectPayment`, these are sorted. */
-export const paymentKeys = [...paymentKeyOrder].sort();
-export const collectionEntryKeyOrder = [
+const paymentKeys = [...paymentKeyOrder].sort();
+const collectionEntryKeyOrder = [
   'amount', 'collectedAt', 'recordedAt', 'actor', 'note', 'voidedAt', 'voidedBy', 'voidReason',
 ];
-export const collectionEntryKeys = [...collectionEntryKeyOrder].sort();
+const collectionEntryKeys = [...collectionEntryKeyOrder].sort();
 /**
  * Ticket 41 (§4.3, D11): `note` follows `actor`; a string on a `FAILED_DELIVERY` entry. Ticket 38 (§4.4): `byCustomer`
  * is true only on a self-service `CANCELLED` entry (then `actor` and `note` are null); a staff support `CANCELLED`
  * entry carries the reason in `note`; a Ticket 37 rejection's `CANCELLED` entry keeps a null note.
  */
-export const historyEntryKeys = ['actor', 'at', 'byCustomer', 'note', 'status'];
+const historyEntryKeys = ['actor', 'at', 'byCustomer', 'note', 'status'];
 /** One `reviews` entry of the detail (Ticket 37 §4.3, D13). */
-export const reviewEntryKeys = ['actor', 'at', 'contentsRevision', 'decision', 'reason'];
+const reviewEntryKeys = ['actor', 'at', 'contentsRevision', 'decision', 'reason'];
 /** Ticket 40 (§4.3, D19): the detail's `deliveryPerson` when assigned, and one `assignments` entry. */
-export const deliveryPersonKeys = ['eligible', 'username'];
-export const assignmentEntryKeys = ['actor', 'at', 'deliveryPerson'];
+const deliveryPersonKeys = ['eligible', 'username'];
+const assignmentEntryKeys = ['actor', 'at', 'deliveryPerson'];
 /** The statuses that hold an assignee (Ticket 40 `ck_orders_assignee`, widened by Ticket 41 D9). */
-export const assignedStatuses: readonly StaffOrderStatus[] = [
+const assignedStatuses: readonly StaffOrderStatus[] = [
   'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED', 'RETURNED',
 ];
 
@@ -243,31 +241,31 @@ export const forbiddenStaffOrderKeys = [...new Set([
   'userId', 'guestPasswordVerifier', 'guestPassword', 'guestBindingHash', 'bindingHash', 'verifier', 'hasVerifier',
 ])];
 
-export type QueueItem = {
+type QueueItem = {
   id: string; trackingNumber: string; placedAt: string; orderType: OrderType; status: StaffOrderStatus;
   /** Ticket 43: true only while a Cancellation Request is open (Out or Failed, no outcome yet). */
   cancellationRequested: boolean;
   review: ReviewState; paymentMethod: 'COD'; total: string;
 };
-export type QueuePage = { items: QueueItem[]; page: number; size: number; totalItems: number };
-export type StaffLine = {
+type QueuePage = { items: QueueItem[]; page: number; size: number; totalItems: number };
+type StaffLine = {
   line: number; name: string; genericName: string | null; saleUnit: string; quantity: number; originalQuantity: number;
   unitPrice: string; lineTotal: string; originalLineTotal: string; requiresReview: boolean;
 };
 /** Ticket 39 (plan 4.2): one revision, oldest first in `revisions`; `revision` is the number the Order reached. */
-export type RevisionChange = { line: number; from: number; to: number };
-export type RevisionEntry = { revision: number; at: string; actor: string | null; note: string; changes: RevisionChange[] };
-export type HistoryEntry = {
+type RevisionChange = { line: number; from: number; to: number };
+type RevisionEntry = { revision: number; at: string; actor: string | null; note: string; changes: RevisionChange[] };
+type HistoryEntry = {
   status: StaffOrderStatus; at: string; actor: string | null; note: string | null; byCustomer: boolean;
 };
-export type ReviewEntry = {
+type ReviewEntry = {
   decision: ReviewDecision; contentsRevision: number; at: string; actor: string | null; reason: string | null;
 };
 /** Ticket 40 (§4.3): an assignment entry; `deliveryPerson` and `actor` are usernames, null for a deleted user. */
-export type AssignmentEntry = { deliveryPerson: string | null; at: string; actor: string | null };
+type AssignmentEntry = { deliveryPerson: string | null; at: string; actor: string | null };
 /** Ticket 42 (C4, D12): `COLLECTED` exactly when one entry is active. */
 export type PaymentState = 'NOT_COLLECTED' | 'COLLECTED';
-export type CollectionEntry = {
+type CollectionEntry = {
   amount: string; collectedAt: string; recordedAt: string; actor: string | null; note: string | null;
   voidedAt: string | null; voidedBy: string | null; voidReason: string | null;
 };
@@ -278,16 +276,16 @@ export type StaffPayment = {
   refunds?: unknown[];
 };
 /** Ticket 43 (impl plan 4.2): the reasons a Cancellation Request records (OQ1). */
-export const cancellationReasons = ['CUSTOMER_REQUEST', 'STORE_CAUSED'] as const;
+const cancellationReasons = ['CUSTOMER_REQUEST', 'STORE_CAUSED'] as const;
 export type CancellationReason = (typeof cancellationReasons)[number];
 /** Ticket 43: the key order of `cancellationRequest` and of one of its `notes`. */
-export const cancellationRequestKeyOrder = ['reason', 'note', 'at', 'actor', 'outcome', 'notes'];
-export const coordinationNoteKeyOrder = ['note', 'at', 'actor'];
+const cancellationRequestKeyOrder = ['reason', 'note', 'at', 'actor', 'outcome', 'notes'];
+const coordinationNoteKeyOrder = ['note', 'at', 'actor'];
 /** Ticket 43: at most 20 coordination notes per request (D19). */
-export const maxCoordinationNotes = 20;
-export type CoordinationNote = { note: string; at: string; actor: string | null };
+const maxCoordinationNotes = 20;
+type CoordinationNote = { note: string; at: string; actor: string | null };
 /** Ticket 43: `outcome` is null while the request is open, then the real outcome. */
-export type CancellationRequestView = {
+type CancellationRequestView = {
   reason: CancellationReason; note: string; at: string; actor: string | null; outcome: 'DELIVERED' | 'RETURNED' | null;
   notes: CoordinationNote[];
 };
@@ -413,7 +411,7 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
  * The statuses in which a pending review is listed and decided: Ticket 37 D5's `PLACED` and `CONFIRMED`, widened by
  * Ticket 40 D6 to `READY_FOR_DELIVERY` (approve and reject stay allowed until pickup).
  */
-export const reviewableStatuses: readonly StaffOrderStatus[] = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY'];
+const reviewableStatuses: readonly StaffOrderStatus[] = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY'];
 
 /**
  * The status changes an Order may make (Ticket 41 D1 on top of Tickets 34, 37 and 40): a cancellation only before
@@ -475,7 +473,7 @@ const javaWhitespace = '\\t\\n\\u000B\\f\\r\\u001C-\\u001F \\u1680\\u2000-\\u200
 const javaStripPattern = new RegExp(`^[${javaWhitespace}]+|[${javaWhitespace}]+$`, 'g');
 
 /** `text` as Java `strip()` returns it: a leading or trailing U+00A0 or U+202F is kept. Pure. */
-export function javaStrip(text: string): string {
+function javaStrip(text: string): string {
   return text.replace(javaStripPattern, '');
 }
 
@@ -1036,7 +1034,6 @@ export function staffOrdersApi(session: ApiSession) {
       token?: string | null) => session.call(method, path, { data, headers, ...(token === undefined ? {} : { token }) }),
   };
 }
-export type StaffOrdersApi = ReturnType<typeof staffOrdersApi>;
 
 /** Where `findInQueue` found an Order: the item, its 0-based page and that page's body. */
 export type QueueHit = { item: QueueItem; pageIndex: number; page: QueuePage };
@@ -1090,7 +1087,7 @@ export function newCaptures(directory: string, baseline: Set<string>): CapturedF
 // ───────────────────────────────────────────── Database ─────────────────────────────────────────────
 
 /** One `order_status_changes` row as `statusEvents` reads it; `actor` is the actor's username (null when deleted). */
-export type StatusEvent = {
+type StatusEvent = {
   fromStatus: string; toStatus: string; actor: string | null; occurredAt: string; orderVersion: number;
   hasRequestId: boolean;
 };
@@ -1309,7 +1306,6 @@ export function queueUi(page: Page) {
   };
   return ui;
 }
-export type QueueUi = ReturnType<typeof queueUi>;
 
 /** `/staff/orders/{orderId}` locators (plan §7.3; design `staff-order-detail.html`). */
 export function staffDetailUi(page: Page) {
@@ -1361,7 +1357,6 @@ export function staffDetailUi(page: Page) {
     notFound: main.getByText(/^This order can['’]t be found\.$/),
   };
 }
-export type StaffDetailUi = ReturnType<typeof staffDetailUi>;
 
 /**
  * Opens `orderId`'s staff detail page and returns its checked answer (`expected` as `expectStaffOrderDetail`'s, for

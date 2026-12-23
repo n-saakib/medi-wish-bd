@@ -1,10 +1,8 @@
 import { crc32, deflateRawSync } from 'node:zlib';
-import { pngFixture } from './imageFixtures';
 
 /**
- * Ticket 21 (catalog import) synthetic file builders: CSV and XLSX bytes made from rows, and the hazardous workbooks
- * the import must refuse. Pure and dependency-free (no Playwright import), so `tests/catalogImportFixtures.test.ts`
- * checks them with Vitest.
+ * Ticket 21 (catalog import) synthetic file builders: CSV and XLSX bytes made from rows. Pure and dependency-free (no
+ * Playwright import), so `tests/catalogHelpers.test.ts` checks them with Vitest.
  */
 
 /** The 15 template columns of plan §4.0.1, in template order. */
@@ -24,11 +22,6 @@ export function row(values: ImportRow): Record<ImportColumn, string> & ImportRow
   return filled;
 }
 
-/** `n` rows from `makeRow(index)`, index from 0. */
-export function manyRows(n: number, makeRow: (index: number) => ImportRow): ImportRow[] {
-  return Array.from({ length: n }, (_, index) => makeRow(index));
-}
-
 /**
  * The cell for header `name` in `values`: the exact key first, then the template column it names without case or
  * surrounding space, so a shuffled or mixed-case header still finds the row's values.
@@ -39,7 +32,7 @@ function cell(values: ImportRow, name: string): string {
   return (column && values[column]) ?? '';
 }
 
-export type CsvOptions = { header?: readonly string[]; bom?: boolean; lineEnd?: string };
+type CsvOptions = { header?: readonly string[]; bom?: boolean; lineEnd?: string };
 
 function csvField(value: string): string {
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
@@ -51,31 +44,6 @@ export function csv(rows: readonly ImportRow[], options: CsvOptions = {}): Buffe
   const lines = [header.map(csvField).join(','), ...rows.map((values) => header.map((name) => csvField(cell(values, name)))
     .join(','))];
   return Buffer.from(`${bom ? '﻿' : ''}${lines.map((line) => line + lineEnd).join('')}`, 'utf8');
-}
-
-/** A valid create row used to fill the hazard workbooks when the caller gives no rows. */
-const sampleRow: ImportRow = {
-  kind: 'EQUIPMENT', name: 'Synthetic import item', category: 'Synthetic category', saleUnit: '1 piece',
-  requireValidation: 'false',
-};
-
-/**
- * A CSV of at least `bytes` bytes: the header and valid synthetic create rows whose descriptions pad the size. Used for
- * the body-size limit, so its row count is whatever the size needs.
- */
-export function bigCsv(bytes: number): Buffer {
-  const rows: ImportRow[] = [];
-  const description = 'Synthetic padding text. '.repeat(160);
-  const headerSize = csv([]).length;
-  let size = headerSize;
-  while (size < bytes) {
-    const next = { ...sampleRow, name: `Synthetic padded item ${rows.length + 1}`, description };
-    rows.push(next);
-    size += csv([next]).length - headerSize;
-  }
-  const file = csv(rows);
-  if (file.length < bytes) throw new Error('bigCsv did not reach the requested size');
-  return file;
 }
 
 // ---- XLSX ----
@@ -134,7 +102,6 @@ const mainNamespace = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main
 const relationshipTypes = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const workbookType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml';
-const macroWorkbookType = 'application/vnd.ms-excel.sheet.macroEnabled.main+xml';
 
 /** Escapes XML text; a carriage return becomes `&#13;`, since XML readers would otherwise turn CRLF into LF. */
 function xmlText(value: string): string {
@@ -143,7 +110,7 @@ function xmlText(value: string): string {
 }
 
 /** The spreadsheet column letters for a 0-based index: 0 → A, 25 → Z, 26 → AA. */
-export function columnLetter(index: number): string {
+function columnLetter(index: number): string {
   let letters = '';
   for (let rest = index + 1; rest > 0; rest = Math.floor((rest - 1) / 26)) {
     letters = String.fromCharCode(65 + ((rest - 1) % 26)) + letters;
@@ -151,7 +118,7 @@ export function columnLetter(index: number): string {
   return letters;
 }
 
-export type XlsxFormula = { row: number; column: string; expression: string; cached: string };
+type XlsxFormula = { row: number; column: string; expression: string; cached: string };
 export type XlsxOptions = {
   /** Replaces the header row (shuffled, missing, duplicate or extra names); cells map by the header used. */
   header?: readonly string[];
@@ -206,18 +173,16 @@ function sheetXml(header: readonly string[], sheet: SheetSpec, numericCells: rea
   return `${declaration}<worksheet xmlns="${mainNamespace}">${cols}<sheetData>${data}</sheetData></worksheet>`;
 }
 
-type PartOptions = XlsxOptions & { macro?: boolean };
-
-/** The workbook's zip entries, in a fixed order, before any hazard is added. */
-function workbookEntries(rows: readonly ImportRow[], options: PartOptions = {}): ZipEntry[] {
-  const { header = importHeader, sharedStrings = false, secondSheet, numericCells = [], macro = false } = options;
+/** The workbook's zip entries, in a fixed order. */
+function workbookEntries(rows: readonly ImportRow[], options: XlsxOptions = {}): ZipEntry[] {
+  const { header = importHeader, sharedStrings = false, secondSheet, numericCells = [] } = options;
   const strings = sharedStrings ? [] as string[] : undefined;
   const sheets = [sheetXml(header, { rows, formula: options.formula, hiddenColumns: options.hiddenColumns }, numericCells,
     strings)];
   if (secondSheet) sheets.push(sheetXml(header, { rows: secondSheet }, numericCells, strings));
 
   const overrides = [
-    `<Override PartName="/xl/workbook.xml" ContentType="${macro ? macroWorkbookType : workbookType}"/>`,
+    `<Override PartName="/xl/workbook.xml" ContentType="${workbookType}"/>`,
     ...sheets.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml"`
       + ' ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'),
     ...(strings ? ['<Override PartName="/xl/sharedStrings.xml"'
@@ -226,7 +191,6 @@ function workbookEntries(rows: readonly ImportRow[], options: PartOptions = {}):
   const contentTypes = `${declaration}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`
     + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     + '<Default Extension="xml" ContentType="application/xml"/>'
-    + (macro ? '<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/>' : '')
     + `${overrides.join('')}</Types>`;
   const rootRels = `${declaration}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
     + `<Relationship Id="rId1" Type="${relationshipTypes}/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
@@ -238,8 +202,6 @@ function workbookEntries(rows: readonly ImportRow[], options: PartOptions = {}):
       + ` Target="worksheets/sheet${index + 1}.xml"/>`),
     ...(strings ? [`<Relationship Id="rId${sheets.length + 1}" Type="${relationshipTypes}/sharedStrings"`
       + ' Target="sharedStrings.xml"/>'] : []),
-    ...(macro ? ['<Relationship Id="rIdVba" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject"'
-      + ' Target="vbaProject.bin"/>'] : []),
   ];
   const workbookRels = `${declaration}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
     + `${relations.join('')}</Relationships>`;
@@ -262,59 +224,4 @@ function workbookEntries(rows: readonly ImportRow[], options: PartOptions = {}):
 /** A minimal XLSX workbook whose first sheet holds the header and `rows`; inline strings unless `sharedStrings`. */
 export function xlsx(rows: readonly ImportRow[], options: XlsxOptions = {}): Buffer {
   return zip(workbookEntries(rows, options));
-}
-
-// ---- Hazards: each must be refused as IMPORT_FILE_INVALID ----
-
-/** A macro-enabled workbook: the macroEnabled main content type and an `xl/vbaProject.bin` entry. */
-export function macroWorkbook(rows: readonly ImportRow[] = [sampleRow]): Buffer {
-  return zip([...workbookEntries(rows, { macro: true }),
-    { name: 'xl/vbaProject.bin', data: Buffer.from('Synthetic VBA project placeholder') }]);
-}
-
-/** A zip bomb: the normal workbook parts plus one entry that inflates to 40 MiB of zeros. */
-export function zipBomb(rows: readonly ImportRow[] = [sampleRow]): Buffer {
-  return zip([...workbookEntries(rows), { name: 'xl/media/zeros.bin', data: Buffer.alloc(40 * 1024 * 1024) }]);
-}
-
-/** A workbook with exactly `n` zip entries (the 5 normal parts plus small filler entries). */
-export function manyEntries(n: number, rows: readonly ImportRow[] = [sampleRow]): Buffer {
-  const entries = workbookEntries(rows);
-  if (n < entries.length) throw new Error(`manyEntries needs at least ${entries.length} entries`);
-  for (let index = entries.length; index < n; index += 1) {
-    entries.push({ name: `xl/media/filler${index}.txt`, data: Buffer.from(`filler ${index}`) });
-  }
-  return zip(entries);
-}
-
-/** A workbook whose `xl/worksheets/sheet1.xml` entry appears twice. */
-export function duplicateEntry(rows: readonly ImportRow[] = [sampleRow]): Buffer {
-  const entries = workbookEntries(rows);
-  const sheet = entries.find(({ name }) => name === 'xl/worksheets/sheet1.xml');
-  if (!sheet) throw new Error('No first sheet');
-  return zip([...entries, sheet]);
-}
-
-/** A workbook whose `sheet1.xml` declares a DOCTYPE with an entity, used in the first data row's `name` cell. */
-export function doctypeWorkbook(rows: readonly ImportRow[] = [sampleRow]): Buffer {
-  const placeholder = 'doctype-entity-placeholder';
-  const entries = workbookEntries([{ ...rows[0], name: placeholder }, ...rows.slice(1)]);
-  const sheet = entries.find(({ name }) => name === 'xl/worksheets/sheet1.xml');
-  if (!sheet) throw new Error('No first sheet');
-  sheet.data = Buffer.from(sheet.data.toString('utf8')
-    .replace(declaration, `${declaration}<!DOCTYPE worksheet [<!ENTITY marker "Synthetic entity text">]>\n`)
-    .replace(placeholder, '&marker;'));
-  return zip(entries);
-}
-
-/** A legacy Excel 97–2003 (OLE2) signature, `D0 CF 11 E0 A1 B1 1A E1`, padded with zeros to 512 bytes. */
-export function legacyXls(): Buffer {
-  const bytes = Buffer.alloc(512);
-  Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).copy(bytes);
-  return bytes;
-}
-
-/** A valid tiny PNG: real image bytes that are not a spreadsheet. */
-export function notSpreadsheet(): Buffer {
-  return pngFixture(2, 2, 21);
 }

@@ -1,23 +1,21 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { APIResponse, Request } from '@playwright/test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  deliveryCountSql, deliveryRowFingerprint, markDeliverySent, occurrenceFor, seedAllDeliveryOutcomes,
-  seedAllPlan, seedAllSql, seedDeliveryOutcome, seedPlan, seedSql, withCaptureUnavailable,
+  awaitAllDeliveriesSent, deliveryCountSql, occurrenceFor, seedDeliveryOutcome, seedPlan, seedSql,
 } from './browser/notificationFailureSeeds';
 import {
-  expectFollowUpRequest, expectMessageResponse, expectMessageStatus, forbiddenMessageText, isAffectedListRequest,
-  isFollowUpRequest, isMessageStatusRequest, looseText, microsecondInstant, rowStart, type MessageItem,
-  type MessageTriple,
+  expectFollowUpRequest, expectMessageResponse, expectMessageStatus, forbiddenMessageText, isFollowUpRequest,
+  isMessageStatusRequest, looseText, rowStart, type MessageItem, type MessageTriple,
 } from './browser/notificationFailuresSupport';
 import {
   awaitDeliveryState, captureDirectoryFiles, capturedMessages, notificationRowCounts, notificationStatus,
   notificationStatusBody, notificationStatusRoute, parseCapturedMessage,
 } from './browser/notificationStatus';
-import { apiUrl, testNotificationCaptureVariable, testSchemaVariable } from './browser/testApi';
+import { apiUrl, testSchemaVariable } from './browser/testApi';
 
 // Unit tests of the notification browser helpers (delivery seeds, customer messages, delivery status and capture): a
 // seed that touched a row that was not SENT, a projection that let a recipient or an outcome through or a reader that
@@ -38,8 +36,6 @@ afterEach(() => {
 });
 
 describe('notificationFailureSeeds', () => {
-  const inputs = () => psql.mock.calls.map(([, , options]) => (options as { input: string }).input);
-
   beforeEach(() => {
     vi.stubEnv('TEST_DB_HOST', '127.0.0.1');
     vi.stubEnv('TEST_DB_PORT', '55433');
@@ -106,105 +102,20 @@ describe('notificationFailureSeeds', () => {
     });
   });
 
-  describe('markDeliverySent', () => {
-    it('fails unless one row changed, and refuses a bad key before any SQL', () => {
-      // Exactly one UNKNOWN row becomes SENT with no outcome.
-      psql.mockReturnValueOnce('1\n').mockReturnValue('7b0f6a52-0000-4000-8000-000000000001\n');
-      markDeliverySent(tracking, 'ORDER_PLACED', 'SMS');
-      expect(inputs()[1]).toContain(`SET state = 'SENT', outcome = NULL, next_attempt_at = NULL, claimed_until = NULL,`);
-      expect(inputs()[1]).toContain(`AND d.state = 'UNKNOWN' RETURNING`);
-      psql.mockReset();
-
-      psql.mockReturnValueOnce('1\n').mockReturnValue('');
-      expect(() => markDeliverySent(tracking, 'ORDER_PLACED', 'SMS')).toThrow('0 rows instead of one');
-      psql.mockClear();
-      expect(() => markDeliverySent('nope', 'ORDER_PLACED', 'SMS')).toThrow('accepts only a Tracking Number');
-      expect(psql).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('deliveryRowFingerprint', () => {
-    it('reads every delivery of the Order, SMS before EMAIL, without the follow-up columns by default', () => {
-      psql.mockReturnValue('[{"eventType":"ORDER_PLACED","channel":"SMS"}]\n');
-      expect(deliveryRowFingerprint(tracking)).toEqual([{ eventType: 'ORDER_PLACED', channel: 'SMS' }]);
-      const sql = inputs()[0];
-      expect(sql).toContain(`o.tracking_number = '${tracking}'`);
-      for (const column of ['dedupe_key', 'state', 'attempts', 'outcome', 'next_attempt_at', 'claimed_until', 'updated_at']) {
-        expect(sql, column).toContain(`d.${column}`);
-      }
-      expect(sql).toContain('ORDER BY e.created_at, e.event_type, d.channel DESC');
-      expect(sql).not.toContain('followed_up');
-
-      // The follow-up columns only on request.
-      psql.mockClear();
-      psql.mockReturnValue('[]');
-      deliveryRowFingerprint(tracking, { withFollowUp: true });
-      expect(inputs()[0]).toContain(`to_char(d.followed_up_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`);
-      expect(inputs()[0]).toContain('d.followed_up_by::text');
-      psql.mockClear();
-      expect(() => deliveryRowFingerprint(`${tracking}'`)).toThrow('accepts only a Tracking Number');
-      expect(psql).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('withCaptureUnavailable', () => {
-    let root: string;
-    let directory: string;
-
-    beforeEach(() => {
-      root = mkdtempSync(path.join(tmpdir(), 'mw-capture-'));
-      directory = path.join(root, 'capture');
-      mkdirSync(directory);
-      writeFileSync(path.join(directory, 'kept.json'), '{}');
-      vi.stubEnv(testNotificationCaptureVariable, directory);
-    });
-
-    afterEach(() => {
-      rmSync(root, { recursive: true, force: true });
-    });
-
-    it('restores the directory when the work throws, and rethrows', async () => {
-      // The directory is hidden while the work runs.
-      const seen = await withCaptureUnavailable(async () => existsSync(directory));
-      expect(seen, 'the directory is missing during the work').toBe(false);
-      expect(existsSync(path.join(directory, 'kept.json')), 'restored with its files').toBe(true);
-      expect(existsSync(`${directory}.aside`)).toBe(false);
-
-      await expect(withCaptureUnavailable(async () => { throw new Error('boom'); })).rejects.toThrow('boom');
-      expect(existsSync(path.join(directory, 'kept.json'))).toBe(true);
-    });
-
-    it('refuses an unset directory and a leftover aside directory without touching anything', async () => {
-      mkdirSync(`${directory}.aside`);
-      await expect(withCaptureUnavailable(async () => 1)).rejects.toThrow('already set aside');
-      expect(existsSync(directory)).toBe(true);
-      vi.stubEnv(testNotificationCaptureVariable, '');
-      await expect(withCaptureUnavailable(async () => 1)).rejects.toThrow('needs the capture directory');
-    });
-  });
-
-  describe('seedAllDeliveryOutcomes', () => {
-    it('fails at once on more deliveries than expected, and when the update changes another count', async () => {
+  describe('awaitAllDeliveriesSent', () => {
+    it('fails at once on more deliveries than expected, and reads only that Order', async () => {
       psql.mockReturnValueOnce('398/398\n');
-      await expect(seedAllDeliveryOutcomes(tracking, 'REJECTED', 397)).rejects.toThrow('398 deliveries instead of 397');
-      psql.mockReset();
-      psql.mockReturnValueOnce('397/397\n').mockReturnValueOnce('396\n');
-      await expect(seedAllDeliveryOutcomes(tracking, 'REJECTED', 397)).rejects.toThrow('changed 396 rows instead of 397');
+      await expect(awaitAllDeliveriesSent(tracking, 397)).rejects.toThrow('398 deliveries instead of 397');
 
       // A Tracking Number that could change the SQL reaches no query.
       psql.mockReset();
-      await expect(seedAllDeliveryOutcomes('nope', 'REJECTED', 397)).rejects.toThrow('accepts only a Tracking Number');
+      await expect(awaitAllDeliveriesSent('nope', 397)).rejects.toThrow('accepts only a Tracking Number');
       expect(psql).not.toHaveBeenCalled();
 
-      // The count query covers that Order only, and one statement changes only its SENT rows.
+      // The count query covers that Order only.
       expect(deliveryCountSql(schema, tracking)).toBe(`SELECT count(*) || '/' || count(*) FILTER (WHERE d.state = 'SENT')`
         + ` FROM ${schema}.notification_deliveries d JOIN ${schema}.outbox_events e ON e.id = d.outbox_event_id`
         + ` JOIN ${schema}.orders o ON o.id = e.order_id WHERE o.tracking_number = '${tracking}';`);
-      const sql = seedAllSql(schema, tracking, seedAllPlan('REJECTED', 397));
-      expect(sql).toMatch(/^WITH changed AS \(UPDATE /);
-      expect(sql).toContain(`SET state = 'FAILED', outcome = 'REJECTED', next_attempt_at = NULL, claimed_until = NULL`);
-      expect(sql).toContain(`o.tracking_number = '${tracking}' AND d.state = 'SENT' RETURNING 1) SELECT count(*) FROM changed;`);
-      expect(sql).not.toContain('event_type');
     });
   });
 });
@@ -370,15 +281,6 @@ describe('notificationFailuresSupport', () => {
     });
   });
 
-  describe('microsecondInstant', () => {
-    it('pads the fraction to six digits so database and API text compare exactly', () => {
-      expect(microsecondInstant('2026-12-10T05:00:00Z')).toBe('2026-12-10T05:00:00.000000Z');
-      expect(microsecondInstant('2026-12-10T05:00:00.1Z')).toBe('2026-12-10T05:00:00.100000Z');
-      expect(microsecondInstant('2026-12-10T05:00:00.123456Z')).toBe('2026-12-10T05:00:00.123456Z');
-      expect(microsecondInstant('2026-12-10T05:00:00.12Z')).toBe(microsecondInstant('2026-12-10T05:00:00.120000Z'));
-    });
-  });
-
   describe('copy', () => {
     it('finds a row by its leading event and channel, case-sensitively, so "Delivered" never matches "Not delivered"', () => {
       const delivered = rowStart('Delivered', 'SMS');
@@ -403,7 +305,7 @@ describe('notificationFailuresSupport', () => {
     const url = (value: string) => new URL(value);
     const base = `${apiUrl}/api/staff/orders`;
 
-    it('takes only the customer-messages read, the follow-up post and the failed-list read', () => {
+    it('takes only the customer-messages read and the follow-up post', () => {
       expect(isMessageStatusRequest(url(`${base}/${idA}/customer-messages`), 'GET')).toBe(true);
       expect(isMessageStatusRequest(url(`${base}/${idA}/customer-messages`), 'POST')).toBe(false);
       expect(isMessageStatusRequest(url(`${base}/${idA}`), 'GET')).toBe(false);
@@ -412,9 +314,6 @@ describe('notificationFailuresSupport', () => {
       expect(isFollowUpRequest(url(`${base}/${idA}/customer-messages/follow-up`), 'POST')).toBe(true);
       expect(isFollowUpRequest(url(`${base}/${idA}/customer-messages/follow-up`), 'GET')).toBe(false);
       expect(isFollowUpRequest(url(`${base}/${idA}/confirm`), 'POST')).toBe(false);
-      expect(isAffectedListRequest(url(`${base}?messages=FAILED&page=0`), 'GET')).toBe(true);
-      expect(isAffectedListRequest(url(`${base}?status=PLACED&page=0`), 'GET')).toBe(false);
-      expect(isAffectedListRequest(url(`${base}/${idA}?messages=FAILED`), 'GET')).toBe(false);
     });
   });
 

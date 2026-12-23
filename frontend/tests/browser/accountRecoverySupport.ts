@@ -3,6 +3,7 @@ import { expect, type APIRequestContext, type APIResponse, type Locator, type Pa
 import { formatDateTime } from '../../src/lib/dateTime';
 import { AddressApi, expectAddressBook, syntheticAddress, type AddressCreate } from './addressSupport';
 import type { ApiSession } from './apiSession';
+import { bodyReads } from './bodyReads';
 import { expectError, ProfileApi, storedProfile, syntheticFullName } from './profileSupport';
 import { copyPattern } from './storefrontSupport';
 import type { Customer } from './support';
@@ -16,9 +17,8 @@ export { formatDateTime };
  * No helper prints a recovery code, password or contact; assertion messages name the step, not the value.
  */
 
-export type RecoveryMethod = 'VIDEO_CALL' | 'IN_PERSON';
-export type RecoveryOutcome = 'VERIFIED' | 'NOT_VERIFIED';
-export type Eligibility = 'ELIGIBLE' | 'SELF' | 'NOT_CUSTOMER';
+type RecoveryMethod = 'VIDEO_CALL' | 'IN_PERSON';
+type RecoveryOutcome = 'VERIFIED' | 'NOT_VERIFIED';
 
 /**
  * Plan §0 UI labels (`messages/en.json`, typographic apostrophes). Match text that holds an apostrophe with
@@ -130,7 +130,7 @@ export function newPassword(): string {
 }
 
 /** A recovery target as the e2e plan's Data section describes it. */
-export type RecoveryTarget = { user: Customer; id: string; address: AddressCreate };
+type RecoveryTarget = { user: Customer; id: string; address: AddressCreate };
 
 /** A registered Customer with a full name, a date of birth and one saved (default) address, and their User id. */
 export async function recoveryTarget(request: APIRequestContext): Promise<RecoveryTarget> {
@@ -151,9 +151,6 @@ export async function expectRecoveryError(response: APIResponse, status: number,
   return expectError(response, status, code, message);
 }
 
-/** Exact, sorted key sets of the check result, the overview and one history row (plan §4.3, §4.4). */
-export const checkResultKeys = ['checkId', 'codeExpiresAt', 'method', 'outcome', 'recordedAt', 'recoveryCode',
-  'replayed', 'username'];
 export const overviewKeys = ['checks', 'eligibility', 'pendingCodeExpiresAt'];
 export const historyKeys = ['actorUsername', 'checkId', 'completedAt', 'method', 'outcome', 'recordedAt'];
 
@@ -166,19 +163,6 @@ export type CheckResult = {
   recoveryCode: string | null;
   codeExpiresAt: string | null;
   replayed: boolean;
-};
-export type RecoveryHistoryRow = {
-  checkId: string;
-  recordedAt: string;
-  actorUsername: string | null;
-  method: RecoveryMethod;
-  outcome: RecoveryOutcome;
-  completedAt: string | null;
-};
-export type RecoveryOverview = {
-  eligibility: Eligibility;
-  pendingCodeExpiresAt: string | null;
-  checks: RecoveryHistoryRow[];
 };
 
 /** The Admin read and check route of one User, and the public completion route (plan §0). */
@@ -206,11 +190,6 @@ export function recordCheck(admin: ApiSession, userId: string, check: {
   return admin.call('POST', recoveryPath(userId), { data: { commandId, method, outcome, password } });
 }
 
-/** `GET /api/admin/users/{userId}/account-recovery`. */
-export function recoveryOverview(admin: ApiSession, userId: string): Promise<APIResponse> {
-  return admin.call('GET', recoveryPath(userId));
-}
-
 /** `POST /api/auth/account-recovery/complete`, anonymous and without a CSRF token. */
 export function completeRecovery(request: APIRequestContext, completion: {
   username: string; recoveryCode: string; newPassword: string;
@@ -226,7 +205,7 @@ export function completeRecovery(request: APIRequestContext, completion: {
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** One `account_recovery_checks` row; `actor` and `target` are usernames, null once that User is deleted. */
-export type RecoveryCheckRow = {
+type RecoveryCheckRow = {
   checkId: string;
   outcome: RecoveryOutcome;
   method: RecoveryMethod;
@@ -256,14 +235,6 @@ export function recoveryCheckRows(username: string): RecoveryCheckRow[] {
   return parsedRows(psql(checkRowsSql(schema, `t.username = '${username}'`)));
 }
 
-/** The check rows with these ids, oldest first; finds the rows of a deleted User (target null). */
-export function recoveryCheckRowsById(checkIds: string[]): RecoveryCheckRow[] {
-  const schema = checkedTarget('recoveryCheckRowsById');
-  if (!checkIds.every((id) => uuidPattern.test(id))) throw new Error('recoveryCheckRowsById accepts only UUID ids');
-  if (checkIds.length === 0) return [];
-  return parsedRows(psql(checkRowsSql(schema, `c.id IN (${checkIds.map((id) => `'${id}'::uuid`).join(', ')})`)));
-}
-
 const liveRow = (schema: string, username: string) => `FROM ${schema}.account_recovery_checks c`
   + ` JOIN ${schema}.users t ON t.id = c.target_user_id WHERE t.username = '${username}' AND c.code_hash IS NOT NULL`;
 
@@ -279,20 +250,8 @@ export function liveCode(username: string): { expiresInMs: number; wrongCodes: n
   return row ? JSON.parse(row) as { expiresInMs: number; wrongCodes: number } : null;
 }
 
-/**
- * Expires the live code of `username`: `occurred_at` moves to 31 minutes ago and `code_expires_at` to 1 minute ago,
- * because `ck_account_recovery_checks_verified` requires `code_expires_at > occurred_at`.
- */
-export function expireLiveCode(username: string): void {
-  const schema = checkedTarget('expireLiveCode', username);
-  const moved = psql(`UPDATE ${schema}.account_recovery_checks c SET occurred_at = now() - interval '31 minutes',`
-    + ` code_expires_at = now() - interval '1 minute' FROM ${schema}.users t WHERE t.id = c.target_user_id`
-    + ` AND t.username = '${username}' AND c.code_hash IS NOT NULL RETURNING c.id;`);
-  if (!moved) throw new Error('No live recovery code to expire');
-}
-
 /** One `security_audit_events` row of a type this ticket asserts. */
-export type RecoveryAuditRow = { eventType: string; occurredAt: string; sessionId: string | null; requestId: string | null };
+type RecoveryAuditRow = { eventType: string; occurredAt: string; sessionId: string | null; requestId: string | null };
 
 /**
  * The `ACCOUNT_RECOVERY_CODE_FAILED`, `ACCOUNT_RECOVERY_COMPLETED` and `CURRENT_PASSWORD_FAILED` rows whose subject is
@@ -492,7 +451,7 @@ export async function holdNext(page: Page, matches: RequestMatch): Promise<(fail
 }
 
 /** A server answer the browser may not have seen; `text` can hold a code, so it is never printed. */
-export type ServerAnswer = { status: number; text: string };
+type ServerAnswer = { status: number; text: string };
 
 /**
  * Sends each API request that `matches` to the server. A `401` is passed through, so the session client can refresh
@@ -545,7 +504,8 @@ function commandIdOf(postData: string | null): string | undefined {
 
 /**
  * Records the page's `/api/` calls, every console message and its main-frame URLs into growing arrays. Call
- * `settled()` before asserting: it awaits the pending response-body reads (a read that fails leaves `text` empty).
+ * `settled()` before asserting: it awaits the pending response-body reads (reading the `text` of an answer whose
+ * body could not be read throws, see `bodyReads`).
  */
 export function recordPage(page: Page): {
   calls: RecordedCall[]; console: string[]; urls: string[]; settled: () => Promise<void>;
@@ -554,7 +514,7 @@ export function recordPage(page: Page): {
   const messages: string[] = [];
   const urls: string[] = [];
   const entries = new Map<Request, RecordedCall>();
-  const reads: Promise<void>[] = [];
+  const reads = bodyReads(page);
   page.on('request', (request) => {
     const url = new URL(request.url());
     if (request.method() === 'OPTIONS' || url.origin !== apiUrl || !url.pathname.startsWith('/api/')) return;
@@ -573,7 +533,8 @@ export function recordPage(page: Page): {
     if (!call) return;
     call.status = response.status();
     call.requestId = response.headers()['x-request-id'] ?? null;
-    reads.push(response.text().then((text) => { call.text = text; }, () => { call.text = ''; }));
+    // A 204 has no body to read; some browsers refuse the read once the page has moved on.
+    reads.add(call, 'text', call.status === 204 ? Promise.resolve('') : response.text(), call);
   });
   page.on('console', (message) => { messages.push(message.text()); });
   page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) urls.push(frame.url()); });
@@ -581,9 +542,7 @@ export function recordPage(page: Page): {
     calls,
     console: messages,
     urls,
-    async settled() {
-      while (reads.length > 0) await Promise.all(reads.splice(0));
-    },
+    settled: reads.settled,
   };
 }
 
@@ -599,15 +558,6 @@ export function checkPosts(calls: RecordedCall[], userId?: string): RecordedCall
 /** The completion `POST`s in `calls`, by the same `401` rule (the public route never answers one in practice). */
 export function completionPosts(calls: RecordedCall[]): RecordedCall[] {
   return calls.filter((call) => call.method === 'POST' && call.path === completionPath && call.status !== 401);
-}
-
-/** The code of the newest `200` check `POST` in `calls` that issued one; never printed. */
-export function lastIssuedCode(calls: RecordedCall[], userId?: string): string {
-  const codes = checkPosts(calls, userId).filter((call) => call.status === 200)
-    .map((call) => (JSON.parse(call.text) as CheckResult).recoveryCode).filter((code) => code !== null);
-  const code = codes.at(-1) ?? '';
-  expect(codePattern.test(code), 'a check POST issued a code in the display shape').toBe(true);
-  return code;
 }
 
 /** The page's `localStorage` and `sessionStorage` entries and the context's cookies, as one string to scan. */

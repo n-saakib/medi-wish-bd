@@ -6,7 +6,7 @@ Ticket 65 helpers shared by [`bangla.spec.ts`](bangla.spec.ts.md) and [`banglaSw
 
 - **Switch and sign-in:** `languageSwitch(page, shownIn)` finds the one `role=button` named by the other language; `signInBangla` and `signInBanglaAndLand` use the Bangla labels; `expectBanglaPage` checks `lang="bn"`, a title that is the brand or `<page title> · <brand>` (the layout template), and Bengali script in the page text (the brand is the same in both catalogs, so the title alone cannot prove Bangla).
 - **Shopping:** `searchBangla`, `openResultBangla`, `addToCartBangla(page, count)` (waits for hydration), `cartLink`, `cartHeading`, `cartLine`, `lookUpGuestOrder`.
-- **Amounts and digits:** `shownAmounts` and `amountAfterLabel` read `৳` amounts through the digit map to Latin strings; `digitProblem` reports Latin digits (outside Tracking Numbers, passwords, mobiles, UUIDs, `YYYY-MM-DD`, given literals and Latin-script data values such as `Napa 500` or `journey.9f3a1c`) or a mix; `filled` fills `{name}` arguments; `hasBengali`.
+- **Amounts and digits:** `shownAmounts` and `amountAfterLabel` read `৳` amounts through the digit map to Latin strings; `digitProblem` reports Latin digits (outside Tracking Numbers, passwords, mobiles, UUIDs, `YYYY-MM-DD`, given literals and Latin-script data values such as `Napa 500` or `journey.9f3a1c`) or a mix; `hasBengali`.
 - **Accessibility tree:** `snapshotControls` lists the named roles of an `ariaSnapshot` with their names.
 - **Notifications:** `notificationTemplate(key)` turns a `backend/src/main/resources/messages.properties` template into a regular expression; `capturedFor(trackingNumber)` polls the capture directory for messages that mention a Tracking Number.
 

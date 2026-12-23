@@ -1,13 +1,10 @@
-import type { APIResponse } from '@playwright/test';
 import {
   activeProduct, createCategory, createProduct, equipmentDraft, expect, getProduct, listProducts, priceProduct, token,
   type ApiActor, type Category, type Product, type ProductSummary,
 } from './catalogSupport';
-import {
-  derivedOf, expectedDerived, exportFile, fileRows, HEADERS, type ExportedRows, type ExportFormat,
-} from './catalogExportSupport';
+import { derivedOf, expectedDerived, HEADERS, type ExportFormat } from './catalogExportSupport';
 import { csv, xlsx, type ImportRow, type XlsxOptions } from './catalogImportFixtures';
-import { syntheticMedicine, type ImportReport } from './catalogImportSupport';
+import { syntheticMedicine } from './catalogImportSupport';
 import { allDiscounts, assertAwayFromDhakaMidnight, discountApi, discountDraft, type Discount } from './discountSupport';
 
 /**
@@ -16,7 +13,7 @@ import { allDiscounts, assertAwayFromDhakaMidnight, discountApi, discountDraft, 
  * test plan §3.3. Not a spec.
  */
 
-export type F4Key = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
+type F4Key = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
 export const f4Keys: F4Key[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
 /**
@@ -34,7 +31,7 @@ export const f4Expected: Record<F4Key, string[]> = {
   g: ['4.00', '', '', '', ''],
 };
 
-export type F4 = {
+type F4 = {
   mark: string;
   p: Category;
   q: Category;
@@ -82,23 +79,6 @@ export function expect20(file: { header: string[] }): void {
   expect(file.header, 'the 20-column export header (fails until Ticket 22.01 exists)').toEqual(HEADERS);
 }
 
-export type ExportedFile = ExportedRows & { bytes: Buffer; fileName: string; response: APIResponse };
-
-/**
- * One export by `actor` that must answer `200` with the 20-column header (`expect20`); returns the parsed rows, the
- * exact bytes and the `Content-Disposition` file name.
- */
-export async function exportedFile(actor: ApiActor, format: ExportFormat, query: Record<string, string>):
-  Promise<ExportedFile> {
-  const response = await exportFile(actor, format, query);
-  expect(response.status(), `${format} export ${JSON.stringify(query)}`).toBe(200);
-  const bytes = await response.body();
-  const parsed = fileRows(bytes, format);
-  expect20(parsed);
-  const fileName = /filename="([^"]+)"/.exec(response.headers()['content-disposition'] ?? '')?.[1] ?? '';
-  return { ...parsed, bytes, fileName, response };
-}
-
 /** "The staff Product list" of AC2: every page of `listProducts(actor, { q: mark, size: 50, ...filter })`, by id. */
 export async function listedByMark(actor: ApiActor, mark: string, filter: Record<string, string> = {}):
   Promise<Map<string, ProductSummary>> {
@@ -142,12 +122,6 @@ export function rebuild(format: ExportFormat, header: readonly string[], records
   return format === 'csv' ? csv(records, { header, bom: true }) : xlsx(records, { ...options, header });
 }
 
-/** No problem of an import report names a `derived.*` column. */
-export function expectNoDerivedProblem(report: ImportReport): void {
-  const derived = report.problems.filter((problem) => String(problem.column ?? '').toLowerCase().startsWith('derived.'));
-  expect(derived, 'no problem names a derived column').toEqual([]);
-}
-
 /**
  * The ACTIVE and SCHEDULED Discounts whose id or target id is in `ids`, sorted by id, as deep copies (version
  * included). `productCount` is left out: it counts the Category's Products, which a test may change without touching
@@ -165,7 +139,7 @@ export async function discountSnapshot(admin: ApiActor, ids: readonly string[]):
     });
 }
 
-export type PriceState = Pick<Product, 'sellingPrice' | 'mrp' | 'effectivePrice' | 'appliedDiscount' | 'version'>
+type PriceState = Pick<Product, 'sellingPrice' | 'mrp' | 'effectivePrice' | 'appliedDiscount' | 'version'>
   & { priceChanges: number };
 
 /** Per Product id: the prices, the applied Discount, the version and the number of `PRICE_CHANGED` history entries. */

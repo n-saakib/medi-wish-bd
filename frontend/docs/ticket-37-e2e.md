@@ -15,12 +15,11 @@ Verification surface: **Browser and API** (AC5).
 | Layer | Runner | Proves | Cases |
 | --- | --- | --- | --- |
 | Backend JUnit IT (`*IT`, failsafe) | In-process app (`DiscountTestApi`/`TestApplication`), real PostgreSQL 18 on 55433, real Liquibase, per-run `mw_it_*` schema, `ControlledNotificationProviders`, `NotificationWorker.runOnce(now)` | I1 approve/reject through the staff API, approved revision identity, dispatch gate when review is missing/stale/rejected; R1; races and version conflicts; rollback; restart; migration; statement counts; log hygiene | IT-37-01..IT-37-09 |
-| Playwright API specs (`chrome` only) | Packaged jar via `testApi.ts`, `capture` provider, worker on; separate `APIRequestContext`s per actor | Exact success/error shapes and field projections on the built artifact | API-37-01..API-37-03 |
-| Playwright browser specs (Chrome and Edge) | `next start` on 3115 + jar on 18115 | Real browser-to-backend journeys, reload persistence, one important failure, permission/privacy, recovery UI, accessibility | E2E-37-01..E2E-37-30 |
+| Playwright browser specs (Chrome and Edge) | `next start` on 3115 + jar on 18115 | Real browser-to-backend journeys, reload persistence, one important failure, accessibility | E2E-37-01, 02, 21 |
 | Node integration (Vitest `integration`) | Fetch against the jar started by `testApi.ts` | Sanity failure path (validation and permission) plus, under the harness, a minimal happy API path | N-37-01 |
 | Health probe | `npm run probe` | Liveness/readiness of the integrated build (sanity guard) | — |
 
-Each behavior has one owner: backend ITs own races, rollback injection, restart, the dispatch-gate query and statement counts (only the in-process app can inject them deterministically); Playwright owns what a real user sees and the packaged-artifact contract. **No provider contract test exists**: no money moves (release 1 is COD; AC3's refund-review part is N/A by owner decision 2026-12-09) and the SMS/email adapters stay Ticket 26's `capture`/controlled adapters. **No dispatch route exists** (Ticket 40 not built): "no dispatch eligibility" is proven through `ReviewState.permitsDispatch()` (implementation D15, P1), never by inventing a dispatch command.
+Each behavior has one owner: backend ITs own races, rollback injection, restart, the dispatch-gate query and statement counts (only the in-process app can inject them deterministically); Playwright owns what a real user sees. **No provider contract test exists**: no money moves (release 1 is COD; AC3's refund-review part is N/A by owner decision 2026-12-09) and the SMS/email adapters stay Ticket 26's `capture`/controlled adapters. **No dispatch route exists** (Ticket 40 not built): "no dispatch eligibility" is proven through `ReviewState.permitsDispatch()` (implementation D15, P1), never by inventing a dispatch command.
 
 ## 2. Contract under test (pointer)
 
@@ -42,7 +41,7 @@ Names used below. Detail keys: `review`, `reviews` (entries `decision`, `content
 
 As Tickets 26, 34 and 35: native Windows, `. "D:\Web Dev\medi-wish-bd\scripts\Use-DevTools.ps1"`, PostgreSQL 18 UTF-8 test cluster **55433** (`medi_wish_test`), throwaway `TEST_DB_*` role with a random suffix (CONNECT, CREATE only), dropped afterwards.
 
-- **Ports.** Test API **18115**, site **3115** (outage sites 3116–3118). If either is busy, do not wait and never stop the other process: `$env:MEDI_WISH_TEST_PORT_SHIFT='100'` for that run only, unset afterwards and before unit runs (`storefrontSupport.test.ts` expects 3115). Nothing is edited, so nothing needs reverting before a commit.
+- **Ports.** Test API **18115**, site **3115** (outage sites 3116–3118). If either is busy, do not wait and never stop the other process: `$env:MEDI_WISH_TEST_PORT_SHIFT='100'` for that run only, unset afterwards and before unit runs. Nothing is edited, so nothing needs reverting before a commit.
 - Access tokens live 10 s (`accessTokenLifetimeMs`): every staff case crosses a refresh and every poll signs in again inside its loop.
 - Never run `npm run verify` and Playwright together; never run Maven while a jar API runs; rebuild the jar with `package` (not the IT run's thin jar) before browser runs. An API started by hand needs `APP_CHECKOUT_DELIVERY_FEE='17.25'` and the three `APP_NOTIFICATIONS_*` settings.
 - No real SMS/email, no payment provider, no credential. Synthetic data only.
@@ -51,7 +50,7 @@ As Tickets 26, 34 and 35: native Windows, `. "D:\Web Dev\medi-wish-bd\scripts\Us
 
 - Products, Customers, recipients and staff are created per test (`activeProduct`, `medicineDraft`, `registerThroughApi`, `grantRole`, `placeAccountOrderThroughApi`, `placeGuestOrderThroughApi`, `placeGuestOrderInBrowser`). Staff sign in with the password only (Ticket 62).
 - **Flagged Product** F = `activeProduct(admin, medicineDraft(cat, { requireValidation: true }), price)`; plain Product P = the same with `false`. Fixture Orders: **flagged** (F only), **mixed** (F + P), **plain** (P only). Every flagged fixture asserts `order_lines.require_validation` is true for F's line and the staff detail reads `PENDING` before the case proceeds (positive control).
-- **Content-revision seed (P2).** Ticket 39 (revisions) is not built, so a material change cannot happen through the product. Stale-approval cases use the test-only SQL helper `setContentsRevision(tracking, n)` = `UPDATE orders SET contents_revision = n, version = version + 1` (as Ticket 30's `bumpCredentialVersion`; implementation C5 stand-in). It changes no line; the new revision is asserted through the staff detail (`review` back to `PENDING`) and SQL.
+- **Content-revision seed (P2).** Ticket 39 (revisions) is not built, so a material change cannot happen through the product. Stale-approval cases use the test-only SQL helper `setContentsRevision(tracking, n)` = `UPDATE orders SET contents_revision = n, version = version + 1` (implementation C5 stand-in). It changes no line; the new revision is asserted through the staff detail (`review` back to `PENDING`) and SQL.
 - **Global queues.** One schema serves the serial Playwright run (`workers: 1`), so earlier tests' Orders are in the queues. No case asserts absolute counts or row positions; each finds its own Order by Tracking Number through the API first (`findInQueue` from `staffOrdersSupport.ts`, extended with the review filter).
 - **Database checks scope by Tracking Number:** `reviewRows(tracking)` (`order_reviews`: `decision`, `contents_revision`, `order_version`, actor username, `occurred_at`, reason length only), `orderSnapshot` (Ticket 33, includes `status`; `acceptedSnapshot` drops it), `statusEvents`, `orderVersion`, `orderEventCounts` (Ticket 34; outbox event types per Order), `notificationRowCounts`. `tableFingerprints` already excludes `notification_deliveries`.
 - **Money fingerprint (R1, invariant 5).** `moneyFingerprint(tracking)` = `acceptedSnapshot` (lines, prices, totals, delivery fee), payment projection (`COD`/`NOT_COLLECTED`) and the row counts of every money-bearing table present in the schema (none for collections/refunds until Tickets 35/42; the helper lists tables whose name matches `refund|collection|payment` and asserts the list, so a later table is noticed). Every review case compares it before and after.
@@ -61,18 +60,18 @@ As Tickets 26, 34 and 35: native Windows, `. "D:\Web Dev\medi-wish-bd\scripts\Us
 
 **Reused, not copied:** `support.ts` (`registerThroughApi`, `signIn`, `signInStaff`, `signedInModerator`, `signedInAdmin`, `signedInSuperAdmin`); `catalogSupport.ts` (`staffContext`, `activeProduct`, `medicineDraft`, `createCategory`, `updateProduct`, `catalogBody`, `tabTo`, `expectApiError`); `apiSession.ts` (`ApiSession`, `apiCustomer`, `apiStaff`, `apiSuperAdmin`, `changeRole`, `expectError`, `expectRevoked`); `testApi.ts` (`grantRole`, `removeRole`, `tableFingerprints`, `rolledBackSql`, `apiLogPath`, `psql`, `checkedTarget`, `accessTokenLifetimeMs`, `illustrativeDeliveryFee`); `checkoutSupport.ts` (`placeAccountOrderThroughApi`, `placeGuestOrderThroughApi`, `orderIdOf`, `storedOrders`, `secretForms`, `tablesContaining`, `trackingNumberPattern`); `orderHistorySupport.ts` (`orderSnapshot`, `historyApi`, `detailUi`, `expectSameNotFound`, `forbiddenOrderKeys`, `holdsAny`); `guestTrackingSupport.ts` (`trackingApi`, `trackOrder`, `trackingUi`, `expectTrackedView`, `placeGuestOrderInBrowser`); `staffOrdersSupport.ts` (`staffOrdersApi`, `findInQueue`, `queueUi` (with its `showRow` method), `staffDetailUi`, `openStaffDetail`, `confirmInPage`, `acceptedSnapshot`, `expectStaffError`, `expectStaleAnswer`, `statusEvents`, `orderVersion`, `orderEventCounts`, `newCaptures`, `captureNames`, `signInFor`); `notificationStatus.ts` (`awaitDeliveryState` with event filter, `capturedMessages`, `notificationRowCounts`); `guestOrdersSupport.ts` (`guestOrdersApi`, `expectGuestPage`); `accountRecoverySupport.ts` (`holdNext`, `loseFirstResponse`, `recordPage`, `storedText`); `profileSupport.ts` (`urlScanText`, `encodedForms`, `accentColour`); `cartSupport.ts` (`expectTargets`, `horizontalOverflow`); `storefrontSupport.ts` (`completeLogLines`, `hasStatusLog`).
 
-**New `frontend/tests/browser/manualReviewSupport.ts`**, unit-tested by `frontend/tests/manualReviewSupport.test.ts` (outside Playwright's `testDir`):
-- Contract constants: `reviewRoutes` (`/api/staff/orders/{orderId}/approve`, `…/reject`, queue `?review=PENDING`), review states, the staff and customer copy of section 2, exact key set of a `reviews` entry (`decision`, `contentsRevision`, `at`, `actor`, `reason`), the `forbiddenReviewKeys` for customer/guest projections (`review`, `reviews`, `reason`, `actor`, plus Ticket 33's `forbiddenOrderKeys` and Ticket 34's `forbiddenStaffOrderKeys`; the latter drops `genericName`, which customers must not get) and `forbiddenReviewText` (the reason, "not approved").
-- `expectReviewBlock(body, expected)` (`review`, `reviews` order oldest→newest, `contentsRevision`, `Z` instants), `expectRejectedOrder(body)` (status `CANCELLED`, review `REJECTED`, lines and totals unchanged).
+**New `frontend/tests/browser/manualReviewSupport.ts`**, unit-tested by `frontend/tests/deliveryHelpers.test.ts` (outside Playwright's `testDir`):
+- Contract constants: `reviewRoutes` (`/api/staff/orders/{orderId}/approve`, `…/reject`, queue `?review=PENDING`) and the staff and customer copy of section 2 (`manualReviewCopy`).
+- `expectReviewBlock(body, expected)` (`review`, `reviews` order oldest→newest, `contentsRevision`, `Z` instants).
 - `reviewApi(session)` (`approve(orderId, version)`, `reject(orderId, version, reason)`, `queue(page)`, `raw(method, path, body?, headers?)`).
-- `flaggedOrder(...)`, `mixedOrder(...)`, `plainOrder(...)` builders over the checkout helpers; SQL readers by Tracking Number `reviewRows`, `moneyFingerprint`, `setContentsRevision`. Unit rows cover their SQL text and parsing (`psql` mocked; `TEST_DB_HOST`/`TEST_DB_PORT` set).
+- `flaggedOrder(...)` and `plainOrder(...)` builders over the checkout helpers; SQL readers by Tracking Number `reviewRows`, `moneyFingerprint`, `setContentsRevision`. Unit rows cover their SQL text and parsing (`psql` mocked; `TEST_DB_HOST`/`TEST_DB_PORT` set).
 - Page object `reviewUi(page)` (Manual review card, chips, **Approve**, **Reject order**, the two dialogs, reason field and its /500 counter, live regions, `staffOrders.stale`, `manualReview.wentThrough` and failure alerts, **Try again**, History disclosure lines) (the **Review** tab is added to `queueUi` in `staffOrdersSupport.ts`, section 13); request matchers `isApproveRequest`, `isRejectRequest`, `isReviewQueueRequest` for `holdNext`/`loseFirstResponse`.
 
 **Backend** (`src/test/java/bd/mediwish/catalog/`, beside package-private `CheckoutApi`, as `StaffOrderIT`): `ManualReviewTestApi` (place flagged/mixed/plain Orders, approve/reject as an actor, `dispatchEligible(orderId)` = `ReviewState.valueOf(detail.review).permitsDispatch()` (P1; compiles from `bd.mediwish.catalog` because `ReviewState` is a `public` enum with a `public permitsDispatch()`, while `of(...)` stays package-private, D15), `setContentsRevision`, `reviewRows`, `moneyFingerprint`), `ManualReviewTestApiTest` for its pure parts. Event-type lists `NotificationTestApi` (:129) and `GuestPasswordEmailRegressionIT.settle()` (:127–130) gain `ORDER_REJECTED` (V6). Reuses `NotificationTestApi` (`withFailingTrigger(table)`, `secondProcess(overrides)`, `process(base, overrides, …)`), `ControlledNotificationProviders`, `CatalogTestApi` (flag edits), `DiscountTestApi.restart(TODAY)` (restores the discount calendar), `health.DisconnectableTcpProxy`, `OutputCaptureExtension`. Lock observation: `ConcurrentDiscountIT`'s private `awaitBlocked` becomes a package-private `awaitBlocked(TestDatabase, blockerPid, n)` (7 s deadline; failure message generalised from "discount requests" to "requests"), used by IT-37-03g and IT-37-06a (`ConcurrentCatalogIT.awaitBlocked` takes a `CatalogTestApi`, which `DiscountTestApi` does not expose).
 
 ## 6. Tags and selection
 
-- **Playwright:** every test `@t37` plus exactly one task tag (`@t37-T5`, `@t37-T6`, `@t37-T7`, `@t37-T8`); `@smoke` on E2E-37-20; `@regression` on stale approval (E2E-37-16) (R1's tagged regression suite is IT-37-04); `@security`, `@recovery`, `@outage`, `@a11y`, `@compat` where listed. Cross-story: `@cross-03-37` (sessions), `@cross-08-37` (roles), `@cross-14-37` (catalog edits: `requireValidation`), `@cross-25-37` (checkout Orders, line snapshot, immutable totals), `@cross-26-37` (notifications), `@cross-30-37` (guest tracking), `@cross-33-37` (account history), `@cross-34-37` (staff Orders and Confirm), `@cross-44-37` (staff guest-order search).
+- **Playwright:** every case `@t37` plus task tags (`@t37-T5`, `@t37-T6`, `@t37-T7`); `@smoke` on E2E-37-01, `@security` on 02, `@a11y @compat` on 21 (R1's tagged regression suite is IT-37-04). Cross-story: `@cross-08-37` (roles), `@cross-25-37` (checkout Orders, line snapshot, immutable totals), `@cross-26-37` (notifications), `@cross-30-37` (guest tracking), `@cross-33-37` (account history), `@cross-34-37` (staff Orders and Confirm), `@cross-44-37` (staff guest-order search).
 - **JUnit:** `@Tag("integration")` plus one of `contract`, `concurrency`, `regression`, `security`, `recovery`, `migration`, `performance` (IT-37-02 adds `regression`: R1 plus stale approval, section 15); cross-story ids in the display name. `-Dgroups=regression` selects IT-37-02 and IT-37-04.
 - **Vitest:** test names start with the case id (`N-37-01 …`), selected with `-t`.
 
@@ -101,7 +100,7 @@ Setup for all (except IT-37-08, which needs only a database, since `DiscountTest
 | b Distinct queue (C1) | Place flagged A, mixed G, plain N; place and confirm flagged Q and plain P2 (Ticket 34). Moderator reads `?review=PENDING`; Ticket 34 Placed/Confirmed/All. | A, G and `CONFIRMED` Q listed (found by Tracking Number, paging through the queue as `StaffOrderIT` does) in placement order (oldest first: their (page, index) positions ascend), N and P2 absent; A still listed under `?status=PLACED`; `?review=PENDING&status=PLACED`, `?review=APPROVED`, repeated `review` → `400`; queue item carries no customer profile key. |
 | c Approve (C3) | Moderator approves flagged A with `{"version": v}`. | `200` detail: `review` `APPROVED`, `version` v+1, one `reviews` entry (`APPROVED`, `contentsRevision` 1, actor, `reason` null); one `order_reviews` row (`contents_revision` = `orders.contents_revision`, request id); status `PLACED`, `acceptedSnapshot` unchanged; A leaves the Review queue; the All queue item reads `APPROVED`/`PLACED` like the detail; no new outbox row (`orderEventCounts` delta 0, owner OQ6). |
 | d Reject (C6) | Admin rejects mixed guest G with a reason padded by spaces. | `200`: `review` `REJECTED`, status `CANCELLED`, `version` v+1; the review row `occurred_at`, the status change `occurred_at` and the outbox `created_at` are equal (D8); one `REJECTED` row holding the stripped reason, actor, `occurred_at`, request id, `contents_revision` = `orders.contents_revision`, `order_version` v+1; one `order_status_changes` row `PLACED → CANCELLED` (actor); exactly one `ORDER_REJECTED` outbox row; accepted lines/totals unchanged; `moneyFingerprint(G)` unchanged. the All queue item reads `REJECTED`/`CANCELLED` like the detail; G's guest `current` read shows status `CANCELLED`. |
-| e Customer projections (C14) | Reject K's flagged A2 and guest G2; K reads `GET /api/user/me/orders/{A2}`; the guest reads `current` for G2. | Ticket 33/30 key sets unchanged; status `CANCELLED`; no `forbiddenReviewKeys`, no reason text, no "not approved" (owner OQ4). |
+| e Customer projections (C14) | Reject K's flagged A2 and guest G2; K reads `GET /api/user/me/orders/{A2}`; the guest reads `current` for G2. | Ticket 33/30 key sets unchanged; status `CANCELLED`; no review keys, no reason text, no "not approved" (owner OQ4). |
 | f Exclusions (C15) | Approve/reject bodies with `lines`, `lineIds`, `lineNumber`, `partial`; approve with `note` (owner OQ5); a multipart POST to the review routes; any customer route accepting a file. | `400 INVALID_REQUEST` / `415`; nothing stored; no handler outside the existing catalog image/import routes consumes `multipart/*` (`RequestMappingHandlerMapping`; the full route inventory is V3, now `RouteAccessIT`). |
 | g Refused (C4) | Approve or reject plain N. Approve flagged A, then replay that approve with v; reject A, then approve A, each with A's current (post-approval) version (no withdrawal, owner OQ7). | `409 STALE_UPDATE` each; N has no review row; A stays `APPROVED`/`PLACED`, version unchanged, one review row, no `ORDER_REJECTED` row. |
 | h Confirm interplay (C11) | Approve flagged A, then confirm it (Ticket 34); confirm flagged B, then approve B with its post-confirm version; reject flagged D, then confirm D. | A stays `APPROVED` (`contents_revision` unchanged); B approval `200` while `CONFIRMED`; confirming D → `409 STALE_UPDATE`, D stays `CANCELLED`. |
@@ -161,7 +160,7 @@ Notes: an unflagged-line change is not exercisable in Ticket 37 (materiality, ow
 | `Content-Type: text/plain` | `415 INVALID_REQUEST` |
 | `GET` on command paths; `PUT`/`DELETE` with a JSON body (Moderator Bearer) | `GET` `401`, `PUT`/`DELETE` `403` (deny-by-default outside the matchers; CSRF on commands, as `StaffOrderSecurityTest` U-B7) |
 
-- **Projections:** staff bodies hold no guest verifier/binding, password, address book, full profile (Ticket 34 Moderator boundary); customer and guest bodies hold no `forbiddenReviewKeys` and no reason text.
+- **Projections:** staff bodies hold no guest verifier/binding, password, address book, full profile (Ticket 34 Moderator boundary); customer and guest bodies hold no review keys and no reason text.
 - **Logs** (approve, reject, refusals, notice processing): no reason text, Tracking Number, recipient name, mobile, email, password form, guest token. Positive control: `HTTP response status=` lines present.
 - **Route inventory (V3):** owned by `RouteAccessIT#everyMappedRouteHasARow` (the Ticket 34 inventory test was merged into it); not repeated here.
 
@@ -170,7 +169,7 @@ Notes: an unflagged-line change is not exercisable in Ticket 37 (materiality, ow
 
 | Row | Steps | Expected |
 | --- | --- | --- |
-| a Lost database connection | A proxied process (`notifications.process(api.database().applicationProperties(proxy.port()), overrides, …)`, `DisconnectableTcpProxy`; `process` forces `socketTimeout=3`, so `overrides` sets `spring.datasource.url` to the proxied URL with `socketTimeout=15`); a direct-connection blocker holds `SELECT … FROM orders WHERE id = :id FOR UPDATE`; send approve to the proxied app, `awaitBlocked(…, 1)`, `proxy.disconnect()`, roll back the blocker, reconnect. Same for reject. (The request authenticates before the lock wait, so the drop hits the review transaction; replay is IT-37-01g; the real lost response is E2E-37-12b.) | Connection lost during the lock wait, before any write: bounded `500 INTERNAL_ERROR`, nothing echoed; nothing written (still `PENDING`, version unchanged, no review or status-change row, no new outbox row); the retry, polled until `200` as `AccountCartRegressionIT` Rec-3, succeeds once. (Mid-transaction rollback after earlier writes is proven by row b.) |
+| a Lost database connection | A proxied process (`notifications.process(api.database().applicationProperties(proxy.port()), overrides, …)`, `DisconnectableTcpProxy`; `process` forces `socketTimeout=3`, so `overrides` sets `spring.datasource.url` to the proxied URL with `socketTimeout=15`); a direct-connection blocker holds `SELECT … FROM orders WHERE id = :id FOR UPDATE`; send approve to the proxied app, `awaitBlocked(…, 1)`, `proxy.disconnect()`, roll back the blocker, reconnect. Same for reject. (The request authenticates before the lock wait, so the drop hits the review transaction; replay is IT-37-01g; the lost answer in the browser is E2E-34-13 (Confirm) and `ManualReviewSection.test.tsx`.) | Connection lost during the lock wait, before any write: bounded `500 INTERNAL_ERROR`, nothing echoed; nothing written (still `PENDING`, version unchanged, no review or status-change row, no new outbox row); the retry, polled until `200` as `AccountCartRegressionIT` Rec-3, succeeds once. (Mid-transaction rollback after earlier writes is proven by row b.) |
 | b Rollback (C9) | Fixture Orders placed first (the `outbox_events` trigger also fails checkout). Sub-rows: approve with `withFailingTrigger("order_reviews")`; reject with it on `order_status_changes`; reject with it on `outbox_events`. | `500 INTERNAL_ERROR` echoing nothing; review still `PENDING`, status and version unchanged, no review or status-change row, no new outbox row; retry after removing the trigger succeeds once. |
 | c Restart | Approve A; drain G's placement notice; reject guest G; `api.restart(DiscountTestApi.TODAY)`; read staff and customer views and the gate. | States, revisions and gate results persist; G's notice written before the restart is delivered once after it (`runOnce`): one SMS to G's delivery mobile, no email; calls = distinct dedupe keys. |
 | d Notice failure | Drain the placement notices; script SMS `REJECT`; reject; `runOnce`. | Rejection and cancellation stay committed; delivery `FAILED`; the staff notification status read shows it. |
@@ -202,194 +201,94 @@ Notes: an unflagged-line change is not exercisable in Ticket 37 (materiality, ow
 - Review queue: count independent of page fill; page size 20 (Ticket 34); over-large or negative page `400`. Detail: +1 statement (reviews).
 - Ticket 34 queue/detail and Ticket 33 account detail: count delta recorded (`StaffOrderPerformanceIT` updated: not-found detail delta `detailOne - 3`, its V2 page SQL follows the new `PAGE` query); Ticket 25 checkout count unchanged (`CheckoutPerformanceIT`). EXPLAIN on 10 000 Orders recorded (V2).
 
-## 8. Playwright API contract cases (packaged jar)
+## 8. and 9. Browser cases
 
-File `frontend/tests/browser/manualReviewApi.spec.ts`, project `chrome` only (`test.skip(testInfo.project.name !== 'chrome', …)`). Tags `@t37`, `@t37-T5`.
+Ticket 71 merged the browser specs. These are the present cases for this ticket; the Ticket 71 coverage map (`71-coverage-map.md`, ticket-drafts folder) says where each earlier case is proved now. The former API cases are proved by `ManualReviewIT` and `RouteAccessIT`.
 
-### API-37-01 Approve: exact shapes and revision
-**Cases:** C1, C2, C3 (AC1, AC2, AC5). **Tags:** `@cross-34-37`.
-**Given:** Moderator and Admin `ApiSession`s, flagged account Order A, plain Order N.
-**Steps:** `tableFingerprints` (minus session tables, `outbox_events`, `notification_deliveries`); Moderator and Admin read the queue (`?review=PENDING`) and A's detail; fingerprints again; Moderator approves A; reads detail and queue; reads the detail of N.
-**Expected:** exact key sets (`expectReviewBlock`, `expectStaffOrderDetail` as extended with `reviews`), `no-store`, `X-Request-ID`, no `Set-Cookie` except the tolerated expired `XSRF-TOKEN` (Ticket 34 deviation 2); A moves `PENDING` → `APPROVED` with one `reviews` entry, `contentsRevision` 1, `reason` null; the reads change no table and give Admin and Moderator identical projections; A listed with `review` `PENDING` before and absent from the Review queue afterwards; N `NOT_REQUIRED`, `reviews: []`; `acceptedSnapshot(A)` unchanged.
+| Case | Spec | Browsers | Tags (all also `@t37`) | Proves |
+| --- | --- | --- | --- | --- |
+| E2E-37-01 | [`manualReview.spec.ts`](tests/browser/manualReview.spec.ts.md) | Chrome, Edge | `@t37-T5 @t37-T7 @smoke @cross-25-37 @cross-34-37 @cross-33-37` | a flagged Order appears in Review, is approved once, and stays approved after a reload (C1, C3, C11, C14, C17) |
+| E2E-37-02 | `manualReview.spec.ts` | Chrome, Edge | `@t37-T5 @t37-T6 @security @cross-30-37 @cross-26-37 @cross-08-37 @cross-44-37 @cross-34-37` | a rejection needs a reason, cancels the Order, and only staff can read the reason (C6, C7, C10, C14, C18) |
+| E2E-37-21 | `manualReview.spec.ts` | Chrome, Edge | `@t37-T7 @a11y @compat` | the Review tab, approve and reject dialogs by keyboard, laid out at 375 and 1280 px (C17) |
 
-### API-37-02 Reject: shapes and customer/guest projections
-**Cases:** C6, C14 (AC3, AC5). **Tags:** `@cross-30-37`, `@cross-33-37`.
-**Given:** flagged guest Order G (password kept in test memory), flagged account Order B of Customer K.
-**Steps:** Admin rejects G and B with reasons; guest lookup and `current`; K reads history list and detail.
-**Expected:** staff detail `REJECTED` + `CANCELLED` with the reason in `reviews`; guest and account views show status `CANCELLED` with unchanged key sets, no `forbiddenReviewKeys`, no reason text, no "not approved"; `moneyFingerprint` unchanged. (Log and password-form scans: E2E-37-14, IT-37-05.)
-
-### API-37-03 Refusal matrix on the packaged build
-**Cases:** C4, C7, C13 (AC3, AC6). **Tags:** `@security`.
-**Expected:** one envelope check per code on the packaged jar (IT-37-05 owns the full matrix): no Bearer `401`, Customer `403`, unknown id `404`, blank reason `400`, `text/plain` `415`, stale version `409 STALE_UPDATE`; each bounded (`{code,message,requestId}`, `X-Request-ID`, `no-store`); `tableFingerprints` (minus session tables, `outbox_events`, `notification_deliveries`) taken before the first refusal and after the last is unchanged. Paired positive control afterwards: one accepted approve.
-
-
-## 9. Browser cases
-
-### T5: integration and contract (`manualReviewPages.spec.ts`)
-
-#### E2E-37-01 A Moderator approves a flagged Order; it persists and stays separate from fulfillment
-**Cases:** C1, C3, C11, C14, C17 (AC1, AC2, AC5). **Tags:** `@t37`, `@t37-T5`, `@cross-25-37`, `@cross-34-37`, `@cross-33-37`.
-**Given:** flagged Product F; Customer K signed in on context 1; Moderator M on context 2 (`staffContext`); `recordPage` on both.
-**Steps:**
-1. K checks out F × 2 in the browser (account Order A).
-2. M opens **Orders** → **Review** tab, finds A (`queueUi(page).showRow`), opens it.
-3. M reads the chips ("Placed", "Review pending") and the Manual review card, presses **Approve** (secondary; **Confirm order** is primary), confirms **Approve** in "Approve this order?".
-4. M reloads; returns to the Review tab and the Placed tab; reopens A and presses **Confirm order**.
-5. K opens **My orders** → A.
-**Expected:**
-- Step 3: live region "Order approved."; chip "Approved"; card gone; History disclosure "Approved · time · M".
-- Step 4: state persists after reload; A gone from the Review tab and still in Placed with Review column "Approved"; **Confirm order** still offered, and after it the chip stays "Approved" (C11).
-- Step 5: K sees A as "Confirmed" (step 4 confirmed it), no reviewer name, no review text.
-- Database: one `order_reviews` `APPROVED` row by M with `contents_revision` 1; `acceptedSnapshot(A)` and `orders.contents_revision` unchanged; status `PLACED` until step 4's confirm, then `CONFIRMED`; no `ORDER_REJECTED` or approval outbox row.
-
-#### E2E-37-02 An Admin rejects a flagged guest Order with a reason; the guest sees "Cancelled" only
-**Cases:** C6, C10, C14, C17 (AC3, AC5). **Tags:** `@t37`, `@t37-T5`, `@cross-30-37`, `@cross-26-37`, `@cross-08-37`, `@cross-44-37`.
-**Given:** guest Order G with F via `placeGuestOrderInBrowser`; Admin on a separate context; G's `ORDER_PLACED` SMS awaited `SENT` (`awaitDeliveryState` with the event filter), then `captureNames` baseline (as `staffOrdersPages.spec.ts`).
-**Steps:** Admin opens G, presses **Reject order**, types a reason, confirms **Reject order**; reloads; opens the **All** tab. Admin searches staff guest orders by G's mobile. The guest tracks G at `/track` and reloads `/track/order`. Await G's `ORDER_REJECTED` SMS `SENT`.
-**Expected:** live region "Order rejected and cancelled."; after reload chips "Cancelled", "Rejected"; History "Rejected · time · Admin" with the reason on the next line, then "Cancelled · time · Admin" (same time; review entry first); no Manual review card and no **Confirm order**; All tab row of G shows "Cancelled" and "Rejected"; guest-order search row of G shows "Cancelled". Guest page shows "Cancelled" and neither the reason nor "not approved", and no other Order or profile data. Exactly one new capture for G's Tracking Number since the baseline: an SMS to G's delivery mobile reading "Medi Wish: your order {TN} was not approved and has been cancelled. Reason: {reason}" with the reason verbatim; no email (guest). `moneyFingerprint(G)` unchanged; the staff payment block still reads "Cash on Delivery · not collected", no refund wording.
-
-#### E2E-37-03 Rejecting without a valid reason is refused (important failure, with reload)
-**Cases:** C7 (AC3). **Tags:** `@t37`, `@t37-T5`, `@cross-34-37`.
-**Given:** flagged Order B; Moderator signed in.
-**Steps:** open B, **Reject order**, leave the reason empty and confirm; type only spaces and confirm; fill 501 non-space characters and confirm; reload; then a valid reason (positive control).
-**Expected:** field error announced (`role="alert"`) and focus on the field, no reject request sent for empty, whitespace-only or 501 characters (counter reads 501/500; client check mirrors D10 and implementation §7.2, no truncating `maxLength`); after reload B is still "Review pending" and status unchanged, no review row; the valid reason then rejects once.
-
-#### E2E-37-04 Only flagged Orders enter the Review tab; no upload, no automatic or partial decision
-**Cases:** C1, C2, C15 (AC1, AC4). **Tags:** `@t37`, `@t37-T5`, `@cross-25-37`, `@cross-34-37`.
-**Given:** flagged A, mixed C, plain N for one Customer K.
-**Steps:** Moderator opens the Review tab, then each detail. K opens each Order on **My orders**.
-**Expected:** A and C in the Review tab, N not; N's queue row says "Not needed", its detail has no review chip and no Manual review card; C's card acts on the whole Order (no per-line approve/reject); C marks only F's line for review. No file input on any staff review or customer Order page; placement left A and C "Review pending" (nothing auto-approved).
-
-### T6: regression, security and recovery (`manualReviewRegression.spec.ts`)
-
-#### E2E-37-11 Staff demoted with the review dialog open
-**Cases:** C13 (AC3, AC6). **Tags:** `@t37`, `@t37-T6`, `@security`, `@cross-03-37`, `@cross-08-37`.
-**Given:** flagged A; Moderator M (role restored in `finally`).
-API role refusals are IT-37-05's and API-37-03's; the unchanged staff route guard is E2E-34-11 (`@t34` rerun); this case checks demotion with the dialog open.
-**Steps:** 1. M opens A; the Super Admin demotes M; M presses **Approve** in the open dialog. 2. M re-promoted, signs in, approves once.
-**Expected:** 1 `401`, page to `/sign-in`, A still pending, no review row. 2 one review row by M.
-
-#### E2E-37-12 Double submit and lost answers
-**Cases:** C17, C8 (AC2, AC3). **Tags:** `@t37`, `@t37-T6`, `@recovery`.
-**Given:** a fresh flagged fixture Order per sub-case (account, API-placed); Moderator M signed in with its detail open.
-**Steps:** (a) `holdNext(isApproveRequest)`, double-click the dialog's **Approve**, release. (b) `loseFirstResponse(isApproveRequest)`: server commits, browser sees failure. (c) `holdNext` released with `fail` before reaching the server, then **Try again** and approve again. (d) Same three on reject.
-**Expected:** (a) control disabled while held; one request; one review row. (b) the detail reloads, the latest `reviews` entry is M's approval, so `manualReview.wentThrough` shows; no second POST. (c) state first (implementation §7.2): the reload still shows review `PENDING`, so the error alert with **Try again** shows (reload only, never re-sends), not `wentThrough`; nothing stored; the new approve succeeds once. (d) one rejection, one `ORDER_REJECTED` row.
-
-#### E2E-37-13 Concurrent reviewers
-**Cases:** C8, C17 (AC2, AC3). **Tags:** `@t37`, `@t37-T6`, `@cross-08-37`, `@cross-34-37`.
-**Steps:** Admin and Moderator open the same pending Order; Admin approves; Moderator (stale page) rejects with a reason.
-**Expected:** the stale reviewer gets `409 STALE_UPDATE`; the page reloads itself, shows `staffOrders.stale` and the approval; one review row; no `ORDER_REJECTED` row.
-
-#### E2E-37-14 Private data stays out of URLs, titles, storage, console and logs
-**Cases:** C18 (AC6). **Tags:** `@t37`, `@t37-T6`, `@security`.
-**Given:** the `test-api.log` offset; flagged account and guest Orders with typed recipients and distinctive reasons; one reason is markup (`storefrontSupport.ts` `injection` payload plus a line feed), the page under `watchForInjection`.
-**Expected:** the markup reason shows as literal text in History, also after reload, with no dialog, script or console error, and its SMS capture is verbatim. Tracking Numbers, reasons, recipient names, mobiles, emails and the guest password (`secretForms`, each also through `encodedForms`) appear in no recorded URL (Order ids only as path segments), title, `storedText`, console message or complete log line after the offset (poll for the sign-out's correlated status line first); every review page and answer is `no-store`.
-
-#### E2E-37-15 Load failures and honest states
-**Cases:** C1, C17 (AC1). **Tags:** `@t37`, `@t37-T6`, `@outage`, `@recovery`.
-**Steps:** fail the Review-tab load and the detail load (`holdNext` → `fail` with `isReviewQueueRequest` and the existing `isStaffDetailRequest` from `staffOrdersSupport.ts`), press **Try again**; while M's detail is open, another reviewer approves through the API; M reloads.
-**Expected:** alerts with **Try again**, never "No orders waiting for review." or "Not needed" in place of a failure; **Try again** reloads only (no command sent); after reload the other reviewer's approval shows.
-
-#### E2E-37-16 A contents revision after approval requires renewed review
-**Cases:** C5 (AC2). **Tags:** `@t37`, `@t37-T6`, `@regression`.
-**Steps:** approve flagged B; `setContentsRevision(B, 2)` (Ticket 39 stand-in); Moderator reloads; approves again.
-**Expected:** after the seed, chip "Review pending" and the Manual review card are back, B is in the Review tab, History keeps the first "Approved" line; after the second approval the detail answer's `reviews` holds two `APPROVED` entries with `contentsRevision` 1 and 2. (Button text stays **Approve**; the "Approve contents vN" label belongs to Ticket 39.)
-
-### T7: sanity, accessibility and layout
-
-#### E2E-37-20 Smoke (Sanity) — `manualReviewSmoke.spec.ts`
-**Cases:** C1, C3, C17 (AC1, AC2, AC5). **Tags:** `@t37`, `@t37-T7`, `@smoke`.
-**Steps:** API account Order of flagged F for a fresh Customer; a Moderator signs in, opens **Orders** → **Review**, opens the Order, approves; reloads.
-**Expected:** "Review pending" before, "Approved" after reload; `findInQueue(session, tn, 'REVIEW')` is `null` through the API, and the row is not on the shown Review page; one review row with `contents_revision` 1. Duration recorded in evidence, not asserted.
-
-#### E2E-37-21 Keyboard, focus, labels, 375 px and 1280 px — `manualReviewA11y.spec.ts`
-**Cases:** C17 (AC6). **Tags:** `@t37`, `@t37-T7`, `@a11y`, `@compat`.
-**Expected:** keyboard-only approve and reject (Tab to the control, Enter, type reason, Tab to confirm, Enter; Escape closes the dialog, returns focus, sends nothing); dialog traps focus; reason field labelled "Reason (sent to the customer as written)" with its /500 counter and error announced; approve dialog has no note field; review state as text, not colour alone; `expectTargets` (44 px) at both widths; amber focus ring (`accentColour`); `horizontalOverflow` 0 for the Review tab (table scroll container allowed), detail card, dialogs, the rejected Order on `/track/order` and `/account/orders/{id}`, and the Review tab's empty state (layout only: `page.route((url) => isReviewQueueRequest(url, 'GET'), …)` fulfils `route.fetch()`'s real response with json `{items:[],page:0,size:20,totalItems:0}`, keeping `Cache-Control: no-store` and `X-Request-ID` for `expectStaffJson`, since the shared schema always holds earlier Orders; the empty copy is U-F2's) and failure state (`holdNext(isReviewQueueRequest)` → `fail`, as E2E-37-15). English copy from `messages/` (unit-checked in T3).
-
-### T8: demonstration — `manualReviewDemo.spec.ts`
-
-#### E2E-37-30 Demonstration
-**Cases:** implementation plan section 1 demo. **Tags:** `@t37`, `@t37-T8`. Skipped unless `MEDI_WISH_DEMO_DIR` is an absolute path outside the repository (as `staffOrdersDemo.spec.ts`).
-Runs: flagged, mixed and plain Orders; the Review tab; a Moderator approval surviving a confirm; an Admin rejection with reason cancelling a guest Order and its SMS notice; a blank reason refused; a flag change not approving; a refused Customer on the staff page. Writes `steps.txt` per project with the revision and fixed-phrase PASS lines holding no Tracking Number, id, password, mobile, address or reason.
+A changed Order needing a new approval is `dispatch.spec.ts` E2E-40-02.
 
 ## 10. Node integration test
 
-**N-37-01** (Sanity, failure path), now in `frontend/tests/staffOrders.integration.test.ts`, explicit `120_000` ms timeout (as N-34-01). Steps as first written; the anonymous `401` and Customer `403` are now `RouteAccessIT`, and the second-approve `409` is `ManualReviewIT`.
-1. Harness-free: the approve route for a well-formed random Order id without a Bearer → `401 AUTHENTICATION_REQUIRED` (the positive control: before the route exists and is CSRF-exempt, CSRF answers `403`); secondary, a fresh Customer on the same call → `403 ACCESS_DENIED` (passes today through CSRF too, so it is not the control).
-2. Under the harness (`it.skipIf` without `MEDI_WISH_TEST_SCHEMA`): a Moderator (`grantRole`) finds a flagged Order placed through the API by a fresh Customer without an email (`placeOrderAsCustomer` pattern, its Product draft overridden to `requireValidation: true`), rejects with a whitespace-only reason → `400 INVALID_REQUEST` (nothing echoed, still `PENDING`), then approves → `200 APPROVED`; a second approve with the old version → `409 STALE_UPDATE`.
+**N-37-01** (Sanity), now in `frontend/tests/staffOrders.integration.test.ts`, under the harness: an Order of a Product that needs validation is found under Review; a blank reject reason is `400 INVALID_REQUEST`; the approval at the same version records one review by the Moderator. The anonymous `401` and Customer `403` are now `RouteAccessIT`, and the second-approve `409` is `ManualReviewIT`.
 
 ## 11. Cross-story cumulative cases
 
 | Story | Tag | Cases | Shared contract and expected result |
 | --- | --- | --- | --- |
-| 03 sessions | `@cross-03-37` | E2E-37-11, IT-37-05 | Signed-out and revoked sessions refused (`401`); every staff case crosses the 10 s refresh |
-| 08 staff roles | `@cross-08-37` | E2E-37-02, 11, 13; IT-37-03, 05 | Admin and Moderator review (S6); Customer/DeliveryPerson `403`; demotion revokes at once |
-| 14 catalog edits | `@cross-14-37` | IT-37-04 | `requireValidation` edits affect new Orders only; never approve an existing one |
-| 25 checkout | `@cross-25-37` | E2E-37-01, 04; IT-37-01, 04 | Line snapshot `require_validation` drives derivation; accepted lines and totals immutable under review |
+| 03 sessions | — | E2E-34-11, IT-37-05 | Signed-out and revoked sessions refused (`401`) |
+| 08 staff roles | `@cross-08-37` | E2E-37-02, E2E-34-11; IT-37-03, 05 | Admin and Moderator review (S6); Customer/DeliveryPerson `403`; demotion revokes at once |
+| 14 catalog edits | — | IT-37-04 | `requireValidation` edits affect new Orders only; never approve an existing one |
+| 25 checkout | `@cross-25-37` | E2E-37-01; IT-37-01, 04 | Line snapshot `require_validation` drives derivation; accepted lines and totals immutable under review |
 | 26 notifications | `@cross-26-37` | E2E-37-02; IT-37-06, 07 | `ORDER_REJECTED` commits with the cancellation; same worker and `ORDER_PLACED` channel rule (SMS always, account email when present); failure leaves the rejection intact |
-| 30 guest tracking | `@cross-30-37` | E2E-37-02; API-37-02; IT-37-01e | Guest sees its own Order as "Cancelled" only; `current` key set unchanged, no reason or review internals |
-| 33 account history | `@cross-33-37` | E2E-37-01; API-37-02; IT-37-01e | Detail/list show "Cancelled" with unchanged key sets, no reason or reviewer identity; `orderHistorySupport` accepts `CANCELLED` |
-| 44 staff guest-order search | `@cross-44-37` | E2E-37-02 | Search lists a rejected guest Order as "Cancelled" (`staffGuestOrders.ts` accepts `CANCELLED`, D17) |
-| 34 staff Orders | `@cross-34-37` | E2E-37-01, 03, 04, 13; API-37-01; IT-37-01h, 02, 03c/d | `review` grows from derived `PENDING`/`NOT_REQUIRED` to recorded states; Confirm still works, does not invalidate approval, and is refused on a rejected Order |
+| 30 guest tracking | `@cross-30-37` | E2E-37-02; IT-37-01e | Guest sees its own Order as "Cancelled" only; `current` key set unchanged, no reason or review internals |
+| 33 account history | `@cross-33-37` | E2E-37-01; IT-37-01e | Detail/list show "Cancelled" with unchanged key sets, no reason or reviewer identity |
+| 44 staff guest-order search | `@cross-44-37` | E2E-37-02 | Search lists a rejected guest Order as "Cancelled" (D17) |
+| 34 staff Orders | `@cross-34-37` | E2E-37-01, 02; IT-37-01h, 02, 03c/d | `review` grows from derived `PENDING`/`NOT_REQUIRED` to recorded states; Confirm still works, does not invalidate approval, and is refused on a rejected Order |
 
-Tickets 35, 38, 39, 40 (not built) get no pairwise case; Ticket 45 (guest password, `CANCELLED` read-back) reruns in section 13.
+Tickets 35, 38, 39, 40 (not built) get no pairwise case.
 
 ## 12. Sanity (post-merge into `dev`)
 
-**Exactly:** **E2E-37-20** (smallest happy journey, Chrome and Edge), **N-37-01** (permission and validation failure; its harness half also runs), and **`npm run probe`** (liveness/readiness, unchanged tool). Nothing else runs after the merge.
+**Exactly:** **E2E-37-01** (the `@smoke` case, Chrome and Edge), **N-37-01** (permission and validation failure; its harness half also runs), and **`npm run probe`** (liveness/readiness, unchanged tool). Nothing else runs after the merge.
 
 ## 13. Existing suites: extend, update or rerun
 
-**Edited by Ticket 37** (record each change on the mirror page; never delete coverage): `staffOrdersSupport.ts` (+ unit rows): `reviewStates` grows to `APPROVED`/`REJECTED`; the item/detail status list (`PLACED`, `CONFIRMED`, `CANCELLED`) is split from the queue filter list (`PLACED`, `CONFIRMED`, `REVIEW`, `ALL`), so `?status=CANCELLED` stays invalid (V5); `queueQuery`, `expectQueueQuery`, `expectQueuePage` (`REVIEW` sorts ascending like `PLACED`, and its items are status `PLACED`/`CONFIRMED` with `review` `PENDING` instead of `item.status === filter`), `findInQueue`, `staffOrdersCopy` (tabs, review, status), `historyEntryKeys` and `queueUi` take the Review tab and filter; `staffDetailKeys`/`expectStaffOrderDetail` take `reviews` and the expected `review` instead of deriving `PENDING`/`NOT_REQUIRED` from the lines, check `version` against SQL `orders.version` (approvals bump it without a transition) instead of `transitions.length`, and accept transitions `CONFIRMED` and/or a final `CANCELLED` after `PLACED`/`CONFIRMED`; new unit rows for each in `staffOrdersSupport.test.ts`; `guestOrdersSupport.ts` `expectGuestPage` validates with the item status list; `orderHistorySupport.ts` and `guestTrackingSupport.ts` accept the `CANCELLED` status and assert no reason or "not approved" text; `notificationStatus.ts` only if the new event needs a filter value; negative fixtures that use a now-valid value switch to `'SHIPPED'` (status) or `'ON_HOLD'` (review) in `staffOrdersSupport.test.ts`, `orderHistorySupport.test.ts`, `guestOrdersSupport.test.ts` (and the other V5 sites), and `customerOrderStatuses` gains `CANCELLED`. Ticket 34's `E2E-34-05` assertion "review stays pending after confirmation" remains true and is kept. Mirrors under `frontend/docs/tests/...` and the index; new pages for `manualReviewSupport.ts`, `manualReviewSupport.test.ts`, the manualReview Node test (now `tests/staffOrders.integration.test.ts`) and each new spec; `frontend/docs/ticket-37-e2e.md` records the plan and verification.
+**Edited by Ticket 37** (record each change on the mirror page; never delete coverage): `staffOrdersSupport.ts` (+ unit rows): `reviewStates` grows to `APPROVED`/`REJECTED`; the item/detail status list (`PLACED`, `CONFIRMED`, `CANCELLED`) is split from the queue filter list (`PLACED`, `CONFIRMED`, `REVIEW`, `ALL`), so `?status=CANCELLED` stays invalid (V5); `queueQuery`, `expectQueueQuery`, `expectQueuePage` (`REVIEW` sorts ascending like `PLACED`, and its items are status `PLACED`/`CONFIRMED` with `review` `PENDING` instead of `item.status === filter`), `findInQueue`, `staffOrdersCopy` (tabs, review, status), `historyEntryKeys` and `queueUi` take the Review tab and filter; `staffDetailKeys`/`expectStaffOrderDetail` take `reviews` and the expected `review` instead of deriving `PENDING`/`NOT_REQUIRED` from the lines, check `version` against SQL `orders.version` (approvals bump it without a transition) instead of `transitions.length`, and accept transitions `CONFIRMED` and/or a final `CANCELLED` after `PLACED`/`CONFIRMED`; new unit rows for each in `staffOrdersSupport.test.ts`; `guestOrdersSupport.ts` `expectGuestPage` validates with the item status list; `orderHistorySupport.ts` and `guestTrackingSupport.ts` accept the `CANCELLED` status and assert no reason or "not approved" text; `notificationStatus.ts` only if the new event needs a filter value; negative fixtures that use a now-valid value switch to `'SHIPPED'` (status) or `'ON_HOLD'` (review) in the helper unit tests (and the other V5 sites), and `customerOrderStatuses` gains `CANCELLED`. Mirrors under `frontend/docs/tests/...` and the index; a new page for `manualReviewSupport.ts`; `frontend/docs/ticket-37-e2e.md` records the plan and verification.
 
-**Rerun unchanged as focused guards:** `@t34`, `@t33`, `@t30`, `@t44`, `@t45`, `@t26` (`orderNotificationsApi.spec.ts`) and N-26-01, N-34-01, `@t25` (`checkout*.spec.ts`), `staffRoles*.spec.ts`, catalog `requireValidation` cases (`E2E-14-28` in `catalogApi.spec.ts`, `E2E-14-38` in `catalogUi.spec.ts`), `privacy.spec.ts`. Backend (except the updated classes below): `StaffOrder*IT`, `OrderHistory*IT`, `GuestOrder*IT` (includes `GuestOrderSearch*IT`), `GuestPassword*IT`, `OrderNotification*IT`, `OrderMigrationIT`, `OrderConfirmationMigrationIT`, `CheckoutIT`, `CheckoutPerformanceIT`, `CatalogRegressionIT`, `RoleAuthorizationIT`, `StaffRole*IT`, `SessionIT`. Not unchanged (implementation 8.3 updates): `StaffOrderAccessIT` (IT-34-04 route inventory, five → seven routes; sole V3 owner), `StaffOrderIT`, `OrderHistoryIT`, `GuestOrderTrackingIT`, `GuestOrderSearchIT` (`CANCELLED` read-back); `StaffOrderPerformanceIT` not-found detail delta becomes `detailOne - 3` and its V2 page SQL follows the new `PAGE` query; the V4 snapshot helpers listed under IT-37-08; `NotificationTestApi` and `GuestPasswordEmailRegressionIT.settle()` event-type lists (V6); `ConcurrentDiscountIT` (`awaitBlocked` made package-private, section 5; its mirror page updated).
+**Rerun unchanged as focused guards:** `@t34`, `@t33`, `@t30`, `@t44`, `@t45`, `notificationFailures.spec.ts`, N-26-01, N-34-01, `@t25` (`checkout.spec.ts`), `staffRoles.spec.ts`, `catalogAdmin.spec.ts`, `privacy.spec.ts`. Backend (except the updated classes below): `StaffOrder*IT`, `OrderHistory*IT`, `GuestOrder*IT` (includes `GuestOrderSearch*IT`), `GuestPassword*IT`, `OrderNotification*IT`, `OrderMigrationIT`, `OrderConfirmationMigrationIT`, `CheckoutIT`, `CheckoutPerformanceIT`, `CatalogRegressionIT`, `RoleAuthorizationIT`, `StaffRole*IT`, `SessionIT`. Not unchanged (implementation 8.3 updates): `StaffOrderAccessIT` (IT-34-04 route inventory, five → seven routes; sole V3 owner), `StaffOrderIT`, `OrderHistoryIT`, `GuestOrderTrackingIT`, `GuestOrderSearchIT` (`CANCELLED` read-back); `StaffOrderPerformanceIT` not-found detail delta becomes `detailOne - 3` and its V2 page SQL follows the new `PAGE` query; the V4 snapshot helpers listed under IT-37-08; `NotificationTestApi` and `GuestPasswordEmailRegressionIT.settle()` event-type lists (V6); `ConcurrentDiscountIT` (`awaitBlocked` made package-private, section 5; its mirror page updated).
 
 **Story close (T8, cumulative):** backend `.\mvnw.cmd -o verify`; frontend `npm run verify`, `npm run test:integration` and `npm run probe` under the harness; the focused browser sets above on Chrome and Edge. Record the delivered-story set and jar SHA-256.
 
 ## 14. Owned by unit tests (U1, T2–T4), not repeated here
 
-Review-required derivation from the line snapshot; state transitions (`PENDING`→`APPROVED`/`REJECTED`, `APPROVED`→`PENDING` on a covered content change, terminal `REJECTED`); revision coverage and the gate predicate; rejection effects (status, notice, no money); reason validation (1–500 after strip) and the note-free approve body; version check; route role guards (`web/*SecurityTest`); request/response mapping; client states (panel, dialog, stale, lost answer, failure); English message keys; `manualReviewSupport.test.ts`, `ManualReviewTestApiTest`.
+Review-required derivation from the line snapshot; state transitions (`PENDING`→`APPROVED`/`REJECTED`, `APPROVED`→`PENDING` on a covered content change, terminal `REJECTED`); revision coverage and the gate predicate; rejection effects (status, notice, no money); reason validation (1–500 after strip) and the note-free approve body; version check; route role guards (`web/*SecurityTest`); request/response mapping; client states (panel, dialog, stale, lost answer, failure); English message keys; the manualReviewSupport cases of `deliveryHelpers.test.ts`, `ManualReviewTestApiTest`.
 
 ## 15. Traceability
 
 | C (implementation plan 8.1) | Cases |
 | --- | --- |
-| C1 Review queue | IT-37-01b; API-37-01; E2E-37-01, 04, 15, 20 |
-| C2 derivation | IT-37-01a, 02a/f; API-37-01; E2E-37-04 |
-| C3 approve | IT-37-01c; API-37-01; E2E-37-01, 20; N-37-01 |
-| C4 refused commands | IT-37-01g, 02c/e; API-37-03; N-37-01 |
-| C5 stale approval, gate | IT-37-02b/c; E2E-37-16 |
-| C6 reject | IT-37-01d/i, 04d; API-37-02; E2E-37-02 |
-| C7 reason and body validation | IT-37-05; API-37-03; E2E-37-03; N-37-01 |
-| C8 concurrency | IT-37-03; E2E-37-12, 13 |
+| C1 Review queue | IT-37-01b; E2E-37-01, 21 |
+| C2 derivation | IT-37-01a, 02a/f; E2E-37-01 |
+| C3 approve | IT-37-01c; E2E-37-01; N-37-01 |
+| C4 refused commands | IT-37-01g, 02c/e; `RouteAccessIT`; N-37-01 |
+| C5 stale approval, gate | IT-37-02b/c; E2E-40-02 |
+| C6 reject | IT-37-01d/i, 04d; E2E-37-02 |
+| C7 reason and body validation | IT-37-05; E2E-37-02; N-37-01 |
+| C8 concurrency | IT-37-03; `ManualReviewSection.test.tsx` |
 | C9 rollback | IT-37-06a/b |
 | C10 rejection notice | IT-37-06c/d, 07; E2E-37-02 |
 | C11 confirm interplay | IT-37-01h; E2E-37-01 |
 | C12 catalog flag change (R1) | IT-37-04a–c |
-| C13 roles | IT-37-05; API-37-03; E2E-37-11; N-37-01 |
-| C14 customer views "Cancelled" only | IT-37-01d/e/i; API-37-02; E2E-37-01, 02 |
-| C15 exclusions | IT-37-01f; E2E-37-04 |
+| C13 roles | IT-37-05; `RouteAccessIT`; E2E-34-11 |
+| C14 customer views "Cancelled" only | IT-37-01d/e/i; E2E-37-01, 02 |
+| C15 exclusions | IT-37-01f; E2E-37-01 |
 | C16 malformed ids and paths | IT-37-05 |
-| C17 browser journeys | E2E-37-01, 02, 12, 13, 15, 20, 21 |
-| C18 privacy | IT-37-05; API-37-02; E2E-37-14; Moderator pricing/user-admin `403`: `RouteAccessIT`, `@t34` E2E-34-10 and `staffRolesPricing.spec.ts` reruns (section 13) |
+| C17 browser journeys | E2E-37-01, 02, 21 |
+| C18 privacy | IT-37-05; E2E-37-02; Moderator pricing/user-admin `403`: `RouteAccessIT`, E2E-34-14 and `staffRoles.spec.ts` reruns (section 13) |
 | C19 migration | IT-37-08 |
 
-AC coverage: AC1 C1, C2, C12; AC2 C3, C5, C11; AC3 C6, C7, C10 (refund part N/A, COD); AC4 C15; AC5 C14, C17, API-37-01..03, N-37-01; AC6 all cases and section 13.
+AC coverage: AC1 C1, C2, C12; AC2 C3, C5, C11; AC3 C6, C7, C10 (refund part N/A, COD); AC4 C15; AC5 C14, C17, N-37-01; AC6 all cases and section 13.
 
 | Required test | Cases |
 | --- | --- |
 | I1 | IT-37-02 (gate, revision identity), IT-37-01c/d and IT-37-03 (approve/reject through the staff API); E2E-37-01, 02 (browser) |
-| Contract + acceptance; one important failure with reload | IT-37-01, API-37-01..03, E2E-37-01, 02; E2E-37-03 (failure with reload) |
-| R1 (`regression`) | IT-37-04 (plus IT-37-02, E2E-37-16 for stale approval) |
-| Sanity | E2E-37-20, N-37-01, `npm run probe` |
-| Security/privacy | IT-37-05, API-37-02, 03, E2E-37-11, 14 |
-| Concurrency/recovery | IT-37-03, 06; E2E-37-12, 13, 15 |
+| Contract + acceptance; one important failure with reload | IT-37-01, E2E-37-01, 02 |
+| R1 (`regression`) | IT-37-04 (plus IT-37-02, E2E-40-02 for stale approval) |
+| Sanity | E2E-37-01, N-37-01, `npm run probe` |
+| Security/privacy | IT-37-05, E2E-37-02, E2E-34-11 |
+| Concurrency/recovery | IT-37-03, 06; E2E-34-13 |
 | Migration | IT-37-08 |
 | Performance/resources | IT-37-09 |
 | Accessibility/compatibility | E2E-37-21; Chrome and Edge for every browser case |
-| UAT | E2E-37-30 plus API/SQL output of IT-37-02 and IT-37-04 |
+| UAT | API/SQL output of IT-37-02 and IT-37-04 |
 
-Counts: backend IT 9 classes (the unflagged-change case is recorded as not exercisable until Ticket 39, IT-37-02 notes); Playwright API 3; browser 13 (T5 4, T6 6, T7 2, T8 1); Node 1. Unused or retired ids (API-37-04, E2E-37-05..10, 17..19, 22..29; rows IT-37-02d and IT-37-03e) are not reused.
+Counts: backend IT 9 classes (the unflagged-change case is recorded as not exercisable until Ticket 39, IT-37-02 notes); browser 3; Node 1.
 
 ## 16. Commands (Windows PowerShell)
 
@@ -404,11 +303,11 @@ From the worktree, cluster 55433 up; throwaway role exactly as Ticket 26 section
 .\mvnw.cmd -o -q -DskipTests package
 # frontend
 # $env:MEDI_WISH_TEST_PORT_SHIFT='100'   # only if 18115 or 3115 is busy
-npx vitest run --project unit tests/manualReviewSupport.test.ts tests/staffOrdersSupport.test.ts tests/orderHistorySupport.test.ts tests/guestOrdersSupport.test.ts tests/guestTrackingSupport.test.ts
+npx vitest run --project unit tests/deliveryHelpers.test.ts tests/staffOrdersSupport.test.ts tests/orderHelpers.test.ts tests/guestHelpers.test.ts
 npx playwright test --project=chrome --grep "@t37-T5"
 npx playwright test --grep "@t37"
-npx playwright test --grep "@cross-(03|08|14|25|26|30|33|34|44)-37"
-npx playwright test --grep "E2E-37-20"                         # sanity
+npx playwright test --grep "@cross-(08|25|26|30|33|34|44)-37"
+npx playwright test --grep "E2E-37-01"                         # sanity
 node --input-type=module -e "import { execSync } from 'node:child_process'; const { default: startTestApi, apiUrl } = await import('./tests/browser/testApi.ts'); const stop = await startTestApi(); try { execSync('npx vitest run --project integration tests/staffOrders.integration.test.ts -t N-37-01 && npm run probe', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); } finally { await stop(); }"
 npx tsc --noEmit; npx eslint tests --max-warnings 0
 ```

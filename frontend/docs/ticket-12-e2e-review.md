@@ -37,7 +37,7 @@ Completed five sequential rounds, each with two independent sub-agent reviewers 
 | 5 | Demo capacity log said two slots although two addresses already existed. | Correct the evidence text to one remaining slot. |
 | 5 | Mandatory browser write-boundary case also compared only the net result of three commands. | Assert unrelated-table fingerprints after each browser create, edit and delete, matching the strengthened demo. |
 
-The corrected sources and their matching documentation are [browser journeys](../tests/browser/addresses.spec.ts), [API cases](../tests/browser/addressesApi.spec.ts), [installed-schema checks](../tests/browser/addressesDatabase.spec.ts) and [optional demo](../tests/browser/addressesDemo.spec.ts). Shared address helpers and their 28 unit cases were reviewed and retained.
+The corrected sources and their matching documentation are [browser journeys](../tests/browser/addresses.spec.ts), API cases (`addressesApi.spec.ts`), installed-schema checks (`addressesDatabase.spec.ts`) and optional demo (`addressesDemo.spec.ts`); Ticket 71 later removed these three files. Shared address helpers and their 28 unit cases were reviewed and retained.
 
 ## Verification
 

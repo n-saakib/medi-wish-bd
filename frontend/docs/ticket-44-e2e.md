@@ -37,10 +37,10 @@ As for [Ticket 34](ticket-34-e2e.md#environment-and-ports): cluster 55433, test 
 
 ## Fixtures and helpers
 
-New `tests/browser/guestOrdersSupport.ts`, with a unit test `tests/guestOrdersSupport.test.ts`:
+New `tests/browser/guestOrdersSupport.ts`, unit-tested by `tests/guestHelpers.test.ts`:
 - `guestOrderRoutes` (page, API path);
 - `guestItemKeys` and `forbiddenGuestKeys` (`guestBindingHash`, `guestPasswordVerifier`, `placementId`, `requestFingerprint`, `email`, `username`, `customerUserId`, `addresses`);
-- `searchGuestOrders(request, token, body)`;
+- `guestOrdersApi(...)` (the search call);
 - `expectGuestPage(body, {page})`;
 - `formatMobile(m)`: from the 11-digit value, `+880 ` + digits 2–5 + `-` + the rest (`01711000000` → `+880 1711-000000`);
 - `placeGuestOrder(playwright, product, mobile)` and `placeAccountOrder(api, customer, product, mobile)` (thin wrappers over `placeGuestOrderThroughApi` / `placeAccountOrderThroughApi`; both take one shared seeded product and build the recipient with `syntheticRecipient({ mobile })`);
@@ -51,62 +51,17 @@ Reuse: `checkoutSupport.ts` (`orderIdOf`, `syntheticRecipient`), `cartSupport.ts
 
 ## Tags
 
-`@t44` on every case, plus `@t44-T5`, `@t44-T6`, `@t44-T7` or `@t44-T8` by task. Cross-story cases carry `@cross-NN-44` explicitly. Extra tags follow `accountOrdersRegression.spec.ts` / `accountOrdersSmoke.spec.ts` / `staffOrdersA11y.spec.ts`: E2E-44-10 `@regression @security`, E2E-44-11 `@security`, E2E-44-20 `@smoke`, E2E-44-21 `@a11y @compat`.
+Every case carries `@t44`; E2E-44-01 also `@smoke @security`, 21 `@a11y @compat`, and 45-11 `@t45 @security`. Cross-story cases carry `@cross-NN-44`.
 
-## Spec files
+## Browser cases
 
-| File | Cases |
-| --- | --- |
-| `guestOrdersApi.spec.ts` | E2E-44-02, API halves of 03, 11, 12 |
-| `guestOrdersPages.spec.ts` | E2E-44-01, 03, 04 |
-| `guestOrdersRegression.spec.ts` | E2E-44-10, 11, 12, 13, 14 |
-| `guestOrdersSmoke.spec.ts` | E2E-44-20 (Chrome and Edge, both projects by default) |
-| `guestOrdersA11y.spec.ts` | E2E-44-21 |
-| `guestOrdersDemo.spec.ts` | E2E-44-30 |
+Ticket 71 merged the browser specs. These are the present cases for this ticket; the Ticket 71 coverage map (`71-coverage-map.md`, ticket-drafts folder) says where each earlier case is proved now.
 
-## Browser and API cases
-
-### T5: integration and contract
-
-#### E2E-44-01 Staff list and filter guest Orders by mobile, Tracking Number and both
-Preconditions: mobile M; guest G1 (M), then guest G2 (M), then account A (Customer K, delivery mobile M), and guest G3 with mobile M2, all placed by the API helpers. Orders share one seeded product, and G3 is placed last. G2 is then confirmed through the Ticket 34 API (`orderIdOf`, `staffOrdersApi.detail` for the version, then `confirm`, as the Moderator). Steps (Moderator, browser): open `/staff` → **Guest orders**; the unfiltered page 1 (serial run) has G3 as its first row and no A; the two fixed notes from `guestOrdersCopy` are shown. Type M as `+880 1711-…` form → **Filter**: exactly G2, G1 in that order with recipient, `+880` mobile, G2 "Confirmed", G1 "Placed", and total. Type G1's Tracking Number in lower case alone → exactly G1. Both M and G3's Tracking Number → "No guest orders match." **Clear** → inputs and errors empty and the unfiltered page 1 again; the pager uses the last applied filters (**Filter** and **Clear** reset to page 0). Expected: each UI table equals the API answer for the same filter, read just before. Layer: browser + API.
-
-#### E2E-44-02 API contract and projection
-As Admin over the real API: `{}`, `{mobile}`, `{trackingNumber}`, both. Keys are exactly the item keys and `{items,page,size,totalItems}`, `size` 20, money has 2 decimals, `placedAt` ISO instant. No forbidden key or `$argon2id` anywhere in the response text. `Cache-Control: no-store`. Account A's Tracking Number alone → `200` empty with `totalItems` 0. Layer: API.
-
-#### E2E-44-03 Pagination
-22 guest Orders under one fresh mobile, placed by `placeGuestOrderThroughApi` with `test.setTimeout` raised. Page 0 has 20, page 1 has 2 (newest first across pages), page 9 is empty with `totalItems` 22 (API only; the UI has no page 9). In the browser: **Next** shows "Showing 21–22 of 22", **Previous** returns, and focus stays on a pager button (`usePagerFocus`; the `pagerFocused` poll of `staffOrdersPages.spec.ts`). Layer: browser + API.
-
-#### E2E-44-04 Detail link shows order-level contents and contact
-From a filtered row, the Tracking Number opens `/staff/orders/{G1.id}`, with G1's lines, totals, recipient, mobile and address, and type "Guest". No password or verifier is shown, and neither the list nor the detail has a profile or address-book link. Reloading the detail keeps the same content. Layer: browser.
-
-### T6: regression, security and recovery
-
-#### E2E-44-10 R1: no public or customer phone lookup, no combined history
-Anonymous and Customer calls to `POST /api/staff/guest-orders/search` answer `401 AUTHENTICATION_REQUIRED` (with `WWW-Authenticate: Bearer`) and `403 ACCESS_DENIED`. In the browser, an anonymous visitor and a Customer opening `/staff/guest-orders` see no list (sign-in and access-denied, as for `/staff/orders`). Public guest tracking with G1's Tracking Number and a wrong password stays refused (Ticket 30 bound), and there is no route that accepts a mobile alone. Customer K's **My orders** lists only A, never G1 or G2, though the mobile matches. Tags `@cross-30-44` and `@cross-33-44`. Layer: API + browser.
-
-#### E2E-44-11 Wrong actors and a revoked staff session
-DeliveryPerson gets `403`, and `/staff/guest-orders` shows no list. A fresh `grantRole` Moderator signed in on the page is demoted to Customer by an Admin (Ticket 08 role change; sign-out precedent E2E-08-30): the next **Filter** gets `401` and the page shows the sign-in page or no list. The old token answers `401`, and a fresh sign-in as the demoted user answers `403 ACCESS_DENIED`. Tag `@cross-08-44`. Layer: API + browser.
-
-#### E2E-44-12 Invalid and oversized input
-API: unknown key, `page` −1 / `"1"` / 1.5, `mobile` `"0171"`, `"০১৭১১০০০০০০"`, 33 characters, `"  "`, `trackingNumber` `"MW-IIII-0000"`, `mobile` forms with `.` or `()` or a later `+`, explicit `null` for both filters (`200`, same as `{}`), non-string `mobile`/`trackingNumber` (number, array, object → `400`), non-JSON content type (`415`), a body over the limit with a staff token (bounded `400 INVALID_REQUEST`, from the shared body-limit filter as for Ticket 34 confirm): each error is bounded with no echoed value. Auth before limit: the same oversized body from an anonymous caller and from a Customer gets `401` and `403`, not `400`. Browser: an invalid mobile, and an invalid Tracking Number (`MW-IIII-0000`), each show the inline error under the field with focus on it and send no request (checked with a request listener). The inputs carry `autoComplete="off"`. Layer: API + browser.
-
-#### E2E-44-13 Private data stays out of URLs, titles, storage, console and logs
-Console and storage listeners are registered before navigation. After filtering by M and G1's Tracking Number, the page URL, document title, `localStorage`, `sessionStorage` and console hold neither M nor the Tracking Number. The shared API log (`apiLogPath`, read from an offset taken before the case) contains neither this case's unique mobile nor its Tracking Number, with a positive control so the grep is not vacuous (wait for a known later log line at the new offset, then grep); the Next server log is out of scope. After a reload the page shows the unfiltered list with empty inputs. Layer: browser.
-
-#### E2E-44-14 Load failure and Try again
-The shared API is never stopped. `route.abort` on the search shows the alert with **Try again**; after the route is removed, **Try again** repeats the same filter and shows the right rows. Last answer wins: `holdNext` is installed after the initial unfiltered load and holds the first search, a second **Filter** with a different mobile is answered, the first is released only after the second answer rendered, and the page shows only the second's rows. After the abort, `page.unroute` removes the route. Layer: browser.
-
-### T7: sanity, accessibility and layout
-
-#### E2E-44-20 Smoke (sanity)
-One guest Order with a fresh mobile. A Moderator signs in → **Guest orders** → filters by the mobile → sees exactly that Order → opens it. Then an anonymous API search answers `401`. Runs on both projects (Chrome and Edge) by default. Layer: browser + API.
-
-#### E2E-44-21 Keyboard, labels and layouts
-Keyboard only: tab to Checkout mobile, Tracking Number, **Filter**, **Clear**, the row links and the pager. Inputs have visible labels, and the inline error is linked by `aria-describedby`. The results count is announced (`aria-live`). At 375 px the table scrolls inside its wrapper with no page-level horizontal scroll; at 1280 px everything is in one view. Layer: browser.
-
-#### E2E-44-30 UAT demo
-Tag `@t44-T8`; follows `staffOrdersDemo.spec.ts` (`test.setTimeout(600_000)`, `MEDI_WISH_DEMO_DIR` outside the repository, `steps.txt` per browser project with the revision and fixed-phrase PASS lines, never a Tracking Number, mobile or password): place guest and account Orders under one fresh mobile, filter by mobile in a formatted form, by Tracking Number, and both, open a detail, and show the refused Customer. Layer: browser + API.
+| Case | Spec | Browsers | Tags (all also `@t44`) | Proves |
+| --- | --- | --- | --- | --- |
+| E2E-44-01 | [`guestOrders.spec.ts`](tests/browser/guestOrders.spec.ts.md) | Chrome, Edge | `@smoke @security @cross-25-44 @cross-34-44` | staff find a guest Order by mobile or Tracking Number, never an account Order, and open its detail |
+| E2E-44-21 | `guestOrders.spec.ts` | Chrome, Edge | `@a11y @compat` | the guest search works by keyboard at phone and wide width and the pager keeps focus |
+| E2E-45-11 | `guestOrders.spec.ts` | Chrome | `@t45 @security @cross-08-44 @cross-08-45` | a Moderator demoted with the page open is signed out by the next search or regeneration; other roles are turned away |
 
 ## Node integration test
 
@@ -120,20 +75,20 @@ The normalization matrix, the strict body parsing, the statement count and perfo
 
 | Tag | Stories | Shared contract | Case |
 | --- | --- | --- | --- |
-| `@cross-25-44` | 25 checkout | Guest and account Orders created by the real checkout (`placeGuestOrderThroughApi`, `placeAccountOrderThroughApi`) | E2E-44-01 |
-| `@cross-30-44` | 30 guest tracking | Public lookup still needs Tracking Number + password | E2E-44-10 |
-| `@cross-33-44` | 33 account history | A matching mobile never joins histories | E2E-44-10 |
-| `@cross-34-44` | 34 staff Orders | Detail link; Confirmed status shown in the list | E2E-44-04, E2E-44-01 (G2 confirmed through the Ticket 34 API first) |
-| `@cross-08-44` | 08 staff roles | Demotion revokes access | E2E-44-11 |
+| `@cross-25-44` | 25 checkout | Guest and account Orders created by the real checkout | E2E-44-01 |
+| `@cross-34-44` | 34 staff Orders | Detail link; Confirmed status shown in the list | E2E-44-01 |
+| `@cross-08-44` | 08 staff roles | Demotion revokes access | E2E-45-11 |
+
+No public or customer phone lookup (stories 30 and 33) is proved by `GuestOrderSearchIT` and `RouteAccessIT`.
 
 ## Existing specs affected
 
-- **Edit:** `staffRoles.spec.ts` E2E-08-29 also asserts **Guest orders** for Admin and Moderator, keeps `expectOrdersLinkFirst` (Orders stays first), and gains the tag `@cross-08-44`. Unit tests for `StaffHome` add the link.
-- **Rerun unchanged as focused guards:** `@t34`, `@t30`, `@t33`, `staffRoles`.
+- **Edit:** `staffRoles.spec.ts` asserts **Guest orders** for Admin and Moderator. Unit tests for `StaffHome` add the link.
+- **Rerun unchanged as focused guards:** `@t34`, `@t30`, `@t33`, `staffRoles.spec.ts`.
 
 ## Sanity
 
-The sanity subset is **E2E-44-20** (Chrome and Edge), **N-44-01** and `npm run probe` against the test API. It is the post-merge check on `dev`.
+The sanity subset is **E2E-44-01** (the `@smoke` case, Chrome and Edge), **N-44-01** and `npm run probe` against the test API. It is the post-merge check on `dev`.
 
 ## Commands
 
@@ -143,12 +98,12 @@ From the worktree's `frontend`, with cluster 55433 up and the fat jar built.
 . "D:\Web Dev\medi-wish-bd\scripts\Use-DevTools.ps1"
 $env:TEST_DB_HOST='127.0.0.1'; $env:TEST_DB_PORT='55433'; $env:PSQL='C:\Program Files\PostgreSQL\18\bin\psql.exe'
 npx playwright test --grep "@t44"
-npx playwright test --grep "@cross-(08|25|30|33|34)-44"
-npx playwright test --grep "E2E-44-20"                         # sanity
-npx vitest run --project unit tests/guestOrdersSupport.test.ts
+npx playwright test --grep "@cross-(08|25|34)-44"
+npx playwright test --grep "E2E-44-01"                         # sanity
+npx vitest run --project unit tests/guestHelpers.test.ts
 ```
 
-Before the story closes, run on Chrome and Edge: `@t44`, `@t34`, `@t30`, `staffRoles`, the backend focused tests named by the plan, `npm run verify` and N-44-01. After the merge into `dev`, run only the Sanity set.
+Before the story closes, run on Chrome and Edge: `@t44`, `@t34`, `@t30`, `staffRoles.spec.ts`, the backend focused tests named by the plan, `npm run verify` and N-44-01. After the merge into `dev`, run only the Sanity set.
 
 ## Verification
 

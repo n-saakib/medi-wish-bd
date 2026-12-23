@@ -4,7 +4,7 @@ import {
   expect, type APIRequestContext, type APIResponse, type Browser, type Locator, type Page,
 } from '@playwright/test';
 import {
-  activeProduct, apiMessages, createCategory, equipmentDraft, medicineDraft, token, type ApiActor, type Category, type Product,
+  activeProduct, apiMessages, createCategory, medicineDraft, token, type ApiActor, type Category, type Product,
 } from './catalogSupport';
 import { apiLogPath, checkedTarget, frontendUrl, psql } from './testApi';
 
@@ -15,19 +15,19 @@ import { apiLogPath, checkedTarget, frontendUrl, psql } from './testApi';
  * meet, so a drift fails here. Not a spec.
  */
 
-export type PublicTargetType = 'PRODUCT' | 'CATEGORY';
-export type PublicDiscountKind = 'PERCENTAGE' | 'FLAT';
-export type PublicCategory = { id: string; name: string };
-export type PublicCategoryList = { categories: PublicCategory[] };
+type PublicTargetType = 'PRODUCT' | 'CATEGORY';
+type PublicDiscountKind = 'PERCENTAGE' | 'FLAT';
+type PublicCategory = { id: string; name: string };
+type PublicCategoryList = { categories: PublicCategory[] };
 export type PublicImage = { url: string; altText: string | null; width: number; height: number };
-export type PublicDiscount = { targetType: PublicTargetType; kind: PublicDiscountKind; value: string };
+type PublicDiscount = { targetType: PublicTargetType; kind: PublicDiscountKind; value: string };
 export type PublicPriceView = {
   sellingPrice: string; mrp: string | null; price: string; saving: string; discount: PublicDiscount | null;
 };
 export type PublicCard = {
   id: string; name: string; genericName: string | null; saleUnit: string; image: PublicImage | null; price: PublicPriceView;
 };
-export type PublicCategoryPage = {
+type PublicCategoryPage = {
   category: PublicCategory; items: PublicCard[]; page: number; size: number; totalItems: number;
 };
 export type PublicProduct = {
@@ -37,25 +37,17 @@ export type PublicProduct = {
 };
 
 /** Exact sorted key sets; no staff field (`version`, `status`, `active`, actors, counts, storage data) may appear. */
-export const publicCategoryListKeys = ['categories'];
-export const publicCategoryKeys = ['id', 'name'];
-export const publicCategoryPageKeys = ['category', 'items', 'page', 'size', 'totalItems'];
-export const publicCardKeys = ['genericName', 'id', 'image', 'name', 'price', 'saleUnit'];
-export const publicProductKeys = [
+const publicCategoryListKeys = ['categories'];
+const publicCategoryKeys = ['id', 'name'];
+const publicCategoryPageKeys = ['category', 'items', 'page', 'size', 'totalItems'];
+const publicCardKeys = ['genericName', 'id', 'image', 'name', 'price', 'saleUnit'];
+const publicProductKeys = [
   'brandName', 'category', 'description', 'dosageForm', 'genericName', 'id', 'images', 'manufacturer', 'name', 'price',
   'requireValidation', 'saleUnit',
 ];
-/** The plan's name for the details key set (plan T5). */
-export const publicDetailsKeys = publicProductKeys;
-export const publicImageKeys = ['altText', 'height', 'url', 'width'];
-export const publicPriceViewKeys = ['discount', 'mrp', 'price', 'saving', 'sellingPrice'];
-export const publicDiscountKeys = ['kind', 'targetType', 'value'];
-
-/** Field names that must never reach a public response or the public HTML (E1). */
-export const staffOnlyFields = [
-  'version', 'status', 'active', 'updatedAt', 'updatedBy', 'updatedByUsername', 'history', 'productCount', 'objectKey',
-  'sha256', 'byteSize', 'contentType', 'kind', 'createdAt', 'position', 'appliedDiscount', 'effectivePrice',
-];
+const publicImageKeys = ['altText', 'height', 'url', 'width'];
+const publicPriceViewKeys = ['discount', 'mrp', 'price', 'saving', 'sellingPrice'];
+const publicDiscountKeys = ['kind', 'targetType', 'value'];
 
 /** The fixed page size (P2). */
 export const storefrontPageSize = 24;
@@ -162,11 +154,6 @@ export function firstCategories(categories: PublicCategory[], count = navCategor
   return categories.slice(0, count);
 }
 
-/** The 1-based storefront page count of a category with `totalItems` listed Products (C7: an empty category has 1). */
-export function pageCount(totalItems: number): number {
-  return Math.max(1, Math.ceil(totalItems / storefrontPageSize));
-}
-
 /**
  * Names that sort the same by `lower(name)` under every database collation but differently by byte order: a shared
  * prefix, then a two-letter code whose first letter alternates case (`aa`, `Ab`, `ac`, `Ad`, …). `count` ≤ 676.
@@ -225,7 +212,7 @@ export async function expectPublicNotFound(response: APIResponse): Promise<Recor
   return Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'requestId'));
 }
 
-export function expectPublicCategory(category: PublicCategory): void {
+function expectPublicCategory(category: PublicCategory): void {
   expect(Object.keys(category).sort()).toEqual(publicCategoryKeys);
   expect(category.id).toMatch(lowerUuid);
   expect(typeof category.name).toBe('string');
@@ -294,11 +281,6 @@ export function expectPublicProduct(view: PublicProduct): void {
   expect(view.images.length).toBeLessThanOrEqual(8);
   view.images.forEach(expectPublicImage);
   expectPublicPrice(view.price);
-}
-
-/** The `price` object of a public read equals the Ticket 16 price route's body without `productId`. */
-export function withoutProductId<T extends { productId: string }>(price: T): Omit<T, 'productId'> {
-  return Object.fromEntries(Object.entries(price).filter(([key]) => key !== 'productId')) as Omit<T, 'productId'>;
 }
 
 /**
@@ -382,12 +364,6 @@ export async function seedCategory(admin: ApiActor, count: number, options: {
   return { category, products: publicOrder(products) };
 }
 
-/** One active Equipment Product in `categoryId` (C4: no generic name, no dosage form publicly). */
-export function seedEquipment(admin: ApiActor, categoryId: string, overrides: Record<string, unknown> = {},
-                              sellingPrice = '450.00'): Promise<Product> {
-  return activeProduct(admin, equipmentDraft(categoryId, { name: `Thermo ${token()}`, ...overrides }), sellingPrice);
-}
-
 /** A fresh lower-case UUID that names nothing. */
 export function unknownId(): string {
   return randomUUID();
@@ -404,7 +380,7 @@ export function malformedIds(validId: string): Record<string, string> {
   };
 }
 
-export type ServerHtml = {
+type ServerHtml = {
   status: number; title: string; canonical: string | null; metaDescription: string | null; robots: string | null;
   h1: string[]; mainText: string; cardNames: string[]; offerCardNames: string[]; mostSoldCardNames: string[]; html: string; links: string[];
 };

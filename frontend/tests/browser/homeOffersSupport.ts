@@ -1,23 +1,19 @@
-import { once } from 'node:events';
-import { createServer } from 'node:http';
 import { expect, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { bumpCatalogVersion } from './catalogCacheSupport';
 import { activeProduct, medicineDraft, type ApiActor, type Product } from './catalogSupport';
-import { allDiscounts, assertAwayFromDhakaMidnight, dateOffset, dhakaToday, discountApi, type Discount } from './discountSupport';
+import { allDiscounts, assertAwayFromDhakaMidnight, discountApi } from './discountSupport';
 import { expectPublicCard, expectPublicJson, paisa, type PublicCard, type PublicPriceView } from './storefrontSupport';
-import { apiUrl, checkedTarget, psql } from './testApi';
 
 /**
  * Ticket 18 (homepage Offers) end-to-end helpers: the test-owned contract of `GET /api/discounted-products`, a reset to
- * zero active Discounts through the Admin API, Offers locators and card facts, and a controlled API adapter for the
- * failure cases (see `storefrontServer.ts`). No price calculator: specs hold expected prices as literals. Not a spec.
+ * zero active Discounts through the Admin API, Offers locators and card facts. No price calculator: specs hold expected prices as literals. Not a spec.
  */
 
 export const offersPath = '/api/discounted-products';
 /** U-1: at most five cards. */
 const offersLimit = 5;
 const offersHeading = 'Offers';
-export type DiscountedProducts = { items: PublicCard[] };
+type DiscountedProducts = { items: PublicCard[] };
 
 /** Negative when `a` saves the bigger share of its selling price (D-5); exact integer cross-multiplication. */
 export function savingCompare(a: PublicPriceView, b: PublicPriceView): number {
@@ -64,22 +60,8 @@ export async function resetOffers(admin: ApiActor): Promise<void> {
   assertAwayFromDhakaMidnight();
   for (const discount of await allDiscounts(admin, 'ACTIVE')) await discountApi(admin).end(discount);
   expect((await discountApi(admin).list('ACTIVE', 0, 1)).counts.active, 'no active Discount after the reset').toBe(0);
-  // Always, not only when a Discount was ended: earlier SQL writes (`backdateDiscount`, other specs) may have changed
+  // Always, not only when a Discount was ended: earlier SQL writes by other specs may have changed
   // offers without a bump. A no-op before the `catalog_version` table exists (Ticket 20).
-  bumpCatalogVersion();
-}
-
-/**
- * Moves a Discount to yesterday only (expired), which the API refuses; checked SQL in this run's schema, followed by a
- * catalog version bump so a cached store page cannot keep the Discount (Ticket 20).
- */
-export function backdateDiscount(discount: Discount): void {
-  const schema = checkedTarget('backdateDiscount');
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(discount.id)) {
-    throw new Error('backdateDiscount accepts only a lower-case UUID');
-  }
-  const yesterday = dateOffset(dhakaToday(), -1);
-  psql(`UPDATE ${schema}.discounts SET starts_on = '${yesterday}', ends_on = '${yesterday}' WHERE id = '${discount.id}';`);
   bumpCatalogVersion();
 }
 
@@ -137,63 +119,4 @@ export async function expectOffers(page: Page, expected: CardFacts[]): Promise<v
   const facts: CardFacts[] = [];
   for (let index = 0; index < expected.length; index += 1) facts.push(await cardFacts(cards.nth(index)));
   expect(facts).toEqual(expected);
-}
-
-export type OffersMode = 'pass' | '500' | '404' | 'malformed' | 'wrong-shape' | 'down';
-
-/**
- * A loopback stand-in for the API: every path is forwarded to the run's API, except that `mode` can fail only the
- * offers read (`500`, correlated `404`, malformed JSON, wrong shape) or the whole API (`down` drops every connection).
- */
-export async function startOffersAdapter() {
-  let mode: OffersMode = 'pass';
-  let reads = 0;
-  const requestId = '18000000-0000-4000-8000-000000000019';
-  const server = createServer((request, response) => {
-    if (mode === 'down') {
-      request.socket.destroy();
-      return;
-    }
-    const url = request.url ?? '/';
-    const isOffers = new URL(url, apiUrl).pathname === offersPath;
-    if (isOffers) reads += 1;
-    const json = (status: number, body: string) => {
-      response.writeHead(status, { 'Content-Type': 'application/json', 'X-Request-ID': requestId, 'Cache-Control': 'no-store' });
-      response.end(body);
-    };
-    if (isOffers && mode === '500') return json(500, JSON.stringify({ code: 'INTERNAL_ERROR', message: 'x', requestId }));
-    if (isOffers && mode === '404') {
-      return json(404, JSON.stringify({ code: 'NOT_FOUND', message: 'The requested resource was not found.', requestId }));
-    }
-    if (isOffers && mode === 'malformed') return json(200, 'not json');
-    if (isOffers && mode === 'wrong-shape') return json(200, JSON.stringify({ items: 'nope' }));
-    void (async () => {
-      try {
-        const upstream = await fetch(apiUrl + url, { method: request.method, headers: { Accept: request.headers.accept ?? '*/*' } });
-        const headers: Record<string, string> = {};
-        for (const name of ['content-type', 'x-request-id', 'cache-control']) {
-          const value = upstream.headers.get(name);
-          if (value !== null) headers[name] = value;
-        }
-        response.writeHead(upstream.status, headers);
-        response.end(Buffer.from(await upstream.arrayBuffer()));
-      } catch {
-        request.socket.destroy();
-      }
-    })();
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('The offers API adapter did not bind a TCP port');
-  return {
-    origin: `http://127.0.0.1:${address.port}`,
-    /** Sets the mode only (no SQL); a spec that must not see a cached offers read bumps the catalog version itself. */
-    mode: (next: OffersMode) => { mode = next; },
-    offersReads: () => reads,
-    close: () => new Promise<void>((resolve, reject) => {
-      server.closeAllConnections();
-      server.close((error) => (error ? reject(error) : resolve()));
-    }),
-  };
 }

@@ -8,24 +8,22 @@ The CSV and XLSX export (Ticket 22) gains five columns after the 15 stored ones:
 
 ## Coverage table
 
-| Contract | Executable targets |
-| --- | --- |
-| Header, order, string cells, empty values | E2E-2201-01, 02, 04 (`@t2201-T2`); P-5, P-6 |
-| Values equal the staff list; Discount selection, rounding, business date, changes | E2E-2201-03, 05–08, 10 (`@t2201-T5`) |
-| Exact decimals; derived cells not guarded, text still guarded | E2E-2201-09; P-7 |
-| Authorization unchanged; Moderator sees what it already sees | E2E-2201-11, 12 (`@t2201-T6`) |
-| Re-import unchanged; edited, new-row, formula, hidden and near-miss derived cells | E2E-2201-13–19 |
-| Staff pages: dialog hint, downloads, import note | E2E-2201-20–25 (20 is `@t2201-T7 @smoke`, 22 is `@t2201-T3`); U-F1 (report projection) and U-F2 (Import page note) |
-| Ticket 22 regression | E2E-22-17 renamed to "a Discount changes the derived columns, not the stored price"; every Ticket 22 export test now demands the 20-column header through the shared `HEADERS`/`expectedRow`; E2E-22-25 and 22-27, which compared no header, now assert it too |
-| Ticket 21 regression | `reportKeys` includes `derivedCellsIgnored`, so every exact report check of Tickets 21/22 requires the new key |
+Ticket 71 merged the export browser specs. The cases that remain are below; the other E2E-2201 cases (header, values, decimals, authorization and the page note) are backend and component tests.
+
+| Case | Spec | Tags | Projects |
+| --- | --- | --- | --- |
+| E2E-2201-23: an exported file imports unchanged; edited derived cells change no price or Discount | [`catalogExchange.spec.ts`](tests/browser/catalogExchange.spec.ts.md) | `@t21`, `@t22` | both |
+| E2E-22-21: keyboard export as Excel with derived prices | `catalogExchange.spec.ts` | `@t22`, `@smoke` | both |
+| E2E-21-16: a Moderator's import applies no price | `catalogExchange.spec.ts` | `@t21`, `@smoke` | both |
+| E2E-14-42: the export dialog at phone and desktop widths | [`catalogAdmin.spec.ts`](tests/browser/catalogAdmin.spec.ts.md) | `@t14`, `@t22` | both |
 
 ## Files
 
-[`catalogExportDerivedApi.spec.ts`](tests/browser/catalogExportDerivedApi.spec.ts.md) (E2E-2201-01–19), [`catalogExportDerivedUi.spec.ts`](tests/browser/catalogExportDerivedUi.spec.ts.md) (E2E-2201-20–25), helpers [`catalogExportDerivedSupport.ts`](tests/browser/catalogExportDerivedSupport.ts.md) (fixture F4, snapshots, tamper and rebuild), changed helpers [`catalogExportSupport.ts`](tests/browser/catalogExportSupport.ts.md) and [`catalogImportSupport.ts`](tests/browser/catalogImportSupport.ts.md), and the helper units [`catalogHelpers.test.ts`](tests/catalogHelpers.test.ts.md) (P-1–P-7). Tags: `@t2201` plus `@t2201-T2` … `@t2201-T7`; cross-ticket cases also carry `@cross-08-2201`, `@cross-14-2201`, `@cross-16-2201` or `@cross-21-2201`.
+The helpers are [`catalogExportDerivedSupport.ts`](tests/browser/catalogExportDerivedSupport.ts.md) (fixture F4, snapshots, tamper and rebuild), [`catalogExportSupport.ts`](tests/browser/catalogExportSupport.ts.md) and [`catalogImportSupport.ts`](tests/browser/catalogImportSupport.ts.md), with their units in [`catalogHelpers.test.ts`](tests/catalogHelpers.test.ts.md).
 
 Frontend implementation: [`messages/en.json`](messages/en.json.md) (new hint, `catalogImport.derivedNotice`), [`src/lib/catalogImport.ts`](src/lib/catalogImport.ts.md) (`derivedCellsIgnored`) and [`src/catalog/CatalogImport.tsx`](src/catalog/CatalogImport.tsx.md) (the muted note in the preview and with the result), with the units [`catalogImport.test.ts`](tests/catalogImport.test.ts.md) (U-F1), [`CatalogImport.test.tsx`](tests/CatalogImport.test.tsx.md) (U-F2) and the hint in [`catalogPages.test.ts`](tests/catalogPages.test.ts.md#ticket-22).
 
-Test-side choices: the import cases export first, so before the feature their failure is the 20-column header rather than the import; `discountSnapshot` leaves out `productCount`, which counts the Category's Products and changes when a test creates one; E2E-2201-10 pins each filter's expected Products, because the export and the list share one query; E2E-2201-14/15 change Discount DP to 15.00 flat before the replay, so only a stored report gives the count 2; E2E-2201-15 writes the XLSX derived money cells as numbers, as Excel does; E2E-2201-25 puts the selling-price edit on a different row from the derived edit, so a backend that counted the Moderator's price edit would show 2.
+Test-side choice: `discountSnapshot` leaves out `productCount`, which counts the Category's Products and changes when a test creates one.
 
 ## Development gates
 
@@ -33,12 +31,9 @@ From the worktree's `frontend`, with tools activated, the 55433 test cluster, an
 
 ```powershell
 npm run lint; npm run typecheck
-npm run test:unit -- catalogExportSupport
-npm run test:browser -- --grep "@t2201"
+npm run test:unit -- catalogHelpers
 npm run test:browser -- --grep "@t21|@t22"
 ```
-
-`--grep "@t22"` also matches `@t2201`.
 
 ## Remaining obligations
 

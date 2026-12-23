@@ -36,7 +36,7 @@ The JWT secret and the role password each receive their own `::add-mask::` befor
 
 ### Skipped-test guard
 
-A frontend integration file without the harness's `MEDI_WISH_TEST_SCHEMA` skips its main cases silently, so after the harness line a `node -e` step reads `frontend/test-results/smoke.json` (relative, git-ignored, never uploaded) and fails `api-smoke` when the run had no tests or any test has status `skipped`, `pending` or `todo`, in any file. There is no literal skip count, so a new story's tests join automatically. The browser `*Demo.spec.ts` demos (`MEDI_WISH_DEMO_DIR`) are left out of CI and count as browser skips.
+A frontend integration file without the harness's `MEDI_WISH_TEST_SCHEMA` skips its main cases silently, so after the harness line a `node -e` step reads `frontend/test-results/smoke.json` (relative, git-ignored, never uploaded) and fails `api-smoke` when the run had no tests or any test has status `skipped`, `pending` or `todo`, in any file. There is no literal skip count, so a new story's tests join automatically.
 
 ### Privacy basis for `api-smoke` output
 

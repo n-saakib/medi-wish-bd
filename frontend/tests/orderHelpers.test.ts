@@ -2,8 +2,7 @@ import { execFileSync } from 'node:child_process';
 import type { APIResponse } from '@playwright/test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  cancellationFixture, countNoteCalls, countRequestCalls, forbiddenRequestKeys, isCancelRequestRequest,
-  isCoordinationNoteRequest, requestKeysIn, shapeDifferences,
+  countNoteCalls, countRequestCalls, forbiddenRequestKeys, isCancelRequestRequest, isCoordinationNoteRequest, requestKeysIn,
 } from './browser/cancellationRequestSupport';
 import {
   cancellationRoutes, cancellationRow, changeKeys, cutoffAudit, expectSetting, isCustomerCancelRequest,
@@ -28,22 +27,7 @@ vi.mock('node:child_process', () => ({ execFileSync: vi.fn(), spawn: vi.fn() }))
 describe('cancellationRequestSupport', () => {
   const id = '9f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f';
 
-  describe('C1 fixture and shape check', () => {
-    const fixture = cancellationFixture();
-
-    it('accepts the same shape and refuses a missing, extra, reordered or retyped key', () => {
-      const example = { a: 1, b: { c: 'x', d: [{ e: true }] }, f: null };
-      expect(shapeDifferences({ a: 2, b: { c: 'y', d: [{ e: false }, { e: true }] }, f: 'text' }, example)).toEqual([]);
-      expect(shapeDifferences({ a: 2, b: { c: 'y', d: [] }, f: null }, example), 'an empty list').toEqual([]);
-      expect(shapeDifferences({ a: 1, b: { c: 'x', d: [] } }, example), 'a missing key').not.toEqual([]);
-      expect(shapeDifferences({ a: 1, b: { c: 'x', d: [] }, f: null, g: 1 }, example), 'an extra key').not.toEqual([]);
-      expect(shapeDifferences({ b: { c: 'x', d: [] }, a: 1, f: null }, example), 'a reordered key').not.toEqual([]);
-      expect(shapeDifferences({ a: '1', b: { c: 'x', d: [] }, f: null }, example), 'a retyped leaf').not.toEqual([]);
-      expect(shapeDifferences({ a: 1, b: { c: 'x', d: [{ e: 1 }] }, f: null }, example), 'a retyped list item').not.toEqual([]);
-      expect(shapeDifferences(fixture.staffDetailOpen, fixture.staffDetailOpen)).toEqual([]);
-      expect(shapeDifferences({ ...fixture.deliveredAnswer, extra: 1 }, fixture.deliveredAnswer)).not.toEqual([]);
-    });
-
+  describe('request keys', () => {
     it('finds the forbidden request keys at any depth and refuses text that is not JSON', () => {
       expect(forbiddenRequestKeys).toContain('cancellationRequest');
       expect(requestKeysIn(JSON.stringify({ a: [{ notes: [] }], b: { reason: 'x' } }))).toEqual(['notes', 'reason']);

@@ -8,19 +8,16 @@ Show the Most Sold ranking: the homepage `section#most-sold` (public `GET /api/m
 
 | Case | Spec | Tags (all also `@t49`) | Proves |
 | --- | --- | --- | --- |
-| E2E-49-40, 41, 44, 49, 50 | [`mostSoldPages.spec.ts`](tests/browser/mostSoldPages.spec.ts.md) | `@t49-T5` | ranked homepage row, Order lifecycle, staff access and privacy, cached homepage after a run, card states |
-| E2E-49-42 | [`mostSoldOutage.spec.ts`](tests/browser/mostSoldOutage.spec.ts.md) | `@t49-T6 @regression` | read failures leave no row and no error text |
-| E2E-49-43, 45, 46 | [`mostSoldRegression.spec.ts`](tests/browser/mostSoldRegression.spec.ts.md) | `@t49-T6` | inactive Product, failed run keeps the last good list, no extra reads |
-| E2E-49-47 | [`mostSoldSmoke.spec.ts`](tests/browser/mostSoldSmoke.spec.ts.md) | `@t49-T7 @smoke` | smoke (Sanity) |
-| E2E-49-48 | [`mostSoldA11y.spec.ts`](tests/browser/mostSoldA11y.spec.ts.md) | `@t49-T7 @a11y @compat` | labels, order, focus, targets, layouts, 200 % text, card headers |
-| E2E-49-60 | [`mostSoldDemo.spec.ts`](tests/browser/mostSoldDemo.spec.ts.md) | `@t49-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
+| E2E-49-40, 44, 47 (also 49-49) | [`homeSections.spec.ts`](tests/browser/homeSections.spec.ts.md) | `@t49-T5 @smoke @regression @security` | ranked homepage row after a real run, matching Reports card, cached homepage, no units or Customer data |
+| E2E-49-42 (Chrome) | [`homeSections.spec.ts`](tests/browser/homeSections.spec.ts.md) | `@t49-T6 @regression` | failed reads leave no row and home recovers |
+| E2E-49-48 | [`homeSections.spec.ts`](tests/browser/homeSections.spec.ts.md) (two cases) | `@t49-T7 @a11y @compat` | labels, order, focus, targets, layouts, 200 % text |
 | E2E-49-30, 31 | [`reports.integration.test.ts`](tests/reports.integration.test.ts.md) | Vitest `integration` | packaged contract through the real loaders; the staff refusal is a row of [`refusals.integration.test.ts`](tests/refusals.integration.test.ts.md) |
 | U-F1 | [`storefront.test.ts`](tests/storefront.test.ts.md), [`catalogVersion.test.ts`](tests/catalogVersion.test.ts.md), [`catalogHelpers.test.ts`](tests/catalogHelpers.test.ts.md) | Vitest `unit` | public projection, client, fifth cached read |
 | U-F2 | [`mostSold.test.ts`](tests/mostSold.test.ts.md) | Vitest `unit` | staff client, projection, contract examples |
 | U-F3, E2E-49-04 | [`homeSections.test.tsx`](tests/homeSections.test.tsx.md), [`MostSoldCard.test.tsx`](tests/MostSoldCard.test.tsx.md), [`ReportsView.test.tsx`](tests/ReportsView.test.tsx.md), [`StorefrontComponents.test.tsx`](tests/StorefrontComponents.test.tsx.md) | Vitest `unit` | row, card, rank badge |
 | E2E-49-05 | [`mostSoldSupport.test.ts`](tests/mostSoldSupport.test.ts.md) | Vitest `unit` | helper checks (passing) |
 
-Existing specs changed for the new row: [`homeOffersPages`](tests/browser/homeOffersPages.spec.ts.md) (E2E-18-06 and the offer card lists), [`homeOffersA11y`](tests/browser/homeOffersA11y.spec.ts.md) (E2E-18-17), [`catalogCacheRegression`](tests/browser/catalogCacheRegression.spec.ts.md), [`catalogCacheApi`](tests/browser/catalogCacheApi.spec.ts.md) and [`catalogCachePages`](tests/browser/catalogCachePages.spec.ts.md) (five cached reads), [`reportsSupport`](tests/browser/reportsSupport.ts.md) (the Reports page's "absent" list), [`storefrontSupport`](tests/browser/storefrontSupport.ts.md) and [`testApi`](tests/browser/testApi.ts.md).
+Ticket 71 merged the earlier Most Sold and Offers specs into `homeSections.spec.ts`; the cached reads are covered by [`catalogCache.spec.ts`](tests/browser/catalogCache.spec.ts.md). The other E2E-49 cases are proved by backend and component tests.
 
 ## Production interface (as built; the tests' assumptions held)
 
@@ -31,26 +28,20 @@ Existing specs changed for the new row: [`homeOffersPages`](tests/browser/homeOf
 - The schema is shared and the ranking is global, so each case that checks an order builds its Products with `outrank` (99-unit paid Orders until the smallest case Product beats every other Product; at most five rounds, else an `ENVIRONMENT BLOCK` error) and adds `99 × padding` to the units it expects.
 - Sales are past-placed (`collectedOn`, D-1 or earlier). The run is forced with `awaitMostSoldRun`, which sets the stored business date back a day; the API runs with `APP_MOST_SOLD_RUN_AT=00:00` and `APP_MOST_SOLD_CHECK_INTERVAL=PT1S`.
 - Every case removes its Orders in `finally` (`cleanupSales`: Orders to D-40, a run, and a check that its Products left the public read).
-- E2E-49-45 holds `LOCK TABLE … IN SHARE MODE` in a spawned `psql` that is always rolled back; the log line is polled for, never slept for.
-- No Tracking Number, id, name, mobile, address, username or password in a title, assertion message or demo line.
+- No Tracking Number, id, name, mobile, address, username or password in a title, assertion message or log line.
 
 ## Deviations and open points
 
 - `ServerHtml` gains `offerCardNames` and `mostSoldCardNames` instead of parsing HTML in specs; `cardNames` keeps its meaning.
-- `mostSoldOutagePort` (3119 + shift) is a new port constant in `testApi.ts`; the CORS list is unchanged because the outage site only renders on the server.
-- The adapter with an `empty` mode lives in `mostSoldSupport.ts`; the `mostSold` kind was added to `catalogCacheSupport` and its dependent specs, and `catalogCachePages` also asserts one `mostSold` read per load (beyond the plan's list).
-- E2E-49-50's "earlier rows are kept when a Retry also fails" is not meaningful (the card is read once and a failed first load has no rows); the test is: failure, a failing Retry keeps the alert, a good Retry recovers.
-- E2E-49-41 Y4 uses `returnedOrder` (Out for delivery, Failed, Returned). Y6 is placed 31 days ago and delivered and collected two minutes ago.
 - The E2E-49-48 column counts (2, 3, 5 at 375, 768, 1280 px) mirror the Offers row.
-- The a11y fixture and E2E-49-44 assume the Reports card renders even when the summary read fails.
 
 ## Running (focused, from `frontend`)
 
 ```powershell
-npx vitest run --project unit tests/mostSoldSupport.test.ts tests/testApi.test.ts tests/catalogCacheSupport.test.ts
+npx vitest run --project unit tests/mostSoldSupport.test.ts tests/testApi.test.ts tests/catalogHelpers.test.ts
 npx vitest run --project unit tests/mostSold.test.ts tests/storefront.test.ts tests/catalogVersion.test.ts tests/homeSections.test.tsx tests/MostSoldCard.test.tsx tests/ReportsView.test.tsx tests/StorefrontComponents.test.tsx
 npx playwright test --grep "@t49"
-npx playwright test --grep "E2E-49-47"
+npx playwright test --grep "E2E-49-40"
 ```
 
 ## Record of checks (2026-12-19, uncommitted changes on `a67248b1`)

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type APIResponse, type Locator, type Page, type Request, type Response } from '@playwright/test';
 import {
   activeProduct, apiMessages, getProduct, medicineDraft, priceProduct, sendJson, test as catalogTest, updateProduct,
@@ -7,8 +6,7 @@ import {
 import { ProfileApi } from './profileSupport';
 import { copyText, escaped, word } from './searchSupport';
 import {
-  expectPublicImage, expectPublicJson, expectPublicPrice, lowerUuid, taka, type PublicCard, type PublicImage,
-  type PublicPriceView,
+  expectPublicImage, expectPublicJson, expectPublicPrice, lowerUuid, taka, type PublicImage, type PublicPriceView,
 } from './storefrontSupport';
 import { signIn, type Customer } from './support';
 import { apiUrl, checkedTarget, psql } from './testApi';
@@ -28,10 +26,8 @@ export const cartRoute = '/api/cart/quote';
 export const cartPath = '/cart';
 export const cartStorageKey = 'mediwish.cart';
 /** D2: Sale Units per line and lines per cart. */
-export const maxQuantity = 99;
-export const maxLines = 50;
-/** E14: the public JSON body limit the quote shares with search. */
-export const bodyLimitBytes = 16 * 1024;
+const maxQuantity = 99;
+const maxLines = 50;
 
 /** The English copy of namespace `cart` in `messages/en.json` (plan §4.7). Match apostrophes with `copyText`. */
 export const cartCopy = {
@@ -77,23 +73,22 @@ export const cartCopy = {
 export const reservationWords = /stock|reserve|hold/i;
 
 export type QuoteRequestLine = { productId: string; quantity: number };
-export type CartProduct = { name: string; genericName: string | null; saleUnit: string; image: PublicImage | null };
-export type CartLine = {
+type CartProduct = { name: string; genericName: string | null; saleUnit: string; image: PublicImage | null };
+type CartLine = {
   productId: string; quantity: number; status: 'AVAILABLE' | 'UNAVAILABLE'; product: CartProduct | null;
   price: PublicPriceView | null; lineTotal: string | null; lineSaving: string | null;
 };
-export type CartSummary = { items: string; saving: string; availableLines: number; unavailableLines: number };
-export type CartQuote = { lines: CartLine[]; summary: CartSummary; pricedOn: string };
-export type StoredLine = { productId: string; quantity: number; seenPrice: string; name: string; saleUnit: string };
+type CartSummary = { items: string; saving: string; availableLines: number; unavailableLines: number };
+type CartQuote = { lines: CartLine[]; summary: CartSummary; pricedOn: string };
+type StoredLine = { productId: string; quantity: number; seenPrice: string; name: string; saleUnit: string };
 /** Ticket 24 E3: every write is `v: 2` with a `mergeId`; a `v: 1` value (no `mergeId`) is still read. */
 export type StoredCart = { v: 1 | 2; mergeId?: string; lines: StoredLine[] };
 
 /** Exact sorted key sets of §4.2; an UNAVAILABLE line keeps every key with an explicit `null`. */
-export const cartQuoteKeys = ['lines', 'pricedOn', 'summary'];
-export const cartLineKeys = ['lineSaving', 'lineTotal', 'price', 'product', 'productId', 'quantity', 'status'];
-export const cartProductKeys = ['genericName', 'image', 'name', 'saleUnit'];
-export const cartSummaryKeys = ['availableLines', 'items', 'saving', 'unavailableLines'];
-export const storedLineKeys = ['name', 'productId', 'quantity', 'saleUnit', 'seenPrice'];
+const cartQuoteKeys = ['lines', 'pricedOn', 'summary'];
+const cartLineKeys = ['lineSaving', 'lineTotal', 'price', 'product', 'productId', 'quantity', 'status'];
+const cartProductKeys = ['genericName', 'image', 'name', 'saleUnit'];
+const cartSummaryKeys = ['availableLines', 'items', 'saving', 'unavailableLines'];
 
 /** E11: line and summary money may exceed the 7-digit unit-price limit (up to 12 integer digits). */
 const wideMoney = /^(?:0|[1-9][0-9]{0,11})\.[0-9]{2}$/;
@@ -109,7 +104,7 @@ function widePaisa(value: string | null): bigint {
  * with a public product (no id) and price and `lineTotal = price × quantity`, `lineSaving = saving × quantity`;
  * UNAVAILABLE lines with explicit nulls; a summary over AVAILABLE lines only; a `YYYY-MM-DD` `pricedOn`.
  */
-export function expectCartQuote(quote: CartQuote, requested: QuoteRequestLine[]): void {
+function expectCartQuote(quote: CartQuote, requested: QuoteRequestLine[]): void {
   expect(Object.keys(quote).sort(), 'quote keys').toEqual(cartQuoteKeys);
   expect(quote.pricedOn, 'pricedOn').toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(Array.isArray(quote.lines)).toBe(true);
@@ -189,27 +184,6 @@ export function cartApi(http: APIRequestContext) {
   };
 }
 
-/** `count` request lines for fresh UUIDs that name nothing (quantity 1). */
-export function unknownLines(count: number): QuoteRequestLine[] {
-  return Array.from({ length: count }, () => ({ productId: randomUUID(), quantity: 1 }));
-}
-
-/**
- * `JSON.stringify(body)` with spaces inserted after the opening brace or bracket until the text is exactly `bytes` UTF-8
- * bytes long: the same JSON value, padded only with whitespace (as `PublicSearchIT` does for the body limit).
- */
-export function paddedJson(body: object, bytes: number): string {
-  const text = JSON.stringify(body);
-  const length = Buffer.byteLength(text, 'utf8');
-  if (!Number.isInteger(bytes) || bytes < length) throw new Error('paddedJson cannot shrink a body');
-  return text[0] + ' '.repeat(bytes - length) + text.slice(1);
-}
-
-/** The stored line the pages write when a visitor adds `card` (E7): the shown current price becomes `seenPrice`. */
-export function storedLine(card: Pick<PublicCard, 'id' | 'name' | 'saleUnit' | 'price'>, quantity = 1): StoredLine {
-  return { productId: card.id, quantity, seenPrice: card.price.price, name: card.name, saleUnit: card.saleUnit };
-}
-
 /** The request lines a stored cart is quoted with: only `productId` and `quantity` (E2). */
 export function requestLines(cart: Pick<StoredCart, 'lines'>): QuoteRequestLine[] {
   return cart.lines.map(({ productId, quantity }) => ({ productId, quantity }));
@@ -249,7 +223,7 @@ export function quoteBody(request: Request): Record<string, unknown> | null {
 }
 
 /** The request lines of a quote request body, or `null` when it has no `lines` array. */
-export function quotedLines(body: Record<string, unknown> | null): QuoteRequestLine[] | null {
+function quotedLines(body: Record<string, unknown> | null): QuoteRequestLine[] | null {
   return body !== null && Array.isArray(body.lines) ? body.lines as QuoteRequestLine[] : null;
 }
 
@@ -273,7 +247,7 @@ export function hasQuantities(lines: QuoteRequestLine[], expected: Record<string
   return JSON.stringify(Object.entries(actual).sort()) === JSON.stringify(Object.entries(wanted).sort());
 }
 
-export type RecordedQuote = { body: Record<string, unknown> | null };
+type RecordedQuote = { body: Record<string, unknown> | null };
 
 /** Records every quote POST the page sends (preflights excluded). */
 export function recordQuotes(page: Page): RecordedQuote[] {
@@ -284,11 +258,11 @@ export function recordQuotes(page: Page): RecordedQuote[] {
   return requests;
 }
 
-export type QuoteBarrier = { held: Promise<void>; release: () => void; settled: Promise<void> };
+type QuoteBarrier = { held: Promise<void>; release: () => void; settled: Promise<void> };
 
 /**
  * Holds every quote POST until `release()`, then forwards it and fulfils the page with the real response if the page
- * still wants it (copied from `holdSearch`). `held` resolves when a request reached the barrier, `settled` when its
+ * still wants it. `held` resolves when a request reached the barrier, `settled` when its
  * handler finished. Call `release()` in `finally`, and `page.unroute(apiUrl + cartRoute)` before another route.
  */
 export async function holdQuote(page: Page): Promise<QuoteBarrier> {
@@ -371,7 +345,7 @@ export function watchHydration(page: Page): { expectNone: () => void } {
 
 /**
  * The catalog `test` with an automatic hydration guard: every test that uses `page` fails on a production hydration
- * error (`watchHydration`), as plan T5 requires of every cart page spec. `cartApi.spec.ts` keeps the plain `test`.
+ * error (`watchHydration`), as plan T5 requires of every cart page spec.
  */
 export const test = catalogTest.extend<{ hydrationGuard: void }>({
   hydrationGuard: [async ({ page }, use) => {
@@ -469,7 +443,7 @@ export function productCart(page: Page, name: string) {
 
 /**
  * Waits until React has claimed `element` during hydration, so typing into a controlled input or clicking a client
- * button is not lost (precedent `hydrated`, storefrontPages.spec.ts:44; the fiber key is a React internal).
+ * button is not lost (the fiber key is a React internal).
  */
 export async function waitForHydration(element: Locator): Promise<void> {
   await expect.poll(() => element.evaluate((node) => Object.keys(node).some((key) => key.startsWith('__reactFiber$'))),
@@ -607,24 +581,24 @@ export const accountCartPaths = {
 export const mergeNoticeKey = 'mediwish.cartMerge';
 
 /** The messages of the two error codes the cart routes add to the shared ones (`messages.properties`). */
-export const accountCartMessages = {
+const accountCartMessages = {
   ...apiMessages,
   CART_FULL: 'Your cart can have up to 50 different Products.',
   ACCOUNT_CLOSING: 'This account is closing, so it can\'t be changed.',
 } as const;
-export type AccountCartErrorCode = keyof typeof accountCartMessages;
+type AccountCartErrorCode = keyof typeof accountCartMessages;
 
-export type MergeReason = 'UNAVAILABLE' | 'CART_FULL';
-export type MergeOutcome = {
+type MergeReason = 'UNAVAILABLE' | 'CART_FULL';
+type MergeOutcome = {
   mergeId: string; replayed: boolean; merged: string[]; capped: string[];
   notMerged: { productId: string; reason: MergeReason }[];
 };
-export type SeenPrice = { productId: string; price: string };
-export type AccountState = 'ACTIVE' | 'CLOSURE_REQUESTED';
+type SeenPrice = { productId: string; price: string };
+type AccountState = 'ACTIVE' | 'CLOSURE_REQUESTED';
 export type AccountCart = { cart: CartQuote; seenPrices: SeenPrice[]; accountState: AccountState; merge: MergeOutcome | null };
 
-export const accountCartKeys = ['accountState', 'cart', 'merge', 'seenPrices'];
-export const mergeOutcomeKeys = ['capped', 'merged', 'mergeId', 'notMerged', 'replayed'];
+const accountCartKeys = ['accountState', 'cart', 'merge', 'seenPrices'];
+const mergeOutcomeKeys = ['capped', 'merged', 'mergeId', 'notMerged', 'replayed'];
 
 /** The `[productId, quantity]` pairs of a cart, in line order. */
 export function cartQuantities(body: Pick<AccountCart, 'cart'>): [string, number][] {
@@ -636,7 +610,7 @@ export function cartQuantities(body: Pick<AccountCart, 'cart'>): [string, number
  * added 2026-12-06), `merge`; `cart` is a valid quote of its own lines
  * (at most 50, unique ids); `seenPrices` names cart lines in line order with unit money; `merge` is `null` or the
  * outcome, whose lists are disjoint as specified (`capped ⊆ merged`, nothing both merged and not merged) and whose
- * merged ids are cart lines. Pure, so `tests/cartSupport.test.ts` checks it.
+ * merged ids are cart lines. Pure, so `tests/cartCheckoutHelpers.test.ts` checks it.
  */
 export function expectAccountCart(body: AccountCart): void {
   expect(Object.keys(body).sort(), 'cart response keys').toEqual(accountCartKeys);
@@ -703,7 +677,7 @@ export async function expectAccountCartError(response: APIResponse, status: numb
 }
 
 /** Asserts a successful cart response (`200`, `no-store`, a request id, no cookie) and returns its validated body. */
-export async function expectAccountCartOk(response: APIResponse): Promise<AccountCart> {
+async function expectAccountCartOk(response: APIResponse): Promise<AccountCart> {
   expect(response.status(), `a cart response; got ${response.status()}`).toBe(200);
   const headers = response.headers();
   expect(headers['cache-control'], 'Cache-Control').toBe('no-store');
@@ -752,7 +726,6 @@ export function accountCartApi(http: APIRequestContext, customer: Customer) {
   };
   return api;
 }
-export type AccountCartApi = ReturnType<typeof accountCartApi>;
 
 /**
  * What `cart_lines` and `cart_merges` hold for a synthetic User: the lines as `[productId, quantity]` in `position`
@@ -782,7 +755,7 @@ export function accountCartSuffix(url: string): string | null {
   return path.slice(accountCartRoute.length);
 }
 
-export type CartRequestMatch = (request: Request) => boolean;
+type CartRequestMatch = (request: Request) => boolean;
 
 const cartRequest = (method: string | null, suffix: (path: string) => boolean): CartRequestMatch => (request) => {
   const path = accountCartSuffix(request.url());
@@ -790,7 +763,7 @@ const cartRequest = (method: string | null, suffix: (path: string) => boolean): 
     && suffix(path);
 };
 /** Any account-cart request (preflights excluded). */
-export const isAccountCartRequest = cartRequest(null, () => true);
+const isAccountCartRequest = cartRequest(null, () => true);
 /** `GET /api/user/me/cart`. */
 export const isCartRead = cartRequest('GET', (path) => path === '');
 /** `POST /api/user/me/cart/merges`. */
@@ -831,14 +804,9 @@ export function recordAccountCart(page: Page) {
   };
 }
 
-/** `recordAccountCart(page).merges`: the answered merge attempts of the page (plan T5 helper name). */
-export function recordMerges(page: Page): () => CartCall[] {
-  return recordAccountCart(page).merges;
-}
-
 const accountCartGlob = `${apiUrl}${accountCartRoute}**`;
 
-export type HeldCartRequest = { method: string; path: string; release: () => void; settled: Promise<void> };
+type HeldCartRequest = { method: string; path: string; release: () => void; settled: Promise<void> };
 
 /**
  * Holds the page's account-cart requests that satisfy `match`. Each request is **forwarded at once** and only its
@@ -919,8 +887,6 @@ export async function failAccountCart(page: Page, match: CartRequestMatch = isAc
   return { failed: () => state.failed, stop: () => page.unroute(accountCartGlob) };
 }
 
-/** `holdAccountCart` for the merge request only (plan T5 helper name). */
-export function holdMerge(page: Page) { return holdAccountCart(page, isCartMerge); }
 /** `failAccountCart` for the merge request only (plan T5 helper name). */
 export function failMerge(page: Page) { return failAccountCart(page, isCartMerge); }
 
@@ -950,7 +916,7 @@ export function webStorageText(page: Page): Promise<string> {
     Array.from({ length: area.length }, (_, index) => [area.key(index), area.getItem(area.key(index)!)]))));
 }
 
-export type StorageWrite = { key: string; value: string };
+type StorageWrite = { key: string; value: string };
 
 /**
  * Records every `setItem` on web storage in this page, across navigations (an init script reports to an exposed
