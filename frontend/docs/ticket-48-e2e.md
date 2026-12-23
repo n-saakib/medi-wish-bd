@@ -14,7 +14,7 @@ Monitor current fulfillment, review and refund work: the staff `/staff/dashboard
 | E2E-48-21, 22 | [`dashboardA11y.spec.ts`](tests/browser/dashboardA11y.spec.ts.md) | `@t48-T7 @a11y @compat` | keyboard, labels, announcements, focus, layouts, staff home spacing |
 | E2E-48-30 | [`dashboardDemo.spec.ts`](tests/browser/dashboardDemo.spec.ts.md) | `@t48-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
 | N-48-01 to 03 | [`workQueues.integration.test.ts`](tests/workQueues.integration.test.ts.md) | Vitest `integration` | refusals, parity, read-only |
-| U-F1 | [`workQueues.test.ts`](tests/workQueues.test.ts.md), [`workQueuesContract.test.ts`](tests/workQueuesContract.test.ts.md) | Vitest `unit` | client, projection, contract examples |
+| U-F1 | [`workQueues.test.ts`](tests/workQueues.test.ts.md) | Vitest `unit` | client, projection, contract examples |
 | U-F2 | [`DashboardView.test.tsx`](tests/DashboardView.test.tsx.md) | Vitest `unit` | the view |
 | U-F4, U-F5 | [`staffOrders.test.ts`](tests/staffOrders.test.ts.md), [`StaffOrderList.test.tsx`](tests/StaffOrderList.test.tsx.md), [`StaffHome.test.ts`](tests/StaffHome.test.ts.md), [`staffRoles.spec.ts`](tests/browser/staffRoles.spec.ts.md) | Vitest `unit`, `@cross-08-48` | drill-down parameter, `initialFilter`, Dashboard link |
 | U-48-H1 | [`dashboardSupport.test.ts`](tests/dashboardSupport.test.ts.md) | Vitest `unit` | helper checks (passing) |
@@ -42,7 +42,7 @@ Monitor current fulfillment, review and refund work: the staff `/staff/dashboard
 
 ```powershell
 npx vitest run --project unit tests/dashboardSupport.test.ts
-npx vitest run --project unit tests/workQueues.test.ts tests/workQueuesContract.test.ts tests/DashboardView.test.tsx tests/staffOrders.test.ts tests/StaffOrderList.test.tsx tests/StaffHome.test.ts
+npx vitest run --project unit tests/workQueues.test.ts tests/DashboardView.test.tsx tests/staffOrders.test.ts tests/StaffOrderList.test.tsx tests/StaffHome.test.ts
 npx playwright test --grep "@t48"
 npx playwright test --grep "E2E-48-20"
 ```

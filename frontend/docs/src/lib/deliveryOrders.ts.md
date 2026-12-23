@@ -25,7 +25,7 @@ Client and strict projections of the delivery person's API (Ticket 40 §4.4, D14
 - `projectOutcomeAnswer(body, status, sentVersion)`: the answer to a command must be the item at exactly `DELIVERED` or `FAILED_DELIVERY`, version `sent + 1`, `pickupAllowed` false; a Failed answer needs a non-null `previousAttempt`.
 - `recordDelivered(session, orderId, version)` posts exactly `{version}` to `…/delivered`; `recordFailedAttempt(session, orderId, version, note)` posts exactly `{version, note}` to `…/failed`. A wrong answer or another Order is `INVALID_RESPONSE`; refusals keep the bounded code (`400`, `404`, `409 STALE_UPDATE`). Never retried.
 
-Verified by [`tests/deliveryOrders.test.ts`](../../tests/deliveryOrders.test.ts.md) (U-F3) and [`tests/deliveryOutcomeContract.test.ts`](../../tests/deliveryOutcomeContract.test.ts.md).
+Verified by [`tests/deliveryOrders.test.ts`](../../tests/deliveryOrders.test.ts.md) (U-F3), whose `Contract examples` test reads the Ticket 41 and 43 delivery examples.
 
 ## Ticket 43
 

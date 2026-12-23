@@ -999,10 +999,9 @@ Post-merge sanity on `dev` (2026-12-10, merge `e951d9c`, main checkout, rebuilt 
 | `src/lib/staffOrders.ts`, `src/lib/dateTime.ts` | [Staff Order client](src/lib/staffOrders.ts.md) — payment projection, record and void commands, amount and note rules; [dateTime](src/lib/dateTime.ts.md) — Dhaka input helpers |
 | `messages/en.json` | [English strings](messages/en.json.md) — `collection` namespace, Cash to record tab |
 | `tests/CollectionSection.test.tsx` | [Collection component units](tests/CollectionSection.test.tsx.md) — U-F3 |
-| `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/dateTime.test.ts`, `tests/fakeApi.ts`, `tests/deliveryOutcomeContract.test.ts` | [staffOrders](tests/staffOrders.test.ts.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [dateTime](tests/dateTime.test.ts.md), [fakeApi](tests/fakeApi.ts.md), [deliveryOutcomeContract](tests/deliveryOutcomeContract.test.ts.md) — U-F1, U-F2, U-F4 and widened payment fixtures |
+| `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/dateTime.test.ts`, `tests/fakeApi.ts` | [staffOrders](tests/staffOrders.test.ts.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [dateTime](tests/dateTime.test.ts.md), [fakeApi](tests/fakeApi.ts.md) — U-F1, U-F2, U-F4 and widened payment fixtures |
 | `tests/fixtures/deliveryOutcomeContract.json` | [Contract examples](tests/fixtures/deliveryOutcomeContract.json.md) — widened payment |
 | `tests/fixtures/codCollectionContract.json` | [COD collection contract examples](tests/fixtures/codCollectionContract.json.md) — C2, C3 and C4 (W1) |
-| `tests/codCollectionContract.test.ts` | [COD collection contract shape units](tests/codCollectionContract.test.ts.md) — C4 payments accepted, malformed variants refused (W1) |
 
 ## Ticket 42 cash collection acceptance tests
 
@@ -1054,7 +1053,6 @@ E2E test plan for a Customer or guest asking for a refund on a collected Order a
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 35: `payment` key and the status chip scoped beside the h1 |
 | `tests/browser/codCollectionDemo.spec.ts` | [tests/browser/codCollectionDemo.spec.ts](tests/browser/codCollectionDemo.spec.ts.md) — Ticket 35: refund expectations and the guest's excess request chip |
 | `tests/fixtures/refundContract.json` | [Refund contract examples](tests/fixtures/refundContract.json.md) — A2 to A7 (W1) |
-| `tests/refundContract.test.ts` | [Refund contract units](tests/refundContract.test.ts.md) — A2 to A7 read and sent as written (W1) |
 
 
 ## Ticket 41 delivery outcomes acceptance tests
@@ -1095,7 +1093,6 @@ E2E test plan for the assignee recording Delivered or a failed attempt with a no
 | `src/staffOrders/StaffOrderDetail.tsx`, `src/staffOrders/StaffOrderList.tsx`, `src/staffOrders/ManualReviewSection.tsx` | [detail](src/staffOrders/StaffOrderDetail.tsx.md), [list](src/staffOrders/StaffOrderList.tsx.md), [review](src/staffOrders/ManualReviewSection.tsx.md) — outcome notices and History notes, Failed delivery tab, shared note rule |
 | `messages/en.json` | [Messages](messages/en.json.md) — `outcome.*`, delivery and staff copy |
 | `tests/fixtures/deliveryOutcomeContract.json` | [Contract examples](tests/fixtures/deliveryOutcomeContract.json.md) — plan section 4 |
-| `tests/deliveryOutcomeContract.test.ts` | [Contract shape units](tests/deliveryOutcomeContract.test.ts.md) — C1 |
 | `tests/noteText.test.ts` | [Note rule units](tests/noteText.test.ts.md) |
 | `tests/deliveryOrders.test.ts`, `tests/DeliveryOrderList.test.tsx`, `tests/staffOrders.test.ts`, `tests/DispatchSection.test.tsx`, `tests/StaffOrderList.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/ManualReviewSection.test.tsx`, `tests/fakeApi.ts` | [deliveryOrders](tests/deliveryOrders.test.ts.md), [DeliveryOrderList](tests/DeliveryOrderList.test.tsx.md), [staffOrders](tests/staffOrders.test.ts.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [ManualReviewSection](tests/ManualReviewSection.test.tsx.md), [fakeApi](tests/fakeApi.ts.md) — U-F3, U-F4 |
 
@@ -1261,9 +1258,8 @@ E2E test plan for coordinating cancellation after dispatch and recording the rea
 | `src/orders/CancelOrder.tsx`, `src/lib/orders.ts`, `src/lib/staffOrders.ts` | [CancelOrder](src/orders/CancelOrder.tsx.md), [orders](src/lib/orders.ts.md), [staffOrders](src/lib/staffOrders.ts.md) - `REQUESTED` option, `cancellationRequest`, `recordCancellationRequest`, `addCoordinationNote` |
 | `messages/en.json`, `src/app/globals.css` | [en.json](messages/en.json.md), [globals.css](src/app/globals.css.md) - Ticket 43 copy keys, `.request-card` |
 | `tests/CancellationRequestAction.test.tsx` | [tests/CancellationRequestAction.test.tsx](tests/CancellationRequestAction.test.tsx.md) - U-F2, U-F3 |
-| `tests/cancellationRequestContract.test.ts` | [tests/cancellationRequestContract.test.ts](tests/cancellationRequestContract.test.ts.md) - U-F7 |
 | `tests/fakeApi.ts`, `tests/fixtures/codCollectionContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [fakeApi](tests/fakeApi.ts.md), [codCollectionContract](tests/fixtures/codCollectionContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) - widened pins |
-| `tests/staffOrders.test.ts`, `tests/orders.test.ts`, `tests/guestTracking.test.ts`, `tests/deliveryOrders.test.ts`, `tests/deliveryOutcomeContract.test.ts` | [staffOrders](tests/staffOrders.test.ts.md), [orders](tests/orders.test.ts.md), [guestTracking](tests/guestTracking.test.ts.md), [deliveryOrders](tests/deliveryOrders.test.ts.md), [deliveryOutcomeContract](tests/deliveryOutcomeContract.test.ts.md) - U-F1, U-F4, U-F5 |
+| `tests/staffOrders.test.ts`, `tests/orders.test.ts`, `tests/guestTracking.test.ts`, `tests/deliveryOrders.test.ts` | [staffOrders](tests/staffOrders.test.ts.md), [orders](tests/orders.test.ts.md), [guestTracking](tests/guestTracking.test.ts.md), [deliveryOrders](tests/deliveryOrders.test.ts.md) - U-F1, U-F4, U-F5 |
 | `tests/StaffOrderList.test.tsx`, `tests/DeliveryOrderList.test.tsx`, `tests/CancelOrder.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/CollectionSection.test.tsx` | [StaffOrderList](tests/StaffOrderList.test.tsx.md), [DeliveryOrderList](tests/DeliveryOrderList.test.tsx.md), [CancelOrder](tests/CancelOrder.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [CollectionSection](tests/CollectionSection.test.tsx.md) - U-F3 to U-F5 and widened page-button pins |
 | `tests/browser/cancellationRequestSupport.ts` | [tests/browser/cancellationRequestSupport.ts](tests/browser/cancellationRequestSupport.ts.md) - contract, copy keys, API client, SQL reader, R1 fingerprint, builders, matchers and page objects, not a spec |
 | `tests/cancellationRequestSupport.test.ts` | [tests/cancellationRequestSupport.test.ts](tests/cancellationRequestSupport.test.ts.md) - helper units (U-T1) |
@@ -1349,7 +1345,7 @@ Merge of local `dev` (`2cd9cac3`, Ticket 35 refund requests) into `ticket-39-ord
 | --- | --- |
 | `src/lib/orders.ts`, `src/lib/staffOrders.ts`, `src/lib/customerMessages.ts` | [orders](src/lib/orders.ts.md), [staffOrders](src/lib/staffOrders.ts.md), [customerMessages](src/lib/customerMessages.ts.md) - both tickets' fields, commands and events |
 | `src/orders/OrderDetail.tsx`, `src/staffOrders/StaffOrderDetail.tsx` | [OrderDetail](src/orders/OrderDetail.tsx.md), [StaffOrderDetail](src/staffOrders/StaffOrderDetail.tsx.md) - revised total with the paid line; revise and refund on one page |
-| `tests/fakeApi.ts`, `tests/refundContract.test.ts`, `tests/orders.test.ts`, `tests/guestTracking.test.ts` | [refundContract](tests/refundContract.test.ts.md), [orders](tests/orders.test.ts.md), [guestTracking](tests/guestTracking.test.ts.md) - fixtures carry `originalQuantity` and `originalTotal` |
+| `tests/fakeApi.ts`, `tests/orders.test.ts`, `tests/guestTracking.test.ts` | [orders](tests/orders.test.ts.md), [guestTracking](tests/guestTracking.test.ts.md) - fixtures carry `originalQuantity` and `originalTotal` |
 
 Verified (2026-12-14): `npm run typecheck`, `npm run lint` clean; `npx vitest run --project unit` with `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433` (the DB-reader helper tests need them): 128 files, 3669 tests, 0 failures. Playwright was not run.
 
@@ -1412,7 +1408,6 @@ Test-first cases for the staff `/staff/dashboard` page and `GET /api/staff/work-
 | --- | --- |
 | `docs/ticket-48-e2e.md` | [ticket-48-e2e.md](ticket-48-e2e.md) — cases, assumed interface, isolation rules and commands |
 | `tests/workQueues.test.ts` | [tests/workQueues.test.ts](tests/workQueues.test.ts.md) — U-F1 client |
-| `tests/workQueuesContract.test.ts` | [tests/workQueuesContract.test.ts](tests/workQueuesContract.test.ts.md) — contract example checks |
 | `tests/fixtures/workQueuesContract.json` | [tests/fixtures/workQueuesContract.json](tests/fixtures/workQueuesContract.json.md) — contract examples |
 | `tests/DashboardView.test.tsx` | [tests/DashboardView.test.tsx](tests/DashboardView.test.tsx.md) — U-F2 view |
 | `tests/dashboardSupport.test.ts` | [tests/dashboardSupport.test.ts](tests/dashboardSupport.test.ts.md) — helper unit checks |
