@@ -86,7 +86,7 @@ Each test gets `@t30` and exactly one task tag (`@t30-T5`, `@t30-T6`, `@t30-T7`,
 | AC2 full contents, status, immutable accepted details; no extra step | 01, 02, 03 | U-B4, U-F1, IT-1 |
 | AC3 no phone/email lookup, no cross-order access, no account, no claiming | 03, 13, 14 | IT-1, IT-2, U-B3 |
 | AC4 no credentials in logs, storage, caches; current credential version | 03, 04, 15, 16 | U-B3, U-B4, IT-1, IT-2, U-F2 |
-| AC5 browser and real API | 01, 02, 04, 17, 20, 21; demo 30 | `tests/guestTracking.integration.test.ts` |
+| AC5 browser and real API | 01, 02, 04, 17, 20, 21; demo 30 | the guestTracking Node test (now `tests/guestOrders.integration.test.ts`) |
 | AC6 unit, integration, contract, regression, sanity, non-functional | every case; helper units; existing-spec reruns | plan 8.2, 8.3 |
 
 | Plan case | E2E cases | Delegated (plan owner) |
@@ -394,7 +394,7 @@ Not browser cases; ids follow plan 8.1–8.3.
 | Form validation, normalization helpers, alert choice, focus and busy states, in-place reload, end-then-navigate, failed end keeps the view | U-F2, U-F3 (C11, C16) |
 | Projection: no `id`, exact keys | U-F1, U-B4 |
 
-**Vitest integration test** `tests/guestTracking.integration.test.ts` (plain Node, real API, the Ticket 33 convention; plan 8.3): it places a guest Order, then through the real client (A15) calls `lookupGuestOrder` (one mismatch → `'mismatch'`, then the pair → `'opened'`), `loadTrackedOrder()` (`found` with that Order) and `endTrackedOrder`, after which `loadTrackedOrder()` gives `noAccess`. A fetch wrapper carries `MW_GUEST_ORDER` and the CSRF cookie by hand (Node keeps no cookie jar). It uses 2 lookups of its own Order, and its timeout is 15 s. As the Ticket 25 and 33 tests (`checkout`, `orders`), the guest placement needs an active Product, made through staff routes by an Admin granted with `grantRole` (operator SQL, `testApi.ts`), so the test is `it.skipIf(!process.env[testSchemaVariable])` and needs `MEDI_WISH_API_URL`, `MEDI_WISH_TEST_SCHEMA` and the `TEST_DB_HOST`/`TEST_DB_PORT`/`PSQL` variables. A skip is recorded as "not run", never as a pass.
+**Vitest integration test** the guestTracking Node test (now `tests/guestOrders.integration.test.ts`) (plain Node, real API, the Ticket 33 convention; plan 8.3): it places a guest Order, then through the real client (A15) calls `lookupGuestOrder` (one mismatch → `'mismatch'`, then the pair → `'opened'`), `loadTrackedOrder()` (`found` with that Order) and `endTrackedOrder`, after which `loadTrackedOrder()` gives `noAccess`. A fetch wrapper carries `MW_GUEST_ORDER` and the CSRF cookie by hand (Node keeps no cookie jar). It uses 2 lookups of its own Order, and its timeout is 15 s. As the Ticket 25 and 33 tests (`checkout`, `orders`), the guest placement needs an active Product, made through staff routes by an Admin granted with `grantRole` (operator SQL, `testApi.ts`), so the test is `it.skipIf(!process.env[testSchemaVariable])` and needs `MEDI_WISH_API_URL`, `MEDI_WISH_TEST_SCHEMA` and the `TEST_DB_HOST`/`TEST_DB_PORT`/`PSQL` variables. A skip is recorded as "not run", never as a pass.
 
 ## Existing specs affected
 
@@ -433,7 +433,7 @@ A task's gate is its `@t30-T<n>` tag plus every earlier gate of this ticket. Nev
 npx playwright test guestTracking checkout accountOrders orderNotificationsApi privacy journey matrix storefrontA11y searchA11y cartA11y accountCartA11y homeOffersA11y addressesDatabase
 ```
 
-**Once, after the merge into `dev`:** the sanity set only (since 2026-12-08): `npx playwright test --grep "E2E-30-20"` on Chrome and Edge, then, because the Playwright API stops with its run, start an API by hand from `backend/target/medi-wish.jar` with the environment above against a 55433 test schema, set `MEDI_WISH_API_URL` to it and `MEDI_WISH_TEST_SCHEMA` to that schema, and run `npx vitest run --project integration tests/guestTracking.integration.test.ts` (a skip is "not run") and `npm run probe`; stop that API afterwards.
+**Once, after the merge into `dev`:** the sanity set only (since 2026-12-08): `npx playwright test --grep "E2E-30-20"` on Chrome and Edge, then, because the Playwright API stops with its run, start an API by hand from `backend/target/medi-wish.jar` with the environment above against a 55433 test schema, set `MEDI_WISH_API_URL` to it and `MEDI_WISH_TEST_SCHEMA` to that schema, and run `npx vitest run --project integration tests/guestOrders.integration.test.ts` (a skip is "not run") and `npm run probe`; stop that API afterwards.
 
 ## Verification
 
@@ -443,7 +443,7 @@ Record each run here with the revision, date, commands and counts per file and b
 
 **After the E2E-30-17 fix (2026-12-08, `731d3cf` + fix, committed as `bcb08ba`).** `npx playwright test guestTracking --project=chrome --project=msedge`: 28 passed, 2 skipped (the demo); E2E-30-17 passed on both. `npx tsc --noEmit` and eslint on the spec: exit 0.
 
-**Post-merge sanity on `dev` (2026-12-08, merge `5dea51e`, jar rebuilt with `mvnw -o -q -DskipTests package`).** `npx playwright test --grep "E2E-30-20"`: 2 passed (Chrome 2.5 s, Edge 2.7 s). Hand-started API from the merged jar on 127.0.0.1:18300 against a throwaway 55433 schema: `npx vitest run --project integration tests/guestTracking.integration.test.ts` 1 passed (ran, not skipped); `npm run probe` `{"liveness":"up","readiness":"up"}`, exit 0. The API was stopped and the schema, role and capture folders removed.
+**Post-merge sanity on `dev` (2026-12-08, merge `5dea51e`, jar rebuilt with `mvnw -o -q -DskipTests package`).** `npx playwright test --grep "E2E-30-20"`: 2 passed (Chrome 2.5 s, Edge 2.7 s). Hand-started API from the merged jar on 127.0.0.1:18300 against a throwaway 55433 schema: the guestTracking Node test (now `tests/guestOrders.integration.test.ts`) 1 passed (ran, not skipped); `npm run probe` `{"liveness":"up","readiness":"up"}`, exit 0. The API was stopped and the schema, role and capture folders removed.
 
 **In-app browser walkthrough (2026-12-08, `bcb08ba`).** Synthetic data on a hand-started API and `next start`: wrong password is the generic mismatch; Order view shows the lines and Total with an HttpOnly cookie, nothing in storage or the URL, `no-store` and no `id`; reload keeps it; **Track another order** ends access and focuses the h1; a lower-case Tracking Number works; a crossed pair and an unknown Tracking Number give the same `401`; a failed lookup keeps the current access; My orders lists only the Customer's own Order with the guest prompt; 320 px has no horizontal overflow.
 
