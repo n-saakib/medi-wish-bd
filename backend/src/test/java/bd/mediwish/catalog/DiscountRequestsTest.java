@@ -1,6 +1,7 @@
 package bd.mediwish.catalog;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
@@ -29,34 +30,26 @@ class DiscountRequestsTest {
                 """.formatted(kind, value)));
     }
 
-    @Test
-    void aBengaliDigitPercentIsAcceptedAsTheLatinValue() {
-        assertThat(create("PERCENTAGE", "\u09E7\u09E6").value()).isEqualByComparingTo(new BigDecimal("10"));
-        assertThat(create("PERCENTAGE", "\u09EF").value()).isEqualByComparingTo(new BigDecimal("9"));
-        assertThat(create("PERCENTAGE", "\u09EF\u09EF").value()).isEqualByComparingTo(new BigDecimal("99"));
-        assertThat(update("PERCENTAGE", "\u09E7\u09E6").value()).isEqualByComparingTo(new BigDecimal("10"));
-        assertThat(create("PERCENTAGE", "10").value()).isEqualByComparingTo(new BigDecimal("10"));
+    @ParameterizedTest(name = "{0} {1} is {2}")
+    @CsvSource({"PERCENTAGE,\u09E7\u09E6,10", "PERCENTAGE,\u09EF,9", "PERCENTAGE,\u09EF\u09EF,99", "PERCENTAGE,10,10",
+            "FLAT,\u09E7\u09E6\u09EA\u09E6.\u09EB\u09E6,1040.50"})
+    void bengaliDigitValuesAreReadLikeLatinOnes(String kind, String typed, String expected) {
+        assertThat(create(kind, typed).value()).isEqualByComparingTo(new BigDecimal(expected));
+        assertThat(update(kind, typed).value()).isEqualByComparingTo(new BigDecimal(expected));
     }
 
-    @Test
-    void aBengaliDigitPercentIsRefusedExactlyWhereTheLatinFormIs() {
-        // 0, 100, 1.5, a leading zero and a Bengali letter, each beside its Latin counterpart.
-        String[][] pairs = {{"0", "\u09E6"}, {"100", "\u09E7\u09E6\u09E6"}, {"1.5", "\u09E7.\u09EB"},
-                {"05", "\u09E6\u09EB"}, {"1a", "\u09E7\u0985"}, {"", ""}};
-        for (String[] pair : pairs) {
-            assertThatThrownBy(() -> create("PERCENTAGE", pair[0])).as(pair[0]).isInstanceOf(InvalidCatalogException.class);
-            assertThatThrownBy(() -> create("PERCENTAGE", pair[1])).as(pair[1]).isInstanceOf(InvalidCatalogException.class);
-        }
-    }
-
-    @Test
-    void aBengaliDigitFlatValueEqualsTheLatinFlatValue() {
-        assertThat(create("FLAT", "\u09E7\u09E6\u09EA\u09E6.\u09EB\u09E6").value())
-                .isEqualByComparingTo(new BigDecimal("1040.50"));
-        assertThat(update("FLAT", "\u09E7\u09E6\u09EA\u09E6.\u09EB\u09E6").value())
-                .isEqualByComparingTo(create("FLAT", "1040.50").value());
-        // Refused as the Latin 1.005 and 0 are: the money parser's own exception.
-        assertThatThrownBy(() -> create("FLAT", "\u09E7.\u09E6\u09E6\u09EB")).isInstanceOf(InvalidMoneyException.class);
-        assertThatThrownBy(() -> create("FLAT", "\u09E6")).isInstanceOf(InvalidMoneyException.class);
+    /** 0, 100, 1.5, a leading zero and a Bengali letter beside their Latin counterparts, then empty and FLAT. */
+    @ParameterizedTest(name = "{0} {1} is refused")
+    @CsvSource({"PERCENTAGE,0,InvalidCatalogException", "PERCENTAGE,\u09E6,InvalidCatalogException",
+            "PERCENTAGE,100,InvalidCatalogException", "PERCENTAGE,\u09E7\u09E6\u09E6,InvalidCatalogException",
+            "PERCENTAGE,1.5,InvalidCatalogException", "PERCENTAGE,\u09E7.\u09EB,InvalidCatalogException",
+            "PERCENTAGE,05,InvalidCatalogException", "PERCENTAGE,\u09E6\u09EB,InvalidCatalogException",
+            "PERCENTAGE,1a,InvalidCatalogException", "PERCENTAGE,\u09E7\u0985,InvalidCatalogException",
+            "PERCENTAGE,'',InvalidCatalogException",
+            "FLAT,\u09E7.\u09E6\u09E6\u09EB,InvalidMoneyException", "FLAT,\u09E6,InvalidMoneyException"})
+    void aValueOutsideItsFormatIsRefusedInEitherDigits(String kind, String value, String exception) {
+        assertThatThrownBy(() -> create(kind, value))
+                .isInstanceOfSatisfying(RuntimeException.class,
+                        error -> assertThat(error.getClass().getSimpleName()).isEqualTo(exception));
     }
 }

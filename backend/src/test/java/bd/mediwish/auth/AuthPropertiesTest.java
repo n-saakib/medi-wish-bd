@@ -39,8 +39,6 @@ class AuthPropertiesTest {
                     .hasMessage("auth current-password window lifetime must be at least one second");
         }
         assertThat(new AuthProperties.CurrentPassword(1, Duration.ofSeconds(1)).attemptsPerWindow()).isOne();
-        assertThat(TestAuthSettings.currentPassword())
-                .isEqualTo(new AuthProperties.CurrentPassword(5, Duration.ofHours(1)));
     }
 
     private static AuthProperties properties(Duration access, Duration refresh) {

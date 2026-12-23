@@ -1,5 +1,3 @@
 # RoleChangePolicyTest
 
-Exercises the pure role assignment contract, including non-Admin no-op rejection; stale current-role retries; self and owner immutability; ordinary Admin refusal to set/remove Admin before stale checking; missing owner marker; owner transitions; all six lower-role changes; and ordered assignable-role choices. Database locks, audit and session writes are verified through service/integration seams separately.
-
-The self-change matrix includes the Super Admin changing their own role: self refusal takes precedence over the protected-owner refusal, while an unchanged ADMIN assignment remains a no-op.
+One decision table proves the first matching rule: non-Admin refusal (even for a repeated assignment on themselves with a stale version); self refusal before the Super Admin refusal, with an unchanged assignment staying a no-change; only the owner sets or removes `ADMIN`, checked before staleness and refused when no owner is recorded; stale current version; same-role no-change; owner transitions and the six lower-role changes. A second test covers the ordered assignable-role choices. Database locks, audit and session writes are verified at service and integration seams.

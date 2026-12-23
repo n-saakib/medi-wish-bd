@@ -1,11 +1,12 @@
-# ProductImageServiceTest.java
+# `ProductImageServiceTest.java`
 
-Verifies replay without writes, cross-Product and retired identity rejection, eight-image limit, mandatory stale alt checks, including unchanged text, compensation ownership/reference safeguards, and synchronous after-commit deletion with success preserved when storage deletion fails. Uses a lightweight transaction manager for synchronization behavior; database constraints need real PostgreSQL integration coverage.
+Source: [`src/test/java/bd/mediwish/catalog/ProductImageServiceTest.java`](../../../../../../../src/test/java/bd/mediwish/catalog/ProductImageServiceTest.java)
 
+`ProductImageService` with mocked repositories, storage and inspector and a lightweight transaction manager; database constraints need the PostgreSQL integration tests.
 
-
-Additional cases verify authorization before decode, invalid input/storage failures, under-lock replay/retirement, no deletion after remove rollback, original error preserved if compensation fails, replacement positioning/retirement/deletion, and decoder saturation with permit release after failed inspection.
-
-Captures after-commit/compensation warnings to assert exactly the exception class with no attached cause or diagnostic text. Also verifies bounded create-only storage conflict translation.
-
-Ticket 20 adds two cases with a Mockito `CatalogVersion`: upload, alt text, a moving reorder and removal each mark the catalog changed; an upload replay, a reorder to the same order, a stale reorder or alt text and an upload over the image limit do not. The test images now carry a content type so reorder views can build public paths.
+- Authorization precedes decoding; an unknown Product, an invalid image, unavailable storage or an object conflict saves nothing.
+- Replay, another Product's or a retired identity, the eight-image limit and the under-lock recheck write no object.
+- A rolled-back upload deletes only an object this request created and no row uses; a failed compensation keeps the original error. A delete runs after commit and its failure keeps the success; both log only the exception class.
+- A stale alt text or order is refused, the same order writes nothing, a rolled-back remove deletes nothing and a replacement retires the old image.
+- Decoding is bounded and failed decodes release their permit.
+- Upload, alt text, a moving reorder and removal mark the catalog changed; no replay or refusal does.

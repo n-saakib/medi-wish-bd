@@ -19,20 +19,10 @@ class UserIdentifierNormalizerTest {
         assertThat(normalizer.email("   ")).isNull();
     }
 
-    /** Ticket 65 U-B8: the mobile (and the mobile candidate of a sign-in identifier) maps Bengali digits to 0-9. */
-    @Test
-    void theMobileMapsBengaliDigitsToLatinDigits() {
-        assertThat(normalizer.mobile("\u09E6\u09E7\u09ED\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE"))
-                .isEqualTo("01712345678");
-        assertThat(normalizer.mobile("  \u09E6\u09E7\u09ED\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE "))
-                .isEqualTo("01712345678");
-        assertThat(normalizer.mobile("01712345678")).isEqualTo("01712345678");
-        assertThat(normalizer.mobile(null)).isEmpty();
-        // Other Bengali characters are not touched.
-        assertThat(normalizer.mobile("\u09E7\u0985")).isEqualTo("1\u0985");
-    }
-
-    /** The sign-in identifier maps only its mobile candidate; a username and an email are never rewritten. */
+    /**
+     * Ticket 65 U-B8: the mobile, and the mobile candidate of a sign-in identifier, maps Bengali digits to 0-9; a
+     * username and an email are never rewritten.
+     */
     @Test
     void aSignInIdentifierMapsOnlyItsMobileCandidate() {
         String typed = "\u09E6\u09E7\u09ED\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE";
@@ -43,5 +33,12 @@ class UserIdentifierNormalizerTest {
         assertThat(normalized.email()).isEqualTo(typed);
         assertThat(normalizer.username("User\u09E7")).isEqualTo("user\u09E7");
         assertThat(normalizer.email("A\u09E7@Example.COM")).isEqualTo("a\u09E7@example.com");
+
+        assertThat(normalizer.mobile(typed)).isEqualTo("01712345678");
+        assertThat(normalizer.mobile("  " + typed + " ")).isEqualTo("01712345678");
+        assertThat(normalizer.mobile("01712345678")).isEqualTo("01712345678");
+        assertThat(normalizer.mobile(null)).isEmpty();
+        // Other Bengali characters are not touched.
+        assertThat(normalizer.mobile("\u09E7\u0985")).isEqualTo("1\u0985");
     }
 }

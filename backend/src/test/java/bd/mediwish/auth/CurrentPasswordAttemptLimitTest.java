@@ -1,6 +1,8 @@
 package bd.mediwish.auth;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -13,20 +15,12 @@ class CurrentPasswordAttemptLimitTest {
     private static final Instant START = Instant.parse("2026-10-19T00:00:00Z");
     private static final Duration HOUR = Duration.ofHours(1);
 
-    @Test
-    void noRowOrFewerThanTheMaximumAllowsAnotherCheck() {
-        assertThat(CurrentPasswordAttemptLimit.allows(null, START, 5, HOUR)).isTrue();
-        assertThat(CurrentPasswordAttemptLimit.allows(new CurrentPasswordAttemptLimit(USER, START, 4), START, 5, HOUR))
-                .isTrue();
-        assertThat(CurrentPasswordAttemptLimit.allows(new CurrentPasswordAttemptLimit(USER, START, 5), START, 5, HOUR))
-                .isFalse();
-    }
-
-    @Test
-    void anExhaustedWindowBlocksUntilItsEndInstant() {
-        var exhausted = new CurrentPasswordAttemptLimit(USER, START, 5);
-        assertThat(CurrentPasswordAttemptLimit.allows(exhausted, START.plus(HOUR).minusMillis(1), 5, HOUR)).isFalse();
-        assertThat(CurrentPasswordAttemptLimit.allows(exhausted, START.plus(HOUR), 5, HOUR)).isTrue();
+    @ParameterizedTest(name = "{0} attempts, {1} ms after the start: {2}")
+    @CsvSource({"none, 0, true", "4, 0, true", "5, 0, false", "5, 3599999, false", "5, 3600000, true"})
+    void anotherCheckIsAllowedBelowTheMaximumOrAfterTheWindow(String attempts, long elapsed, boolean allowed) {
+        var row = attempts.equals("none") ? null
+                : new CurrentPasswordAttemptLimit(USER, START, Integer.parseInt(attempts));
+        assertThat(CurrentPasswordAttemptLimit.allows(row, START.plusMillis(elapsed), 5, HOUR)).isEqualTo(allowed);
     }
 
     @Test

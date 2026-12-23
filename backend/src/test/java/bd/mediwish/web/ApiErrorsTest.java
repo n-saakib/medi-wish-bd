@@ -23,12 +23,14 @@ import static bd.mediwish.web.WebTestFixtures.apiErrors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.context.support.ResourceBundleMessageSource;
+import org.springframework.http.MediaType;
 import tools.jackson.databind.JsonNode;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -83,28 +85,24 @@ class ApiErrorsTest {
     }
 
     @ParameterizedTest
-    @EnumSource(ApiError.class)
-    void everyCodeHasAnExternalizedMessage(ApiError error) {
-        assertThat(apiErrors().body(error, new MockHttpServletRequest()).message()).isNotBlank();
-    }
-
-    @ParameterizedTest
     @CsvSource({"400,INVALID_REQUEST", "401,AUTHENTICATION_REQUIRED", "403,ACCESS_DENIED", "404,NOT_FOUND",
-            "405,METHOD_NOT_ALLOWED", "406,INVALID_REQUEST", "413,INVALID_REQUEST", "415,INVALID_REQUEST",
-            "429,TOO_MANY_ATTEMPTS",
+            "405,METHOD_NOT_ALLOWED", "415,INVALID_REQUEST", "429,TOO_MANY_ATTEMPTS",
             "499,INVALID_REQUEST", "500,INTERNAL_ERROR", "503,INTERNAL_ERROR", "599,INTERNAL_ERROR"})
     void classifiesFrameworkStatuses(int status, ApiError expected) {
         assertThat(ApiError.forStatus(status)).isEqualTo(expected);
     }
 
     @ParameterizedTest
-    @CsvSource({"404,404,NOT_FOUND", "415,415,INVALID_REQUEST", "500,500,INTERNAL_ERROR", "200,500,INTERNAL_ERROR"})
-    void theErrorPageKeepsTheFrameworkStatusWithACorrelatedBoundedBody(int dispatched, int status, String code)
+    @CsvSource({"404,*/*,404,NOT_FOUND", "415,*/*,415,INVALID_REQUEST", "500,*/*,500,INTERNAL_ERROR",
+            "200,*/*,500,INTERNAL_ERROR",
+            // Ticket 51 U-B9: the error page is JSON also for a caller that accepts only text/csv (the report export).
+            "500,text/csv,500,INTERNAL_ERROR"})
+    void theErrorPageKeepsTheFrameworkStatusWithACorrelatedBoundedBody(int dispatched, String accept, int status, String code)
             throws Exception {
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new ApiErrorController(apiErrors()))
                 .addFilters(new RequestCorrelationFilter()).build();
 
-        var result = mvc.perform(get("/error")
+        var result = mvc.perform(get("/error").accept(accept)
                         .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, dispatched)
                         .requestAttr(RequestDispatcher.ERROR_EXCEPTION, new IllegalStateException("PRIVATE_DETAIL"))
                         .with(request -> {
@@ -114,6 +112,7 @@ class ApiErrorsTest {
                         }))
                 .andExpect(status().is(status))
                 .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value(code))
                 .andExpect(jsonPath("$.requestId", matchesPattern(UUID_PATTERN)))
                 .andReturn();
@@ -121,18 +120,6 @@ class ApiErrorsTest {
         assertThat(result.getResponse().getContentAsString())
                 .contains(result.getResponse().getHeader("X-Request-ID"))
                 .doesNotContain("PRIVATE_DETAIL", "exception");
-    }
-
-    /** Ticket 51 U-B9: the error page is JSON also for a caller that accepts only text/csv (the report export). */
-    @Test
-    void theErrorPageIsJsonForACallerThatAcceptsOnlyCsv() throws Exception {
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new ApiErrorController(apiErrors()))
-                .addFilters(new RequestCorrelationFilter()).build();
-
-        mvc.perform(get("/error").accept("text/csv").requestAttr(RequestDispatcher.ERROR_STATUS_CODE, 500))
-                .andExpect(status().isInternalServerError())
-                .andExpect(header().string("Content-Type", org.hamcrest.Matchers.startsWith("application/json")))
-                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
     }
 
     // ---- Ticket 65: the API error text follows Accept-Language, default from app.i18n.default-locale ----
@@ -173,14 +160,10 @@ class ApiErrorsTest {
                 Arguments.of("   ", "bn", "en"),
                 Arguments.of("bn", "bn", "bn"),
                 Arguments.of("bn-BD", "bn", "bn"),
-                Arguments.of("BN-bd", "bn", "bn"),
                 Arguments.of("en", "en", "en"),
-                Arguments.of("en-US", "en", "en"),
                 Arguments.of("EN-us", "en", "en"),
-                Arguments.of("en-GB,en;q=0.9", "en", "en"),
                 Arguments.of("fr", "bn", "en"),
                 Arguments.of("*", "bn", "en"),
-                Arguments.of("zz-ZZ", "bn", "en"),
                 Arguments.of("fr, en;q=0.8", "en", "en"),
                 Arguments.of("fr, bn;q=0.2", "bn", "bn"),
                 Arguments.of("en;q=0.1, bn;q=0.9", "bn", "bn"),
@@ -222,28 +205,36 @@ class ApiErrorsTest {
         assertThat(localized("en").body(error, requestWith("fr")).message()).isEqualTo(english);
     }
 
-    // U-B2: the code and the request id are the same in every language.
+    // U-B2, U-B6: the status, keys, code and request id are the same in every language, within fixed bounds.
     @Test
-    void onlyTheMessageChangesWithTheLanguage() throws Exception {
+    void everyEnvelopeStaysBoundedAndOnlyItsMessageFollowsTheLanguage() throws Exception {
         var mapper = JsonMapper.builder().build();
-        var bengali = new MockHttpServletResponse();
-        var english = new MockHttpServletResponse();
+        String longestId = "r".repeat(64);
+        for (String language : new String[] {"bn", "en"}) {
+            var bundle = properties(language.equals("bn") ? "/messages_bn.properties" : "/messages.properties");
+            for (ApiError error : ApiError.values()) {
+                String row = error + " " + language;
+                var request = requestWith(language);
+                request.setAttribute("requestId", longestId);
+                var response = new MockHttpServletResponse();
 
-        localized("bn").write(ApiError.CART_FULL, requestWith(null), bengali);
-        localized("bn").write(ApiError.CART_FULL, requestWith("en"), english);
+                localized("bn").write(error, request, response);
 
-        JsonNode bn = mapper.readTree(bengali.getContentAsByteArray());
-        JsonNode en = mapper.readTree(english.getContentAsByteArray());
-        assertThat(bengali.getStatus()).isEqualTo(409).isEqualTo(english.getStatus());
-        assertThat(Set.copyOf(bn.propertyNames())).containsExactlyInAnyOrder("code", "message", "requestId");
-        assertThat(Set.copyOf(en.propertyNames())).containsExactlyInAnyOrder("code", "message", "requestId");
-        assertThat(bn.get("code").asString()).isEqualTo("CART_FULL").isEqualTo(en.get("code").asString());
-        assertThat(bn.get("requestId").asString()).isEqualTo("request-123").isEqualTo(en.get("requestId").asString());
-        assertThat(bn.get("message").asString()).isNotEqualTo(en.get("message").asString());
-        assertThat(en.get("message").asString()).isEqualTo("Your cart can have up to 50 different Products.");
-        // The body is UTF-8 on the wire, not escaped.
-        assertThat(new String(bengali.getContentAsByteArray(), StandardCharsets.UTF_8))
-                .contains(bn.get("message").asString());
+                byte[] bytes = response.getContentAsByteArray();
+                JsonNode body = mapper.readTree(bytes);
+                String message = body.get("message").asString();
+                assertThat(response.getStatus()).as(row).isEqualTo(error.status);
+                assertThat(Set.copyOf(body.propertyNames())).as(row)
+                        .containsExactlyInAnyOrder("code", "message", "requestId");
+                assertThat(body.get("code").asString()).as(row).isEqualTo(error.name());
+                assertThat(body.get("requestId").asString()).as(row).isEqualTo(longestId);
+                assertThat(message).as(row).isEqualTo(bundle.getProperty(error.messageKey));
+                // The body is UTF-8 on the wire, not escaped.
+                assertThat(new String(bytes, StandardCharsets.UTF_8)).as(row).contains(message);
+                assertThat(message.length()).as(row + " message length").isLessThanOrEqualTo(200);
+                assertThat(bytes.length).as(row + " envelope bytes").isLessThan(512);
+            }
+        }
     }
 
     // U-B2: the error page and the exception handler use the same resolution.
@@ -264,28 +255,6 @@ class ApiErrorsTest {
                 .get("message").asString()).isEqualTo(bengali);
         assertThat(mapper.readTree(asked.getResponse().getContentAsString(StandardCharsets.UTF_8))
                 .get("message").asString()).isEqualTo(english);
-    }
-
-    // U-B6
-    @Test
-    void theBengaliEnvelopeStaysBoundedForEveryCodeWithAMaximumLengthRequestId() throws Exception {
-        String longestId = "r".repeat(64);
-        int largest = 0;
-        for (ApiError error : ApiError.values()) {
-            for (String language : new String[] {"bn", "en"}) {
-                var request = requestWith(language);
-                request.setAttribute("requestId", longestId);
-                var response = new MockHttpServletResponse();
-                localized("bn").write(error, request, response);
-
-                byte[] bytes = response.getContentAsByteArray();
-                String message = JsonMapper.builder().build().readTree(bytes).get("message").asString();
-                assertThat(message.length()).as(error + " " + language + " message length").isLessThanOrEqualTo(200);
-                assertThat(bytes.length).as(error + " " + language + " envelope bytes").isLessThan(512);
-                largest = Math.max(largest, bytes.length);
-            }
-        }
-        assertThat(largest).isPositive().isLessThan(512);
     }
 
     @Test

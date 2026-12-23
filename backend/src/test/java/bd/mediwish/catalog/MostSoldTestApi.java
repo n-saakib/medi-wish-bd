@@ -33,8 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 49 shared IT helper (e2e plan sections 3 and 5): the fixed instants, the contract checkers for both reads, the
  * run driver ({@link #runAt}, {@link #runIfDueRaw}), the stored ranking and run row as SQL readers, a statement
  * counter around one run and the Order builders for custom Products and quantities. Everything goes through the real
- * HTTP API, the real {@code MostSoldJob} bean and real PostgreSQL. The pure parts (the instants, the checkers, the
- * {@link Tally} oracle) are unit-tested by {@code MostSoldTestApiTest}.
+ * HTTP API, the real {@code MostSoldJob} bean and real PostgreSQL. The body checkers and the run driver's
+ * refusals are asserted by {@code IntegrationHelperGuardTest}.
  *
  * <p>A run is defined by a distinct {@code asOf}: the run row stores {@code asOf} as {@code computed_at}, so a rerun at
  * the same instant would change nothing. One instance belongs to one IT class and keeps the instants it has used;

@@ -9,6 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,8 +35,10 @@ class CustomerMessageRequestsTest {
     }
 
     @Test
-    void oneTripleAndEveryEventTypeAreAccepted() {
-        assertThat(parse("{\"messages\":[" + triple("ORDER_CONFIRMED", "EMAIL", "1") + "]}"))
+    void oneTo200UniqueTriplesOfEveryEventChannelAndOccurrenceAreAccepted() {
+        assertThat(CustomerMessageRequests.MAX_MESSAGES).isEqualTo(200);
+        assertThat(CustomerMessageRequests.MAX_OCCURRENCE).isEqualTo(200);
+        assertThat(parse("{\"messages\":[" + triple("ORDER_CONFIRMED", "EMAIL", "1") + "]}")).as("one triple")
                 .containsExactly(key(NotificationEventType.ORDER_CONFIRMED, NotificationChannel.EMAIL, 1));
         var all = new ArrayList<String>();
         var expected = new ArrayList<MessageKey>();
@@ -45,22 +48,16 @@ class CustomerMessageRequestsTest {
                 expected.add(key(event, channel, 1));
             }
         }
-        // Ticket 38 ORDER_CANCELLED, Ticket 39 ORDER_REVISED, Ticket 35 REFUND_*, Ticket 36 REFUND_COMPLETED
-        assertThat(NotificationEventType.values()).hasSize(13);
-        assertThat(parse("{\"messages\":[" + String.join(",", all) + "]}")).containsExactlyElementsOf(expected);
-    }
-
-    @Test
-    void twoHundredTriplesAndOccurrencesOneAndTwoHundredAreAccepted() {
-        assertThat(CustomerMessageRequests.MAX_MESSAGES).isEqualTo(200);
-        assertThat(CustomerMessageRequests.MAX_OCCURRENCE).isEqualTo(200);
-        var triples = new ArrayList<String>();
-        var expected = new ArrayList<MessageKey>();
+        assertThat(parse("{\"messages\":[" + String.join(",", all) + "]}")).as("every event and channel")
+                .containsExactlyElementsOf(expected);
+        var most = new ArrayList<String>();
+        var mostExpected = new ArrayList<MessageKey>();
         for (int occurrence = 1; occurrence <= 200; occurrence++) {
-            triples.add(triple("ORDER_OUT_FOR_DELIVERY", "EMAIL", Integer.toString(occurrence)));
-            expected.add(key(NotificationEventType.ORDER_OUT_FOR_DELIVERY, NotificationChannel.EMAIL, occurrence));
+            most.add(triple("ORDER_OUT_FOR_DELIVERY", "EMAIL", Integer.toString(occurrence)));
+            mostExpected.add(key(NotificationEventType.ORDER_OUT_FOR_DELIVERY, NotificationChannel.EMAIL, occurrence));
         }
-        assertThat(parse("{\"messages\":[" + String.join(",", triples) + "]}")).containsExactlyElementsOf(expected);
+        assertThat(parse("{\"messages\":[" + String.join(",", most) + "]}")).as("200 triples")
+                .containsExactlyElementsOf(mostExpected);
         assertThat(parse("{\"messages\":[" + triple("ORDER_OUT_FOR_DELIVERY", "SMS", "1") + ","
                 + triple("ORDER_OUT_FOR_DELIVERY", "SMS", "2") + "]}")).as("one event and channel, two occurrences")
                 .containsExactly(key(NotificationEventType.ORDER_OUT_FOR_DELIVERY, NotificationChannel.SMS, 1),
@@ -99,15 +96,6 @@ class CustomerMessageRequestsTest {
             assertThatThrownBy(() -> parse(body)).as(body).isInstanceOf(InvalidRequestException.class);
         }
         assertThatThrownBy(() -> CustomerMessageRequests.followUp(null)).isInstanceOf(InvalidRequestException.class);
-    }
-
-    /** As the sibling staff commands (PublicCartQuoteIT IT-5): Jackson's default keeps the last of a repeated key. */
-    @Test
-    void aRepeatedKeyInOneItemKeepsTheLastValueAsObserved() {
-        assertThat(parse("{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\",\"occurrence\":0,"
-                + "\"occurrence\":2}]}")).containsExactly(key(NotificationEventType.ORDER_PLACED, NotificationChannel.SMS, 2));
-        assertThatThrownBy(() -> parse("{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\","
-                + "\"occurrence\":2,\"occurrence\":0}]}")).isInstanceOf(InvalidRequestException.class);
     }
 
     @Test
@@ -155,7 +143,23 @@ class CustomerMessageRequestsTest {
         assertThat(bounds.get("readBytes").asInt()).isEqualTo(256 * 1024);
     }
 
-    static JsonNode contract() throws Exception {
+    // The event types the follow-up accepts (NotificationEventType mirrors ck_outbox_events_type) and the channels equal
+    // the contract fixture's lists, so a later event type must extend the enum, the client labels and the fixture together.
+    @Test
+    void theEnumsEqualTheContractFixtureLists() throws Exception {
+        var contract = contract();
+        var events = new ArrayList<String>();
+        contract.get("events").forEach(event -> events.add(event.asString()));
+        var channels = new ArrayList<String>();
+        contract.get("channels").forEach(channel -> channels.add(channel.asString()));
+
+        assertThat(events).hasSize(13)
+                .containsExactlyElementsOf(Arrays.stream(NotificationEventType.values()).map(Enum::name).toList());
+        assertThat(channels)
+                .containsExactlyElementsOf(Arrays.stream(NotificationChannel.values()).map(Enum::name).toList());
+    }
+
+    private static JsonNode contract() throws Exception {
         try (var stream = CustomerMessageRequestsTest.class.getResourceAsStream("/contract/customer-messages.json")) {
             assertThat(stream).as("contract fixture").isNotNull();
             return JSON.readTree(stream);

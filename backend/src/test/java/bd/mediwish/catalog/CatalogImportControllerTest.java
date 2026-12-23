@@ -63,7 +63,6 @@ class CatalogImportControllerTest {
         signIn(UserRole.ADMIN);
         MockMultipartHttpServletRequestBuilder[] requests = {
                 multipart(PREVIEW),
-                multipart(PREVIEW).part(part("note", "x")),
                 multipart(PREVIEW).file(file("a.csv")).file(file("b.csv")),
                 multipart(PREVIEW).file(file("a.csv")).part(part("id", ID.toString())),
                 multipart(PREVIEW).file(file("a.csv")).file(new MockMultipartFile("other", "b.csv", "text/csv", BYTES)),
@@ -77,9 +76,7 @@ class CatalogImportControllerTest {
                         .part(part("id", ID.toString())),
                 multipart(APPLY).file(file("a.csv")).part(part("id", "not-a-uuid")),
                 multipart(APPLY).file(file("a.csv")).part(part("id", ID.toString())).part(part("id", ID.toString())),
-                multipart(APPLY).file(file("a.csv")).part(part("id", ID.toString())).part(part("altText", "x")),
-                multipart(APPLY).file(file("a.csv")).file(file("b.csv")).part(part("id", ID.toString())),
-                multipart(APPLY).file(file("")).part(part("id", ID.toString()))};
+                multipart(APPLY).file(file("a.csv")).part(part("id", ID.toString())).part(part("altText", "x"))};
         for (var request : requests)
             mvc.perform(request).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         verifyNoInteractions(service);

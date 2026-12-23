@@ -53,6 +53,18 @@ class OperationsHealthIndicatorTest {
                 });
         assertThat(((Number) details.get("recentlyExhausted")).longValue()).isEqualTo(2);
         assertThat(details.get("activeAlerts")).asInstanceOf(ITERABLE).isEmpty();
+
+        // A disabled worker keeps the same keys, with null for what it never measured.
+        when(monitor.snapshot()).thenReturn(Optional.of(new OperationalMonitor.Snapshot(CHECKED,
+                AlertRules.WorkerState.DISABLED, null, new NotificationSignals.Backlog(null, null, null, 0), Set.of())));
+
+        Map<String, Object> disabled = indicator.health().getDetails();
+
+        assertThat(disabled).containsOnlyKeys("checkedAt", "worker", "lastPassAt", "oldestOverdue",
+                "recentlyExhausted", "activeAlerts").containsEntry("lastPassAt", null);
+        assertThat(String.valueOf(disabled.get("worker"))).isEqualTo("DISABLED");
+        assertThat(disabled.get("oldestOverdue")).asInstanceOf(MAP)
+                .containsExactlyInAnyOrderEntriesOf(nullStages());
     }
 
     @Test
@@ -69,20 +81,6 @@ class OperationsHealthIndicatorTest {
                     .map(String::valueOf).containsExactly(alert.name());
             assertThat(String.valueOf(health.getDetails().get("worker"))).isEqualTo("STALLED");
         }
-    }
-
-    @Test
-    void aDisabledWorkerKeepsTheSameKeysWithNullTimesAndStages() {
-        when(monitor.snapshot()).thenReturn(Optional.of(new OperationalMonitor.Snapshot(CHECKED,
-                AlertRules.WorkerState.DISABLED, null, new NotificationSignals.Backlog(null, null, null, 0), Set.of())));
-
-        Map<String, Object> details = indicator.health().getDetails();
-
-        assertThat(details).containsOnlyKeys("checkedAt", "worker", "lastPassAt", "oldestOverdue",
-                "recentlyExhausted", "activeAlerts").containsEntry("lastPassAt", null);
-        assertThat(String.valueOf(details.get("worker"))).isEqualTo("DISABLED");
-        assertThat(details.get("oldestOverdue")).asInstanceOf(MAP)
-                .containsExactlyInAnyOrderEntriesOf(nullStages());
     }
 
     private static Map<String, Object> nullStages() {

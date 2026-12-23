@@ -92,7 +92,7 @@ final class WorkQueueTestApi {
     private static final long CLONE_BASE = 0x0F000000L;
 
     /**
-     * One table of {@link #ageStatements()}: the Order key column and every timestamp column moved back by the same
+     * One table of {@link #SHIFTS}: the Order key column and every timestamp column moved back by the same
      * interval (e2e plan section 3.1). {@code outbox_events} and {@code notification_deliveries} are never listed.
      */
     record Shift(String table, String key, List<String> columns) {
@@ -462,9 +462,6 @@ final class WorkQueueTestApi {
     Instant dbNow() throws SQLException {
         return api.database().single("SELECT clock_timestamp()", OffsetDateTime.class).toInstant();
     }
-
-    /** The statements {@link #ageBy} runs, one per table of section 3.1, each with one interval per column and the id last. */
-    static List<String> ageStatements() { return SHIFTS.stream().map(Shift::sql).toList(); }
 
     /** {@code interval} as PostgreSQL text: a positive whole number of microseconds. */
     static String interval(Duration delta) {

@@ -7,6 +7,8 @@ import bd.mediwish.user.UserRole;
 import bd.mediwish.web.StaleUpdateException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.slf4j.MDC;
 
@@ -108,145 +110,104 @@ class DeliveryOrderServiceTest {
         order.verify(deliveries).item(id);
     }
 
+    // Ticket 41 U-B4 (D6): pickup, Delivered and failed, whatever the version
     @Test
-    void pickupOutsideTheCallersVisibilityIsNotFoundAndNothingIsWritten() {
+    void aCommandOutsideTheCallersVisibilityIsNotFoundEvenAtAWrongVersion() {
         when(orders.lockForReview(id)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.pickup(id, 7, actor)).isInstanceOf(OrderNotFoundException.class);
+        assertPickupNotFound("no such Order", 7);
+        assertOutcomesNotFound("no such Order", 8);
         verifyNoInteractions(users);
 
-        var eligible = Optional.of(user(UserRole.DELIVERY_PERSON, AccountState.ACTIVE));
+        var moderator = Optional.of(user(UserRole.MODERATOR, AccountState.ACTIVE));
+        var closing = Optional.of(user(UserRole.DELIVERY_PERSON, AccountState.CLOSURE_REQUESTED));
         when(orders.reviewState(any(), anyInt())).thenReturn(ReviewState.NOT_REQUIRED);
-        // Another assignee (even at a wrong version), an ineligible caller, a status outside Ready and Out.
-        when(users.findByIdForShare(actor)).thenReturn(eligible);
+        // Pickup: another assignee (even at a wrong version), a status outside Ready and Out, an ineligible caller.
+        eligibleCaller();
         lock("READY_FOR_DELIVERY", 7, 1, UUID.randomUUID());
-        assertNotFound(6);
+        assertPickupNotFound("another assignee", 6);
         lock("CONFIRMED", 7, 1, null);
-        assertNotFound(7);
+        assertPickupNotFound("CONFIRMED", 7);
         lock("CANCELLED", 7, 1, actor);
-        assertNotFound(7);
+        assertPickupNotFound("CANCELLED", 7);
         lock("READY_FOR_DELIVERY", 7, 1, actor);
-        for (var caller : List.of(Optional.of(user(UserRole.MODERATOR, AccountState.ACTIVE)),
-                Optional.of(user(UserRole.DELIVERY_PERSON, AccountState.CLOSURE_REQUESTED)), Optional.<User>empty())) {
+        for (var caller : List.of(moderator, closing, Optional.<User>empty())) {
             when(users.findByIdForShare(actor)).thenReturn(caller);
-            assertNotFound(7);
+            assertPickupNotFound("caller " + describe(caller), 7);
         }
-        assertNothingWritten();
-    }
 
-    @Test
-    void aVisibleButStaleOrBlockedPickupIsStaleAndNothingIsWritten() {
-        when(users.findByIdForShare(actor)).thenReturn(Optional.of(user(UserRole.DELIVERY_PERSON,
-                AccountState.ACTIVE)));
-        lock("READY_FOR_DELIVERY", 7, 1, actor);
-        when(orders.reviewState(id, 1)).thenReturn(ReviewState.APPROVED);
-        assertStale(6);
-        assertStale(8);
-        lock("OUT_FOR_DELIVERY", 8, 1, actor);
-        assertStale(7);
-        assertStale(8);
-        lock("READY_FOR_DELIVERY", 7, 1, actor);
-        for (var review : List.of(ReviewState.PENDING, ReviewState.REJECTED)) {
-            when(orders.reviewState(id, 1)).thenReturn(review);
-            assertStale(7);
-        }
-        assertNothingWritten();
-    }
-
-    // Ticket 41 U-B4
-    @Test
-    void deliveredWritesTheStatusOneChangeAndOneOutboxRowAtOneTimeAndNothingElse() {
-        MDC.put("requestId", "req-41");
-        lock("OUT_FOR_DELIVERY", 8, 2, actor);
-        eligibleCaller();
-        var item = item("DELIVERED", 9);
-        when(deliveries.item(id)).thenReturn(Optional.of(item));
-
-        assertThat(service.delivered(id, 8, actor)).isSameAs(item);
-
-        InOrder order = inOrder(orders, users, deliveries);
-        order.verify(orders).lockForReview(id);
-        order.verify(users).findByIdForShare(actor);
-        order.verify(orders).markDelivered(id);
-        order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("OUT_FOR_DELIVERY"), eq("DELIVERED"),
-                eq(9L), eq(actor), eq(STORED), eq("req-41"), isNull());
-        order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_DELIVERED"), eq(STORED));
-        order.verify(deliveries).item(id);
-        verifyNoMoreInteractions(orders);
-    }
-
-    // Ticket 43 U-B5 (D8, AC4): a Cancellation Request never blocks the assignee, and neither command reads it; the
-    // answer is the item the repository builds, so its flag comes from the repository (D11).
-    @Test
-    void deliveredAndFailedAreAcceptedWithoutReadingAnyCancellationRequest() {
-        lock("OUT_FOR_DELIVERY", 8, 2, actor);
-        eligibleCaller();
-        when(deliveries.item(id)).thenReturn(Optional.of(item("DELIVERED", 9)));
-        assertThat(service.delivered(id, 8, actor).status()).isEqualTo("DELIVERED");
-        when(deliveries.item(id)).thenReturn(Optional.of(item("FAILED_DELIVERY", 9)));
-        assertThat(service.failed(id, 8, "Customer cancelled, parcel not accepted.", actor).status())
-                .isEqualTo("FAILED_DELIVERY");
-        verify(orders, never()).cancellationRequested(any(UUID.class));
-        verify(orders, never()).cancellationNoteState(any(UUID.class));
-    }
-
-    // Ticket 41 U-B4
-    @Test
-    void aFailedAttemptStoresTheNoteWithTheAssigneeAsActor() {
-        lock("OUT_FOR_DELIVERY", 8, 2, actor);
-        eligibleCaller();
-        when(deliveries.item(id)).thenReturn(Optional.of(item("FAILED_DELIVERY", 9)));
-
-        assertThat(service.failed(id, 8, "Nobody home, phone off.", actor).status()).isEqualTo("FAILED_DELIVERY");
-
-        InOrder order = inOrder(orders, users);
-        order.verify(orders).lockForReview(id);
-        order.verify(users).findByIdForShare(actor);
-        order.verify(orders).markFailed(id);
-        order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("OUT_FOR_DELIVERY"),
-                eq("FAILED_DELIVERY"), eq(9L), eq(actor), eq(STORED), isNull(), eq("Nobody home, phone off."));
-        order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_DELIVERY_FAILED"), eq(STORED));
-        verifyNoMoreInteractions(orders);
-    }
-
-    // Ticket 41 U-B4 (D6)
-    @Test
-    void anOutcomeOutsideTheCallersVisibilityIsNotFoundEvenAtAWrongVersion() {
-        when(orders.lockForReview(id)).thenReturn(Optional.empty());
-        assertOutcomesNotFound(8);
-        verifyNoInteractions(users);
-
+        // Delivered and failed: the same, and every status before the assigned ones.
         eligibleCaller();
         lock("OUT_FOR_DELIVERY", 8, 1, UUID.randomUUID()); // another assignee, also a former one after a retry
-        assertOutcomesNotFound(8);
-        assertOutcomesNotFound(7);
+        assertOutcomesNotFound("another assignee", 8);
+        assertOutcomesNotFound("another assignee", 7);
         for (String status : List.of("PLACED", "CONFIRMED", "CANCELLED")) {
             lock(status, 8, 1, status.equals("CANCELLED") ? actor : null);
-            assertOutcomesNotFound(8);
+            assertOutcomesNotFound(status, 8);
         }
         lock("OUT_FOR_DELIVERY", 8, 1, actor);
-        for (var caller : List.of(Optional.of(user(UserRole.MODERATOR, AccountState.ACTIVE)),
-                Optional.of(user(UserRole.ADMIN, AccountState.ACTIVE)),
-                Optional.of(user(UserRole.CUSTOMER, AccountState.ACTIVE)),
-                Optional.of(user(UserRole.DELIVERY_PERSON, AccountState.CLOSURE_REQUESTED)), Optional.<User>empty())) {
+        for (var caller : List.of(moderator, Optional.of(user(UserRole.ADMIN, AccountState.ACTIVE)),
+                Optional.of(user(UserRole.CUSTOMER, AccountState.ACTIVE)), closing, Optional.<User>empty())) {
             when(users.findByIdForShare(actor)).thenReturn(caller);
-            assertOutcomesNotFound(8);
+            assertOutcomesNotFound("caller " + describe(caller), 8);
         }
         assertNoOutcomeWritten();
     }
 
     // Ticket 41 U-B4 (D6): the assignee's own replay and every non-Out assigned status are stale.
     @Test
-    void theAssigneeOnAnyStatusButOutOrAtAWrongVersionIsStale() {
+    void aVisibleButStaleOrBlockedCommandIsStaleAndNothingIsWritten() {
         eligibleCaller();
+        lock("READY_FOR_DELIVERY", 7, 1, actor);
+        when(orders.reviewState(id, 1)).thenReturn(ReviewState.APPROVED);
+        assertPickupStale("older version", 6);
+        assertPickupStale("newer version", 8);
+        lock("OUT_FOR_DELIVERY", 8, 1, actor);
+        assertPickupStale("already out, older version", 7);
+        assertPickupStale("already out", 8);
+        lock("READY_FOR_DELIVERY", 7, 1, actor);
+        for (var review : List.of(ReviewState.PENDING, ReviewState.REJECTED)) {
+            when(orders.reviewState(id, 1)).thenReturn(review);
+            assertPickupStale("review " + review, 7);
+        }
+
         for (String status : List.of("READY_FOR_DELIVERY", "FAILED_DELIVERY", "DELIVERED", "RETURNED")) {
             lock(status, 9, 1, actor);
-            assertOutcomesStale(9);
-            assertOutcomesStale(8);
+            assertOutcomesStale(status, 9);
+            assertOutcomesStale(status + ", older version", 8);
         }
         lock("OUT_FOR_DELIVERY", 9, 1, actor);
-        assertOutcomesStale(8);
-        assertOutcomesStale(10);
+        assertOutcomesStale("older version", 8);
+        assertOutcomesStale("newer version", 10);
         assertNoOutcomeWritten();
+    }
+
+    // Ticket 41 U-B4. Ticket 43 U-B5 (D8, AC4): a Cancellation Request never blocks the assignee and neither command reads
+    // it (no further call on the orders); the answer is the item the repository builds, so its flag does too (D11).
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"DELIVERED", "FAILED_DELIVERY"})
+    void anOutcomeWritesTheStatusOneChangeAndOneOutboxRowAtOneTimeAndNothingElse(String status) {
+        MDC.put("requestId", "req-41");
+        lock("OUT_FOR_DELIVERY", 8, 2, actor);
+        eligibleCaller();
+        var item = item(status, 9);
+        when(deliveries.item(id)).thenReturn(Optional.of(item));
+        boolean failure = status.equals("FAILED_DELIVERY");
+
+        var answer = failure ? service.failed(id, 8, "Nobody home, phone off.", actor)
+                : service.delivered(id, 8, actor);
+
+        assertThat(answer).isSameAs(item);
+        InOrder order = inOrder(orders, users, deliveries);
+        order.verify(orders).lockForReview(id);
+        order.verify(users).findByIdForShare(actor);
+        if (failure) order.verify(orders).markFailed(id);
+        else order.verify(orders).markDelivered(id);
+        order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("OUT_FOR_DELIVERY"), eq(status), eq(9L),
+                eq(actor), eq(STORED), eq("req-41"), failure ? eq("Nobody home, phone off.") : isNull());
+        order.verify(orders).insertOutbox(any(UUID.class), eq(id),
+                eq(failure ? "ORDER_DELIVERY_FAILED" : "ORDER_DELIVERED"), eq(STORED));
+        order.verify(deliveries).item(id);
+        verifyNoMoreInteractions(orders);
     }
 
     private void eligibleCaller() {
@@ -259,15 +220,18 @@ class DeliveryOrderServiceTest {
                 List.of(), "67.25", null, false);
     }
 
-    private void assertOutcomesNotFound(long version) {
-        assertThatThrownBy(() -> service.delivered(id, version, actor)).isInstanceOf(OrderNotFoundException.class);
-        assertThatThrownBy(() -> service.failed(id, version, "Note", actor))
+    private void assertOutcomesNotFound(String row, long version) {
+        assertThatThrownBy(() -> service.delivered(id, version, actor)).as("delivered, " + row)
+                .isInstanceOf(OrderNotFoundException.class);
+        assertThatThrownBy(() -> service.failed(id, version, "Note", actor)).as("failed, " + row)
                 .isInstanceOf(OrderNotFoundException.class);
     }
 
-    private void assertOutcomesStale(long version) {
-        assertThatThrownBy(() -> service.delivered(id, version, actor)).isInstanceOf(StaleUpdateException.class);
-        assertThatThrownBy(() -> service.failed(id, version, "Note", actor)).isInstanceOf(StaleUpdateException.class);
+    private void assertOutcomesStale(String row, long version) {
+        assertThatThrownBy(() -> service.delivered(id, version, actor)).as("delivered, " + row)
+                .isInstanceOf(StaleUpdateException.class);
+        assertThatThrownBy(() -> service.failed(id, version, "Note", actor)).as("failed, " + row)
+                .isInstanceOf(StaleUpdateException.class);
     }
 
     private void assertNoOutcomeWritten() {
@@ -281,12 +245,14 @@ class DeliveryOrderServiceTest {
                 revision, assignee)));
     }
 
-    private void assertNotFound(long version) {
-        assertThatThrownBy(() -> service.pickup(id, version, actor)).isInstanceOf(OrderNotFoundException.class);
+    private void assertPickupNotFound(String row, long version) {
+        assertThatThrownBy(() -> service.pickup(id, version, actor)).as("pickup, " + row)
+                .isInstanceOf(OrderNotFoundException.class);
     }
 
-    private void assertStale(long version) {
-        assertThatThrownBy(() -> service.pickup(id, version, actor)).isInstanceOf(StaleUpdateException.class);
+    private void assertPickupStale(String row, long version) {
+        assertThatThrownBy(() -> service.pickup(id, version, actor)).as("pickup, " + row)
+                .isInstanceOf(StaleUpdateException.class);
     }
 
     private void assertNothingWritten() {
@@ -294,6 +260,10 @@ class DeliveryOrderServiceTest {
         verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
         verify(orders, never()).insertOutbox(any(), any(), any(), any());
         verify(deliveries, never()).item(any());
+    }
+
+    private static String describe(Optional<User> caller) {
+        return caller.map(user -> user.role() + " " + user.accountState()).orElse("unknown");
     }
 
     private static User user(UserRole role, AccountState state) {

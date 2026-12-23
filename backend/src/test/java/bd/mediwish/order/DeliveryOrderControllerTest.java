@@ -24,6 +24,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -93,6 +94,10 @@ class DeliveryOrderControllerTest {
         JsonNode malformed = envelope(post("/api/delivery/orders/MW-7K3Q-92XD/delivered", "{\"version\":8}"), 404,
                 "NOT_FOUND");
         assertThat(missing.get("message")).isEqualTo(malformed.get("message"));
+        // Only the lower-case form of an id is an id, and the service never sees the other.
+        envelope(post("/api/delivery/orders/" + ID.toString().toUpperCase() + "/delivered", "{\"version\":7}"), 404,
+                "NOT_FOUND");
+        verify(deliveries, never()).delivered(ID, 7, actor);
     }
 
     private static DeliveryOrderViews.Item item(String status, long version, DeliveryOrderViews.Attempt attempt) {

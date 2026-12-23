@@ -1,6 +1,5 @@
 package bd.mediwish.report;
 
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -35,18 +34,13 @@ class ReportCalendarTest {
                     var calendar = new ReportCalendar(Clock.fixed(Instant.parse(instant), ZoneId.of(clockZone)));
                     assertThat(calendar.today()).as("JVM %s, clock %s", jvmZone, clockZone)
                             .isEqualTo(LocalDate.parse(expected));
+                    // Ticket 51 U-B6: the generation time is the injected clock's instant, not the system clock.
+                    assertThat(calendar.now()).as("JVM %s, clock %s", jvmZone, clockZone)
+                            .isEqualTo(Instant.parse(instant));
                 }
             }
         } finally {
             TimeZone.setDefault(previous);
         }
-    }
-
-    /** Ticket 51 U-B6: the generation time is the injected clock's instant, not the system clock. */
-    @Test
-    void nowIsTheInstantOfTheInjectedClock() {
-        var instant = Instant.parse("2026-12-16T04:41:07.123456Z");
-
-        assertThat(new ReportCalendar(Clock.fixed(instant, ZoneId.of("Pacific/Kiritimati"))).now()).isEqualTo(instant);
     }
 }

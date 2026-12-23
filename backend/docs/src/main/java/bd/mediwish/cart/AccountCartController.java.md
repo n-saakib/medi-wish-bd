@@ -12,4 +12,4 @@ The five account cart routes (Ticket 24, plan section 4.1). The owner is always 
 | `POST /api/user/me/cart/merges` (JSON only) | `merge` | the outcome |
 | `PUT /api/user/me/cart/seen-prices` (no body read) | `markPricesSeen` | `null` |
 
-A non-JSON body on the two JSON routes is `415 INVALID_REQUEST`. Security (Bearer-only, CSRF-exempt commands, 16 KiB bodies, the four roles) is in `SecurityConfiguration`; `RequestCorrelationFilter` adds `Cache-Control: no-store` and `X-Request-ID`, and no cookie is set. Verification: `AccountCartControllerTest` (U-B26, U-B27), `AccountCartSecurityTest` and `AccountCartIT`.
+A non-JSON body on the two JSON routes is `415 INVALID_REQUEST`. Security (Bearer-only, CSRF-exempt commands, 16 KiB bodies, the four roles) is in `SecurityConfiguration`; `RequestCorrelationFilter` adds `Cache-Control: no-store` and `X-Request-ID`, and no cookie is set. Verification: `AccountCartControllerTest` (U-B26, U-B27), `RouteSecurityTest` and `AccountCartIT`.

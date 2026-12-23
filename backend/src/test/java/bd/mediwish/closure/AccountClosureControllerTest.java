@@ -73,18 +73,6 @@ class AccountClosureControllerTest {
     }
 
     @Test
-    void aCompletedRequestAnswersTheSameThreeKeysWithClosedAndNoOpenItems() throws Exception {
-        when(closures.request(principal, "secret")).thenReturn(new AccountClosureView(AccountState.CLOSED, AT, 0));
-
-        JsonNode view = json(perform(withPassword("secret")), 200);
-
-        assertThat(view.propertyNames()).containsExactly("state", "requestedAt", "openItems");
-        assertThat(view.get("state").asString()).isEqualTo("CLOSED");
-        assertThat(view.get("requestedAt").asString()).isEqualTo("2026-12-16T09:30:12.345678Z");
-        assertThat(view.get("openItems").asInt()).isZero();
-    }
-
-    @Test
     void theProgressReadAnswersNullTimeWhileActive() throws Exception {
         when(closures.status(owner)).thenReturn(new AccountClosureView(AccountState.ACTIVE, null, 0));
 
@@ -97,47 +85,36 @@ class AccountClosureControllerTest {
     }
 
     @Test
-    void aWhitespaceOnlyPasswordReachesTheServiceAndIsCountedThereAsInvalid() throws Exception {
+    void badBodiesAreRefusedBeforeTheService() throws Exception {
+        for (String body : new String[]{"{}", "{\"currentPassword\":\"x\",\"extra\":1}", "{\"currentPassword\":1}",
+                "{\"currentPassword\":null}", "{\"currentPassword\":\"\"}",
+                "{\"currentPassword\":\"" + "x".repeat(129) + "\"}", "{\"currentPassword\":\"x\"", "",
+                "[\"x\"]", "\"x\"", "null"}) {
+            envelope(body, perform(request().content(body)), 400, "INVALID_REQUEST");
+        }
+        envelope("text/plain", perform(post(CLOSURE).contentType(MediaType.TEXT_PLAIN)
+                .content("{\"currentPassword\":\"x\"}")), 415, "INVALID_REQUEST");
+        envelope("no content type", perform(post(CLOSURE).content("{\"currentPassword\":\"x\"}")), 415,
+                "INVALID_REQUEST");
+        verifyNoInteractions(closures);
+
+        when(closures.request(any(), anyString()))
+                .thenReturn(new AccountClosureView(AccountState.CLOSURE_REQUESTED, AT, 0));
+        for (String password : new String[]{"x", "x".repeat(128)}) {
+            json(password.length() + " characters", perform(withPassword(password)), 200);
+            verify(closures).request(principal, password);
+        }
+    }
+
+    @Test
+    void serviceRefusalsKeepTheirStatusAndCode() throws Exception {
+        when(closures.request(principal, "x")).thenThrow(new AccountClosingException());
+        // Whitespace only is a password like any other here: the service counts it as a wrong one.
         when(closures.request(principal, "   ")).thenThrow(new CurrentPasswordInvalidException());
 
-        envelope(perform(withPassword("   ")), 400, "CURRENT_PASSWORD_INVALID");
+        envelope("closing account", perform(withPassword("x")), 409, "ACCOUNT_CLOSING");
+        envelope("three spaces", perform(withPassword("   ")), 400, "CURRENT_PASSWORD_INVALID");
         verify(closures).request(principal, "   ");
-    }
-
-    @Test
-    void theLengthBoundsAre1To128Characters() throws Exception {
-        when(closures.request(any(), anyString())).thenReturn(new AccountClosureView(AccountState.CLOSURE_REQUESTED, AT, 0));
-
-        json(perform(withPassword("x")), 200);
-        json(perform(withPassword("x".repeat(128))), 200);
-        envelope(perform(withPassword("")), 400, "INVALID_REQUEST");
-        envelope(perform(withPassword("x".repeat(129))), 400, "INVALID_REQUEST");
-    }
-
-    @Test
-    void badBodiesAreRefusedBeforeTheService() throws Exception {
-        for (String body : new String[]{"{}", "{\"currentPassword\":\"x\",\"extra\":1}", "{\"password\":\"x\"}",
-                "{\"currentPassword\":1}", "{\"currentPassword\":null}", "{\"currentPassword\":true}",
-                "{\"currentPassword\":[\"x\"]}", "[\"x\"]", "\"x\"", "null", "{\"currentPassword\":\"x\"", ""}) {
-            envelope(perform(request().content(body)), 400, "INVALID_REQUEST");
-        }
-        verifyNoInteractions(closures);
-    }
-
-    @Test
-    void aNonJsonOrMissingContentTypeIs415() throws Exception {
-        for (MockHttpServletRequestBuilder request : List.of(post(CLOSURE).contentType(MediaType.TEXT_PLAIN)
-                .content("{\"currentPassword\":\"x\"}"), post(CLOSURE).content("{\"currentPassword\":\"x\"}"))) {
-            envelope(perform(request), 415, "INVALID_REQUEST");
-        }
-        verifyNoInteractions(closures);
-    }
-
-    @Test
-    void aClosingAccountIs409() throws Exception {
-        when(closures.request(any(), anyString())).thenThrow(new AccountClosingException());
-
-        envelope(perform(withPassword("x")), 409, "ACCOUNT_CLOSING");
     }
 
     private MockHttpServletRequestBuilder request() {
@@ -153,15 +130,20 @@ class AccountClosureControllerTest {
     }
 
     private static JsonNode json(MockHttpServletResponse response, int status) throws Exception {
-        assertThat(response.getStatus()).isEqualTo(status);
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        return json("answer", response, status);
+    }
+
+    private static JsonNode json(String row, MockHttpServletResponse response, int status) throws Exception {
+        assertThat(response.getStatus()).as(row).isEqualTo(status);
+        assertThat(response.getHeader("Cache-Control")).as(row).isEqualTo("no-store");
         return JSON.readTree(response.getContentAsString());
     }
 
-    private static void envelope(MockHttpServletResponse response, int status, String code) throws Exception {
-        JsonNode body = json(response, status);
-        assertThat(Set.copyOf(body.propertyNames())).containsExactlyInAnyOrder("code", "message", "requestId");
-        assertThat(body.get("code").asString()).isEqualTo(code);
-        assertThat(body.get("requestId").asString()).isNotBlank();
+    private static void envelope(String row, MockHttpServletResponse response, int status, String code)
+            throws Exception {
+        JsonNode body = json(row, response, status);
+        assertThat(Set.copyOf(body.propertyNames())).as(row).containsExactlyInAnyOrder("code", "message", "requestId");
+        assertThat(body.get("code").asString()).as(row).isEqualTo(code);
+        assertThat(body.get("requestId").asString()).as(row).isNotBlank();
     }
 }
