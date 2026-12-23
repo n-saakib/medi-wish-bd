@@ -332,6 +332,18 @@ final class AccountClosureTestApi {
         return rows;
     }
 
+    /** The base tables of this run's schema that have a row whose text holds {@code value}. */
+    List<String> tablesHolding(String value) throws SQLException {
+        var database = api.database();
+        var holding = new ArrayList<String>();
+        for (String table : database.query("SELECT table_name FROM information_schema.tables WHERE table_schema = "
+                + "current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name", row -> row.getString(1))) {
+            if (database.single("SELECT count(*) FROM \"" + table + "\" r WHERE strpos(r::text, ?) > 0", Long.class,
+                    value) > 0) holding.add(table);
+        }
+        return holding;
+    }
+
     // ---- The users-row gate ----
 
     /** A connection holding the User's row {@code FOR UPDATE} (uncommitted), as the Ticket 11 concurrency rows do. */
