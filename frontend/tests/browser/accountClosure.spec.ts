@@ -125,6 +125,8 @@ test('E2E-46-01 a Customer with open Orders asks to close, every account page tu
       stored.push(await storedText(page));
     };
     const before = closureFingerprint(k.username);
+    // The wrong password is the one attempt on record; the closure request itself adds no audit row.
+    const afterWrongPassword = { ...before, audit: { ...before.audit as Record<string, number>, CURRENT_PASSWORD_FAILED: 1 } };
     const outbox = orderTableCounts().outbox;
 
     await test.step('K signs in and follows the Customer-only Close account link', async () => {
@@ -144,13 +146,13 @@ test('E2E-46-01 a Customer with open Orders asks to close, every account page tu
       await expect(ui.requested(f.openItems)).toHaveCount(0);
     });
 
-    await test.step('a wrong password is refused on the field and changes nothing', async () => {
+    await test.step('a wrong password is refused on the field and only counted', async () => {
       await waitForHydration(ui.password);
       expect((await closeInPage(page, wrong)).status(), 'the wrong password').toBe(400);
       await expectFieldError(ui.password, closureCopy.passwordInvalid);
       await expect(ui.submit).toBeEnabled();
       expect(closureState(k.username).accountState, 'K is still ACTIVE').toBe('ACTIVE');
-      expectFingerprint(closureFingerprint(k.username), before, 'the refused request changed nothing');
+      expectFingerprint(closureFingerprint(k.username), afterWrongPassword, 'the refused request only recorded the wrong password');
       await snapshot();
     });
 
@@ -202,7 +204,8 @@ test('E2E-46-01 a Customer with open Orders asks to close, every account page tu
       const state = closureState(k.username);
       expect(state.accountState).toBe('CLOSURE_REQUESTED');
       expect(state.closureRequestedAt, 'the request time is set').not.toBeNull();
-      expectFingerprint(closureFingerprint(k.username), before, 'the request changed nothing but the account state and time');
+      expectFingerprint(closureFingerprint(k.username), afterWrongPassword,
+        'the request changed nothing but the account state and time');
       expect(orderTableCounts().outbox, 'no outbox row').toBe(outbox);
     });
 
