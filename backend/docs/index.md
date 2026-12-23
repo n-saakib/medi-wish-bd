@@ -200,9 +200,7 @@ Authentication and role boundaries: [UserRepository](src/main/java/bd/mediwish/u
 | [`src/test/java/bd/mediwish/catalog/PublicProductImageControllerTest.java`](../src/test/java/bd/mediwish/catalog/PublicProductImageControllerTest.java) | [`src/test/java/bd/mediwish/catalog/PublicProductImageControllerTest.java.md`](src/test/java/bd/mediwish/catalog/PublicProductImageControllerTest.java.md) |
 | [`src/test/java/bd/mediwish/storage/LocalObjectStorageTest.java`](../src/test/java/bd/mediwish/storage/LocalObjectStorageTest.java) | [`src/test/java/bd/mediwish/storage/LocalObjectStorageTest.java.md`](src/test/java/bd/mediwish/storage/LocalObjectStorageTest.java.md) |
 | [`src/test/java/bd/mediwish/storage/StorageConfigurationTest.java`](../src/test/java/bd/mediwish/storage/StorageConfigurationTest.java) | [`src/test/java/bd/mediwish/storage/StorageConfigurationTest.java.md`](src/test/java/bd/mediwish/storage/StorageConfigurationTest.java.md) |
-| [`src/test/java/bd/mediwish/catalog/ProductImageRegressionIT.java`](../src/test/java/bd/mediwish/catalog/ProductImageRegressionIT.java) | [`src/test/java/bd/mediwish/catalog/ProductImageRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/ProductImageRegressionIT.java.md) |
 | [`src/test/java/bd/mediwish/catalog/ConcurrentProductImageIT.java`](../src/test/java/bd/mediwish/catalog/ConcurrentProductImageIT.java) | [`src/test/java/bd/mediwish/catalog/ConcurrentProductImageIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentProductImageIT.java.md) |
-| [`src/test/java/bd/mediwish/catalog/ProductImageQueriesIT.java`](../src/test/java/bd/mediwish/catalog/ProductImageQueriesIT.java) | [`src/test/java/bd/mediwish/catalog/ProductImageQueriesIT.java.md`](src/test/java/bd/mediwish/catalog/ProductImageQueriesIT.java.md) |
 
 Product image uploads claim their image identity with a PostgreSQL transaction-scoped advisory lock before the authoritative replay check. Cross-Product and cross-instance uploads cannot recreate a retired public identity; the concurrency regression observes the real database lock queue, rejects the contender, and verifies retired replay and public takedown.
 Upload command fields must originate in singleton plain multipart body parts; query parameters cannot supply a missing id, alt text or replacement intent. Real HTTP regressions require bounded rejection without row/object writes and retain valid Unicode text uploads.
@@ -507,7 +505,7 @@ The storefront caches the four public catalog reads keyed by the committed catal
 | Version route in the security chain (changed) | [`CatalogSecurityTest.java.md`](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md) |
 | Migration | [`CatalogVersionMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionMigrationIT.java.md) |
 | Bump per command, restart safety, contract, statement counts and a failed edit | [`CatalogVersionIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionIT.java.md) |
-| Failed bump rolls back an image upload | [`CatalogVersionFailureIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionFailureIT.java.md) |
+| Failed bump rolls back an image upload | [`ProductImagesIT.java.md`](src/test/java/bd/mediwish/catalog/ProductImagesIT.java.md) |
 | Dhaka midnight | [`CatalogVersionMidnightIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionMidnightIT.java.md) |
 | Counter excluded from unrelated-table fingerprints, +3 asserted (changed) | [`DiscountRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java.md) |
 | `raceUnderLock` and `awaitBlocked` shared (changed) | [`ConcurrentCatalogIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentCatalogIT.java.md) |
