@@ -110,7 +110,7 @@ The 2026-10-07 guarded catalog gate passed 739 units and all 11 regression, conc
 
 Final cumulative verification on2026-10-07,8b6924c plus frozenWIP: normal verify passed739 units and158executed integration checks (one expected compatibility-only skip) at15:27:47; compatibility verify passed739 units and159integration checks with no skips at15:34:26. Logs: main-checkout `.scratch/ticket14-verification/final-backend-{full,compatibility}-20261007.log`. All136production class/resource payloads match the ordinary browser runtime; the compatibility profile adds optional dependency jars only.
 
-Ticket 14 review correction (2026-10-07): shared Product/Category pagination validates the signed integer JPA offset limit, with service boundary and real HTTP regressions preserving representable past-end empty pages. CatalogRegressionIT also characterizes pinned Jackson 3.1.5 duplicate-member last-value-wins and subsequent scalar validation; duplicate rejection remains excluded by T1. Current correction gates are recorded below after completion.
+Ticket 14 review correction (2026-10-07): shared Product/Category pagination validates the signed integer JPA offset limit, with service boundary and real HTTP regressions preserving representable past-end empty pages. CatalogRegressionIT also characterizes pinned Jackson 3.1.5 duplicate-member last-value-wins and subsequent scalar validation; duplicate rejection remains excluded by T1. Current correction gates are recorded below after completion. Ticket 68 later removed `CatalogRegressionIT`; no test pins that library default now.
 
 Correction verification on 2026-10-07 at 22:06:45 Asia/Dhaka, revision `8b6924c` plus current WIP: guarded offline Maven `verify -Dit.test=CatalogRegressionIT` passed all 746 unit tests and all 5 catalog regression integration tests with zero failures/errors/skips. Disposable roles/schemas were released. Logs: main-checkout `.scratch/ticket14-verification/review-pagination-{red-units,green-units,focused-backend}-20261007.log`; red units had 4 expected overflow-refusal failures, green units passed 12/12. The full cumulative normal and compatibility gates are still pending for this corrected candidate.
 
@@ -218,7 +218,6 @@ Implemented Discount behavior passed final native, compatibility, concurrency an
 | [src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java](../src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java) | [src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java.md](src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java.md) |
 | [src/test/java/bd/mediwish/catalog/EffectivePriceTest.java](../src/test/java/bd/mediwish/catalog/EffectivePriceTest.java) | [src/test/java/bd/mediwish/catalog/EffectivePriceTest.java.md](src/test/java/bd/mediwish/catalog/EffectivePriceTest.java.md) |
 | [src/test/java/bd/mediwish/catalog/MovableDiscountCalendar.java](../src/test/java/bd/mediwish/catalog/MovableDiscountCalendar.java) | [src/test/java/bd/mediwish/catalog/MovableDiscountCalendar.java.md](src/test/java/bd/mediwish/catalog/MovableDiscountCalendar.java.md) |
-| [src/test/java/bd/mediwish/catalog/PublicPriceIT.java](../src/test/java/bd/mediwish/catalog/PublicPriceIT.java) | [src/test/java/bd/mediwish/catalog/PublicPriceIT.java.md](src/test/java/bd/mediwish/catalog/PublicPriceIT.java.md) |
 | [src/test/java/bd/mediwish/catalog/StaffDiscountIT.java](../src/test/java/bd/mediwish/catalog/StaffDiscountIT.java) | [src/test/java/bd/mediwish/catalog/StaffDiscountIT.java.md](src/test/java/bd/mediwish/catalog/StaffDiscountIT.java.md) |
 
 ## Ticket 16 discount implementation
@@ -307,13 +306,10 @@ The public read model maps only listable Categories and active priced Products; 
 | [src/test/java/bd/mediwish/catalog/PublicCatalogControllerTest.java](../src/test/java/bd/mediwish/catalog/PublicCatalogControllerTest.java) | [src/test/java/bd/mediwish/catalog/PublicCatalogControllerTest.java.md](src/test/java/bd/mediwish/catalog/PublicCatalogControllerTest.java.md) |
 | [src/test/java/bd/mediwish/catalog/PublicCatalogServiceTest.java](../src/test/java/bd/mediwish/catalog/PublicCatalogServiceTest.java) | [src/test/java/bd/mediwish/catalog/PublicCatalogServiceTest.java.md](src/test/java/bd/mediwish/catalog/PublicCatalogServiceTest.java.md) |
 | [src/test/java/bd/mediwish/catalog/PublicCatalogViewsTest.java](../src/test/java/bd/mediwish/catalog/PublicCatalogViewsTest.java) | [src/test/java/bd/mediwish/catalog/PublicCatalogViewsTest.java.md](src/test/java/bd/mediwish/catalog/PublicCatalogViewsTest.java.md) |
-| [src/test/java/bd/mediwish/catalog/PublicCatalogReadIT.java](../src/test/java/bd/mediwish/catalog/PublicCatalogReadIT.java) | [src/test/java/bd/mediwish/catalog/PublicCatalogReadIT.java.md](src/test/java/bd/mediwish/catalog/PublicCatalogReadIT.java.md) |
-| [src/test/java/bd/mediwish/catalog/PublicCatalogRegressionIT.java](../src/test/java/bd/mediwish/catalog/PublicCatalogRegressionIT.java) | [src/test/java/bd/mediwish/catalog/PublicCatalogRegressionIT.java.md](src/test/java/bd/mediwish/catalog/PublicCatalogRegressionIT.java.md) |
-| [src/test/java/bd/mediwish/catalog/PublicCatalogQueriesIT.java](../src/test/java/bd/mediwish/catalog/PublicCatalogQueriesIT.java) | [src/test/java/bd/mediwish/catalog/PublicCatalogQueriesIT.java.md](src/test/java/bd/mediwish/catalog/PublicCatalogQueriesIT.java.md) |
 
 Ticket 17 critical review: [backend findings and verification boundaries](ticket-17-e2e.md#critical-review-2026-10-1718), including exact concurrent card prices and guaranteed observations of both activation states. This historical review preceded the production implementation; [current backend verification](ticket-17-e2e.md#verification) records 999 unit and 348 integration passes including compatibility on 2026-10-20 at `c63359c` plus the uncommitted implementation, with all 16 public catalog integration tests passing.
 
-Ticket 17 additional review: [backend rounds 6-8 and compilation boundary](ticket-17-e2e.md#additional-critical-review-2026-10-19), including gallery/card projection after staff image reordering. Current query checks measure bounded page/detail/category costs of 5/3/1 statements and payloads of 23,034/7,412 bytes; the [query-test mirror](src/test/java/bd/mediwish/catalog/PublicCatalogQueriesIT.java.md) explains the total-statement assertion boundary.
+Ticket 17 additional review: [backend rounds 6-8 and compilation boundary](ticket-17-e2e.md#additional-critical-review-2026-10-19), including gallery/card projection after staff image reordering. Current query checks measure bounded page/detail/category costs of 5/3/1 statements and payloads of 23,034/7,412 bytes; the [storefront test mirror](src/test/java/bd/mediwish/catalog/PublicCatalogIT.java.md) holds the statement-count case since Ticket 68.
 
 Ticket 17 final local verification (2026-10-21): [current acceptance report](ticket-17-e2e.md) records the clean cumulative candidate and completed child tasks; parent closure still requires Tickets 15 and 16 to be done.
 
@@ -504,7 +500,7 @@ The storefront caches the four public catalog reads keyed by the committed catal
 | Migration | [`CatalogVersionMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionMigrationIT.java.md) |
 | Bump per command, restart safety, contract, statement counts and a failed edit | [`CatalogVersionIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionIT.java.md) |
 | Failed bump rolls back an image upload | [`ProductImagesIT.java.md`](src/test/java/bd/mediwish/catalog/ProductImagesIT.java.md) |
-| Dhaka midnight | [`CatalogVersionMidnightIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionMidnightIT.java.md) |
+| Dhaka midnight | [`PublicDiscountedProductsIT.java.md`](src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java.md) |
 | Counter excluded from unrelated-table fingerprints, +3 asserted (changed) | [`StaffDiscountIT.java.md`](src/test/java/bd/mediwish/catalog/StaffDiscountIT.java.md) |
 | `raceUnderLock` and `awaitBlocked` shared (changed) | [`ConcurrentCatalogIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentCatalogIT.java.md) |
 

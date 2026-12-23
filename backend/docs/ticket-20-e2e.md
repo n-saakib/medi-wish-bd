@@ -10,7 +10,7 @@ Integration tests for the catalog version that keys the storefront's cached cata
 | [`StaffCatalogImportIT`](src/test/java/bd/mediwish/catalog/StaffCatalogImportIT.java.md) | `integration` | An applied import of N rows +1; a preview, an unchanged file, a replay and a file with problems +0; a failed bump of a one-row import commits nothing. |
 | [`ConcurrentCatalogIT`](src/test/java/bd/mediwish/catalog/ConcurrentCatalogIT.java.md) | `integration`, `regression` | Stale twins 200 + 409 and identical twins 200 + 200, +1 each. |
 | [`ConcurrentProductImageIT`](src/test/java/bd/mediwish/catalog/ConcurrentProductImageIT.java.md) | `integration`, `regression` | Identical alt-text twins 200 + 409, +1. |
-| [`CatalogVersionMidnightIT`](src/test/java/bd/mediwish/catalog/CatalogVersionMidnightIT.java.md) | `integration` | Crossing Dhaka midnight changes `businessDate` without a bump and starts tomorrow's Discount in `/api/discounted-products`. |
+| [`PublicDiscountedProductsIT`](src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java.md) | `integration`, `regression` | Crossing Dhaka midnight changes `businessDate` without a bump and starts tomorrow's Discount in `/api/discounted-products`. |
 | [`ConcurrentCatalogImportIT`](src/test/java/bd/mediwish/catalog/ConcurrentCatalogImportIT.java.md) | `integration`, `recovery` | V-8: an import paused after its first write (held lock on its later create row's Category) lets an outside edit return 200 and +1 while it waits, then applies for +2 in total. |
 
 Run them inside a temporary-role script (implementation plan §2.4), for example:

@@ -4,9 +4,9 @@ These tests were prepared test-first on 2026-10-17 in `ticket-17-catalog-browse`
 
 | Tests | Tags | Observable contract |
 | --- | --- | --- |
-| `PublicCatalogIT` | `integration`, `security` | T5 steps 1–8 and P16 (see below) |
-| `PublicCatalogRegressionIT` | `integration`, `regression`, `security` | T6 steps 1–9 (see below) |
-| `PublicCatalogQueriesIT` | `integration` | T7 steps 1–2 (see below) |
+| `PublicCatalogIT` | `integration`, `security`, `regression` | T5 steps 1–8, P16, T6 and T7 (see below) |
+
+Ticket 68 merged `PublicCatalogRegressionIT`, `PublicCatalogQueriesIT`, `PublicCatalogReadIT` and `PublicPriceIT` into `PublicCatalogIT`; the next-day Discount case is in `PublicDiscountedProductsIT` and the restart case in `CatalogVersionIT`.
 
 **`PublicCatalogIT`**
 - `/api/categories` lists categories in `lower(name), id` order. Anonymous, Admin and `Bearer invalid` readers get equal bodies.
@@ -18,20 +18,14 @@ These tests were prepared test-first on 2026-10-17 in `ticket-17-catalog-browse`
 - No response sets a cookie; every response carries `X-Request-ID` and `no-store`.
 - Upper-case ids read the same records (P16).
 
-**`PublicCatalogRegressionIT`**
+**Regression and query cases, also in `PublicCatalogIT`**
 - Deactivation closes the details, listing and price paths; reactivation restores them. A category's deactivation keeps its Products readable.
 - Injected markup is returned exactly as stored.
 - Responses carry only the exact key sets, with no staff field at any depth.
 - Captured logs contain no seeded text, ids or page values.
-- A Discount starting tomorrow applies on the first read of the next Asia/Dhaka day, without a restart.
-- Reads across repeated deactivation have matching count and page membership and exact `10.00` card price projections: 3 readers and 1 writer, within the Hikari pool of 4. A barrier guarantees reads in both inactive and active states before 18 further reads per reader race with the remaining 9 toggles. Activation is the only changing value in this fixture; it does not prove an atomic price transition.
-- After a restart, the bodies are identical.
+- Reads across repeated deactivation have matching count and page membership and exact card price projections, with readers overlapping one writer. Activation is the only changing value; it does not prove an atomic price transition.
 - Oversized ids and pages are bounded client errors that never echo the value.
-- Not applicable, with reasons in the class Javadoc: duplicate, stale and concurrent commands and lost-response replay. The story adds only idempotent `GET`s.
-
-**`PublicCatalogQueriesIT`**
-- Prepared-statement counts stay equal for a page of 1 vs 24 discounted, imaged Products, for details with 1 vs 8 images, and for a list of 2 vs 20 categories. Counts print as `T17 SQL counts:`.
-- The worst-case page and details payloads stay under 262,144 bytes. Sizes print as `T17 payload bytes:`.
+- Prepared-statement counts do not grow with cards, images or listable categories.
 
 Shared fixture and shape helpers are package-private statics in `PublicCatalogIT`, including a multipart image upload, because `DiscountTestApi` cannot hand its application to `ProductImageTestApi`. Seeded names use a shared token plus mixed-case two-letter codes, so the public order differs from byte order. One equipment Product ties a medicine's lower-cased name, so the id must break the tie.
 
@@ -39,8 +33,8 @@ Current final-candidate verification on 2026-10-21: `t13-backend-final` (`-o -Pc
 
 ## Implemented read-model and query coverage
 
-- `PublicCatalogReadIT` (plan T2 step 4) now calls the production `PublicCatalogService` bean directly and passed in the integration run.
-- `findMainImages` now fetches position-zero images in one batch. The retained Hibernate report has total prepared-statement counts without a stable per-query statistics key, so `PublicCatalogQueriesIT` intentionally checks constant total cost with imaged, discounted cards rather than a query-key assertion. `PublicCatalogServiceTest` also verifies one batch call for the complete page.
+- `PublicCatalogReadIT` (plan T2 step 4) called the production `PublicCatalogService` bean directly; Ticket 68 removed it, and the HTTP cases cover the same reads.
+- `findMainImages` now fetches position-zero images in one batch. The retained Hibernate report has total prepared-statement counts without a stable per-query statistics key, so the statement-count case in `PublicCatalogIT` intentionally checks constant total cost with imaged, discounted cards rather than a query-key assertion. `PublicCatalogServiceTest` also verifies one batch call for the complete page.
 
 ## Targeting during development
 
@@ -49,8 +43,6 @@ Through the plan's `backend.ps1` (which sets the guarded `TEST_DB_*` role on clu
 ```powershell
 .\mvnw.cmd -o -q test-compile
 .\mvnw.cmd -o verify "-Dit.test=PublicCatalogIT" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
-.\mvnw.cmd -o verify "-Dit.test=PublicCatalogRegressionIT" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
-.\mvnw.cmd -o verify "-Dit.test=PublicCatalogQueriesIT" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 Never use port 5432 or `medi_wish_dev`, and never run `mvnw clean` in the main checkout (its `target` holds the test clusters).
