@@ -15,7 +15,7 @@ The guest cart quote projection (Ticket 23, plan E11 and section 4.2).
 
 Totals may exceed the 7-digit `Money` limit (up to 50 x 99 x 9,999,999.99 = 49,499,999,950.50), so they stay plain `BigDecimal` strings and are never wrapped in `Money`.
 
-Verification: `PublicCartViewsTest` (U-B11 to U-B15 and the views half of U-B22, 7 tests).
+Verification: `PublicCartViewsTest` (U-B11 to U-B14 and the views half of U-B22).
 
 ## Ticket 24 change (E14)
 

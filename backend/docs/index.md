@@ -559,7 +559,7 @@ The stateless `POST /api/cart/quote` (implementation plan T2/T4) and its tests. 
 | Quote records, explicit-null UNAVAILABLE line and exact money (T2) | [`PublicCartViews.java.md`](src/main/java/bd/mediwish/catalog/PublicCartViews.java.md) |
 | `POST /api/cart/quote` route (T4) | [`PublicCartController.java.md`](src/main/java/bd/mediwish/catalog/PublicCartController.java.md) |
 | Parser unit tests U-B1-U-B10 | [`PublicCartRequestsTest.java.md`](src/test/java/bd/mediwish/catalog/PublicCartRequestsTest.java.md) |
-| View unit tests U-B11-U-B15 (and U-B22 views half) | [`PublicCartViewsTest.java.md`](src/test/java/bd/mediwish/catalog/PublicCartViewsTest.java.md) |
+| View unit tests U-B11-U-B14 (and U-B22 views half) | [`PublicCartViewsTest.java.md`](src/test/java/bd/mediwish/catalog/PublicCartViewsTest.java.md) |
 | Service Mockito tests U-B16-U-B22 | [`PublicCartServiceTest.java.md`](src/test/java/bd/mediwish/catalog/PublicCartServiceTest.java.md) |
 | Controller MockMvc contract tests (T4) | [`PublicCartControllerTest.java.md`](src/test/java/bd/mediwish/catalog/PublicCartControllerTest.java.md) |
 
