@@ -49,6 +49,7 @@ class IdentifierFormatsTest {
                 "a.@example.test", "a@-example.test", "a@example-.test", "a@example..test", "a@[127.0.0.1]",
                 "\"a b\"@example.test", "a@exämple.test", "a".repeat(65) + "@example.test",
                 "a@" + "b".repeat(64) + ".test",
+                "a@b@example.test", "a b@example.test", "@example.test", "a@", "a@example.test.",
                 // 255 characters with every part valid.
                 local + "@" + domain + "d".repeat(62)}) {
             assertThat(IdentifierFormats.isEmail(value)).as(value).isFalse();

@@ -12,6 +12,9 @@ class AddressRulesTest {
         assertThat(AddressRules.validate(new AddressFields("  ", " Demo   Recipient ", " 01700000000 ", " House   1 ", " Dhaka ")))
                 .isEqualTo(new AddressFields(null, "Demo Recipient", "01700000000", "House 1", "Dhaka"));
         assertThat(AddressRules.validate(new AddressFields(null, valid.recipientName(), valid.mobile(), valid.addressLine(), valid.city())).label()).isNull();
+        // Only ordinary outer spaces are trimmed: a no-break space and a byte-order mark belong to the name.
+        assertThat(AddressRules.validate(new AddressFields(null, " \u00A0Demo Recipient\uFEFF ", valid.mobile(), valid.addressLine(), valid.city())).recipientName())
+                .isEqualTo("\u00A0Demo Recipient\uFEFF");
         assertThatThrownBy(() -> AddressRules.validate(new AddressFields("x" + " ".repeat(40) + "y", valid.recipientName(), valid.mobile(), valid.addressLine(), valid.city())))
                 .isInstanceOf(InvalidAddressException.class);
     }

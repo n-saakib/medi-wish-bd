@@ -145,6 +145,9 @@ class RoleAssignmentServiceTest {
         when(users.findById(target.id())).thenReturn(java.util.Optional.of(target));
 
         assertThatThrownBy(() -> roles.detail(target.id(), principal)).isInstanceOf(UserNotFoundException.class);
+        var unknown = UUID.randomUUID();
+        when(users.findById(unknown)).thenReturn(java.util.Optional.empty());
+        assertThatThrownBy(() -> roles.detail(unknown, principal)).as("unknown id").isInstanceOf(UserNotFoundException.class);
 
         verifyNoInteractions(changes, sessions);
     }
@@ -160,6 +163,8 @@ class RoleAssignmentServiceTest {
             assertThatThrownBy(() -> roles.changeRole(principal, target.id(), requested, 99))
                     .isInstanceOf(UserNotFoundException.class);
         }
+        assertThatThrownBy(() -> roles.changeRole(principal, UUID.randomUUID(), UserRole.MODERATOR, 0))
+                .as("unknown id").isInstanceOf(UserNotFoundException.class);
 
         assertThat(target.role()).isEqualTo(UserRole.CUSTOMER);
         assertThat(target.rolesVersion()).isZero();
