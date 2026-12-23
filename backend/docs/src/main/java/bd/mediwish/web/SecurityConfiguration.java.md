@@ -76,7 +76,7 @@ Other methods and paths keep the deny-by-default answers. `RouteSecurityTest` co
 
 ## Ticket 26 notification status
 
-`STAFF_ORDER_NOTIFICATION_STATUS` matches only `POST /api/staff/orders/notification-status` (POST keeps the Tracking Number out of the URL). It is in `PROTECTED_ROUTES` (Bearer, session and role rechecked), `BEARER_COMMAND_ROUTES` (CSRF-exempt) and the first 16 KiB body limit, so an oversized body is `400` before authentication, like `ADMIN_USER_SEARCH`. Authorization is `hasRole(MODERATOR)`; the role hierarchy admits Admin, while Customer and Delivery Person get `403`. Other methods keep the deny-by-default answers (`GET` `401`, unsafe methods `403` from CSRF). `RouteSecurityTest` covers the matcher and the chain; `OrderNotificationSecurityIT` covers it over HTTP.
+`STAFF_ORDER_NOTIFICATION_STATUS` matches only `POST /api/staff/orders/notification-status` (POST keeps the Tracking Number out of the URL). It is in `PROTECTED_ROUTES` (Bearer, session and role rechecked), `BEARER_COMMAND_ROUTES` (CSRF-exempt) and the first 16 KiB body limit, so an oversized body is `400` before authentication, like `ADMIN_USER_SEARCH`. Authorization is `hasRole(MODERATOR)`; the role hierarchy admits Admin, while Customer and Delivery Person get `403`. Other methods keep the deny-by-default answers (`GET` `401`, unsafe methods `403` from CSRF). `RouteSecurityTest` covers the matcher and the chain; `RouteAccessIT` and `OrderNotificationIT` cover it over HTTP.
 
 ## Ticket 33 Order history
 
@@ -84,7 +84,7 @@ Other methods and paths keep the deny-by-default answers. `RouteSecurityTest` co
 
 ## Ticket 30 guest Order tracking
 
-`GUEST_ORDER_ROUTES` (`POST /api/guest-orders/lookup`, `GET` and `DELETE /api/guest-orders/current`) are `permitAll`: access is the guest password and then the `MW_GUEST_ORDER` cookie, checked by the service, never a Bearer token (they are not in `PROTECTED_ROUTES`). They are not CSRF-exempt, so the lookup and `DELETE` need the `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header; the `GET` read does not. `GUEST_ORDER_LOOKUP` is in the first 16 KiB body limit. Other methods and paths keep deny-by-default. Covered by `RouteSecurityTest` and `GuestOrderAccessIT`.
+`GUEST_ORDER_ROUTES` (`POST /api/guest-orders/lookup`, `GET` and `DELETE /api/guest-orders/current`) are `permitAll`: access is the guest password and then the `MW_GUEST_ORDER` cookie, checked by the service, never a Bearer token (they are not in `PROTECTED_ROUTES`). They are not CSRF-exempt, so the lookup and `DELETE` need the `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header; the `GET` read does not. `GUEST_ORDER_LOOKUP` is in the first 16 KiB body limit. Other methods and paths keep deny-by-default. Covered by `RouteSecurityTest`, `RouteAccessIT` and `GuestOrderTrackingIT`.
 
 ## Ticket 34 staff Order review
 

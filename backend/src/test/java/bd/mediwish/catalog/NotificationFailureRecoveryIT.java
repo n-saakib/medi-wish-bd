@@ -1,7 +1,6 @@
 package bd.mediwish.catalog;
 
 import bd.mediwish.health.DisconnectableTcpProxy;
-import bd.mediwish.notification.NotificationWorker;
 import bd.mediwish.testsupport.TestApplication;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterAll;
@@ -16,17 +15,13 @@ import org.junit.jupiter.api.TestInstance;
 import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import static bd.mediwish.catalog.ControlledNotificationProviders.HOLD;
 import static bd.mediwish.catalog.ControlledNotificationProviders.REJECT;
-import static bd.mediwish.catalog.ControlledNotificationProviders.UNAVAILABLE;
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.items;
 import static bd.mediwish.catalog.NotificationTestApi.message;
@@ -37,13 +32,12 @@ import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
- * Ticket 52 IT-52-06 (AC1, AC2; C4, C15): a restart keeps a retrying delivery's projection and schedule; an expired,
- * not yet recovered lease still reads as sending; a database lost while a read or a follow-up waits on a lock answers a
+ * Ticket 52 IT-52-06 (AC1, AC2; C4, C15): a database lost while a read or a follow-up waits on a lock answers a
  * bounded {@code 500}/{@code 503} (never an empty {@code 200}) and persists nothing; both reads write nothing (they pass
  * under INSERT-or-UPDATE commit-time triggers), while a follow-up under one fails whole and succeeds once dropped.
+ * Restarts over a retrying or held delivery are {@code OrderNotificationIT}'s and {@code OrderNotificationConcurrencyIT}'s.
  */
 @Tag("integration")
 @Tag("recovery")
@@ -72,59 +66,6 @@ class NotificationFailureRecoveryIT {
 
     @AfterEach
     void drainAfter() throws Exception { notifications.drain(); }
-
-    @Test
-    @DisplayName("IT-52-06a @cross-26-52 a restart keeps a retrying delivery's projection and next attempt time")
-    void aRestartKeepsARetry() throws Exception {
-        var order = order();
-        ControlledNotificationProviders.script("SMS", UNAVAILABLE);
-        Instant t0 = t0();
-        notifications.runOnce(t0);
-        var before = notifications.messagesResponse(moderator, order.id());
-        assertThat(message(NotificationTestApi.messagesBody(before), "ORDER_PLACED", "SMS"))
-                .containsEntry("status", "PENDING");
-        var rows = notifications.deliveryFingerprint(order.tracking());
-
-        api.restart(TODAY);
-
-        assertThat(notifications.messagesResponse(moderator, order.id()).body()).isEqualTo(before.body());
-        assertThat(notifications.deliveryFingerprint(order.tracking())).isEqualTo(rows);
-        assertThat(notifications.delivery(order.tracking(), "SMS").nextAttemptAt())
-                .isEqualTo(t0.plus(notifications.backoff(1)));
-    }
-
-    @Test
-    @DisplayName("IT-52-06b @cross-26-52 an expired lease reads PENDING before and after recovery, then SENT once")
-    void anExpiredLeaseReadsPending() throws Exception {
-        var order = order();
-        ControlledNotificationProviders.script("SMS", HOLD);
-        Instant t0 = t0();
-        var oldWorker = api.application().bean(NotificationWorker.class);
-        var held = CompletableFuture.runAsync(() -> oldWorker.runOnce(t0));
-        try {
-            assertThat(ControlledNotificationProviders.awaitHeld(Duration.ofSeconds(10))).isTrue();
-            api.restart(TODAY);
-        } finally {
-            ControlledNotificationProviders.release();
-            catchThrowable(() -> held.get(30, TimeUnit.SECONDS));     // its record meets the closed pool
-        }
-        String key = notifications.delivery(order.tracking(), "SMS").dedupeKey();
-        assertThat(notifications.delivery(order.tracking(), "SMS").state()).isEqualTo("SENDING");
-        assertPending(order);
-
-        Instant t1 = notifications.afterLease(t0);
-        notifications.runOnce(t1);
-        assertThat(notifications.delivery(order.tracking(), "SMS").outcome()).isEqualTo("INTERRUPTED");
-        var recovered = assertPending(order);
-        assertThat(recovered.body()).doesNotContainIgnoringCase("interrupt");
-
-        notifications.runOnce(t1.plus(notifications.backoff(1)));
-        assertThat(message(notifications.staffMessages(moderator, order.id()), "ORDER_PLACED", "SMS"))
-                .containsEntry("status", "SENT");
-        assertThat(ControlledNotificationProviders.calls(key)).as("one resend, same key").hasSize(2);
-        assertThat(ControlledNotificationProviders.calls().stream().filter(call -> call.channel().equals("SMS"))
-                .map(ControlledNotificationProviders.Call::dedupeKey).distinct()).containsExactly(key);
-    }
 
     @Test
     @DisplayName("IT-52-06c a database lost while a read or a follow-up waits answers a bounded error; retries work")
@@ -194,24 +135,13 @@ class NotificationFailureRecoveryIT {
 
     record Order(String tracking, UUID id) {}
 
-    private Order order() throws Exception {
-        var placed = notifications.guestOrder();
-        return new Order(placed.tracking(), notifications.orderId(placed.tracking()));
-    }
-
     private Order refusedOrder() throws Exception {
-        var order = order();
+        var placed = notifications.guestOrder();
+        var order = new Order(placed.tracking(), notifications.orderId(placed.tracking()));
         ControlledNotificationProviders.script("SMS", REJECT);
         notifications.runOnce(t0());
         assertThat(notifications.listed(moderator, order.tracking())).isTrue();
         return order;
-    }
-
-    private HttpResponse<String> assertPending(Order order) throws Exception {
-        var response = notifications.messagesResponse(moderator, order.id());
-        assertThat(message(NotificationTestApi.messagesBody(response), "ORDER_PLACED", "SMS"))
-                .containsEntry("status", "PENDING").containsEntry("reason", null);
-        return response;
     }
 
     /**
