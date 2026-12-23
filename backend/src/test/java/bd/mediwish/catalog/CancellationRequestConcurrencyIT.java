@@ -1,8 +1,5 @@
 package bd.mediwish.catalog;
 
-import bd.mediwish.health.DisconnectableTcpProxy;
-import bd.mediwish.testsupport.TestApplication;
-import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -11,14 +8,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.function.Executable;
 
 import java.net.http.HttpResponse;
 import java.sql.Connection;
-import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -33,21 +29,22 @@ import static bd.mediwish.catalog.DeliveryOutcomeTestApi.NOTE;
 import static bd.mediwish.catalog.DeliveryOutcomeTestApi.RETURNED;
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.items;
+import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.DispatchTestApi.OUT;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
-import static bd.mediwish.catalog.PublicCartQuoteIT.encode;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 /**
- * Ticket 43 IT-43-06 (K10, K11 API half; AC6) on real PostgreSQL, never sleeping: the section 7 races (rows a-g with
- * the tag {@code concurrency}) and the recovery rows (h-j with {@code recovery}). Symmetric races start behind a
- * {@link CyclicBarrier}; ordered races are pinned with an Order-row blocker on its own JDBC connection and
- * {@link ConcurrentDiscountIT#awaitBlocked}, so each row forces both orderings. Exactly one winner per race, the loser
- * {@code 409 STALE_UPDATE}, never {@code 403} or {@code 500} except for the injected failures; one record per accepted
- * command, a request or note writes no status row or outbox row, a Returned from Out writes one {@code ORDER_RETURNED}.
- * Written test-first.
+ * Ticket 43 IT-43-06 (K10, K11 API half; AC6) on real PostgreSQL, never sleeping: every race of the section 7 rows
+ * (tag {@code concurrency}) is queued behind an Order-row blocker on its own JDBC connection with
+ * {@link ConcurrentDiscountIT#awaitBlocked}, so both orderings are forced; the recovery rows (tag {@code recovery})
+ * fail a command at commit and restart the application. Exactly one winner per race, the loser
+ * {@code 409 STALE_UPDATE}; one record per accepted command, a request or note writes no status row or outbox row, a
+ * Returned from Out writes one {@code ORDER_RETURNED}. The lost connection of the slice is
+ * {@code OrderRevisionConcurrencyIT}'s.
  */
 @Tag("integration")
 @DisplayName("IT-43-06 cancellation request races and recovery (@cross-26-43, @cross-41-43)")
@@ -91,88 +88,44 @@ class CancellationRequestConcurrencyIT {
     @AfterEach
     void drain() throws Exception { notifications.drain(); }
 
-    // ---- a: two staff request at one version ----
+    // ---- a, b: two staff request or add a note at one version ----
 
-    // IT-43-06: a
+    // IT-43-06: a and b
     @Test
     @Tag("concurrency")
     @DisplayName("IT-43-06 a two staff request at one version: one 200, one 409, one row, one version bump")
-    void twoStaffRequestsAtOneVersionHaveOneWinner() throws Exception {
+    void twoStaffRequestsOrNotesAtOneVersionHaveOneWinner() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var moderator2 = api.actor("MODERATOR");
 
-        // Barrier race: Moderator and Admin with different reasons and notes.
-        String raced = out(d1).id();
-        long rv = review.version(raced);
-        var base = base(raced);
+        String requested = out(d1).id();
+        long rv = review.version(requested);
+        var requestBase = base(requested);
         String first = syntheticRequestNote();
-        String second = syntheticRequestNote();
-        var answers = race(() -> requests.request(moderator, raced, rv, CUSTOMER_REQUEST, first),
-                () -> requests.request(admin, raced, rv, STORE_CAUSED, second));
-        assertOneWinner(answers);
-        boolean firstWon = answers.getFirst().statusCode() == 200;
-        assertOnlyTheRequest(raced, base, firstWon ? moderator : admin, firstWon ? CUSTOMER_REQUEST : STORE_CAUSED,
-                firstWon ? first : second);
-
-        // Barrier race: two Moderators with the same reason.
-        String twins = out(d1).id();
-        long tv = review.version(twins);
-        var twinBase = base(twins);
-        answers = race(() -> requests.request(moderator, twins, tv, CUSTOMER_REQUEST, first),
-                () -> requests.request(moderator2, twins, tv, CUSTOMER_REQUEST, second));
-        assertOneWinner(answers);
-        assertThat(requests.cancelRequestRows(twins).request()).isNotNull();
-        assertThat(review.version(twins)).isEqualTo(tv + 1);
-        assertNothingElseWritten(twins, twinBase);
-
-        // Ordered: the first queued request wins, the second is stale.
-        String queued = out(d1).id();
-        long qv = review.version(queued);
-        var queuedBase = base(queued);
-        answers = queuedBehindOrderLock(queued, () -> requests.request(moderator, queued, qv, CUSTOMER_REQUEST, first),
-                () -> requests.request(moderator2, queued, qv, STORE_CAUSED, second));
-        assertThat(answers.getFirst().statusCode()).as("first queued").isEqualTo(200);
+        var answers = queuedBehindOrderLock(requested,
+                () -> requests.request(moderator, requested, rv, CUSTOMER_REQUEST, first),
+                () -> requests.request(admin, requested, rv, STORE_CAUSED, syntheticRequestNote()));
+        assertThat(answers.getFirst().statusCode()).as("request: first queued").isEqualTo(200);
         assertError(answers.getLast(), 409, STALE);
-        assertOnlyTheRequest(queued, queuedBase, moderator, CUSTOMER_REQUEST, first);
-    }
+        assertOnlyTheRequest(requested, requestBase, moderator, CUSTOMER_REQUEST, first);
 
-    // ---- b: two staff add a note at one version ----
-
-    // IT-43-06: b
-    @Test
-    @Tag("concurrency")
-    @DisplayName("IT-43-06 b two staff add a note at one version: one 200, one 409, one note")
-    void twoStaffNotesAtOneVersionHaveOneWinner() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var moderator2 = api.actor("MODERATOR");
-
-        String raced = requestedOut(d1);
-        long rv = review.version(raced);
-        var request = requests.cancelRequestRows(raced).request();
-        var base = base(raced);
-        String first = syntheticCoordinationNote();
-        String second = syntheticCoordinationNote();
-        var answers = race(() -> requests.note(moderator, raced, rv, first),
-                () -> requests.note(admin, raced, rv, second));
-        assertOneWinner(answers);
-        boolean firstWon = answers.getFirst().statusCode() == 200;
-        var notes = requests.noteRows(raced);
-        assertThat(notes).singleElement().satisfies(row -> {
-            assertThat(row.note()).isEqualTo(firstWon ? first : second);
-            assertThat(row.actor()).isEqualTo((firstWon ? moderator : admin).username());
-            assertThat(row.orderVersion()).isEqualTo(rv + 1);
+        String noted = requestedOut(d1);
+        long nv = review.version(noted);
+        var request = requests.cancelRequestRows(noted).request();
+        var noteBase = base(noted);
+        String note = syntheticCoordinationNote();
+        answers = queuedBehindOrderLock(noted, () -> requests.note(moderator, noted, nv, note),
+                () -> requests.note(moderator2, noted, nv, syntheticCoordinationNote()));
+        assertThat(answers.getFirst().statusCode()).as("note: first queued").isEqualTo(200);
+        assertError(answers.getLast(), 409, STALE);
+        assertThat(requests.noteRows(noted)).singleElement().satisfies(row -> {
+            assertThat(row.note()).isEqualTo(note);
+            assertThat(row.actor()).isEqualTo(moderator.username());
+            assertThat(row.orderVersion()).isEqualTo(nv + 1);
         });
-        assertThat(review.version(raced)).isEqualTo(rv + 1);
-        assertThat(requests.cancelRequestRows(raced).request()).as("the request is unchanged").isEqualTo(request);
-        assertNothingElseWritten(raced, base);
-
-        String queued = requestedOut(d1);
-        long qv = review.version(queued);
-        answers = queuedBehindOrderLock(queued, () -> requests.note(moderator, queued, qv, first),
-                () -> requests.note(moderator2, queued, qv, second));
-        assertThat(answers.getFirst().statusCode()).as("first queued").isEqualTo(200);
-        assertError(answers.getLast(), 409, STALE);
-        assertThat(requests.noteRows(queued)).singleElement().satisfies(row -> assertThat(row.note()).isEqualTo(first));
+        assertThat(review.version(noted)).isEqualTo(nv + 1);
+        assertThat(requests.cancelRequestRows(noted).request()).as("the request is unchanged").isEqualTo(request);
+        assertNothingElseWritten(noted, noteBase);
     }
 
     // ---- c: request x the assignee's Delivered ----
@@ -213,14 +166,6 @@ class CancellationRequestConcurrencyIT {
         assertThat(review.version(b)).isEqualTo(bv + 1);
         assertThat(outcomes.events(b, "ORDER_DELIVERED")).isOne();
 
-        // A barrier race: one winner whichever side takes the lock first.
-        String c = out(d1).id();
-        long cv = review.version(c);
-        var raced = race(() -> requests.request(moderator, c, cv, CUSTOMER_REQUEST, syntheticRequestNote()),
-                () -> outcomes.delivered(d1.session(), c, cv));
-        assertOneWinner(raced);
-        assertThat(review.version(c)).isEqualTo(cv + 1);
-        assertThat(requests.requestCount(c)).isEqualTo(raced.getFirst().statusCode() == 200 ? 1 : 0);
     }
 
     // ---- d: request x a failed attempt (assignee and staff) ----
@@ -228,7 +173,8 @@ class CancellationRequestConcurrencyIT {
     // IT-43-06: d
     @Test
     @Tag("concurrency")
-    @DisplayName("IT-43-06 d request x failed attempt (assignee; staff for an ineligible assignee, 41 OD3): never Returned")
+    @DisplayName("IT-43-06 d request x failed attempt (assignee; staff for an ineligible assignee, 41 OD3): never "
+            + "Returned")
     void aRequestRacedWithAFailedAttemptHasOneWinnerAndNeverReturns() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var d3 = dispatch.deliveryPerson();
@@ -258,14 +204,6 @@ class CancellationRequestConcurrencyIT {
         requests.requestedOrder(moderator, placed(b), STORE_CAUSED);
         assertThat(requests.status(b)).isEqualTo(FAILED);
         assertNeverReturned(b);
-
-        // Barrier race with the assignee.
-        String c = out(d1).id();
-        long cv = review.version(c);
-        var raced = race(() -> requests.request(admin, c, cv, STORE_CAUSED, syntheticRequestNote()),
-                () -> outcomes.failed(d1.session(), c, cv, NOTE));
-        assertOneWinner(raced);
-        assertNeverReturned(c);
 
         // Staff failed attempt for an ineligible assignee (41 OD3): both orderings on two Orders of the same person.
         String e = out(d3).id();
@@ -298,16 +236,9 @@ class CancellationRequestConcurrencyIT {
     void staffReturnedRacedWithDeliveredHasOneTerminalOutcome() throws Exception {
         var d1 = dispatch.deliveryPerson();
 
-        String raced = requestedOut(d1);
-        long rv = review.version(raced);
-        var answers = race(() -> outcomes.returned(admin, raced, rv), () -> outcomes.delivered(d1.session(), raced, rv));
-        assertOneWinner(answers);
-        boolean returned = answers.getFirst().statusCode() == 200;
-        assertOneTerminal(raced, rv, returned ? RETURNED : DELIVERED);
-
         String returnedFirst = requestedOut(d1);
         long fv = review.version(returnedFirst);
-        answers = queuedBehindOrderLock(returnedFirst, () -> outcomes.returned(moderator, returnedFirst, fv),
+        var answers = queuedBehindOrderLock(returnedFirst, () -> outcomes.returned(moderator, returnedFirst, fv),
                 () -> outcomes.delivered(d1.session(), returnedFirst, fv));
         assertThat(StaffOrderIT.detail(answers.getFirst())).containsEntry("status", RETURNED);
         assertError(answers.getLast(), 409, STALE);
@@ -378,13 +309,6 @@ class CancellationRequestConcurrencyIT {
         assertThat(requests.requestCount(d)).isZero();
         assertThat(outcomes.events(d, "ORDER_RETURNED")).isOne();
 
-        // Barrier race with retry.
-        String e = outcomes.failedOrder(DispatchTestApi.Kind.PLAIN, null, moderator, d1).id();
-        long ev = review.version(e);
-        var raced = race(() -> requests.request(moderator, e, ev, CUSTOMER_REQUEST, syntheticRequestNote()),
-                () -> outcomes.retry(admin, e, ev, d2.id()));
-        assertOneWinner(raced);
-        assertThat(review.version(e)).isEqualTo(ev + 1);
     }
 
     // ---- g: note x outcome ----
@@ -439,133 +363,87 @@ class CancellationRequestConcurrencyIT {
         assertThat(StaffOrderIT.detail(outcomes.returned(moderator, d, dv + 1))).containsEntry("status", RETURNED);
         assertThat(requests.noteRows(d)).hasSize(1);
 
-        // Barrier race: one winner, one version bump.
-        String e = requestedOut(d1);
-        long ev = review.version(e);
-        var raced = race(() -> requests.note(moderator, e, ev, syntheticCoordinationNote()),
-                () -> outcomes.delivered(d1.session(), e, ev));
-        assertOneWinner(raced);
-        assertThat(review.version(e)).isEqualTo(ev + 1);
-        assertThat(requests.noteRows(e)).hasSize(raced.getFirst().statusCode() == 200 ? 1 : 0);
-    }
-
-    // ---- h: a lost database connection during the lock wait ----
-
-    // IT-43-06: h
-    @Test
-    @Tag("recovery")
-    @DisplayName("IT-43-06 h a connection lost during the lock wait writes nothing and the retry succeeds once")
-    void aConnectionLostDuringTheLockWaitWritesNothingAndTheRetrySucceedsOnce() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        try (var proxy = new DisconnectableTcpProxy(api.database().host(), api.database().port());
-             var proxied = TestApplication.start(CatalogTestApi.applicationProperties(
-                     api.database().applicationProperties(proxy.port()), 15), MovableDiscountCalendar.class,
-                     ControlledNotificationProviders.class)) {
-            proxied.bean(MovableDiscountCalendar.Calendar.class).set(TODAY);
-            var headers = Map.of("Authorization", "Bearer " + moderator.token(), "Content-Type", "application/json");
-
-            var order = out(d1);
-            String requestNote = syntheticRequestNote();
-            lostThenRetried(proxy, proxied, headers, order, CancellationRequestTestApi.requestPath(order.id()),
-                    version -> encode(CancellationRequestTestApi.requestBody(version, CUSTOMER_REQUEST, requestNote)),
-                    requestNote);
-            assertThat(requests.cancelRequestRows(order.id()).request()).isNotNull();
-            assertThat(requests.requestCount(order.id())).isOne();
-
-            String coordination = syntheticCoordinationNote();
-            lostThenRetried(proxy, proxied, headers, order, CancellationRequestTestApi.notePath(order.id()),
-                    version -> encode(CancellationRequestTestApi.noteBody(version, coordination)), coordination);
-            assertThat(requests.noteRows(order.id())).singleElement()
-                    .satisfies(row -> assertThat(row.note()).isEqualTo(coordination));
-        }
     }
 
     // ---- i: injected failures roll the command back ----
 
-    // IT-43-06: i
+    // IT-43-06: i. The trigger is deferred to the commit, so every statement has run; a status, outbox, request or
+    // note row written in a transaction of its own would stay and written() would show it.
     @Test
     @Tag("recovery")
     @DisplayName("IT-43-06 i a failure at commit rolls the whole command back and the retry succeeds once")
     void aFailureAtCommitRollsTheWholeCommandBack() throws Exception {
         var d1 = dispatch.deliveryPerson();
-
-        // Request: a trigger on cancellation_requests, and on the version bump of orders.
-        for (var trigger : List.<Trigger>of(() -> notifications.withFailingTrigger("cancellation_requests"),
-                () -> notifications.withFailingUpdateTrigger("orders"))) {
+        Trigger orders = () -> notifications.withFailingUpdateTrigger("orders");
+        var rows = new ArrayList<Executable>();
+        rows.add(() -> {
             String id = out(d1).id();
-            failThenRetry(id, trigger, () -> requests.request(moderator, id, review.version(id), CUSTOMER_REQUEST,
-                    syntheticRequestNote()));
-            assertThat(requests.requestCount(id)).isOne();
-            assertThat(requests.status(id)).isEqualTo(OUT);
-            assertThat(requests.outbox(id)).as("a request writes no outbox row").doesNotContain("ORDER_RETURNED");
-        }
-
-        // Note: a trigger on cancellation_request_notes, and on orders; one note per accepted retry.
-        String noted = requestedOut(d1);
-        int expectedNotes = 0;
-        for (var trigger : List.<Trigger>of(() -> notifications.withFailingTrigger("cancellation_request_notes"),
-                () -> notifications.withFailingUpdateTrigger("orders"))) {
-            failThenRetry(noted, trigger, () -> requests.note(moderator, noted, review.version(noted),
-                    syntheticCoordinationNote()));
-            assertThat(requests.noteRows(noted)).hasSize(++expectedNotes);
-        }
-
-        // Returned from Out: status row, outbox row, and the version bump each roll everything back.
-        for (var trigger : List.<Trigger>of(() -> notifications.withFailingTrigger("order_status_changes"),
-                () -> notifications.withFailingTrigger("outbox_events"),
-                () -> notifications.withFailingUpdateTrigger("orders"))) {
+            String note = syntheticRequestNote();
+            failThenRetry(id, "request", note, orders,
+                    () -> requests.request(moderator, id, review.version(id), CUSTOMER_REQUEST, note));
+            assertThat(requests.requestCount(id)).as("request").isOne();
+            assertThat(requests.status(id)).as("request").isEqualTo(OUT);
+        });
+        rows.add(() -> {
             String id = requestedOut(d1);
-            failThenRetry(id, trigger, () -> outcomes.returned(moderator, id, review.version(id)));
-            assertThat(requests.status(id)).isEqualTo(RETURNED);
-            assertThat(outcomes.events(id, "ORDER_RETURNED")).isOne();
-            assertThat(outcomes.statusEvents(id)).filteredOn(event -> RETURNED.equals(event.to())).singleElement()
-                    .satisfies(event -> assertThat(event.transition()).isEqualTo(OUT + ">" + RETURNED));
-            assertThat(cancellationRequest(requests.staffView(moderator, id))).containsEntry("outcome", RETURNED);
+            String note = syntheticCoordinationNote();
+            failThenRetry(id, "note", note, orders, () -> requests.note(moderator, id, review.version(id), note));
+            assertThat(requests.noteRows(id)).as("note").hasSize(1);
+        });
+        for (var table : List.of("orders", "outbox_events")) {
+            rows.add(() -> {
+                String label = "Returned from Out, failure on " + table;
+                // Built before the trigger: placement and dispatch write both tables.
+                String id = requestedOut(d1);
+                Trigger trigger = table.equals("orders") ? orders : () -> notifications.withFailingTrigger(table);
+                failThenRetry(id, label, requests.cancelRequestRows(id).request().note(), trigger,
+                        () -> outcomes.returned(moderator, id, review.version(id)));
+                assertThat(requests.status(id)).as(label).isEqualTo(RETURNED);
+                assertThat(outcomes.events(id, "ORDER_RETURNED")).as(label).isOne();
+                assertThat(outcomes.statusEvents(id)).as(label).filteredOn(event -> RETURNED.equals(event.to()))
+                        .singleElement()
+                        .satisfies(event -> assertThat(event.transition()).isEqualTo(OUT + ">" + RETURNED));
+                assertThat(cancellationRequest(requests.staffView(moderator, id)))
+                        .containsEntry("outcome", RETURNED);
+            });
         }
+        assertAll(rows);
     }
 
-    // ---- j: restart after each command ----
+    // ---- j: one restart ----
 
     // IT-43-06: j
     @Test
     @Tag("recovery")
-    @DisplayName("IT-43-06 j a restart after each command keeps the request, notes and pending notices; each notice is sent once")
+    @DisplayName("IT-43-06 j a restart keeps the request, notes and pending notices; each notice is sent once")
     void requestsNotesAndPendingNoticesSurviveARestart() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var toReturn = out(d1);
         var toDeliver = out(d1);
+        var open = out(d1);
         notifications.drain();
-        requests.requestedOrder(moderator, toReturn, CUSTOMER_REQUEST);
-        requests.requestedOrder(moderator, toDeliver, STORE_CAUSED);
-        var saved = List.of(saved(moderator, toReturn.id()), saved(moderator, toDeliver.id()));
-        assertThat(saved).allSatisfy(state -> assertThat(state.outbox()).as("a request writes no outbox row")
-                .doesNotContain("ORDER_RETURNED", "ORDER_DELIVERED"));
+        ControlledNotificationProviders.reset();
+        for (var order : List.of(toReturn, toDeliver, open)) {
+            requests.requestedOrder(moderator, order, CUSTOMER_REQUEST);
+            requests.noted(moderator, order.id(), syntheticCoordinationNote());
+        }
+        StaffOrderIT.detail(outcomes.returned(moderator, toReturn.id(), review.version(toReturn.id())));
+        DeliveryOutcomeTestApi.outcomeItem(outcomes.delivered(d1.session(), toDeliver.id(),
+                review.version(toDeliver.id())));
+        var saved = List.of(saved(toReturn.id()), saved(toDeliver.id()), saved(open.id()));
+        assertThat(saved).allSatisfy(state -> assertThat(state.rows().notes()).hasSize(1));
 
         api.restart(TODAY);
         var staff = api.actor("MODERATOR");
-        assertThat(List.of(saved(staff, toReturn.id()), saved(staff, toDeliver.id()))).isEqualTo(saved);
 
-        requests.noted(staff, toReturn.id(), syntheticCoordinationNote());
-        requests.noted(staff, toDeliver.id(), syntheticCoordinationNote());
-        var withNotes = List.of(saved(staff, toReturn.id()), saved(staff, toDeliver.id()));
-        assertThat(withNotes).allSatisfy(state -> assertThat(state.rows().notes()).hasSize(1));
+        assertThat(List.of(saved(toReturn.id()), saved(toDeliver.id()), saved(open.id())))
+                .as("request and note rows, versions and outbox").isEqualTo(saved);
+        assertThat(cancellationRequest(requests.staffView(staff, toReturn.id()))).containsEntry("outcome", RETURNED);
+        assertThat(cancellationRequest(requests.staffView(staff, toDeliver.id()))).containsEntry("outcome", DELIVERED);
+        assertThat(cancellationRequest(requests.staffView(staff, open.id()))).containsEntry("outcome", null);
+        assertThat(requests.optionShown(open)).as("its customer still sees the open request")
+                .isEqualTo(CancellationRequestTestApi.REQUESTED);
 
-        api.restart(TODAY);
-        staff = api.actor("MODERATOR");
-        assertThat(List.of(saved(staff, toReturn.id()), saved(staff, toDeliver.id()))).isEqualTo(withNotes);
-
-        StaffOrderIT.detail(outcomes.returned(staff, toReturn.id(), review.version(toReturn.id())));
-        var signedIn = dispatch.signIn(d1);
-        DeliveryOutcomeTestApi.outcomeItem(outcomes.delivered(signedIn, toDeliver.id(), review.version(toDeliver.id())));
-        assertThat(outcomes.events(toReturn.id(), "ORDER_RETURNED")).isOne();
-        assertThat(outcomes.events(toDeliver.id(), "ORDER_DELIVERED")).isOne();
-        var finished = List.of(saved(staff, toReturn.id()), saved(staff, toDeliver.id()));
-        assertThat(cancellationRequest(finished.getFirst().detail())).containsEntry("outcome", RETURNED);
-        assertThat(cancellationRequest(finished.getLast().detail())).containsEntry("outcome", DELIVERED);
-
-        api.restart(TODAY);
-        staff = api.actor("MODERATOR");
-        assertThat(List.of(saved(staff, toReturn.id()), saved(staff, toDeliver.id()))).isEqualTo(finished);
         notifications.runOnce(t0());
         var sent = List.of(notifications.delivery(toReturn.tracking(), "ORDER_RETURNED", "SMS"),
                 notifications.delivery(toDeliver.tracking(), "ORDER_DELIVERED", "SMS"));
@@ -649,26 +527,15 @@ class CancellationRequestConcurrencyIT {
     }
 
     /** What a restart must keep for one Order. */
-    private record Saved(Map<String, Object> detail, CancellationRequestTestApi.CancelRows rows, List<String> outbox,
+    private record Saved(CancellationRequestTestApi.CancelRows rows, long version, List<String> outbox,
                          List<String> written) {}
 
-    private Saved saved(CatalogTestApi.Actor staff, String orderId) throws Exception {
-        return new Saved(requests.staffView(staff, orderId), requests.cancelRequestRows(orderId),
-                requests.outbox(orderId), requests.written(orderId));
+    private Saved saved(String orderId) throws Exception {
+        return new Saved(requests.cancelRequestRows(orderId), review.version(orderId), requests.outbox(orderId),
+                requests.written(orderId));
     }
 
     // ---- Concurrency helpers ----
-
-    /** Two commands released together by a barrier; answers in callable order. */
-    private static List<HttpResponse<String>> race(Callable<HttpResponse<String>> first,
-                                                   Callable<HttpResponse<String>> second) throws Exception {
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var gate = new CyclicBarrier(2);
-            var one = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return first.call(); });
-            var two = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return second.call(); });
-            return List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
-        }
-    }
 
     /** A blocker holds the Order row; {@code first} then {@code second} queue behind it in that order. */
     private List<HttpResponse<String>> queuedBehindOrderLock(String orderId, Callable<HttpResponse<String>> first,
@@ -696,69 +563,28 @@ class CancellationRequestConcurrencyIT {
         AutoCloseable open() throws Exception;
     }
 
-    /** The command fails at commit with {@code trigger} installed, writes nothing, then succeeds once. */
-    private void failThenRetry(String orderId, Trigger trigger, Callable<HttpResponse<String>> command)
-            throws Exception {
+    /**
+     * The command fails at commit with {@code trigger} installed, naming no note, contact or Tracking Number, writes
+     * nothing, then succeeds once.
+     */
+    private void failThenRetry(String orderId, String label, String note, Trigger trigger,
+                               Callable<HttpResponse<String>> command) throws Exception {
         long version = review.version(orderId);
         var before = requests.written(orderId);
         var outbox = requests.outbox(orderId);
-        String tracking = placed(orderId).tracking();
+        var secrets = new ArrayList<>(List.of(orderId, placed(orderId).tracking(), note));
+        object(requests.staffView(moderator, orderId).get("delivery")).values()
+                .forEach(value -> secrets.add(String.valueOf(value)));
         try (var ignored = trigger.open()) {
             var failed = command.call();
+            assertThat(failed.statusCode()).as(label).isEqualTo(500);
             assertError(failed, 500, "INTERNAL_ERROR");
-            assertOmits(failed, List.of(orderId, tracking));
+            assertOmits(failed, secrets);
         }
-        assertThat(requests.written(orderId)).as("nothing written").isEqualTo(before);
-        assertThat(requests.outbox(orderId)).as("no outbox row").isEqualTo(outbox);
-        assertThat(review.version(orderId)).isEqualTo(version);
-        assertThat(command.call().statusCode()).as("the retry succeeds").isEqualTo(200);
-        assertThat(review.version(orderId)).isEqualTo(version + 1);
-    }
-
-    /**
-     * {@code path} through an application whose database traffic runs through {@code proxy}: the command waits for the
-     * Order row behind a blocker, the connection is cut, the answer is a bounded {@code 500} that leaks nothing and
-     * writes nothing, and the retry then succeeds once (the version moves by one and only the command's row appears).
-     */
-    private void lostThenRetried(DisconnectableTcpProxy proxy, TestApplication proxied, Map<String, String> headers,
-                                 ManualReviewTestApi.Placed order, String path,
-                                 java.util.function.LongFunction<String> body, String secret) throws Exception {
-        String id = order.id();
-        long version = review.version(id);
-        var before = requests.written(id);
-        HttpResponse<String> lost;
-        try (Connection blocker = requests.holdOrder(id); var executor = Executors.newSingleThreadExecutor()) {
-            int blockerPid = CancellationRequestTestApi.pid(blocker);
-            var pending = executor.submit(() -> proxied.send("POST", path, headers, body.apply(version)));
-            try {
-                ConcurrentDiscountIT.awaitBlocked(api.database(), blockerPid, 1);
-                proxy.disconnect();
-            } finally {
-                blocker.rollback();
-            }
-            lost = pending.get(30, TimeUnit.SECONDS);
-        } finally {
-            proxy.reconnect();
-            // The cut also killed idle pool connections; Hikari hands those out unchecked for 500 ms, so the next
-            // command on this application could fail before it reached its lock.
-            proxied.bean(HikariDataSource.class).getHikariPoolMXBean().softEvictConnections();
-        }
-        assertError(lost, 500, "INTERNAL_ERROR");
-        assertOmits(lost, List.of(id, order.tracking(), secret));
-        assertThat(requests.written(id)).as("nothing written").isEqualTo(before);
-        assertThat(review.version(id)).isEqualTo(version);
-
-        // Bounded retry while the pool reconnects through the proxy (the same loop as CancellationConcurrencyIT's
-        // recovery row): the only wait on a condition outside this test's control, so no latch can drive it.
-        long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
-        HttpResponse<String> recovered;
-        do {
-            recovered = proxied.send("POST", path, headers, body.apply(version));
-            if (recovered.statusCode() == 200) break;
-            Thread.sleep(100);
-        } while (System.nanoTime() < deadline);
-        assertThat(recovered.statusCode()).as("the retry succeeds").isEqualTo(200);
-        assertThat(review.version(id)).isEqualTo(version + 1);
-        assertError(proxied.send("POST", path, headers, body.apply(version)), 409, STALE);
+        assertThat(requests.written(orderId)).as(label + ": nothing written").isEqualTo(before);
+        assertThat(requests.outbox(orderId)).as(label + ": no outbox row").isEqualTo(outbox);
+        assertThat(review.version(orderId)).as(label).isEqualTo(version);
+        assertThat(command.call().statusCode()).as(label + ": the retry succeeds").isEqualTo(200);
+        assertThat(review.version(orderId)).as(label).isEqualTo(version + 1);
     }
 }

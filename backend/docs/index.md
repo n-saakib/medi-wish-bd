@@ -916,7 +916,7 @@ Integration tests written before the implementation (they compile against today'
 | Area | Mirror |
 | --- | --- |
 | IT helper | [`CancellationTestApi.java.md`](src/test/java/bd/mediwish/catalog/CancellationTestApi.java.md) |
-| IT-38-01 to IT-38-09 | [`CancellationIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationIT.java.md), [`CancellationRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRegressionIT.java.md), [`CancellationSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationSecurityIT.java.md), [`CancellationConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationConcurrencyIT.java.md), [`OrderMigrationIT.java.md`](src/test/java/bd/mediwish/order/OrderMigrationIT.java.md) |
+| IT-38-01 to IT-38-09 | [`CancellationIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationIT.java.md), [`CancellationCutoffIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationCutoffIT.java.md), [`CancellationConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationConcurrencyIT.java.md), [`OrderMigrationIT.java.md`](src/test/java/bd/mediwish/order/OrderMigrationIT.java.md) |
 
 Changed for Ticket 38 (sections appended to the existing mirrors): [DispatchGateIT](src/test/java/bd/mediwish/catalog/DispatchGateIT.java.md) (IT-38-04g, in `onlyAnApprovalOfTheCurrentRevisionOpensTheGate`), [NotificationTestApi](src/test/java/bd/mediwish/catalog/NotificationTestApi.java.md) (`ORDER_CANCELLED` in `drain`), and the suites whose exact inventories Ticket 38 widens: `StaffOrderAccessIT` (fifteen routes, staff cancel; seventeen after the Ticket 42 merge), [UserProfileIT](src/test/java/bd/mediwish/auth/UserProfileIT.java.md) (owner cancel route), `GuestOrderSearchRegressionIT` (guest cancel route), [OrderHistoryIT](src/test/java/bd/mediwish/catalog/OrderHistoryIT.java.md) and [GuestOrderTrackingIT](src/test/java/bd/mediwish/catalog/GuestOrderTrackingIT.java.md) (`cancellation` key), [StaffOrderIT](src/test/java/bd/mediwish/catalog/StaffOrderIT.java.md) (history `byCustomer`), [NotificationFailureViewIT](src/test/java/bd/mediwish/catalog/NotificationFailureViewIT.java.md) (restored type list), [GuestPasswordEmailIT](src/test/java/bd/mediwish/catalog/GuestPasswordEmailIT.java.md) (Ticket 32 columns only; superseded by `dev`'s 032-scoped check at the merge), `ManualReviewMigrationIT`, `DispatchMigrationIT` and `DeliveryOutcomeMigrationIT` (snapshots without `by_customer`; unknown outbox type `ORDER_SHIPPED`).
 
@@ -953,7 +953,7 @@ Integration tests written before the implementation (they compile against today'
 | Area | Mirror |
 | --- | --- |
 | IT helper | [`OrderRevisionTestApi.java.md`](src/test/java/bd/mediwish/catalog/OrderRevisionTestApi.java.md) |
-| IT-39-01 to IT-39-10 | [`OrderRevisionIT.java.md`](src/test/java/bd/mediwish/catalog/OrderRevisionIT.java.md), [`OrderRevisionRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/OrderRevisionRegressionIT.java.md), [`OrderRevisionSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/OrderRevisionSecurityIT.java.md), [`OrderRevisionConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/OrderRevisionConcurrencyIT.java.md), [`OrderMigrationIT.java.md`](src/test/java/bd/mediwish/order/OrderMigrationIT.java.md) |
+| IT-39-01 to IT-39-10 | [`OrderRevisionIT.java.md`](src/test/java/bd/mediwish/catalog/OrderRevisionIT.java.md), [`OrderRevisionRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/OrderRevisionRegressionIT.java.md), [`OrderRevisionConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/OrderRevisionConcurrencyIT.java.md), [`OrderMigrationIT.java.md`](src/test/java/bd/mediwish/order/OrderMigrationIT.java.md) |
 
 Changed for Ticket 39 (sections appended to the existing mirrors): [DispatchGateIT](src/test/java/bd/mediwish/catalog/DispatchGateIT.java.md) (IT-39-04g `revisionRegatesReadyOrder`), [CodCollectionIT](src/test/java/bd/mediwish/catalog/CodCollectionIT.java.md) (IT-39-04h `collectionUsesRevisedPayable`), [CodCollectionTestApi](src/test/java/bd/mediwish/catalog/CodCollectionTestApi.java.md) (revised payable), [ManualReviewTestApi](src/test/java/bd/mediwish/catalog/ManualReviewTestApi.java.md) (`revision_number` excluded from the fingerprint), [NotificationTestApi](src/test/java/bd/mediwish/catalog/NotificationTestApi.java.md) and [NotificationFailureViewIT](src/test/java/bd/mediwish/catalog/NotificationFailureViewIT.java.md) (`ORDER_REVISED` in the type lists), and `StaffOrderAccessIT` (eighteen routes).
 
@@ -1073,10 +1073,9 @@ Integration tests written first (they drive behavior over HTTP and SQL). Release
 | Area | Mirror |
 | --- | --- |
 | IT helper | [`CancellationRequestTestApi.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestTestApi.java.md) |
-| IT-43-01 to IT-43-04 | [`CancellationRequestIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestIT.java.md) |
-| IT-43-05 regression, IT-43-10 | [`CancellationRequestRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestRegressionIT.java.md), [`DeliveryOrderViewIT.java.md`](src/test/java/bd/mediwish/catalog/DeliveryOrderViewIT.java.md) |
+| IT-43-01 to IT-43-05, IT-43-07 | [`CancellationRequestIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestIT.java.md) |
+| IT-43-10 | [`DeliveryOrderViewIT.java.md`](src/test/java/bd/mediwish/catalog/DeliveryOrderViewIT.java.md) |
 | IT-43-06 concurrency and recovery | [`CancellationRequestConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestConcurrencyIT.java.md) |
-| IT-43-07 security | [`CancellationRequestSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestSecurityIT.java.md) |
 | IT-43-08 migration | [`OrderMigrationIT.java.md`](src/test/java/bd/mediwish/order/OrderMigrationIT.java.md) |
 | IT-43-09 performance | [`CancellationRequestPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestPerformanceIT.java.md) |
 
