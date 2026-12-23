@@ -53,7 +53,7 @@ Each test gets `@t33` and exactly one task tag (`@t33-T5`, `@t33-T6`, `@t33-T7` 
 | AC2 server-side owner and current-account rules; access while closing | 04, 10, 12, 15 | U-B3, U-B5, U-B6, IT-1 (closure), IT-3 |
 | AC3 no guest Orders by matching contact or later registration | 01, 10 | IT-1, IT-3 |
 | AC4 original snapshot; role-appropriate projection | 03, 04 | U-B4, IT-1 (snapshot). Only the Customer projection exists (D6); delivered in part (D8) |
-| AC5 browser and real API | 01, 03, 16, 20; demo 30 | `tests/orders.integration.test.ts` |
+| AC5 browser and real API | 01, 03, 16, 20; demo 30 | the orders Node test (now `tests/checkout.integration.test.ts`) |
 | AC6 unit, integration, contract, regression, sanity, non-functional | every case; existing-spec reruns | U-B*, U-F*, IT-1, IT-3, P-1 |
 
 | C (plan 8.1) | Browser cases | Note |
@@ -266,7 +266,7 @@ Not browser cases; names follow plan 8.2–8.3 (IT-2, IT-4 and IT-5 are retired 
 | Statement count independent of Order and line counts | P-1 |
 | Client states, projections, pager, focus, links | U-F1–U-F4 |
 
-**Vitest integration test** `tests/orders.integration.test.ts` (plain Node, real API, plan 8.4): list `401` without a Bearer token; an account placement, then list `200` holding it and detail `200`; a random UUID `404` with the bounded envelope. Skipped when `MEDI_WISH_TEST_SCHEMA` is unset, like `checkout.integration.test.ts`.
+**Vitest integration test** the orders Node test (now `tests/checkout.integration.test.ts`) (plain Node, real API, plan 8.4): list `401` without a Bearer token; an account placement, then list `200` holding it and detail `200`; a random UUID `404` with the bounded envelope. Skipped when `MEDI_WISH_TEST_SCHEMA` is unset, like `checkout.integration.test.ts`.
 
 ## Existing specs affected
 
@@ -308,16 +308,16 @@ Record each run here with the revision, date, commands and counts per file and b
 
 **2026-12-07, test-first authoring on `d9aad1a` plus the uncommitted test files (no feature code).** From `frontend`:
 - `npx tsc --noEmit`: pass.
-- `npx eslint` on the changed and new test files (`accountOrders*.spec.ts`, `orderHistorySupport.ts`, `checkoutSupport.ts`, `matrix.spec.ts`, `orderHistorySupport.test.ts`, `checkoutSupport.test.ts`, `orders.integration.test.ts`) `--max-warnings 0`: pass.
+- `npx eslint` on the changed and new test files (`accountOrders*.spec.ts`, `orderHistorySupport.ts`, `checkoutSupport.ts`, `matrix.spec.ts`, `orderHistorySupport.test.ts`, `checkoutSupport.test.ts`, the orders Node test (now `tests/checkout.integration.test.ts`)) `--max-warnings 0`: pass.
 - `npx vitest run --project unit tests/orderHistorySupport.test.ts tests/checkoutSupport.test.ts`: 2 files, 31 tests passed (16 + 15; SQL mocked, no database needed).
 - `npx playwright test --list --grep "@t33"`: 22 tests in 6 files, 11 on chrome and 11 on msedge (the demo is listed and skips at run time without `MEDI_WISH_DEMO_DIR`). `matrix.spec.ts` still lists.
-- Not run: the browser specs (expected red until T4–T7) and `tests/orders.integration.test.ts` (needs the test API).
+- Not run: the browser specs (expected red until T4–T7) and the orders Node test (now `tests/checkout.integration.test.ts`) (needs the test API).
 
-Implementation notes: `orders.integration.test.ts` reads through the real session client's `authenticatedFetch`, since `src/lib/orders.ts` does not exist yet; demo 30 places G1 through `placeGuestOrderThroughApi` rather than the browser checkout; 04 pins the `400` message to the fixed bounded text instead of scanning for the echoed query.
+Implementation notes: the orders Node test (now `tests/checkout.integration.test.ts`) reads through the real session client's `authenticatedFetch`, since `src/lib/orders.ts` does not exist yet; demo 30 places G1 through `placeGuestOrderThroughApi` rather than the browser checkout; 04 pins the `400` message to the fixed bounded text instead of scanning for the echoed query.
 
 **2026-12-07, implementation on the ticket branch.** From `frontend`, with `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55433`:
 - At `bcf0b65`, `npx playwright test --grep "@t33|@t25"` (Chrome and Edge): 46 passed, 2 skipped (opt-in demos), 4 failed. E2E-33-01 and E2E-33-15 timed out on both browsers because the frontend left two response bodies unread: the Order details `404` and the registration `201`. Playwright's `response.text()` therefore never settled. Fixed in `75ed462`, with unit tests.
-- At `75ed462`: `--grep "E2E-33-01|E2E-33-15"` 4 passed (both browsers); `--project=chrome --grep "@t33"` 10 passed, 1 skipped (the demo); `journey.spec.ts` and `privacy.spec.ts` 3 passed. `tests/orders.integration.test.ts` under `startTestApi`: 2 passed.
+- At `75ed462`: `--grep "E2E-33-01|E2E-33-15"` 4 passed (both browsers); `--project=chrome --grep "@t33"` 10 passed, 1 skipped (the demo); `journey.spec.ts` and `privacy.spec.ts` 3 passed. the orders Node test (now `tests/checkout.integration.test.ts`) under `startTestApi`: 2 passed.
 
 **2026-12-08, post-merge sanity on `dev` at `91f4653`** (Ticket 33 merged as `4918503`, then Ticket 26). The jar was rebuilt with `.\mvnw.cmd -o -q package -DskipTests`, and the Playwright web server built the frontend. Since 2026-12-08 the post-merge check is the sanity set only, not the full suites.
 - `npx playwright test --grep "E2E-33-20"`: 2 passed (Chrome and Edge, 1.9 min).

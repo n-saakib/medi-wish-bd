@@ -27,7 +27,7 @@ Test-first preparation on 2026-12-01 in `ticket-19-flexible-search`, at revision
 | [searchA11y.spec.ts](tests/browser/searchA11y.spec.ts.md) | E2E-19-24, 25 | `@t19 @t19-T7 @t19-ui` |
 | [searchResources.spec.ts](tests/browser/searchResources.spec.ts.md) | E2E-19-26 | `@t19 @t19-T7 @resources` plus `@t19-api` or `@t19-ui` per test |
 | [searchDemo.spec.ts](tests/browser/searchDemo.spec.ts.md) | E2E-19-27 (skipped unless `MEDI_WISH_DEMO_DIR` is set) | `@t19 @t19-T8 @t19-demo` |
-| [productSearch.integration.test.ts](tests/productSearch.integration.test.ts.md) | The real search client against the real API | Integration project (`browser.ps1 -Suite integration`) |
+| [catalog.integration.test.ts](tests/catalog.integration.test.ts.md) | The real search client against the real API | Integration project (`browser.ps1 -Suite integration`) |
 
 The harness [testApi.ts](tests/browser/testApi.ts.md) also refuses to start unless `pg_trgm` is installed in schema `public` of `medi_wish_test`; [its unit test](tests/testApi.test.ts.md) covers the refusal.
 

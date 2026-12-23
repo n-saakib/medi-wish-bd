@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
-import { formatDateTime, holdNext, loseFirstResponse, recordPage, storedText } from './accountRecoverySupport';
+import { formatDateTime, recordPage, storedText } from './accountRecoverySupport';
 import { apiStaff } from './apiSession';
 import { expect, staffContext, tabTo } from './catalogSupport';
 import { accountCartApi, expectTargets, horizontalOverflow, loadWithAccountCart, signInWithCart, test } from './cartSupport';
@@ -658,61 +658,5 @@ test('E2E-39-21 the revision works by keyboard, with labels, announcements, 44 p
     } finally {
       await m.context.close();
       await guest.close();
-    }
-  });
-
-// Goes when Ticket 70's N-39-01 test is on dev.
-test('E2E-39-13 a held save sends once; a lost answer reloads showing the revision and "Your revision went through."',
-  { tag: ['@t39', '@t39-T6', '@recovery'] }, async ({ browser, actors, api }) => {
-    test.setTimeout(300_000);
-    const admin = await actors('admin');
-    const products = await seedRevisionProducts(admin, 'Revise recovery');
-    const k = await registerThroughApi(api);
-    const p = await accountRevisionOrder(api, k, 'threePack', products);
-    const s = await accountRevisionOrder(api, k, 'threePack', products);
-    const m = await staffContext(browser, 'moderator');
-    try {
-      const ui = reviseUi(m.page);
-      await test.step('(a) a held save: Save is disabled, a double press sends one request, one record', async () => {
-        const recorded = recordPage(m.page);
-        await openDispatchDetail(m.page, p);
-        await ui.reduceAction.click();
-        await expect(ui.reviseHeading).toBeVisible();
-        await ui.input(products.pack.name).fill('2');
-        await ui.note.fill(syntheticAgreementNote());
-        const release = await holdNext(m.page, isRevisionRequest);
-        const sent = m.page.waitForRequest((request) => isRevisionRequest(new URL(request.url()), request.method()));
-        await ui.save(2).dblclick();
-        await sent;
-        await expect(ui.anySave, 'disabled while held').toBeDisabled();
-        release();
-        await expect(ui.revised).toBeVisible();
-        await recorded.settled();
-        expect(countRevisionCalls(recorded), 'one revision request').toBe(1);
-        expect(revisionRows(p.trackingNumber), 'one revision record').toHaveLength(1);
-      });
-
-      await test.step('(b) a lost answer: the page reloads showing the revised contents and the went-through notice; one record', async () => {
-        const recorded = recordPage(m.page);
-        const stored = storedOrderOf(s.trackingNumber);
-        await openDispatchDetail(m.page, s);
-        const answers = await loseFirstResponse(m.page, isRevisionRequest);
-        const reread = staffDetailResponseWhere(m.page);
-        await ui.reduceAction.click();
-        await ui.input(products.pack.name).fill('2');
-        await ui.note.fill(syntheticAgreementNote());
-        await ui.save(2).click();
-        const detail = await expectStaffDetailResponse(await reread, stored,
-          { id: s.orderId, version: orderVersion(s.trackingNumber), revised: { revisions: 1, quantities: [2, 1] } });
-        expect(detail.revisions, 'the reload shows the revision').toHaveLength(1);
-        await expect(ui.reviseWentThrough).toBeVisible();
-        expect(answers.map((answer) => answer.status), 'the server answered once').toEqual([200]);
-        await recorded.settled();
-        expect(countRevisionCalls(recorded), 'no second POST').toBe(1);
-        expect(revisionRows(s.trackingNumber), 'one revision record').toHaveLength(1);
-        await m.page.unrouteAll({ behavior: 'ignoreErrors' });
-      });
-    } finally {
-      await m.context.close();
     }
   });

@@ -15,7 +15,6 @@ Ticket 39's support-agreed reductions of an Order against the real jar, PostgreS
 | E2E-39-03 | Chrome | Lowering a flagged Product sends a Ready Order back to review; D1 cannot pick up until approval; a pack-only change keeps the approval. |
 | E2E-39-05 | Chrome | Another revision, or a pickup, comes first: the save is 409, the page reloads and a new save works. |
 | E2E-39-21 | both | Revision by keyboard: trapped dialog, linked errors, tabs by arrow keys, targets, focus ring, layout at 375 and 1280 px. |
-| E2E-39-13 | both | A held save sends once; a lost answer shows the revision and "Your revision went through." Goes when Ticket 70's N-39-01 test is on `dev`. |
 
 ## Data and limits
 

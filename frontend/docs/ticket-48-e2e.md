@@ -13,7 +13,7 @@ Monitor current fulfillment, review and refund work: the staff `/staff/dashboard
 | E2E-48-20 | [`dashboardSmoke.spec.ts`](tests/browser/dashboardSmoke.spec.ts.md) | `@t48-T7 @smoke` | smoke (Sanity) |
 | E2E-48-21, 22 | [`dashboardA11y.spec.ts`](tests/browser/dashboardA11y.spec.ts.md) | `@t48-T7 @a11y @compat` | keyboard, labels, announcements, focus, layouts, staff home spacing |
 | E2E-48-30 | [`dashboardDemo.spec.ts`](tests/browser/dashboardDemo.spec.ts.md) | `@t48-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-48-01 to 03 | [`workQueues.integration.test.ts`](tests/workQueues.integration.test.ts.md) | Vitest `integration` | refusals, parity, read-only |
+| N-48-01, 02 | [`reports.integration.test.ts`](tests/reports.integration.test.ts.md) | Vitest `integration` | the packaged answer through the client; the refusal is a row of [`refusals.integration.test.ts`](tests/refusals.integration.test.ts.md), the rest is `WorkQueueIT` |
 | U-F1 | [`workQueues.test.ts`](tests/workQueues.test.ts.md) | Vitest `unit` | client, projection, contract examples |
 | U-F2 | [`DashboardView.test.tsx`](tests/DashboardView.test.tsx.md) | Vitest `unit` | the view |
 | U-F4, U-F5 | [`staffOrders.test.ts`](tests/staffOrders.test.ts.md), [`StaffOrderList.test.tsx`](tests/StaffOrderList.test.tsx.md), [`StaffHome.test.ts`](tests/StaffHome.test.ts.md), [`staffRoles.spec.ts`](tests/browser/staffRoles.spec.ts.md) | Vitest `unit`, `@cross-08-48` | drill-down parameter, `initialFilter`, Dashboard link |
@@ -28,7 +28,6 @@ Monitor current fulfillment, review and refund work: the staff `/staff/dashboard
 - The schema is shared, so figures are deltas of an API baseline read before the case's fixtures. Ages move by SQL (`ageOrder`, `olderThanAll`); the fake clock drives only the polling timers.
 - Every read trigger is followed by `awaitDashboardSettled` (real time) before a `runFor` of 10 s or more; a remount under a paused clock needs `runFor(100)` and a settle.
 - Every Order a case makes is closed in `finally` by `closeOutAll` (cancel, reject, deliver and record, or return, by status).
-- N-48-02 and N-48-03 use a quiet-window rule; a window that never goes quiet fails with an `ENVIRONMENT BLOCK` message and is never a pass.
 - No Tracking Number, id, name, mobile, address, username or password in a title, assertion message or demo line.
 
 ## Deviations and open points

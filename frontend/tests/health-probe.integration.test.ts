@@ -93,33 +93,23 @@ function launchProbe(baseUrl: string, args: string[] = []): Promise<{ exitCode: 
   });
 }
 
-it('runs the real health probe and prints normalized UP states with exit code 0', async () => {
-  const result = await runProbeWithFixture({
-    liveness: { status: 'UP', httpStatus: 200 },
-    readiness: { status: 'UP', httpStatus: 200 },
-  });
+it.each([
+  { liveness: 'up', readiness: 'up', exitCode: 0, readinessAnswer: { status: 'UP', httpStatus: 200 } },
+  { liveness: 'up', readiness: 'down', exitCode: 1, readinessAnswer: { status: 'OUT_OF_SERVICE', httpStatus: 503 } },
+])('the real health probe prints $liveness/$readiness and exits with code $exitCode',
+  async ({ liveness, readiness, exitCode, readinessAnswer }) => {
+    const result = await runProbeWithFixture({
+      liveness: { status: 'UP', httpStatus: 200 },
+      readiness: readinessAnswer,
+    });
 
-  expect(result.requestedPaths.sort()).toEqual([
-    '/actuator/health/liveness',
-    '/actuator/health/readiness',
-  ]);
-  expect(result.exitCode).toBe(0);
-  expect(result.stdout.trim()).toBe('{"liveness":"up","readiness":"up"}');
-}, 15_000);
-
-it('runs the real health probe and normalizes OUT_OF_SERVICE readiness with exit code 1', async () => {
-  const result = await runProbeWithFixture({
-    liveness: { status: 'UP', httpStatus: 200 },
-    readiness: { status: 'OUT_OF_SERVICE', httpStatus: 503 },
-  });
-
-  expect(result.requestedPaths.sort()).toEqual([
-    '/actuator/health/liveness',
-    '/actuator/health/readiness',
-  ]);
-  expect(result.exitCode).toBe(1);
-  expect(result.stdout.trim()).toBe('{"liveness":"up","readiness":"down"}');
-}, 15_000);
+    expect(result.requestedPaths.sort()).toEqual([
+      '/actuator/health/liveness',
+      '/actuator/health/readiness',
+    ]);
+    expect(result.exitCode).toBe(exitCode);
+    expect(result.stdout.trim()).toBe(`{"liveness":"${liveness}","readiness":"${readiness}"}`);
+  }, 15_000);
 
 it.each([
   ['--wait', 'abc'], ['--wait', '0'], ['--wait', '601'], ['--wait'],
@@ -157,28 +147,33 @@ it('wait mode reports a readiness change and exits successfully after retries', 
   }
 }, 15_000);
 
-it('wait mode times out safely without printing response bodies or headers', async () => {
+/** An API whose answers are not health answers and carry values the probe must not print. */
+async function probeInvalidAnswers(args: string[]) {
   const server = createServer((_request, response) => {
     response.writeHead(200, { 'content-type': 'application/json', 'x-private-fixture': 'SyntheticHeaderSecret' });
     response.end(JSON.stringify({ status: 'UP', diagnostic: 'SyntheticBodySecret' }));
   });
   try {
-    const started = Date.now();
-    const result = await launchProbe(await listen(server), ['--wait', '2']);
-    expect(result.exitCode).toBe(1);
-    expect(Date.now() - started).toBeGreaterThanOrEqual(1900);
-    expect(result.stdout.trim()).toBe('waiting: invalid-response/invalid-response');
-    expect(result.stderr).toBe('');
+    return await launchProbe(await listen(server), args);
   } finally {
     if (server.listening) await close(server);
   }
-}, 15_000);
+}
 
-it('wait mode bounds an unreachable URL and keeps its credentials private', async () => {
-  const started = Date.now();
-  const result = await launchProbe('http://synthetic-user:synthetic-password@127.0.0.1:1/private', ['--wait', '1']);
-  expect(result.exitCode).toBe(1);
-  expect(Date.now() - started).toBeGreaterThanOrEqual(900);
-  expect(result.stdout.trim()).toBe('waiting: unavailable/unavailable');
-  expect(result.stderr).toBe('');
-}, 15_000);
+/** Nothing listens on port 1, and the URL carries credentials the probe must not print. */
+function probeUnreachable(args: string[]) {
+  return launchProbe('http://synthetic-user:synthetic-password@127.0.0.1:1/private', args);
+}
+
+it.each([
+  { case: 'invalid answers', seconds: 2, atLeast: 1900, state: 'invalid-response', probe: probeInvalidAnswers },
+  { case: 'an unreachable URL', seconds: 1, atLeast: 900, state: 'unavailable', probe: probeUnreachable },
+])('wait mode times out on $case without printing bodies, headers or credentials',
+  async ({ seconds, atLeast, state, probe }) => {
+    const started = Date.now();
+    const result = await probe(['--wait', String(seconds)]);
+    expect(result.exitCode).toBe(1);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(atLeast);
+    expect(result.stdout.trim()).toBe(`waiting: ${state}/${state}`);
+    expect(result.stderr).toBe('');
+  }, 15_000);

@@ -78,8 +78,8 @@ final class CiWorkflowPolicy {
             + "--outputFile=test-results/smoke.json && npm run probe" + HARNESS_SUFFIX;
     /** The skipped-test guard line of ci.yml; ci/Test-CiAcceptance.ps1 proves how it behaves. */
     private static final String SKIP_GUARD = "node -e \"const r = JSON.parse(require('node:fs').readFileSync('test-results/smoke.json', 'utf8')); "
-            + "const skipped = r.testResults.flatMap(file => file.assertionResults.filter(test => ['skipped', 'pending', 'todo'].includes(test.status) "
-            + "&& !/[.]demo[.]integration[.]test[.]ts$/.test(file.name)).map(() => file.name)); "
+            + "const skipped = r.testResults.flatMap(file => file.assertionResults.filter(test => ['skipped', 'pending', 'todo'].includes(test.status))"
+            + ".map(() => file.name)); "
             + "if (!r.numTotalTests || skipped.length) { console.error('Integration tests skipped or missing: ' + [...new Set(skipped)].join(', ')); "
             + "process.exit(1); } console.log('No unexpected skipped integration tests.');\"";
 

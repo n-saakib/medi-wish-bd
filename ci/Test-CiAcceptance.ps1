@@ -3,8 +3,8 @@
   Runs the api-smoke skipped-test guard of ci.yml against fixture reports (check E2E-55-41).
 
 .DESCRIPTION
-  The guard must pass a report in which every test passed, also when a *.demo.integration.test.ts file skips. It must
-  fail a skipped, pending or todo test in another file, a report without tests and a missing report.
+  The guard must pass a report in which every test passed. It must fail a skipped, pending or todo test in any file,
+  a *.demo.integration.test.ts file included, a report without tests and a missing report.
 
   The guard line is read from .github/workflows/ci.yml and run in Git for Windows' bash with "bash -e", as GitHub runs
   it. CiWorkflowPolicyTest, which CI runs, only compares the line's text, so run this again whenever the line changes.
@@ -42,9 +42,9 @@ function Test-SkipGuard {
     # Report maps a test file to the statuses of its tests; $null writes no report.
     $cases = @(
         @{ Name = 'every test passed'; Passes = $true; Report = @{ smoke = @('passed', 'passed') } }
-        @{ Name = 'a skip in a demo file'; Passes = $true; Report = @{ smoke = @('passed'); 'example.demo' = @('skipped') } }
+        @{ Name = 'a skip in a demo file'; Passes = $false; Report = @{ smoke = @('passed'); 'example.demo' = @('skipped') } }
         @{ Name = 'a skipped test'; Passes = $false
-            Report = @{ smoke = @('passed'); 'example.demo' = @('skipped'); orders = @('passed', 'skipped') } }
+            Report = @{ smoke = @('passed'); orders = @('passed', 'skipped') } }
         @{ Name = 'a pending test'; Passes = $false; Report = @{ smoke = @('passed'); orders = @('pending') } }
         @{ Name = 'a todo test'; Passes = $false; Report = @{ smoke = @('passed'); orders = @('todo') } }
         @{ Name = 'a report without tests'; Passes = $false; Report = @{} }

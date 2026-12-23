@@ -64,7 +64,7 @@ Design deviations recorded here because the ticket drafts are ignored planning f
 | [storefrontOutage.spec.ts](tests/browser/storefrontOutage.spec.ts.md) | E2E-17-21 (second `next start` on port 3116) | `@t17 @t17-T6 @t17-ui @regression` |
 | [storefrontDemo.spec.ts](tests/browser/storefrontDemo.spec.ts.md) | E2E-17-22 (skipped unless `MEDI_WISH_DEMO_DIR` is set) | `@t17 @t17-demo` |
 
-The fixture-free frontend adapter integration is [storefront.integration.test.ts](tests/storefront.integration.test.ts.md). It uses `MEDI_WISH_API_URL` with the production storefront client to verify a valid category projection and correlated not-found mapping for unknown and malformed reads. The browser harness starts the isolated API for this integration project.
+The fixture-free frontend adapter integration is in [catalog.integration.test.ts](tests/catalog.integration.test.ts.md). It uses `MEDI_WISH_API_URL` with the production storefront client to verify a valid category projection and correlated not-found mapping for unknown and malformed reads. The browser harness starts the isolated API for this integration project.
 
 Cross-story tags mark tests that cross an earlier story's contract:
 

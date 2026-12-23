@@ -4,7 +4,7 @@ Source: [`../../tools/environment-isolation-probe.ts`](../../tools/environment-i
 
 ## Purpose
 
-Ticket 54 (54.T3) consumer for the two-instance demo: it shows, through the real API, that credentials issued by one environment are refused by the other. It sits next to [`tools/health-probe.ts`](health-probe.ts.md) and, like it, prints compact output and sets the exit code. The [two-jar demo](../tests/environmentIsolation.demo.integration.test.ts.md) uses it as a library; an operator can run it as a command against two running instances.
+Ticket 54 (54.T3) consumer for a manual two-instance demonstration: it shows, through the real API, that credentials issued by one environment are refused by the other. It sits next to [`tools/health-probe.ts`](health-probe.ts.md) and, like it, prints compact output and sets the exit code. An operator runs it as a command against two running instances.
 
 ## Behavior
 
@@ -22,7 +22,7 @@ Ticket 54 (54.T3) consumer for the two-instance demo: it shows, through the real
   node tools/environment-isolation-probe.ts http://127.0.0.1:18121 http://127.0.0.1:18122
   ```
 
-  Without a guest-order cookie the command replays Bearer tokens and refresh cookies only (8 rows); the demo adds the guest-order rows (12).
+  Without a guest-order cookie the command replays Bearer tokens and refresh cookies only (8 rows); `probeIsolation` with a cookie for both instances adds the guest-order rows (12).
 
 ## Privacy
 
@@ -30,4 +30,4 @@ Output carries only instance names, status codes and pass/fail: no token, cookie
 
 ## Verification
 
-[`tests/environmentIsolationProbe.test.ts`](../tests/environmentIsolationProbe.test.ts.md) (U-54-04) with a mocked two-instance `fetch`; the live run is N-54-01 in the [demo](../tests/environmentIsolation.demo.integration.test.ts.md). Ticket 54 E2E plan: N-54-01, UAT-54-01.
+[`tests/environmentIsolationProbe.test.ts`](../tests/environmentIsolationProbe.test.ts.md) (U-54-04) with a mocked two-instance `fetch`. No automated test runs the tool against a real API; it also replays each credential on its own instance and expects `200`, so a wrong request shows as a failed row when it runs. That the backend refuses the other environment's credentials is tested by [`EnvironmentIsolationIT`](../../../backend/docs/src/test/java/bd/mediwish/catalog/EnvironmentIsolationIT.java.md). Ticket 54 E2E plan: N-54-01, UAT-54-01.

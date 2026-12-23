@@ -36,7 +36,7 @@ The JWT secret and the role password each receive their own `::add-mask::` befor
 
 ### Skipped-test guard
 
-A frontend integration file without the harness's `MEDI_WISH_TEST_SCHEMA` skips its main cases silently, so after the harness line a `node -e` step reads `frontend/test-results/smoke.json` (relative, git-ignored, never uploaded) and fails `api-smoke` when the run had no tests or any test has status `skipped`, `pending` or `todo` in a file that is not `*.demo.integration.test.ts`. There is no literal skip count, so a new story's tests join automatically. Only `*.demo.integration.test.ts` files (opt-in demos) may skip. The browser `*Demo.spec.ts` demos (`MEDI_WISH_DEMO_DIR`) are also left out of CI and count as browser skips.
+A frontend integration file without the harness's `MEDI_WISH_TEST_SCHEMA` skips its main cases silently, so after the harness line a `node -e` step reads `frontend/test-results/smoke.json` (relative, git-ignored, never uploaded) and fails `api-smoke` when the run had no tests or any test has status `skipped`, `pending` or `todo`, in any file. There is no literal skip count, so a new story's tests join automatically. The browser `*Demo.spec.ts` demos (`MEDI_WISH_DEMO_DIR`) are left out of CI and count as browser skips.
 
 ### Privacy basis for `api-smoke` output
 
@@ -72,7 +72,7 @@ The same test fails on a switched-off test in the backend or frontend test sourc
 
 ## Skipped-test guard check
 
-[`ci/Test-CiAcceptance.ps1`](../../ci/Test-CiAcceptance.ps1) (check `E2E-55-41`) proves how the guard line of `ci.yml` behaves; the policy only compares its text, so run it again whenever that line changes. It runs the line with `bash -e` against fixture reports: it must pass a clean run and a skip in a demo file, and fail a skipped, pending or todo test elsewhere, a report without tests and a missing report. It needs Windows PowerShell 5.1, Git for Windows and Node.js, and no build, network, database or port. CI does not run it.
+[`ci/Test-CiAcceptance.ps1`](../../ci/Test-CiAcceptance.ps1) (check `E2E-55-41`) proves how the guard line of `ci.yml` behaves; the policy only compares its text, so run it again whenever that line changes. It runs the line with `bash -e` against fixture reports: it must pass a clean run, and fail a skipped, pending or todo test (also in a `*.demo.integration.test.ts` file), a report without tests and a missing report. It needs Windows PowerShell 5.1, Git for Windows and Node.js, and no build, network, database or port. CI does not run it.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ci/Test-CiAcceptance.ps1

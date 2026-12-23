@@ -14,7 +14,7 @@ Cancel an eligible Order under the current Admin cutoff. Worktree `worktrees\tic
 | E2E-38-20 | [`cancellationSmoke.spec.ts`](tests/browser/cancellationSmoke.spec.ts.md) | smoke (Sanity) |
 | E2E-38-21 | [`cancellationA11y.spec.ts`](tests/browser/cancellationA11y.spec.ts.md) | keyboard, labels, announcements, 44 px targets, 375/1280 px |
 | E2E-38-30 | [`cancellationDemo.spec.ts`](tests/browser/cancellationDemo.spec.ts.md) | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-38-01 | [`cancellation.integration.test.ts`](tests/cancellation.integration.test.ts.md) | both halves of the Node failure path |
+| N-38-01 | [`cancellation.integration.test.ts`](tests/cancellation.integration.test.ts.md) | the owner-only cancel and the cutoff change; the anonymous `401` is now `RouteAccessIT`, the Customer `403` is `refusals.integration.test.ts` |
 
 Helpers: [`cancellationSupport.ts`](tests/browser/cancellationSupport.ts.md), unit-checked by [`orderHelpers.test.ts`](tests/orderHelpers.test.ts.md). Edited for Ticket 38: [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md) (`cancellation` key), [`guestTrackingSupport.ts`](tests/browser/guestTrackingSupport.ts.md), [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (`byCustomer` and the cancel note), their unit tests, and E2E-32-04 in [`guestPasswordEmailPages.spec.ts`](tests/browser/guestPasswordEmailPages.spec.ts.md) (two settings cards, cutoff first).
 
