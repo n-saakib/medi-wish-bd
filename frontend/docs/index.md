@@ -1366,7 +1366,6 @@ Merged into `dev` as `e856719c` after the date-input layout fix `0b5dc15d`; post
 | `docs/ticket-50-e2e.md` | [ticket-50-e2e.md](ticket-50-e2e.md) — cases, assumed interface, isolation rules, commands, deviations and verification record |
 | `tests/reports.test.ts` | [tests/reports.test.ts](tests/reports.test.ts.md) — client, date checks, refresh delay and signed money units, and the CSV download client |
 | `tests/ReportsView.test.tsx` | [tests/ReportsView.test.tsx](tests/ReportsView.test.tsx.md) — Reports view units, including Download CSV |
-| `tests/reportsContract.test.ts` | [tests/reportsContract.test.ts](tests/reportsContract.test.ts.md) — contract example checks, including the CSV example |
 | `tests/fixtures/reportsContract.json` | [tests/fixtures/reportsContract.json](tests/fixtures/reportsContract.json.md) — contract examples |
 | `tests/reportsSupport.test.ts` | [tests/reportsSupport.test.ts](tests/reportsSupport.test.ts.md) — helper unit checks |
 | `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-50-01 to 03 against the real API |
@@ -1377,7 +1376,6 @@ Merged into `dev` as `e856719c` after the date-input layout fix `0b5dc15d`; post
 | `tests/browser/reportsA11y.spec.ts` | [tests/browser/reportsA11y.spec.ts](tests/browser/reportsA11y.spec.ts.md) — E2E-50-21 and 22 accessibility and layout |
 | `tests/browser/reportsDemo.spec.ts` | [tests/browser/reportsDemo.spec.ts](tests/browser/reportsDemo.spec.ts.md) — E2E-50-30 opt-in demonstration |
 | `tests/StaffHome.test.ts` | [tests/StaffHome.test.ts](tests/StaffHome.test.ts.md) — Ticket 50: the Reports link |
-| `tests/catalog.test.ts` | [tests/catalog.test.ts](tests/catalog.test.ts.md) — Ticket 50: an 11-digit amount |
 
 Frontend implementation (Ticket 50):
 
@@ -1455,7 +1453,6 @@ The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports
 | `src/lib/storefront.ts`, `src/storefront/loaders.ts`, `src/storefront/ProductCard.tsx`, `src/app/(store)/page.tsx`, `src/reports/ReportsView.tsx`, `src/app/globals.css`, `messages/en.json` | Ticket 49 sections of [storefront.ts](src/lib/storefront.ts.md), [loaders.ts](src/storefront/loaders.ts.md), [ProductCard](src/storefront/ProductCard.tsx.md), [page](src/app/(store)/page.tsx.md), [ReportsView](src/reports/ReportsView.tsx.md), [styles](src/app/globals.css.md), [messages](messages/en.json.md) |
 | `docs/ticket-49-e2e.md` | [ticket-49-e2e.md](ticket-49-e2e.md) — cases, assumed interface, isolation rules and commands |
 | `tests/mostSold.test.ts` | [tests/mostSold.test.ts](tests/mostSold.test.ts.md) — U-F2 staff client |
-| `tests/mostSoldContract.test.ts` | [tests/mostSoldContract.test.ts](tests/mostSoldContract.test.ts.md) — contract example checks |
 | `tests/fixtures/mostSoldContract.json` | [tests/fixtures/mostSoldContract.json](tests/fixtures/mostSoldContract.json.md) — contract examples |
 | `tests/HomeMostSold.test.tsx` | [tests/HomeMostSold.test.tsx](tests/HomeMostSold.test.tsx.md) — homepage row |
 | `tests/MostSoldCard.test.tsx` | [tests/MostSoldCard.test.tsx](tests/MostSoldCard.test.tsx.md) — Reports card |

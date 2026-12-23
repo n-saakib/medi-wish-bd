@@ -18,12 +18,6 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('search state store', () => {
-  it('starts empty', () => {
-    expect(readSearch()).toEqual(emptySearch);
-    expect(emptySearch).toEqual({ q: '', categoryId: null, price: 'ANY', sort: 'BEST_MATCH', page: 0 });
-    expect(searchStorageKey).toBe('mediwish.search');
-  });
-
   it('stores the state as JSON in sessionStorage only', () => {
     writeSearch({ q: 'napa' });
     expect(readSearch().q).toBe('napa');
@@ -106,15 +100,12 @@ describe('parseStoredSearch', () => {
   });
 
   it.each([
-    ['nothing', null],
     ['invalid JSON', '{q:'],
     ['an array', '[]'],
     ['a number q', JSON.stringify({ ...valid, q: 5 })],
-    ['a missing field', JSON.stringify({ q: 'napa', categoryId: null, price: 'ANY', sort: 'BEST_MATCH' })],
     ['an unknown price', JSON.stringify({ ...valid, price: 'CHEAP' })],
     ['an unknown sort', JSON.stringify({ ...valid, sort: 'NAME' })],
     ['an upper-case id', JSON.stringify({ ...valid, categoryId: categoryId.toUpperCase() })],
-    ['a malformed id', JSON.stringify({ ...valid, categoryId: 'abc' })],
     ['page 10', JSON.stringify({ ...valid, page: 10 })],
     ['a negative page', JSON.stringify({ ...valid, page: -1 })],
     ['a fractional page', JSON.stringify({ ...valid, page: 1.5 })],

@@ -33,7 +33,7 @@ One schema is shared by every run, so cases assert deltas of the API figures. A 
 Run on 2026-12-20, revisions `257d08aa` then `fb0d66b1` (four test baselines fixed). Results: `reports.integration.test.ts` 9 of 9 under the harness; `@t51` on chrome and msedge 18 passed, 2 skipped (E2E-51-30 demo, needs `MEDI_WISH_DEMO_DIR`); the `@t50 @t22 @t44 @t49` guards passed in full; the `@t47` and `@t48` guards had failures recorded in `51-deferred-work.md`. Commands:
 
 ```powershell
-npx vitest run --project unit tests/reportsSupport.test.ts tests/reportsContract.test.ts
+npx vitest run --project unit tests/reportsSupport.test.ts tests/reports.test.ts
 npx playwright test --grep "@t51" --project chrome
 npx playwright test --grep "@t51" --project msedge
 ```

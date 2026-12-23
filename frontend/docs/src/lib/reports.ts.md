@@ -19,7 +19,7 @@ The Ticket 50 dated report boundary: `GET /api/staff/reports/summary` through th
 
 ## Verification
 
-[`tests/reports.test.ts`](../../tests/reports.test.ts.md), [`tests/reportsContract.test.ts`](../../tests/reportsContract.test.ts.md) and [`tests/reports.integration.test.ts`](../../tests/reports.integration.test.ts.md) (real API).
+[`tests/reports.test.ts`](../../tests/reports.test.ts.md) and [`tests/reports.integration.test.ts`](../../tests/reports.integration.test.ts.md) (real API).
 
 ## Ticket 48
 

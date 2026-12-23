@@ -16,7 +16,7 @@ Show the Most Sold ranking: the homepage `section#most-sold` (public `GET /api/m
 | E2E-49-60 | [`mostSoldDemo.spec.ts`](tests/browser/mostSoldDemo.spec.ts.md) | `@t49-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
 | E2E-49-30, 31 | [`mostSold.integration.test.ts`](tests/mostSold.integration.test.ts.md) | Vitest `integration` | refusals, packaged contract through the real loaders |
 | U-F1 | [`storefront.test.ts`](tests/storefront.test.ts.md), [`catalogVersion.test.ts`](tests/catalogVersion.test.ts.md), [`catalogCacheSupport.test.ts`](tests/catalogCacheSupport.test.ts.md) | Vitest `unit` | public projection, client, fifth cached read |
-| U-F2 | [`mostSold.test.ts`](tests/mostSold.test.ts.md), [`mostSoldContract.test.ts`](tests/mostSoldContract.test.ts.md) | Vitest `unit` | staff client, projection, contract examples |
+| U-F2 | [`mostSold.test.ts`](tests/mostSold.test.ts.md) | Vitest `unit` | staff client, projection, contract examples |
 | U-F3, E2E-49-04 | [`HomeMostSold.test.tsx`](tests/HomeMostSold.test.tsx.md), [`MostSoldCard.test.tsx`](tests/MostSoldCard.test.tsx.md), [`ReportsView.test.tsx`](tests/ReportsView.test.tsx.md), [`StorefrontComponents.test.tsx`](tests/StorefrontComponents.test.tsx.md) | Vitest `unit` | row, card, rank badge |
 | E2E-49-05 | [`mostSoldSupport.test.ts`](tests/mostSoldSupport.test.ts.md) | Vitest `unit` | helper checks (passing) |
 
@@ -48,7 +48,7 @@ Existing specs changed for the new row: [`homeOffersPages`](tests/browser/homeOf
 
 ```powershell
 npx vitest run --project unit tests/mostSoldSupport.test.ts tests/testApi.test.ts tests/catalogCacheSupport.test.ts
-npx vitest run --project unit tests/mostSold.test.ts tests/mostSoldContract.test.ts tests/storefront.test.ts tests/catalogVersion.test.ts tests/HomeMostSold.test.tsx tests/MostSoldCard.test.tsx tests/ReportsView.test.tsx tests/StorefrontComponents.test.tsx
+npx vitest run --project unit tests/mostSold.test.ts tests/storefront.test.ts tests/catalogVersion.test.ts tests/HomeMostSold.test.tsx tests/MostSoldCard.test.tsx tests/ReportsView.test.tsx tests/StorefrontComponents.test.tsx
 npx playwright test --grep "@t49"
 npx playwright test --grep "E2E-49-47"
 ```

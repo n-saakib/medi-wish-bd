@@ -4,21 +4,9 @@ Source: [source](<../../tests/apiErrors.test.ts>).
 
 ## Purpose
 
-Public mapping units (one 12-row table) for CURRENT_PASSWORD_INVALID, STALE_UPDATE, ROLE_CHANGE_REFUSED, ACCESS_DENIED and NOT_FOUND. Each maps to its stable shared message key and externalized English copy, without displaying API diagnostics.
+Public mapping units (one table) for CURRENT_PASSWORD_INVALID, STORAGE_UNAVAILABLE, STALE_UPDATE, ACCESS_DENIED and NOT_FOUND. Each maps to its stable shared message key and externalized English copy, without displaying API diagnostics. CURRENT_PASSWORD_INVALID (the one Ticket 05 code that remains, used by email and mobile changes) is checked independently of server message text.
 
-Ticket 15 checks translated bounded copy for IMAGE_INVALID, IMAGE_LIMIT_REACHED and STORAGE_UNAVAILABLE.
-
-## Ticket 16
-
-Ticket 16 verifies both conflict error codes resolve to their exact bounded externalized English copy.
-
-Ticket 12 verifies the bounded ADDRESS_BOOK_FULL and ADDRESS_CHANGE_LIMIT_REACHED translation mappings.
-
-## Ticket 05 email recovery
-
-Of the Ticket 05 codes, only CURRENT_PASSWORD_INVALID remains (used by email and mobile changes); its exact accepted copy is checked independent of server message text.
-
-Ticket 21 adds the four `IMPORT_*` codes with their exact copy.
+The copy of the image, discount, address, role and import codes is read by the component tests of the pages that show it: `ProductImages`, `DiscountManager`, `OrderPlaced`, `AddressBook`, `UserRoleForm` and `CatalogImport`.
 
 ## Ticket 19 caller cancellation
 
