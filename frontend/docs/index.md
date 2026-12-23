@@ -106,6 +106,11 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/fakeApi.ts`](../tests/fakeApi.ts) | [`tests/fakeApi.ts.md`](tests/fakeApi.ts.md) — shared API, lock and promise fakes, not a test file |
 | [`tests/browser/catalogSupport.ts`](../tests/browser/catalogSupport.ts) | [`tests/browser/catalogSupport.ts.md`](tests/browser/catalogSupport.ts.md) — shared catalog-spec helpers and contract strings, not a spec |
 | [`tests/browser/journey.spec.ts`](../tests/browser/journey.spec.ts) | [`tests/browser/journey.spec.ts.md`](tests/browser/journey.spec.ts.md) |
+| [`tests/browser/cancellation.spec.ts`](../tests/browser/cancellation.spec.ts) | [`tests/browser/cancellation.spec.ts.md`](tests/browser/cancellation.spec.ts.md) — Cancelling an Order, the Admin cutoff and its history |
+| [`tests/browser/deliveryOutcome.spec.ts`](../tests/browser/deliveryOutcome.spec.ts) | [`tests/browser/deliveryOutcome.spec.ts.md`](tests/browser/deliveryOutcome.spec.ts.md) — Delivered, failed and returned parcels, and the money check |
+| [`tests/browser/dispatch.spec.ts`](../tests/browser/dispatch.spec.ts) | [`tests/browser/dispatch.spec.ts.md`](tests/browser/dispatch.spec.ts.md) — Ready, assignment and pickup by a delivery person |
+| [`tests/browser/manualReview.spec.ts`](../tests/browser/manualReview.spec.ts) | [`tests/browser/manualReview.spec.ts.md`](tests/browser/manualReview.spec.ts.md) — Manual review of flagged Orders: accept, reject, stale pages |
+| [`tests/browser/staffOrders.spec.ts`](../tests/browser/staffOrders.spec.ts) | [`tests/browser/staffOrders.spec.ts.md`](tests/browser/staffOrders.spec.ts.md) — Staff Order queues, detail, confirm, notes and layout |
 | [`tests/browser/accountRecovery.spec.ts`](../tests/browser/accountRecovery.spec.ts) | [`tests/browser/accountRecovery.spec.ts.md`](tests/browser/accountRecovery.spec.ts.md) — Account recovery codes issued by an Admin |
 | [`tests/browser/accountOrders.spec.ts`](../tests/browser/accountOrders.spec.ts) | [`tests/browser/accountOrders.spec.ts.md`](tests/browser/accountOrders.spec.ts.md) — A Customer's Order history and Order pages |
 | [`tests/browser/guestOrderAccess.spec.ts`](../tests/browser/guestOrderAccess.spec.ts) | [`tests/browser/guestOrderAccess.spec.ts.md`](tests/browser/guestOrderAccess.spec.ts.md) — A guest's access to one Order: tracking, the emailed password, privacy |
@@ -588,11 +593,6 @@ E2E test plan for the Admin and Moderator Order queue and the `Placed → Confir
 | `docs/ticket-34-e2e.md` | [ticket-34-e2e.md](ticket-34-e2e.md) — cases, isolation, cross-story map, commands and verification record |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — unit checks of the queue and detail checks, error envelope, API client, captures, SQL readers and matchers |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — staff Order contract, checks, API client, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/staffOrdersPages.spec.ts` | [tests/browser/staffOrdersPages.spec.ts](tests/browser/staffOrdersPages.spec.ts.md) — E2E-34-01, 02, 03, 05 |
-| `tests/browser/staffOrdersApi.spec.ts` | [tests/browser/staffOrdersApi.spec.ts](tests/browser/staffOrdersApi.spec.ts.md) — E2E-34-04 contract and bounds, E2E-34-06 message channels |
-| `tests/browser/staffOrdersRegression.spec.ts` | [tests/browser/staffOrdersRegression.spec.ts](tests/browser/staffOrdersRegression.spec.ts.md) — E2E-34-10–16 |
-| `tests/browser/staffOrdersSmoke.spec.ts` | [tests/browser/staffOrdersSmoke.spec.ts](tests/browser/staffOrdersSmoke.spec.ts.md) — E2E-34-20 smoke |
-| `tests/browser/staffOrdersA11y.spec.ts` | [tests/browser/staffOrdersA11y.spec.ts](tests/browser/staffOrdersA11y.spec.ts.md) — E2E-34-21 accessibility and layout |
 | `tests/staffOrders.integration.test.ts` | [Staff Orders against the real API](tests/staffOrders.integration.test.ts.md) — N-34-01 anonymous `401`, Customer `403`, find, confirm, re-read and stale `409` |
 
 ## Ticket 23 guest cart implementation
@@ -850,11 +850,6 @@ E2E test plan for Admin and Moderator approval or reasoned rejection of Orders t
 | --- | --- |
 | `docs/ticket-37-e2e.md` | [ticket-37-e2e.md](ticket-37-e2e.md) — cases, isolation, cross-story map, commands and verification record |
 | `tests/browser/manualReviewSupport.ts` | [tests/browser/manualReviewSupport.ts](tests/browser/manualReviewSupport.ts.md) — review contract, checks, API client, fixtures, SQL readers, matchers and page object, not a spec |
-| `tests/browser/manualReviewApi.spec.ts` | [tests/browser/manualReviewApi.spec.ts](tests/browser/manualReviewApi.spec.ts.md) — API-37-01–03, Chrome only |
-| `tests/browser/manualReviewPages.spec.ts` | [tests/browser/manualReviewPages.spec.ts](tests/browser/manualReviewPages.spec.ts.md) — E2E-37-01–04 |
-| `tests/browser/manualReviewRegression.spec.ts` | [tests/browser/manualReviewRegression.spec.ts](tests/browser/manualReviewRegression.spec.ts.md) — E2E-37-11–16 |
-| `tests/browser/manualReviewSmoke.spec.ts` | [tests/browser/manualReviewSmoke.spec.ts](tests/browser/manualReviewSmoke.spec.ts.md) — E2E-37-20 smoke |
-| `tests/browser/manualReviewA11y.spec.ts` | [tests/browser/manualReviewA11y.spec.ts](tests/browser/manualReviewA11y.spec.ts.md) — E2E-37-21 accessibility and layout |
 | `tests/manualReview.integration.test.ts` | [Manual review against the real API](tests/manualReview.integration.test.ts.md) — N-37-01 anonymous `401`, Customer `403`, blank reason `400`, approve and stale `409` |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 37: Review filter, `CANCELLED`, `reviews`, approve and reject routes, expected review and version |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 37 unit rows; negatives use `SHIPPED`/`ON_HOLD` |
@@ -954,17 +949,11 @@ E2E test plan for the assignee recording Delivered or a failed attempt with a no
 | --- | --- |
 | `docs/ticket-41-e2e.md` | [ticket-41-e2e.md](ticket-41-e2e.md) — cases, isolation rules, commands, deviations and verification record (pending) |
 | `tests/browser/deliveryOutcomeSupport.ts` | [tests/browser/deliveryOutcomeSupport.ts](tests/browser/deliveryOutcomeSupport.ts.md) — outcome contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/deliveryOutcomeApi.spec.ts` | [tests/browser/deliveryOutcomeApi.spec.ts](tests/browser/deliveryOutcomeApi.spec.ts.md) — API-41-01–03, Chrome only |
-| `tests/browser/deliveryOutcomePages.spec.ts` | [tests/browser/deliveryOutcomePages.spec.ts](tests/browser/deliveryOutcomePages.spec.ts.md) — E2E-41-01–06 |
-| `tests/browser/deliveryOutcomeRegression.spec.ts` | [tests/browser/deliveryOutcomeRegression.spec.ts](tests/browser/deliveryOutcomeRegression.spec.ts.md) — E2E-41-11, 13, 14, 15 |
-| `tests/browser/deliveryOutcomeSmoke.spec.ts` | [tests/browser/deliveryOutcomeSmoke.spec.ts](tests/browser/deliveryOutcomeSmoke.spec.ts.md) — E2E-41-20 smoke |
-| `tests/browser/deliveryOutcomeA11y.spec.ts` | [tests/browser/deliveryOutcomeA11y.spec.ts](tests/browser/deliveryOutcomeA11y.spec.ts.md) — E2E-41-21 accessibility and layout |
 | `tests/deliveryOutcomes.integration.test.ts` | [Delivery outcomes against the real API](tests/deliveryOutcomes.integration.test.ts.md) — N-41-01 anonymous `401`, Customer `403`, assignee-only Delivered `404`/`200`/replay `409` |
 | `tests/browser/dispatchSupport.ts` | [tests/browser/dispatchSupport.ts](tests/browser/dispatchSupport.ts.md) — Ticket 41: outcome statuses, `previousAttempt`, To deliver copy, `settle`, extra command kinds |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 41: Failed delivery, Delivered and Returned statuses, History notes |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 41 unit rows |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 41: Delivered, Delivery attempt failed and Returned |
-| `tests/browser/dispatchPages.spec.ts`, `dispatchRegression.spec.ts`, `dispatchSmoke.spec.ts`, `dispatchA11y.spec.ts` | [dispatchPages](tests/browser/dispatchPages.spec.ts.md), [dispatchRegression](tests/browser/dispatchRegression.spec.ts.md), [dispatchSmoke](tests/browser/dispatchSmoke.spec.ts.md), [dispatchA11y](tests/browser/dispatchA11y.spec.ts.md) — Ticket 41: select the Ready tab explicitly (default is To deliver) |
 
 ## Ticket 41 delivery outcomes frontend
 
@@ -990,16 +979,10 @@ E2E test plan for staff marking a Confirmed Order ready for an eligible Delivery
 | --- | --- |
 | `docs/ticket-40-e2e.md` | [ticket-40-e2e.md](ticket-40-e2e.md) — cases, isolation rules, commands, deviations and verification record |
 | `tests/browser/dispatchSupport.ts` | [tests/browser/dispatchSupport.ts](tests/browser/dispatchSupport.ts.md) — dispatch contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/dispatchApi.spec.ts` | [tests/browser/dispatchApi.spec.ts](tests/browser/dispatchApi.spec.ts.md) — API-40-01–03, Chrome only |
-| `tests/browser/dispatchPages.spec.ts` | [tests/browser/dispatchPages.spec.ts](tests/browser/dispatchPages.spec.ts.md) — E2E-40-01–04 |
-| `tests/browser/dispatchRegression.spec.ts` | [tests/browser/dispatchRegression.spec.ts](tests/browser/dispatchRegression.spec.ts.md) — E2E-40-11–15 |
-| `tests/browser/dispatchSmoke.spec.ts` | [tests/browser/dispatchSmoke.spec.ts](tests/browser/dispatchSmoke.spec.ts.md) — E2E-40-20 smoke |
-| `tests/browser/dispatchA11y.spec.ts` | [tests/browser/dispatchA11y.spec.ts](tests/browser/dispatchA11y.spec.ts.md) — E2E-40-21 accessibility and layout |
 | `tests/deliveryOrders.integration.test.ts` | [Dispatch against the real API](tests/deliveryOrders.integration.test.ts.md) — N-40-01 anonymous `401`, Customer `403`, gated pickup `404`/`409`/`200`/replay `409` |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 40: Ready and Out statuses, Ready tab, `deliveryPerson`, `assignments`, derived version |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 40 unit rows for the Ready tab and dispatch details |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 40: Ready for delivery and Out for delivery |
-| `tests/browser/staffOrdersPages.spec.ts` | [tests/browser/staffOrdersPages.spec.ts](tests/browser/staffOrdersPages.spec.ts.md) — Ticket 40: E2E-34-05 allows the dispatch controls |
 
 ### Ticket 40 dispatch frontend
 
@@ -1069,11 +1052,6 @@ E2E test plan for customer, guest and staff cancellation under the Admin cutoff 
 | --- | --- |
 | `docs/ticket-38-e2e.md` | [ticket-38-e2e.md](ticket-38-e2e.md) — cases, isolation, deviations and verification |
 | `tests/browser/cancellationSupport.ts` | [tests/browser/cancellationSupport.ts](tests/browser/cancellationSupport.ts.md) — contract, copy keys, checks, API client, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/cancellationApi.spec.ts` | [tests/browser/cancellationApi.spec.ts](tests/browser/cancellationApi.spec.ts.md) — API-38-01–03, Chrome only |
-| `tests/browser/cancellationPages.spec.ts` | [tests/browser/cancellationPages.spec.ts](tests/browser/cancellationPages.spec.ts.md) — E2E-38-01–07 |
-| `tests/browser/cancellationRegression.spec.ts` | [tests/browser/cancellationRegression.spec.ts](tests/browser/cancellationRegression.spec.ts.md) — E2E-38-11–15 |
-| `tests/browser/cancellationSmoke.spec.ts` | [tests/browser/cancellationSmoke.spec.ts](tests/browser/cancellationSmoke.spec.ts.md) — E2E-38-20 smoke |
-| `tests/browser/cancellationA11y.spec.ts` | [tests/browser/cancellationA11y.spec.ts](tests/browser/cancellationA11y.spec.ts.md) — E2E-38-21 accessibility and layout |
 | `tests/cancellation.integration.test.ts` | [tests/cancellation.integration.test.ts](tests/cancellation.integration.test.ts.md) — N-38-01 anonymous `401`, Customer `403`, owner-only cancel `404`/`200`/replay `409` |
 | `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
 | `tests/orderHelpers.test.ts`, `guestHelpers.test.ts`, `staffOrdersSupport.test.ts` | [orderHelpers](tests/orderHelpers.test.ts.md), [guestHelpers](tests/guestHelpers.test.ts.md), [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md) — Ticket 38 cases |

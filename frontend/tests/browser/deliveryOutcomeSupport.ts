@@ -109,7 +109,10 @@ export const forbiddenCustomerOutcomeKeys = [
   'note', 'previousAttempt', 'deliveryPerson', 'assignee', 'assignments', 'actor', 'history',
 ];
 
-/** The forbidden outcome keys (`forbiddenCustomerOutcomeKeys`) at any depth of the JSON `text`; `[]` for non-JSON. Pure. */
+/**
+ * The forbidden outcome keys (`forbiddenCustomerOutcomeKeys`) at any depth of the JSON `text`; `[]` for an empty answer.
+ * Any other text that is not JSON throws, so a scan never passes without looking. Pure.
+ */
 export function outcomeKeysIn(text: string): string[] {
   const found = new Set<string>();
   const walk = (value: unknown): void => {
@@ -121,7 +124,12 @@ export function outcomeKeysIn(text: string): string[] {
       }
     }
   };
-  try { walk(JSON.parse(text)); } catch { return []; }
+  if (text !== '') {
+    let answer: unknown;
+    // A fresh message: the parser's own quotes the answer, which may hold private data.
+    try { answer = JSON.parse(text); } catch { throw new Error('outcomeKeysIn: the answer is not JSON'); }
+    walk(answer);
+  }
   return [...found].sort();
 }
 

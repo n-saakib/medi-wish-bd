@@ -191,7 +191,8 @@ describe('deliveryOutcomeSupport', () => {
       }
       expect(outcomeKeysIn(JSON.stringify({ status: 'DELIVERED', lines: [{ name: 'Napa' }] }))).toEqual([]);
       expect(outcomeKeysIn(JSON.stringify({ lines: [{ note: 'x' }], history: [{ actor: 'a' }] }))).toEqual(['actor', 'history', 'note']);
-      expect(outcomeKeysIn('not json')).toEqual([]);
+      expect(outcomeKeysIn('')).toEqual([]);
+      expect(() => outcomeKeysIn('not json')).toThrow('the answer is not JSON');
     });
   });
 
