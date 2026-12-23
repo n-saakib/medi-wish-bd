@@ -169,9 +169,10 @@ class AccountCartServiceTest {
         active();
         UUID mergeId = UUID.randomUUID();
         UUID gone = UUID.randomUUID();
+        var untouched = new CartLine(owner, c, 3, 2, STORED.minusSeconds(60));
         var held = new CartLine(owner, a, 98, 4, STORED.minusSeconds(60));
         when(lines.findMergeOutcome(owner, mergeId)).thenReturn(Optional.empty());
-        when(lines.findByUserIdOrderByPosition(owner)).thenReturn(List.of(held));
+        when(lines.findByUserIdOrderByPosition(owner)).thenReturn(List.of(untouched, held));
         when(lines.maxPosition(owner)).thenReturn(4);
         var found = List.of(product(a, true, "1.00"), product(b, true, "2.00"), product(gone, false, "3.00"));
         when(products.findWithCategoryByIdIn(List.of(b, a, gone))).thenReturn(found);
@@ -182,6 +183,9 @@ class AccountCartServiceTest {
                 List.of(new AccountCartViews.NotMergedView(gone, CartMerge.Reason.UNAVAILABLE))));
         assertThat(held.quantity()).isEqualTo(99);
         assertThat(held.updatedAt()).isEqualTo(STORED);
+        // a line the guest cart does not name keeps its quantity and its time
+        assertThat(untouched.quantity()).isEqualTo(3);
+        assertThat(untouched.updatedAt()).isEqualTo(STORED.minusSeconds(60));
         verify(lines).insertLine(owner, b, 2, 5, STORED);
         var stored = ArgumentCaptor.forClass(String.class);
         verify(lines).insertMerge(org.mockito.ArgumentMatchers.eq(owner), org.mockito.ArgumentMatchers.eq(mergeId),

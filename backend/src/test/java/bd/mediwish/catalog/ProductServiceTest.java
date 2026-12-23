@@ -52,6 +52,7 @@ class ProductServiceTest {
     @Test
     void catalogAndPricingWritesKeepMicrosecondsAndMarkTheCatalogChanged() {
         var product = editableProduct();
+        when(product.sellingPrice()).thenReturn(Money.parse("10.00"));
         var changed = new ProductRules.CatalogFields("Changed", null, "Paracetamol", null,
                 "Tablet", "Strip", null, categoryId, false, false);
 
@@ -68,6 +69,9 @@ class ProductServiceTest {
         var history = org.mockito.ArgumentCaptor.forClass(ProductChange.class);
         verify(changes, org.mockito.Mockito.times(2)).save(history.capture());
         assertThat(history.getAllValues()).extracting(ProductChange::occurredAt).containsOnly(persisted);
+        assertThat(history.getAllValues().getLast())
+                .extracting(ProductChange::oldSellingPrice, ProductChange::newSellingPrice)
+                .containsExactly("10.00", "11.50");
     }
 
     @Test
@@ -188,6 +192,7 @@ class ProductServiceTest {
     void detailMapsCurrentEffectivePriceAndWinningDiscount() {
         var product = editableProduct();
         when(products.findById(id)).thenReturn(Optional.of(product));
+        when(product.sellingPrice()).thenReturn(Money.parse("100"));
         var discountId = UUID.fromString("11111111-1111-4111-8111-111111111111");
         var price = new EffectivePrice(id, Money.parse("100"), null, Money.parse("90"),
                 new java.math.BigDecimal("10.00"), discountId, DiscountTargetType.PRODUCT,
@@ -197,6 +202,7 @@ class ProductServiceTest {
 
         var response = service.get(id);
 
+        assertThat(response.sellingPrice()).isEqualTo("100.00");
         assertThat(response.effectivePrice()).isEqualTo("90.00");
         assertThat(response.appliedDiscount()).isEqualTo(new AppliedDiscount(discountId,
                 DiscountTargetType.PRODUCT, "Napa", DiscountKind.PERCENTAGE, "10", "10.00"));

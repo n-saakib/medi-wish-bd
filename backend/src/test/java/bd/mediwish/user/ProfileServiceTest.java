@@ -250,7 +250,11 @@ class ProfileServiceTest {
     }
 
     @Test
-    void aMissingCallerCannotReadOrUpdateAProfile() {
+    void aCallerReadsTheirOwnProfileAndAMissingCallerCannotReadOrUpdateOne() {
+        ProfileView own = ProfileView.from(user);
+        when(users.findProfileById(user.id())).thenReturn(Optional.of(own));
+        assertThat(service.profile(user.id())).isEqualTo(own);
+
         UUID missing = UUID.randomUUID();
         when(users.findProfileById(missing)).thenReturn(Optional.empty());
         when(users.findByIdForUpdate(missing)).thenReturn(Optional.empty());
@@ -259,6 +263,7 @@ class ProfileServiceTest {
         assertThatThrownBy(() -> service.update(missing, sessionId, new ProfileEdit(null, null, MOBILE, null, 0L, null)))
                 .isInstanceOf(AuthenticationRequiredException.class);
 
+        verify(users).findProfileById(user.id());
         verify(users).findProfileById(missing);
         verify(users).findByIdForUpdate(missing);
         verifyNoMoreInteractions(users);

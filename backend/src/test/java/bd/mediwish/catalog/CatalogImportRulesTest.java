@@ -88,8 +88,11 @@ class CatalogImportRulesTest {
         assertThatThrownBy(() -> CatalogImportRules.parse(new ImportSheet(List.of(), List.of())))
                 .isInstanceOf(InvalidImportFileException.class);
 
-        var shortRow = cells(values(medicine())).subList(0, CatalogImportRules.ACTIVE);
+        var shortRow = new ArrayList<>(cells(values(medicine())).subList(0, CatalogImportRules.ACTIVE));
+        shortRow.set(CatalogImportRules.NAME, ImportSheet.Cell.MISSING);
         var parsed = CatalogImportRules.parse(new ImportSheet(List.of(header, shortRow), List.of(1, 2))).getFirst();
+        // a cell the file leaves out, in the middle of a row, stays missing
+        assertThat(parsed.cells().get(CatalogImportRules.NAME)).isEqualTo(ImportSheet.Cell.MISSING);
         assertThat(parsed.text(CatalogImportRules.REQUIRE_VALIDATION)).isEqualTo("false");
         assertThat(parsed.cells().subList(CatalogImportRules.ACTIVE, 15)).hasSize(3)
                 .allMatch(ImportSheet.Cell::blank);

@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -180,6 +181,23 @@ class SessionServiceTest {
         var saved = ArgumentCaptor.forClass(UserSession.class);
         verify(sessions, times(2)).save(saved.capture());
         assertThat(saved.getAllValues()).containsExactly(first, second);
+    }
+
+    @Test
+    void revokingOneSessionByIdRecordsTheTimeAndReasonAndAnUnknownIdWritesNothing() {
+        UUID unknown = UUID.randomUUID();
+        when(sessions.findByIdForUpdate(unknown)).thenReturn(Optional.empty());
+        service.revoke(unknown, RevocationReason.USER_UNAVAILABLE);
+        verify(sessions, never()).save(any());
+
+        var session = session(NOW.plusSeconds(500));
+        when(sessions.findByIdForUpdate(session.id())).thenReturn(Optional.of(session));
+
+        service.revoke(session.id(), RevocationReason.USER_UNAVAILABLE);
+
+        assertThat(ReflectionTestUtils.getField(session, "revokedAt")).isEqualTo(NOW);
+        assertThat(session.revokedReason()).isEqualTo("user-unavailable");
+        verify(sessions).save(session);
     }
 
     @Test

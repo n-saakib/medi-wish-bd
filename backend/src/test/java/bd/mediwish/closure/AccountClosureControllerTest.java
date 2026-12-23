@@ -88,7 +88,8 @@ class AccountClosureControllerTest {
     void badBodiesAreRefusedBeforeTheService() throws Exception {
         for (String body : new String[]{"{}", "{\"currentPassword\":\"x\",\"extra\":1}", "{\"currentPassword\":1}",
                 "{\"currentPassword\":null}", "{\"currentPassword\":\"\"}",
-                "{\"currentPassword\":\"" + "x".repeat(129) + "\"}", "{\"currentPassword\":\"x\"", ""}) {
+                "{\"currentPassword\":\"" + "x".repeat(129) + "\"}", "{\"currentPassword\":\"x\"", "",
+                "[\"x\"]", "\"x\"", "null"}) {
             envelope(body, perform(request().content(body)), 400, "INVALID_REQUEST");
         }
         envelope("text/plain", perform(post(CLOSURE).contentType(MediaType.TEXT_PLAIN)
