@@ -52,6 +52,21 @@ class ProductImageInspectorTest {
         assertThatThrownBy(()->inspector.inspect(fixture("png",1,1),"image/jpeg","front.jpg")).isInstanceOf(InvalidImageException.class);
         for(byte[] bytes:new byte[][]{"<html>".getBytes(StandardCharsets.US_ASCII),"MZsynthetic".getBytes(StandardCharsets.US_ASCII),"GIF89a".getBytes(StandardCharsets.US_ASCII),Arrays.copyOf(fixture("png",1,1),12)})
             assertThatThrownBy(()->inspector.inspect(bytes,"image/png","front.png")).isInstanceOf(InvalidImageException.class);
+        // complete framing with damaged pixel data: the second SOI in the JPEG scan, a reserved DEFLATE block in the PNG
+        byte[] jpeg=fixture("jpg",8,6);
+        assertThat(inspector.inspect(jpeg,"image/jpeg","front.jpg").width()).isEqualTo(8);
+        int scan=0; while((jpeg[scan]&255)!=0xff||(jpeg[scan+1]&255)!=0xda) scan++;
+        int pixels=scan+2+((jpeg[scan+2]&255)<<8|jpeg[scan+3]&255);
+        jpeg[pixels]=(byte)0xff; jpeg[pixels+1]=(byte)0xd8;
+        assertThatThrownBy(()->inspector.inspect(jpeg,"image/jpeg","front.jpg")).as("damaged JPEG scan").isInstanceOf(InvalidImageException.class);
+        var damaged=new ByteArrayOutputStream(); damaged.write(fixture("png",8,6),0,33);
+        damaged.write(chunk("IDAT",new byte[]{0x78,(byte)0x9c,0x07,0,0,0,0})); damaged.write(chunk("IEND",new byte[0]));
+        assertThatThrownBy(()->inspector.inspect(damaged.toByteArray(),"image/png","front.png")).as("damaged PNG pixels").isInstanceOf(InvalidImageException.class);
+    }
+    private static byte[] chunk(String type,byte[] data) {
+        var buffer=java.nio.ByteBuffer.allocate(12+data.length).putInt(data.length).put(type.getBytes(StandardCharsets.US_ASCII)).put(data);
+        var crc=new java.util.zip.CRC32(); crc.update(buffer.array(),4,4+data.length);
+        return buffer.putInt((int)crc.getValue()).array();
     }
     @Test void dimensionsAreCheckedBeforePixelAllocation() throws Exception {
         byte[] bytes=fixture("png",1,1);

@@ -134,10 +134,16 @@ class ProductServiceTest {
         when(categories.findById(other)).thenReturn(Optional.of(target));
         var moved = new ProductRules.CatalogFields("Napa", null, "Paracetamol", null,
                 "Tablet", "Strip", null, other, false, false);
+        var toUnknown = new ProductRules.CatalogFields("Napa", null, "Paracetamol", null,
+                "Tablet", "Strip", null, UUID.randomUUID(), false, false);
 
         assertThatThrownBy(() -> service.updateCatalog(id, moved, 0L, staff(UserRole.MODERATOR)))
                 .isInstanceOf(InvalidCatalogException.class);
+        assertThatThrownBy(() -> service.updateCatalog(id, toUnknown, 0L, staff(UserRole.MODERATOR)))
+                .as("unknown category").isInstanceOfSatisfying(InvalidCatalogException.class,
+                        error -> assertThat(error.field()).isEqualTo("categoryId"));
         verify(products, never()).flush();
+        verifyNoInteractions(changes, catalogVersion);
 
         when(target.active()).thenReturn(true);
         service.updateCatalog(id, moved, 0L, staff(UserRole.MODERATOR));
@@ -417,5 +423,12 @@ class ProductServiceTest {
         assertThat(replay.service.create(id, ProductKind.MEDICINE, fields(false), staff(UserRole.MODERATOR))
                 .created()).isFalse();
         verifyNoInteractions(replay.catalogVersion);
+
+        var nothingStored = new Run();
+        assertThatThrownBy(() -> nothingStored.service.create(id, ProductKind.MEDICINE, fields(false),
+                staff(UserRole.MODERATOR))).as("nothing inserted or stored")
+                .isInstanceOfSatisfying(InvalidCatalogException.class,
+                        error -> assertThat(error.field()).isEqualTo("categoryId"));
+        verifyNoInteractions(nothingStored.changes, nothingStored.catalogVersion);
     }
 }

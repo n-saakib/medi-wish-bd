@@ -121,6 +121,15 @@ class CategoryServiceTest {
             assertThatThrownBy(() -> service.update(id, value, true, 0L, staff(UserRole.MODERATOR)))
                     .as("%s characters", value.length()).isInstanceOf(InvalidCatalogException.class);
         }
+        for (String value : new String[] {"   ", "x".repeat(81)}) {
+            assertThatThrownBy(() -> service.create(id, value, staff(UserRole.MODERATOR)))
+                    .as("create with %s characters", value.length()).isInstanceOf(InvalidCatalogException.class);
+        }
+        verify(repository, never()).insertIfAbsent(any(), any(), any(), any());
+        when(repository.findById(id)).thenReturn(Optional.of(
+                new Category(id, "x".repeat(80), id, Instant.parse("2026-10-05T00:00:00Z"))));
+        service.create(id, "x".repeat(80), staff(UserRole.MODERATOR));
+        verify(repository).insertIfAbsent(eq(id), eq("x".repeat(80)), eq(id), any());
         verify(repository, never()).flush();
         verifyNoInteractions(catalogVersion);
         assertThat(service.update(id, "x".repeat(80), true, 0L, staff(UserRole.MODERATOR)).name())
