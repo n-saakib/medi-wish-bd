@@ -164,8 +164,8 @@ class OperationalSignalsIT {
             assertThat(message(m.notifications.staffMessages(moderator, refusedId), "ORDER_PLACED", "SMS"))
                     .as("refused").containsEntry("reason", "REFUSED");
             assertThat(m.notifications.listed(moderator, refused.tracking())).as("refused: listed").isTrue();
-            assertThat(details(m.operations(200)).get("recentlyExhausted")).as("refused: not counted").isEqualTo(0);
             assertThat(alertEmails()).as("refused: no alert").isEmpty();
+            assertThat(details(m.operations(200)).get("recentlyExhausted")).as("refused: not counted").isEqualTo(0);
 
             ControlledNotificationProviders.script("SMS", UNAVAILABLE, UNAVAILABLE);
             var usedUp = m.notifications.guestOrder();
