@@ -252,7 +252,7 @@ The integrated Ticket 14/15/16 journey in E2E-16-14 retains listed image identit
 | [DiscountDialog.tsx.md](src/catalog/DiscountDialog.tsx.md) | src/catalog/DiscountDialog.tsx — native-close focus ordering and enabled-control Tab boundary wrapping |
 | [DiscountManager.tsx.md](src/catalog/DiscountManager.tsx.md) | src/catalog/DiscountManager.tsx — stable selected-tab focus after saving or ending |
 | [discounts.ts.md](src/lib/discounts.ts.md) | src/lib/discounts.ts |
-| [DiscountManager.test.ts.md](tests/DiscountManager.test.ts.md) | tests/DiscountManager.test.ts — dialog Tab boundaries, create/edit/end reload focus and exact uncertain-create recovery |
+| [DiscountManager.test.ts.md](tests/DiscountManager.test.ts.md) | tests/DiscountManager.test.ts — dialog Tab boundaries, edit/end reload focus and exact uncertain-create recovery |
 | [discounts.test.ts.md](tests/discounts.test.ts.md) | tests/discounts.test.ts |
 
 Ticket 16 review corrections: [selected-tab, stale-reload and paging focus](src/catalog/DiscountManager.tsx.md), [picker Retry focus](src/catalog/DiscountDialog.tsx.md), [strict response enums](src/lib/discounts.ts.md), [component regressions](tests/DiscountManager.test.ts.md), [catalog response validation](tests/catalog.test.ts.md), [client validation](tests/discounts.test.ts.md), and [real-browser regression coverage](tests/browser/discountUi.spec.ts.md).

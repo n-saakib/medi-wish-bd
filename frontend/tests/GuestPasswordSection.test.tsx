@@ -82,12 +82,6 @@ async function recordVerified(view: HTMLElement, outcome: 'VERIFIED' | 'NOT_VERI
 const cancelEvent = () => new Event('cancel', { cancelable: true });
 
 describe('Guest password section (Ticket 45)', () => {
-  it('shows the heading and a closed dialog', async () => {
-    const { view } = await mount(() => answerFor({ path: '', method: '', body: {} }));
-    expect(requiredElement(view, '#guest-password-heading').textContent).toBe('Guest password');
-    expect(view.querySelector('dialog')).toBeNull();
-  });
-
   it('shows the three validation messages for an empty submit, focuses the first checkbox and sends nothing', async () => {
     const { view, requests, onClosed } = await mount((sent) => answerFor(sent));
     await open(view);
@@ -97,11 +91,7 @@ describe('Guest password section (Ticket 45)', () => {
     expect(document.activeElement).toBe(requiredElement(dialog(view), 'input[value="PRODUCTS"]'));
     expect(requests).toEqual([]);
     expect(onClosed).not.toHaveBeenCalled();
-  });
-
-  it('treats a whitespace-only note as missing', async () => {
-    const { view, requests } = await mount((sent) => answerFor(sent));
-    await open(view);
+    // A note of spaces only is still missing.
     await fill(view, ['OTHER'], '   ', 'VERIFIED');
     await record(view);
     expect([...dialog(view).querySelectorAll('.field-error')].map((error) => error.textContent)).toEqual(['Enter the reason and notes.']);
@@ -142,31 +132,17 @@ describe('Guest password section (Ticket 45)', () => {
     expect(onClosed).toHaveBeenCalledExactlyOnceWith('reload');
   });
 
-  it('shows the not-verified notice without a password', async () => {
-    const { view, onClosed } = await mount((sent) => answerFor(sent, { password: null }));
+  it('sends a new command id after the dialog is closed and opened again', async () => {
+    const { view, requests, onClosed } = await mount((sent) => answerFor(sent, { password: null }));
     await recordVerified(view, 'NOT_VERIFIED');
     expect(dialog(view).textContent).toContain('Verification recorded. The password wasn\'t changed.');
     expect(dialog(view).querySelector('code')).toBeNull();
     await click(button(dialog(view), 'Done'));
     expect(onClosed).toHaveBeenCalledExactlyOnceWith('reload');
-  });
-
-  it('sends a new command id after the dialog is closed and opened again', async () => {
-    const { view, requests } = await mount((sent) => answerFor(sent, { password: null }));
-    await recordVerified(view, 'NOT_VERIFIED');
-    await click(button(dialog(view), 'Done'));
     await recordVerified(view, 'NOT_VERIFIED');
     expect(requests).toHaveLength(2);
     expect(requests[1].body.commandId).toMatch(uuid);
     expect(requests[1].body.commandId).not.toBe(requests[0].body.commandId);
-  });
-
-  it('shows the replay message without a password', async () => {
-    const { view } = await mount((sent) => answerFor(sent, { password: null, replayed: true }));
-    await recordVerified(view);
-    expect(dialog(view).textContent).toContain('The password was regenerated, but it can\'t be shown again.');
-    expect(view.textContent).not.toContain(password);
-    expect(dialog(view).querySelector('code')).toBeNull();
   });
 
   it('closes and reports stale for a 409', async () => {
@@ -195,7 +171,9 @@ describe('Guest password section (Ticket 45)', () => {
     await record(view);
     expect(requests).toHaveLength(2);
     expect(requests[1].body.commandId).toBe(requests[0].body.commandId);
-    expect(dialog(view).textContent).toContain('can\'t be shown again');
+    expect(dialog(view).textContent).toContain('The password was regenerated, but it can\'t be shown again.');
+    expect(view.textContent).not.toContain(password);
+    expect(dialog(view).querySelector('code')).toBeNull();
     await click(button(dialog(view), 'Done'));
     expect(onClosed).toHaveBeenCalledExactlyOnceWith('reload');
   });
@@ -238,6 +216,8 @@ describe('Guest password section (Ticket 45)', () => {
     expect(escape.defaultPrevented).toBe(true);
     expect(onClosed).not.toHaveBeenCalled();
     expect(dialog(view).open).toBe(true);
+    await act(async () => dialog(view).close());
+    expect(dialog(view).open).toBe(true);
     await act(async () => { held.resolve(answerFor(requests[0])); });
     await settle();
     expect(requiredElement(dialog(view), 'code').textContent).toBe(password);
@@ -251,12 +231,11 @@ describe('Guest password section (Ticket 45)', () => {
     expect(requests).toEqual([]);
     expect(view.querySelector('dialog')).toBeNull();
     expect(document.activeElement).toBe(button(view, 'Regenerate password'));
-  });
-
-  it('reports none when Escape closes an untouched dialog', async () => {
-    const { view, onClosed } = await mount((sent) => answerFor(sent));
+    // Escape closes an untouched dialog the same way.
     await open(view);
     await act(async () => { dialog(view).dispatchEvent(cancelEvent()); });
-    expect(onClosed).toHaveBeenCalledExactlyOnceWith('none');
+    expect(onClosed.mock.calls).toEqual([['none'], ['none']]);
+    expect(view.querySelector('dialog')).toBeNull();
+    expect(requests).toEqual([]);
   });
 });

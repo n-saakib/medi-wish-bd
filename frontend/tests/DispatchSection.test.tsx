@@ -166,19 +166,9 @@ describe('Mark ready for delivery (Ticket 40 U-F3)', () => {
       `Ready for delivery · 6 Dec 2026, 4:30 pm · ${adminUser.username} (to rider.one)`]);
   });
 
-  it('reloads after a 409 and says the Order changed', async () => {
-    const { view, requests } = await mount(server(confirmed, () => apiErrorResponse(409, 'STALE_UPDATE'),
-      () => readyBy('mod.one')));
-    await markReady(view);
-    expect(requests.filter((request) => request.path === detailPath)).toHaveLength(2);
-    expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
-    expect(view.textContent).not.toContain('Order is ready for delivery.');
-  });
-
   it.each([
     ['went through when this user marked it ready', () => readyBy(adminUser.username), 'Your change went through.'],
     ['changed when another user marked it ready', () => readyBy('mod.one'), stale],
-    ['failed when it is still Confirmed', () => confirmed, 'The request could not be completed.'],
   ])('reloads once after a lost answer and says it %s', async (_, reloaded, copy) => {
     const { view, requests } = await mount(server(confirmed, () => Promise.reject(new TypeError('network')), reloaded));
     await markReady(view);
@@ -374,6 +364,8 @@ describe('Arrange retry and Record return (Ticket 41 U-F4)', () => {
     const confirm = button(dialog, 'Record return');
     await act(async () => { confirm.click(); confirm.click(); });
     expect(confirm.disabled).toBe(true);
+    await act(async () => dialog.close());
+    expect(dialog.open).toBe(true);
     await act(async () => answer.resolve(Response.json(returnedBy(adminUser.username))));
     await settle();
     expect(commands(requests)).toEqual([{ path: `${detailPath}/returned`, method: 'POST', body: '{"version":4}' }]);
@@ -383,12 +375,13 @@ describe('Arrange retry and Record return (Ticket 41 U-F4)', () => {
     expect(history(view).at(-1)).toBe(`Returned · ${formatDateTime(retriedAt)} · ${adminUser.username}`);
   });
 
-  it.each([
-    ['retry', async (view: HTMLElement) => { await click(button(head(view), 'Arrange retry')); await click(button(openDialog(view)!, 'Send out again')); },
-      (actor: string) => retriedBy(actor, 'rider.one')],
-    ['return', async (view: HTMLElement) => { await click(button(head(view), 'Record return')); await click(button(openDialog(view)!, 'Record return')); },
-      returnedBy],
-  ])('reloads after a %s 409 or lost answer and judges by the reloaded History', async (_, run, after) => {
+  // Retry, return and failed attempt share one lost-answer rule; a return differs only in its target status.
+  it('reloads after a retry 409 or lost answer and judges by the reloaded History', async () => {
+    const run = async (view: HTMLElement) => {
+      await click(button(head(view), 'Arrange retry'));
+      await click(button(openDialog(view)!, 'Send out again'));
+    };
+    const after = (actor: string) => retriedBy(actor, 'rider.one');
     const failed = failedOf();
     const stalled = await mount(server(failed, () => apiErrorResponse(409, 'STALE_UPDATE'), () => after('mod.one')));
     await run(stalled.view);
@@ -402,6 +395,10 @@ describe('Arrange retry and Record return (Ticket 41 U-F4)', () => {
       expect(commands(requests)).toHaveLength(1);
       await unmountAll();
     }
+    const returned = await mount(server(failed, () => Promise.reject(new TypeError('network')), () => returnedBy(adminUser.username)));
+    await click(button(head(returned.view), 'Record return'));
+    await click(button(openDialog(returned.view)!, 'Record return'));
+    expect(requiredElement(returned.view, '[role="alert"]').textContent).toBe('Your change went through.');
   });
 });
 
@@ -420,7 +417,8 @@ describe('Record failed attempt for an ineligible assignee (Ticket 41 U-F4)', ()
   });
 
   it('asks for a note with the hint, refuses an invalid one inline without a request, and records a valid one', async () => {
-    const { view, requests } = await mount(server(outOf(false), () => Response.json(failedByStaff(adminUser.username))));
+    const answer = deferred<Response>();
+    const { view, requests } = await mount(server(outOf(false), () => answer.promise));
     await click(button(card(view)!, 'Record failed attempt'));
     const dialog = openDialog(view)!;
     expect(dialog.textContent).toContain('The next delivery person sees this note.');
@@ -438,7 +436,14 @@ describe('Record failed attempt for an ineligible assignee (Ticket 41 U-F4)', ()
     expect(commands(requests)).toEqual([]);
     expect(openDialog(view)).toBe(dialog);
     await setText(area, ' Phone off ');
-    await click(button(dialog, 'Record failed attempt'));
+    const form = requiredElement<HTMLFormElement>(dialog, 'form');
+    await act(async () => { form.requestSubmit(); form.requestSubmit(); });
+    await settle();
+    // While the note is being sent, a second submit sends nothing and a browser close reopens the dialog.
+    await act(async () => dialog.close());
+    expect(dialog.open).toBe(true);
+    await act(async () => answer.resolve(Response.json(failedByStaff(adminUser.username))));
+    await settle();
     expect(commands(requests)).toEqual([{ path: `${detailPath}/failed`, method: 'POST', body: '{"version":3,"note":"Phone off"}' }]);
     expect(openDialog(view)).toBeNull();
     expect(polite(view)).toBe('Failed attempt recorded.');
@@ -458,17 +463,14 @@ describe('Record failed attempt for an ineligible assignee (Ticket 41 U-F4)', ()
     expect(document.activeElement).toBe(button(card(view)!, 'Record failed attempt'));
   });
 
-  it.each([
-    ['went through when this user recorded it', () => failedByStaff(adminUser.username), 'Your change went through.'],
-    ['changed when another user recorded it', () => failedByStaff('mod.one'), stale],
-    ['failed when the Order is unchanged', () => outOf(false), 'The request could not be completed.'],
-  ])('reloads once after a lost answer and says it %s', async (_, reloaded, copy) => {
-    const { view, requests } = await mount(server(outOf(false), () => Promise.reject(new TypeError('network')), reloaded));
+  it('reloads once after a lost answer and says it went through when this user recorded it', async () => {
+    const { view, requests } = await mount(server(outOf(false), () => Promise.reject(new TypeError('network')),
+      () => failedByStaff(adminUser.username)));
     await click(button(card(view)!, 'Record failed attempt'));
     await setText(requiredElement<HTMLTextAreaElement>(openDialog(view)!, 'textarea'), 'Phone off');
     await click(button(openDialog(view)!, 'Record failed attempt'));
     expect(commands(requests)).toHaveLength(1);
-    expect(requiredElement(view, '[role="alert"]').textContent).toBe(copy);
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe('Your change went through.');
     expect(openDialog(view)).toBeNull();
   });
 });

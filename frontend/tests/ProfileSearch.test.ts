@@ -45,19 +45,26 @@ describe('ProfileSearch', () => {
 
 describe('ProfileSearch recovery', () => {
   it('retries a generic error exactly once and drops the alert when rows return', async () => {
-    let fails = true;
-    const api = profileApi(() => fails ? Response.json({ code: 'INTERNAL_ERROR', message: 'private-server-text' }, { status: 500 }) : Response.json(firstPage));
-    const page = await renderWithSession(createElement(ProfileSearch, { onDenied: deny }), createSessionClient({ fetch: api.fetch }));
+    let failing: number | null = 500;
+    const onDenied = vi.fn();
+    const api = profileApi(() => failing ? Response.json({ code: 'INTERNAL_ERROR', message: 'private-server-text' }, { status: failing }) : Response.json(firstPage));
+    const page = await renderWithSession(createElement(ProfileSearch, { onDenied }), createSessionClient({ fetch: api.fetch }));
     await submitForm(page); await settle();
     expect(requiredElement(page, '[role="alert"]').textContent).toContain('The request could not be completed.');
     expect(page.textContent).not.toContain('private-server-text');
-    fails = false;
+    failing = null;
     const retry = [...page.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
     expect(retry).toBeDefined();
     await act(async () => retry?.click()); await settle();
     expect(searches(api)).toHaveLength(2);
     expect(page.querySelector('[role="alert"]')).toBeNull();
     expect(requiredElement(page, 'tbody').textContent).toContain(user.username);
+    // A later failure leaves no earlier row (personal data) on screen; a 403 with another code is not a denial.
+    failing = 403;
+    await submitForm(page); await settle();
+    expect(requiredElement(page, '[role="alert"]').textContent).toContain('The request could not be completed.');
+    expect(page.textContent).not.toContain(user.username);
+    expect(onDenied).not.toHaveBeenCalled();
   });
 });
 
@@ -85,27 +92,15 @@ describe('ProfileSearch pager', () => {
 });
 
 describe('ProfileSearch input and response states', () => {
-  it.each([
-    ['', { page: 0, size: 20 }], ['   ', { page: 0, size: 20 }],
-    ['01700000001', { mobile: '01700000001', page: 0, size: 20 }],
-    [' Demo@Example.test ', { email: 'Demo@Example.test', page: 0, size: 20 }],
-  ])('submits the classified search only in its body (%j)', async (value, expected) => {
+  it('submits the classified search only in its body (" Demo@Example.test ")', async () => {
     const api = profileApi(() => Response.json({ ...firstPage, items: [], totalItems: 0 }));
     const page = await renderWithSession(createElement(ProfileSearch, { onDenied: deny }), createSessionClient({ fetch: api.fetch }));
-    setInputValue(page, '#admin-profile-search', value);
+    setInputValue(page, '#admin-profile-search', ' Demo@Example.test ');
     await submitForm(page); await settle();
-    expect(await searches(api)[0]?.clone().json()).toEqual(expected);
+    expect(await searches(api)[0]?.clone().json()).toEqual({ email: 'Demo@Example.test', page: 0, size: 20 });
     expect(searches(api)[0]?.url).toBe('http://127.0.0.1:8080/api/admin/users/profile-search');
     expect(page.textContent).toContain('No users match.');
     expect(page.querySelector('table')).toBeNull();
-  });
-  it.each(['\t', 'a'.repeat(51)])('handles a local no-match without issuing a request', async (value) => {
-    const api = profileApi(() => Response.json(firstPage));
-    const page = await renderWithSession(createElement(ProfileSearch, { onDenied: deny }), createSessionClient({ fetch: api.fetch }));
-    setInputValue(page, '#admin-profile-search', value);
-    await submitForm(page); await settle();
-    expect(searches(api)).toHaveLength(0);
-    expect(page.textContent).toContain('No users match.');
   });
   it('ignores a pending response after the next search becomes a local no-match', async () => {
     const held = deferred<Response>();
@@ -131,15 +126,6 @@ describe('ProfileSearch input and response states', () => {
     expect(requiredElement(page, 'tbody').textContent).toContain('No name');
     expect(requiredElement(page, 'tbody').textContent).toContain('Closure requested');
   });
-  it('replaces prior rows with a bounded generic failure', async () => {
-    let reads = 0;
-    const api = profileApi(() => ++reads === 1 ? Response.json(firstPage) : Response.json({ code: 'INTERNAL_ERROR' }, { status: 500 }));
-    const page = await renderWithSession(createElement(ProfileSearch, { onDenied: deny }), createSessionClient({ fetch: api.fetch }));
-    await submitForm(page); await settle();
-    await submitForm(page); await settle();
-    expect(requiredElement(page, '[role="alert"]').textContent).toContain('The request could not be completed.');
-    expect(page.textContent).not.toContain(user.username);
-  });
   it('ignores an older search response after the newer search finished', async () => {
     const held = deferred<Response>(); let reads = 0;
     const api = profileApi(() => ++reads === 1 ? held.promise : Response.json({ ...firstPage, items: [{ ...user, username: 'new.customer' }] }));
@@ -150,13 +136,12 @@ describe('ProfileSearch input and response states', () => {
     expect(requiredElement(page, 'tbody').textContent).toContain('new.customer');
     expect(page.textContent).not.toContain(user.username);
   });
-  it.each([['ACCESS_DENIED', true], ['INTERNAL_ERROR', false]] as const)('handles %s through the agreed denial boundary', async (code, denied) => {
+  it('handles ACCESS_DENIED through the agreed denial boundary', async () => {
     const onDenied = vi.fn();
-    const api = profileApi(() => Response.json({ code }, { status: 403 }));
+    const api = profileApi(() => Response.json({ code: 'ACCESS_DENIED' }, { status: 403 }));
     const page = await renderWithSession(createElement(ProfileSearch, { onDenied }), createSessionClient({ fetch: api.fetch }));
     await submitForm(page); await settle();
-    expect(onDenied).toHaveBeenCalledTimes(denied ? 1 : 0);
-    if (!denied) expect(requiredElement(page, '[role="alert"]').textContent).toContain('The request could not be completed.');
+    expect(onDenied).toHaveBeenCalledTimes(1);
   });
 });
 

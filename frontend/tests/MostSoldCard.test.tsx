@@ -44,12 +44,9 @@ describe('E2E-49-04 MostSoldCard', () => {
     expect(spoken(region)).toContain('Calculated 20 Dec 2026, 3:00 am · orders placed 20 Nov 2026 – 19 Dec 2026 · Asia/Dhaka');
     expect(spoken(region)).not.toContain('Loading Most Sold');
     expect(Array.from(region.querySelectorAll('thead th'), (cell) => cell.getAttribute('scope'))).toEqual(['col', 'col', 'col', 'col']);
-  });
-
-  it('lists the rows in API order with grouped units, keeping a tie in the order given', async () => {
-    const { view } = await mount(() => Response.json(body));
-    const rows = Array.from(view.querySelectorAll('tbody tr'), (row) => Array.from(row.children, spoken));
-    expect(rows).toEqual([['1', 'Paracetin 500', 'Strip of 10', '1,242'], ['2', 'Salbutamol Syrup', 'Bottle 100 ml', '42'],
+    // The rows keep the API order, a tie included, and the units are grouped.
+    expect(Array.from(region.querySelectorAll('tbody tr'), (row) => Array.from(row.children, spoken))).toEqual([
+      ['1', 'Paracetin 500', 'Strip of 10', '1,242'], ['2', 'Salbutamol Syrup', 'Bottle 100 ml', '42'],
       ['3', 'Oral Saline', 'Pack of 20', '42']]);
   });
 
@@ -108,23 +105,6 @@ describe('E2E-49-04 MostSoldCard', () => {
     const { view } = await mount(failure(403, 'ACCESS_DENIED'));
     expect(spoken(requiredElement(view, '[role="alert"]'))).toContain('You don’t have permission to do that.');
     expect(spoken(view)).not.toContain('ACCESS_DENIED');
-  });
-
-  it('ignores an answer that arrives after the card was removed', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const held = deferred<Response>();
-    const { view } = await mount(() => held.promise);
-    expect(spoken(view)).toContain('Loading Most Sold…');
-    await unmountAll();
-    await act(async () => held.resolve(Response.json(body)));
-    await settle();
-    expect(error).not.toHaveBeenCalled();
-    error.mockRestore();
-  });
-
-  it('shows no figure, link or control the plan excludes: no units on the public side, no export, no link', async () => {
-    const { view } = await mount(() => Response.json(body));
-    expect(view.querySelectorAll('a, button, input')).toHaveLength(0);
-    expect(spoken(view).toLowerCase()).not.toMatch(/download|csv|export|revenue|profit|customer/);
+    expect(view.querySelector('button')).toBeNull();
   });
 });

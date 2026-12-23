@@ -1,29 +1,15 @@
-# tests/DiscountManager.test.ts
+# `tests/DiscountManager.test.ts`
 
-Mounted real translation/session tests cover tab counts and queries, empty/permission/read/picker/projection failures, focus, field/date/flat validation, stale/ended/exceeds-price errors, create UUID/intent preservation after an unknown outcome, scheduled-create cancellation followed by an unrelated Active refresh and exact retry, End now confirmation/count refresh and obsolete tab/search responses. A successful list refresh cannot unlock New/Edit or discard the retained command.
+Source: [`tests/DiscountManager.test.ts`](../../tests/DiscountManager.test.ts)
 
-Create, update and End regressions hold the post-mutation list response and assert that the selected enabled status-tab button owns focus immediately after closing and after the refreshed list arrives. The success message is still announced; it does not take keyboard focus. All three regressions failed against the original focused success alert before the correction.
+Mounted jsdom tests of [`DiscountManager`](../src/catalog/DiscountManager.tsx.md) and its dialog with the real translation and session providers. Strict response reading is proved at the client ([`discounts.test.ts`](discounts.test.ts.md)).
 
-Verified on 2026-10-13 at working HEAD 7555e2d: `VITEST_MAX_WORKERS=1 npm exec -- vitest run --project unit tests/DiscountManager.test.ts` passed all 25 tests after the correction. Red evidence: `.scratch/ticket-16-implementation/focus-regression-red.log` (three new failures, 22 passes); green evidence: `focus-regression-green.log`. Parent owns the cumulative frontend and browser reruns.
+- Page: tab counts, queries and empty states; a click on the selected tab reads nothing; an Ended row has no Edit or **End now**; a Moderator is refused before any discount read; a failed list read and Retry.
+- Focus: page-turn focus through a held response (emptied page, a nonempty last page, and a user move that wins); the first invalid field and the opener after Cancel; the Edit opener after Escape (native modal inertness is simulated); inside the dialog for **End now** and its confirmation; Tab wrapping in the product and edit dialogs; the selected status tab after update and End, before and after the list reloads.
+- Pending commands: a held update or End sends one write despite a double press, and Escape keeps the dialog.
+- Unknown create: the form is frozen and resent with the same id and fields (a Bangla value is sent in Latin digits); a scheduled create survives Cancel, a failed refresh and an unrelated Active refresh, with New and Edit disabled and the status tab focused when the opener is disabled.
+- Picker: Retry focus for categories and products (success, repeated failure, user move), no target while it has failed, and obsolete search responses ignored.
+- Refusals: `403`, `DISCOUNT_ENDED` and larger-than-price keep the dialog and the typed value (also larger-than-price on create); a stale update or End shows the focused warning with the draft, then Reload reads again without announcing a save and the next edit sends the new version.
+- Form checks without a write: percent and flat values, start and end dates (today is accepted as the end date of a started discount).
 
-Dialog boundary regressions cover Category and Product creation, edit and End confirmation: Shift+Tab from the first enabled control wraps to the last, and Tab wraps back without closing or issuing commands. The Product case pins the checked-radio boundary. Verified on 2026-10-13 at working HEAD 7555e2d: the same focused command passed 29 tests in `dialog-focus-regression-green.log`. The initial three boundary regressions failed before the handler existed, with the previous 25 tests passing (`dialog-focus-regression-red.log`). Real keyboard/browser proof and cumulative verification remain parent-run gates.
-
-End-confirmation replacement also has a meaningful regression: pressing focused End now must move focus to Confirm, and cancelling must focus the newly restored End now control without writing. It failed before the transition-focus correction (29 other tests passed in `confirmation-focus-regression-red.log`); all 30 focused tests passed after it (`confirmation-focus-regression-green.log`) on 2026-10-13 at working HEAD 7555e2d.
-
-Cancel/Escape tests simulate native modal inertness by rejecting focus on background elements while the dialog remains open. Opener restoration failed before native-close ordering was corrected (30 other tests passed in `modal-close-focus-regression-red.log`). A separate unknown-create test verifies that its disabled opener is replaced by an enabled status-tab focus destination without an extra write. All 33 focused tests passed in `modal-close-focus-regression-green.log` on 2026-10-13 at working HEAD 7555e2d. Parent owns actual Chrome/Edge and cumulative verification.
-
-Verified 2026-10-12 at working HEAD 7555e2d: the focused DiscountManager suite passed 22 tests. Cumulative frontend unit verification passed 588 tests across 28 files. Detailed final integrated verification is recorded by T8.
-
-Full npm run verify passed on 2026-10-12: ESLint with zero warnings, TypeScript, 588 units across 28 files and optimized Next.js build including /staff/discounts. No backend/integration/browser execution was run by T3; those remain T5-T8 integration gates.
-
-After the unknown-create cancellation correction, the meaningful regression failed at New becoming enabled after an unrelated successful Active refresh, then passed with all 22 focused cases. Final `npm run verify` with `VITEST_MAX_WORKERS=1` passed again on 2026-10-12 at working HEAD 7555e2d: lint, TypeScript, 588 units/28 files and production build. Logs: `.scratch/ticket-16-implementation/retry-regression-red.log`, `retry-regression-green.log`, `frontend-final-verify.log` in the worktree. The extended browser case remains for the integrated browser run.
-
-Review regressions authored 2026-10-14 cover all three selected tabs both loaded and pending, asserting no redundant request or stranded loading state. Stale update and End cases hold the reload response and assert no saved notice, a fresh list/counts read, selected-tab focus before and after completion, and a reopened editor submitting the refreshed version. These additions passed in the final coordinator verification on 2026-10-15.
-
-Review regressions authored 2026-10-14 hold a page-one read after focused Next, assert stable selected-tab focus during loading, then cover zero-total fallback, an empty later page with nonzero total and a nonempty last page. Each completion also runs with focus moved to Categories to assert that the response does not steal it. These additions passed in the final coordinator verification on 2026-10-15.
-
-Review regressions authored 2026-10-14 inject targetType/kind/status arrays through the real discount list client, assert the translated invalid-response alert with no table, then Retry a valid response and assert recovery without writes. These additions passed in the final coordinator verification on 2026-10-15.
-
-Review regressions authored 2026-10-14 hold picker Retry responses for both Category and Product, covering success/repeated failure with focus retained or moved by the user. They assert a named enabled selected radio during loading, no detached-action focus, no focus stealing on completion, recovered options or a bounded retryable failure, and no writes. These additions passed in the final coordinator verification on 2026-10-15.
-
-Final review verification on 2026-10-15, HEAD 34e3240 with the uncommitted review fixes: npm run verify passed ESLint, TypeScript, 638 unit tests across 28 files and the production build. The later browser-only assertion corrections passed focused ESLint.
+Run `npx vitest run --project unit tests/DiscountManager.test.ts`.

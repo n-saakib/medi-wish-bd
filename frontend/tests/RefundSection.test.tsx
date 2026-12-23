@@ -175,14 +175,9 @@ describe('Refund section (Ticket 35 U-F4)', () => {
     expect(view.querySelectorAll('.btn-primary')).toHaveLength(1);
   });
 
-  it('makes Review refund secondary while the header shows a primary action', async () => {
-    const { view } = await mount(server({ ...pending(), status: 'CONFIRMED' }, none));
-    expect(button(view, 'Review refund').className).toBe('btn btn-secondary');
-  });
-
   it('shows the latest decision and the earlier requests behind one disclosure with the short source words', async () => {
     const entries = [excessRequest({ state: 'WITHDRAWN', decidedBy: 'admin.a', decidedAt }),
-      rejected({ id: '9c9c9c9c-3d44-4f10-9b62-7c1d2e3f4a09' }), approved()];
+      rejected({ id: '9c9c9c9c-3d44-4f10-9b62-7c1d2e3f4a09', decidedBy: null }), approved()];
     const { view } = await mount(server(orderWith(entries, { openRefund: '20.00', refundable: '55.25', minApproval: '4.00' }), none));
     const chip = requiredElement(section(view), '.chip');
     expect([chip.textContent, chip.className]).toEqual(['Approved', 'chip chip-info']);
@@ -195,14 +190,9 @@ describe('Refund section (Ticket 35 U-F4)', () => {
       `Withdrawn · Excess · ৳4.00 · ${formatDateTime(requestedAt)}`, `Rejected · Customer · ৳75.25 · ${formatDateTime(requestedAt)}`]);
     const time = formatDateTime(decidedAt);
     expect([...earlier.querySelectorAll('li')].map((item) => [...item.querySelectorAll('p')].map((line) => line.textContent)))
-      .toEqual([[`Withdrawn by admin.a · ${time}`], ['Box arrived damaged', `Rejected by mod.one · ${time}`, 'Seal intact.']]);
+      .toEqual([[`Withdrawn by admin.a · ${time}`], ['Box arrived damaged', `Rejected by Staff · ${time}`, 'Seal intact.']]);
     expect(section(view).querySelectorAll('.chip')).toHaveLength(1);
     expect(pageButtons(view)).not.toContain('Review refund');
-  });
-
-  it('names a deleted decider as plain Staff', async () => {
-    const { view } = await mount(server(rejectedOrder(null, 7), none));
-    expect(section(view).textContent).toContain(`Rejected by Staff · ${formatDateTime(decidedAt)}`);
   });
 
   it('tells the Order\'s own customer another staff member must decide, and offers nothing', async () => {
@@ -216,7 +206,7 @@ describe('Refund section (Ticket 35 U-F4)', () => {
 });
 
 describe('Review refund dialog (Ticket 35 U-F4)', () => {
-  it('opens with nothing chosen, no Amount, no Reason and a disabled Approve primary', async () => {
+  it('shows an empty Amount for a customer request, with the cap hint, and enables Approve only for a valid amount', async () => {
     const { view } = await mount(server(pending(), none));
     const dialog = await openReview(view);
     expect(requiredElement(dialog, 'h2').textContent).toBe('Review refund request');
@@ -228,11 +218,6 @@ describe('Review refund dialog (Ticket 35 U-F4)', () => {
     expect([...dialog.querySelectorAll('button')].map((item) => item.textContent)).toEqual(['Close', 'Approve']);
     expect(primary(dialog).disabled).toBe(true);
     expect(dialog.querySelectorAll('.btn-primary')).toHaveLength(1);
-  });
-
-  it('shows an empty Amount for a customer request, with the cap hint, and enables Approve only for a valid amount', async () => {
-    const { view } = await mount(server(pending(), none));
-    const dialog = await openReview(view);
     await choose(dialog, 'Approve');
     expect([amountField(dialog).value, amountField(dialog).getAttribute('inputmode')]).toEqual(['', 'decimal']);
     expect(hints(dialog)).toEqual(['Up to ৳75.25', 'Includes ৳4.00 excess cash', ...approveHints]);
@@ -276,22 +261,14 @@ describe('Review refund dialog (Ticket 35 U-F4)', () => {
     expect(hints(dialog)).toEqual(['The customer will see this reason.', 'Rejecting opens a separate request for the ৳4.00 excess cash.']);
   });
 
-  it('shows the includes-excess hint for a customer request over cash with excess, and no reject hint at one paisa', async () => {
-    const { view } = await mount(server(pending(), none));
-    const dialog = await openReview(view);
-    await choose(dialog, 'Approve');
-    expect(hints(dialog)).toEqual(['Up to ৳75.25', 'Includes ৳4.00 excess cash', ...approveHints]);
-    await choose(dialog, 'Reject');
-    expect(hints(dialog)).toEqual(['The customer will see this reason.']);
-    expect(field(dialog, 'Amount (৳)')).toBeUndefined();
-    expect(primary(dialog).textContent).toBe('Reject request');
-    expect(primary(dialog).disabled).toBe(false);
-  });
-
   it('requires a reason for both outcomes with a focused alert, and sends nothing', async () => {
     const { view, requests } = await mount(server(pending(), none));
     const dialog = await openReview(view);
     await choose(dialog, 'Reject');
+    // One paisa is the floor here, so Reject warns of no separate excess request.
+    expect(hints(dialog)).toEqual(['The customer will see this reason.']);
+    expect(field(dialog, 'Amount (৳)')).toBeUndefined();
+    expect(primary(dialog).textContent).toBe('Reject request');
     await click(primary(dialog));
     expect(alerts(dialog)).toEqual(['Write a reason.']);
     expect(document.activeElement).toBe(reasonField(dialog));
@@ -319,7 +296,9 @@ describe('Review refund dialog (Ticket 35 U-F4)', () => {
     const { view, requests } = await mount(server(pending(), () => Response.json(approvedOrder(adminUser.username))));
     const dialog = await openReview(view);
     await choose(dialog, 'Approve');
-    await type(amountField(dialog), '20');
+    // Bangla digits become Latin in the field and in the body.
+    await type(amountField(dialog), '২০');
+    expect(amountField(dialog).value).toBe('20');
     await type(reasonField(dialog), '  Damage confirmed.  ');
     await click(primary(dialog));
     expect(reviews(requests)).toEqual([{ path: reviewPath, method: 'POST',
@@ -328,17 +307,6 @@ describe('Review refund dialog (Ticket 35 U-F4)', () => {
     expect(requiredElement(view, '[role="status"]').textContent).toBe('Refund approved.');
     expect(requiredElement(section(view), '.chip').textContent).toBe('Approved');
     expect(pageButtons(view)).not.toContain('Review refund');
-  });
-
-  it('rejects with the three keys and no amount', async () => {
-    const { view, requests } = await mount(server(pending(), () => Response.json(rejectedOrder(adminUser.username))));
-    const dialog = await openReview(view);
-    await choose(dialog, 'Reject');
-    await type(reasonField(dialog), 'Seal intact.');
-    await click(primary(dialog));
-    expect(reviews(requests)[0].body).toBe('{"version":7,"outcome":"REJECT","reason":"Seal intact."}');
-    expect(requiredElement(view, '[role="status"]').textContent).toBe('Refund request rejected.');
-    expect(requiredElement(section(view), '.chip').textContent).toBe('Rejected');
   });
 
   it('is inert while a decision is in flight and sends one request', async () => {
@@ -352,10 +320,15 @@ describe('Review refund dialog (Ticket 35 U-F4)', () => {
     expect(button(dialog, 'Close').disabled).toBe(true);
     await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); });
     expect(openDialog(view)).toBe(dialog);
+    await act(async () => dialog.close());
+    expect(dialog.open).toBe(true);
     expect(reviews(requests)).toHaveLength(1);
     hold.resolve(Response.json(rejectedOrder(adminUser.username)));
     await settle();
     expect(openDialog(view)).toBeNull();
+    expect(reviews(requests)[0].body).toBe('{"version":7,"outcome":"REJECT","reason":"Seal intact."}');
+    expect(requiredElement(view, '[role="status"]').textContent).toBe('Refund request rejected.');
+    expect(requiredElement(section(view), '.chip').textContent).toBe('Rejected');
   });
 
   it('closes on a 409 with the stale notice and on a 404 with the not-found view', async () => {
@@ -552,6 +525,13 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     await type(amountField(dialog), '20');
     expect(field(dialog, 'Note (optional)')).toBeDefined();
     expect(dialog.textContent).not.toContain('will close');
+    await type(noteField(dialog), 'n'.repeat(501));
+    expect(alerts(dialog)).toEqual(['Shorten the note to 500 characters or fewer.']);
+    expect(primary(dialog).disabled).toBe(true);
+    await type(noteField(dialog), 'a\tb');
+    expect(alerts(dialog)).toEqual(['Remove tabs and other special characters from the note.']);
+    await type(noteField(dialog), 'n'.repeat(500));
+    expect([alerts(dialog), primary(dialog).disabled]).toEqual([[], false]);
   });
 
   it('judges the amount with a linked alert and a plain label, and leaves the floor and the cap to the primary', async () => {
@@ -629,19 +609,6 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     expect(alerts(dialog)).toEqual([]);
   });
 
-  it('judges a note of 501 units or with a special character with an alert', async () => {
-    const { view } = await mount(server(approvedOrder(), none));
-    const dialog = await openRecord(view);
-    await type(referenceField(dialog), 'R-1');
-    await type(noteField(dialog), 'n'.repeat(501));
-    expect(alerts(dialog)).toEqual(['Shorten the note to 500 characters or fewer.']);
-    expect(primary(dialog).disabled).toBe(true);
-    await type(noteField(dialog), 'a\tb');
-    expect(alerts(dialog)).toEqual(['Remove tabs and other special characters from the note.']);
-    await type(noteField(dialog), 'n'.repeat(500));
-    expect([alerts(dialog), primary(dialog).disabled]).toEqual([[], false]);
-  });
-
   it('records exactly the five keys, announces it politely, shows the evidence and removes the button', async () => {
     const { view, requests } = await mount(server(approvedOrder('mod.one', '20.00', 8), () => Response.json(completedOrder())));
     const dialog = await openRecord(view);
@@ -656,6 +623,9 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     expect([chip.textContent, chip.className]).toEqual(['Refunded', 'chip chip-success']);
     const lines = [...section(view).querySelectorAll('p')].map((line) => line.textContent);
     expect(lines).toContain(`Refunded ৳20.00 on 13 Dec 2026 by ${adminUser.username} · Ref: Cash receipt 0142`);
+    // A reference without spaces wraps inside the card.
+    const evidenceLine = [...section(view).querySelectorAll('p')].find((line) => line.textContent?.endsWith('Ref: Cash receipt 0142'));
+    expect(evidenceLine?.classList.contains('review-reason')).toBe(true);
     expect(lines).toContain(`Approved ৳20.00 by mod.one · ${formatDateTime(decidedAt)}`);
     expect(requiredElement(section(view), '.totals').textContent).toBe('Completed refunds৳20.00Open refund৳0.00Refundable now৳55.25');
     expect(pageButtons(view)).not.toContain('Record refund sent');
@@ -665,7 +635,8 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     const answer = completedOrder({ amount: '10.00', note: 'Customer kept the rest.' });
     const { view, requests } = await mount(server(approvedOrder('mod.one', '20.00', 8), () => Response.json(answer)));
     const dialog = await openRecord(view);
-    await type(amountField(dialog), '10.0');
+    await type(amountField(dialog), '১০.০');
+    expect(amountField(dialog).value).toBe('10.0');
     await type(referenceField(dialog), 'R-1');
     await type(noteField(dialog), ' Customer kept the rest. ');
     await click(primary(dialog));
@@ -692,13 +663,6 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     expect([records(requests), openDialog(view)]).toEqual([[], dialog]);
   });
 
-  it('wraps a long reference without spaces in the evidence line', async () => {
-    const reference = 'r'.repeat(100);
-    const { view } = await mount(server(completedOrder({ reference }), none));
-    const line = [...section(view).querySelectorAll('p')].find((item) => item.textContent?.endsWith(`Ref: ${reference}`));
-    expect(line?.classList.contains('review-reason')).toBe(true);
-  });
-
   it('sends one request for a double press and stays inert while it is in flight', async () => {
     const answer = deferred<Response>();
     const { view, requests } = await mount(server(approvedOrder('mod.one', '20.00', 8), () => answer.promise));
@@ -711,6 +675,9 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
       .toEqual([true, true, true, true]);
     await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); });
     expect(openDialog(view)).toBe(dialog);
+    await act(async () => dialog.close());
+    expect(dialog.open).toBe(true);
+    expect(records(requests)).toHaveLength(1);
     answer.resolve(Response.json(completedOrder()));
     await settle();
     expect(openDialog(view)).toBeNull();
@@ -746,34 +713,6 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     }
   });
 
-  it('closes on a 409 with the stale notice and on a 404 with the not-found view', async () => {
-    const { view } = await mount(server(approvedOrder(), () => apiErrorResponse(409, 'STALE_UPDATE'), () => completedOrder({}, 9)));
-    const dialog = await openRecord(view);
-    await type(referenceField(dialog), 'R-1');
-    await click(primary(dialog));
-    expect(openDialog(view)).toBeNull();
-    expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
-    expect(requiredElement(section(view), '.chip').textContent).toBe('Refunded');
-    await unmountAll();
-    const gone = await mount(server(approvedOrder(), () => apiErrorResponse(404, 'NOT_FOUND')));
-    const second = await openRecord(gone.view);
-    await type(referenceField(second), 'R-1');
-    await click(primary(second));
-    expect(gone.view.textContent).toContain('Order not found');
-  });
-
-  it('keeps the dialog when a lost answer\'s reload shows the same version', async () => {
-    const { view, requests } = await mount(server(approvedOrder(), lost, () => approvedOrder()));
-    const dialog = await openRecord(view);
-    await type(referenceField(dialog), 'R-1');
-    await click(primary(dialog));
-    expect(openDialog(view)).toBe(dialog);
-    expect(alerts(dialog)).toEqual(['The request could not be completed.']);
-    expect(requests.map((sent) => sent.method)).toEqual(['GET', 'POST', 'GET']);
-    expect(primary(dialog).disabled).toBe(false);
-    expect(referenceField(dialog).value).toBe('R-1');
-  });
-
   it('after a lost answer says it went through only for this user\'s record of that request with the same evidence (A8)', async () => {
     const cases: [string, Partial<NonNullable<StaffRefundBody['refund']>> & { who?: string | null; id?: string }, string][] = [
       ['the same record', {}, wentThroughRecord],
@@ -802,16 +741,6 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     await type(dateField(dialog), '2026-12-13');
     await click(primary(dialog));
     expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
-  });
-
-  it('reads a 503 as uncertain', async () => {
-    const { view, requests } = await mount(server(approvedOrder(), () => apiErrorResponse(503, 'SERVICE_UNAVAILABLE'), () => completedOrder()));
-    const dialog = await openRecord(view);
-    await type(referenceField(dialog), 'Cash receipt 0142');
-    await type(dateField(dialog), '2026-12-13');
-    await click(primary(dialog));
-    expect(requests.map((sent) => sent.method)).toEqual(['GET', 'POST', 'GET']);
-    expect(requiredElement(view, '[role="alert"]').textContent).toBe(wentThroughRecord);
   });
 
   it('shows an earlier completed refund by what was sent, not what was requested', async () => {

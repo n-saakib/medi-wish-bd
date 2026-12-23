@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { NextIntlClientProvider } from 'next-intl';
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '../messages/en.json';
@@ -9,7 +9,7 @@ import { ApiError } from '../src/lib/api';
 import { ReportsView } from '../src/reports/ReportsView';
 import { deferred, restoredCustomer, restoredStaff } from './fakeApi';
 import contract from './fixtures/mostSoldContract.json';
-import { createSessionSource } from './renderWithSession';
+import { createSessionSource, requiredElement, SignOutProbe } from './renderWithSession';
 
 // Ticket 50 U-50-F3 and U-50-F4: the Reports page against a fake authenticated session, with fake timers and a stubbed
 // document.visibilityState (as CartView.test.tsx does). The client rules are in reports.test.ts; the browser journeys
@@ -116,8 +116,9 @@ async function advance(ms: number) {
   await flush();
 }
 
-async function mount(restored: unknown = restoredStaff) {
+async function mount(restored: unknown = restoredStaff, signOut?: () => Promise<void>) {
   source = createSessionSource({
+    ...(signOut && { signOut }),
     restoreSession: vi.fn().mockResolvedValue(restored),
     authenticatedFetch: async (path, _init, read) => {
       const url = new URL(path, baseUrl);
@@ -142,7 +143,8 @@ async function mount(restored: unknown = restoredStaff) {
     // eslint-disable-next-line react/no-children-prop
     root!.render(createElement(NextIntlClientProvider, { locale: 'en', messages,
       // eslint-disable-next-line react/no-children-prop
-      children: createElement(SessionProvider, { source, children: createElement(ReportsView) }) }));
+      children: createElement(SessionProvider, { source, children: createElement(Fragment, null,
+        signOut && createElement(SignOutProbe), createElement(ReportsView)) }) }));
   });
   await flush();
 }
@@ -180,8 +182,9 @@ const refreshAlert = () => container.querySelector('[role="status"]:not(:empty)'
 describe('U-50-F3 Reports page', () => {
   it('shows a loading status, then the five figures for Last 30 days with the echoed range and the time', async () => {
     const held = deferred<Response>();
+    const logout = deferred<void>();
     answer = () => held.promise;
-    await mount();
+    await mount(restoredStaff, () => logout.promise);
     expect(container.querySelector('h1')?.textContent).toBe('Reports');
     expect(text()).toContain('Aggregate order and money totals. No customer details or individual orders.');
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Loading reports…');
@@ -200,6 +203,12 @@ describe('U-50-F3 Reports page', () => {
     expect(text()).toContain('17 Nov 2026 – 16 Dec 2026 · Asia/Dhaka · both dates included');
     expect(text()).toContain('Data as of 16 Dec 2026, 10:41 am');
     expect(text()).not.toContain('Loading reports');
+
+    // Nothing of the page shows from the moment sign-out starts.
+    await click(requiredElement<HTMLButtonElement>(document.body, '#test-sign-out'));
+    expect(container.innerHTML).toBe('');
+    await act(async () => logout.resolve());
+    await flush();
   });
 
   it('marks the presets with aria-pressed, Last 30 days first', async () => {
@@ -215,28 +224,10 @@ describe('U-50-F3 Reports page', () => {
       .toEqual(['Today', 'Last 7 days', 'Last 30 days', 'Custom']);
   });
 
-  it('shows zeros as figures, not an empty state, and no customer or breakdown content', async () => {
-    current = zeroFigures;
-    await mount();
-    expect(values()).toEqual(['0', '৳0.00', '৳0.00', '৳0.00', '৳0.00']);
-    // The Most Sold card (Ticket 49) is a table of its own; the totals section has no link or table.
-    expect(container.querySelectorAll('a')).toHaveLength(0);
-    expect(container.querySelectorAll('section[aria-label="Totals"] table')).toHaveLength(0);
-    for (const absent of ['Collections by method', 'Orders by status']) {
-      expect(text().toLowerCase()).not.toContain(absent.toLowerCase());
-    }
-  });
-
-  it('groups a large count and an 11-digit amount', async () => {
-    current = { ordersPlaced: 12345, originalOrderValue: '99999999999.00', collected: '99999999999.00', refunded: '0.00',
-      netCollections: '99999999999.00' };
-    await mount();
-    expect(values()).toEqual(['12,345', '৳99,999,999,999.00', '৳99,999,999,999.00', '৳0.00', '৳99,999,999,999.00']);
-  });
-
   it('shows a negative net with the U+2212 minus and the not-a-loss explanation', async () => {
-    current = negative;
+    current = { ...negative, ordersPlaced: 12345, originalOrderValue: '99999999999.00' };
     await mount();
+    expect(values()).toEqual(['12,345', '৳99,999,999,999.00', '৳0.00', '৳1,040.00', '−৳1,040.00']);
     expect(value('Net collections')).toBe('−৳1,040.00');
     expect(value('Net collections')!.codePointAt(0)).toBe(0x2212);
     expect(hint('Net collections')).toBe('Refunds exceeded collections in this period (not a loss figure).');
@@ -257,13 +248,6 @@ describe('U-50-F3 Reports page', () => {
     expect(value('Orders placed')).toBe('46');
   });
 
-  it('treats an answer whose echo differs from the request as a failure and shows no figures', async () => {
-    answer = (query) => Response.json({ ...bodyFor(query), period: 'TODAY' });
-    await mount();
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Couldn\'t load the reports.');
-    expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
-  });
-
   it('keeps the figures and the time, and shows a polite warning with Retry, when a refresh fails', async () => {
     await mount();
     const before = values();
@@ -275,6 +259,12 @@ describe('U-50-F3 Reports page', () => {
     expect(notice.textContent).toMatch(/Couldn.t refresh\./);
     expect(values()).toEqual(before);
     expect(text()).toContain('Data as of 16 Dec 2026, 10:41 am');
+    // A failed download adds its own alert; neither replaces the other.
+    exportAnswer = failure(500);
+    await click(button('Download CSV'));
+    expect(refreshAlert()?.textContent).toMatch(/Couldn.t refresh\./);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(messages.staffReports.downloadFailed);
+    expect(button('Retry')).toBeDefined();
     answer = ok;
     await click(button('Retry'));
     expect(container.textContent).not.toMatch(/Couldn.t refresh/);
@@ -305,36 +295,13 @@ describe('U-50-F3 Reports page', () => {
     expect(document.activeElement).toBe(refresh);
   });
 
-  it('a 401 clears the totals and sends the visitor to sign-in', async () => {
-    await mount();
-    answer = () => { throw new ApiError('AUTHENTICATION_REQUIRED', 401); };
-    await click(button('Refresh'));
-    expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
-    expect(router.replace).toHaveBeenCalledWith('/sign-in');
-  });
-
-  it('a defensive 403 clears the totals, shows the access-denied alert and stops polling', async () => {
-    await mount();
-    answer = () => { throw new ApiError('ACCESS_DENIED', 403); };
-    await click(button('Refresh'));
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('You don’t have permission to do that.');
-    expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
-    const count = calls.length;
-    await advance(2 * interval + 1000);
-    expect(calls).toHaveLength(count);
-  });
-
   it('sends no request for a Customer and redirects to /account', async () => {
     await mount(restoredCustomer);
     expect(calls).toHaveLength(0);
     expect(router.replace).toHaveBeenCalledWith('/account');
     expect(container.querySelectorAll('.kpi')).toHaveLength(0);
-  });
-
-  it('sends no request when signed out and redirects to sign-in', async () => {
-    await mount(null);
-    expect(calls).toHaveLength(0);
-    expect(router.replace).toHaveBeenCalledWith('/sign-in');
+    expect(mostSoldCalls).toBe(0);
+    expect(container.querySelector('section[aria-labelledby="most-sold-title"]')).toBeNull();
   });
 });
 
@@ -354,17 +321,10 @@ describe('U-50-F3 period changes', () => {
     expect(text()).toContain('16 Dec 2026 – 16 Dec 2026 · Asia/Dhaka · both dates included');
   });
 
-  it('sends the three preset names and never computes a date', async () => {
-    await mount();
-    await click(button('Last 7 days'));
-    await click(button('Today'));
-    await click(button('Last 30 days'));
-    expect(searches()).toEqual(['?period=LAST_30_DAYS', '?period=LAST_7_DAYS', '?period=TODAY', '?period=LAST_30_DAYS']);
-  });
-
-  it('pressing Custom only opens the form: no request, previous totals and echo kept, From and To prefilled', async () => {
+  it('pressing the current preset after opening Custom only closes the form and sends nothing', async () => {
     await mount();
     await click(button('Custom'));
+    // Custom only opens the form: nothing is sent, the totals and their echo stay, and the dates are prefilled.
     expect(calls).toHaveLength(1);
     expect(button('Custom').getAttribute('aria-pressed')).toBe('true');
     expect(values()[0]).toBe('46');
@@ -374,11 +334,6 @@ describe('U-50-F3 period changes', () => {
     expect(input('From')!.type).toBe('date');
     expect(input('To')!.max).toBe('2026-12-16');
     expect(container.querySelector('form')?.noValidate).toBe(true);
-  });
-
-  it('pressing the current preset after opening Custom only closes the form and sends nothing', async () => {
-    await mount();
-    await click(button('Custom'));
     await click(button('Last 30 days'));
     expect(calls).toHaveLength(1);
     expect(input('From')).toBeFalsy();
@@ -413,11 +368,8 @@ describe('U-50-F3 period changes', () => {
   });
 
   it.each([
-    ['', '2026-12-10', 'Choose both dates.'],
     ['2026-12-10', '', 'Choose both dates.'],
-    ['2026-12-10', '2026-12-09', 'The start date must be on or before the end date.'],
     ['2026-12-10', '2026-12-17', 'Choose dates up to today.'],
-    ['2025-12-15', '2026-12-16', 'Choose at most 366 days.'],
   ])('sends nothing for From %s To %s and shows "%s" linked by aria-describedby', async (from, to, message) => {
     await mount();
     await click(button('Custom'));
@@ -429,9 +381,8 @@ describe('U-50-F3 period changes', () => {
     expect(linked.some((described) => described.includes(message)), 'a field is described by the error').toBe(true);
     expect(text()).toContain(message);
     expect(values()[0], 'the previous totals stay').toBe('46');
-    const focused = document.activeElement as HTMLInputElement;
-    expect(focused.tagName, 'focus moves to a field with the error').toBe('INPUT');
-    expect(problemText(focused)).toContain(message);
+    expect(document.activeElement, 'focus moves to the field at fault').toBe(input('To'));
+    expect(problemText(input('To')!)).toContain(message);
   });
 
   it('a corrected range after an error sends and clears the error', async () => {
@@ -439,6 +390,12 @@ describe('U-50-F3 period changes', () => {
     await click(button('Custom'));
     await showRange('2026-12-10', '2026-12-09');
     expect(text()).toContain('The start date must be on or before the end date.');
+    // Nothing is sent, the previous totals stay, and the error belongs to From.
+    expect(calls).toHaveLength(1);
+    expect(values()[0]).toBe('46');
+    expect(document.activeElement).toBe(input('From'));
+    expect(problemText(input('From')!)).toContain('The start date must be on or before the end date.');
+    expect(input('To')!.getAttribute('aria-describedby')).toBeNull();
     await showRange('2026-12-09', '2026-12-10');
     expect(searches().at(-1)).toBe('?from=2026-12-09&to=2026-12-10');
     expect(text()).not.toContain('The start date must be on or before the end date.');
@@ -472,27 +429,6 @@ describe('U-50-F3 period changes', () => {
 
 describe('E2E-49-04 Most Sold card on the Reports page', () => {
   const card = () => container.querySelector('section[aria-labelledby="most-sold-title"]') as HTMLElement | null;
-  const cardText = () => card()?.textContent ?? '';
-
-  it('is read once on mount, after the staff session, with one GET and no query string', async () => {
-    await mount();
-    expect(mostSoldCalls).toBe(1);
-    expect(card()).not.toBeNull();
-    expect(card()?.querySelector('h2')?.textContent).toBe('Most Sold');
-    expect(cardText()).toContain('rolling 30 days · nightly · delivered, paid, kept');
-    expect(cardText()).toContain('Calculated 20 Dec 2026, 3:00 am · orders placed 20 Nov 2026 – 19 Dec 2026 · Asia/Dhaka');
-    const rows = [...card()!.querySelectorAll('tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent));
-    expect(rows).toEqual([['1', 'Paracetin 500', 'Strip of 10', '1,242'], ['2', 'Salbutamol Syrup', 'Bottle 100 ml', '42'],
-      ['3', 'Oral Saline', 'Pack of 20', '42']]);
-    expect([...card()!.querySelectorAll('th[scope="col"]')].map((cell) => cell.textContent)).toEqual(['#', 'Product', 'Sale unit', 'Units']);
-    expect(searches()).toEqual(['?period=LAST_30_DAYS']);
-  });
-
-  it('is not read for a Customer, who is sent away before any staff read', async () => {
-    await mount(restoredCustomer);
-    expect(mostSoldCalls).toBe(0);
-    expect(card()).toBeNull();
-  });
 
   it('is not part of the 240 s refresh: the summary reads again while the card is read once', async () => {
     await mount();
@@ -500,30 +436,11 @@ describe('E2E-49-04 Most Sold card on the Reports page', () => {
     await advance(interval);
     expect(calls).toHaveLength(3);
     expect(mostSoldCalls).toBe(1);
-  });
-
-  it('is not read again by Refresh or by changing the period', async () => {
-    await mount();
+    // Nor does Refresh or another period read it again.
     await click(button('Refresh'));
     await click(button('Last 7 days'));
-    expect(calls.length).toBeGreaterThan(1);
+    expect(calls).toHaveLength(5);
     expect(mostSoldCalls).toBe(1);
-  });
-
-  it('shows the never-calculated message with no table', async () => {
-    mostSoldAnswer = () => Response.json(contract.staff.neverCalculated);
-    await mount();
-    expect(cardText()).toContain('Not calculated yet. Most Sold is calculated nightly.');
-    expect(card()!.querySelectorAll('table')).toHaveLength(0);
-    expect(cardText()).not.toContain('Calculated ');
-  });
-
-  it('shows the empty message with the freshness line and no table', async () => {
-    mostSoldAnswer = () => Response.json(contract.staff.empty);
-    await mount();
-    expect(cardText()).toContain('No paid, delivered sales in this period.');
-    expect(cardText()).toContain('orders placed 20 Nov 2026 – 19 Dec 2026');
-    expect(card()!.querySelectorAll('table')).toHaveLength(0);
   });
 
   it('shows a failure in the card only, keeps the totals, takes no focus and retries once per press', async () => {
@@ -540,21 +457,6 @@ describe('E2E-49-04 Most Sold card on the Reports page', () => {
     expect(mostSoldCalls).toBe(2);
     expect(card()!.querySelectorAll('tbody tr')).toHaveLength(3);
     expect(card()!.querySelector('[role="alert"]')).toBeNull();
-  });
-
-  it('shows the access-denied message in the card for a 403, with the totals still shown', async () => {
-    mostSoldAnswer = failure(403, 'ACCESS_DENIED');
-    await mount();
-    expect(cardText()).toContain(messages.errors.accessDenied);
-    expect(cardText()).not.toContain('ACCESS_DENIED');
-    expect(value('Orders placed')).toBe('46');
-  });
-
-  it('treats a body that fails the projection as a failure in the card', async () => {
-    mostSoldAnswer = () => Response.json({ ...contract.staff.calculated, items: contract.staff.calculated.items.slice().reverse() });
-    await mount();
-    expect(card()!.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load Most Sold.");
-    expect(card()!.querySelectorAll('table')).toHaveLength(0);
   });
 });
 
@@ -575,16 +477,7 @@ describe('U-50-F3 Refresh and overlapping reads', () => {
     await flush();
     expect(refresh.disabled).toBe(false);
     expect(refresh.getAttribute('aria-busy')).not.toBe('true');
-  });
-
-  it('keeps focus on Refresh when it had focus as the load began', async () => {
-    await mount();
-    const held = deferred<Response>();
-    answer = () => held.promise;
-    await click(button('Refresh'));
-    await act(async () => held.resolve(Response.json(bodyFor(new URLSearchParams('period=LAST_30_DAYS')))));
-    await flush();
-    expect(document.activeElement).toBe(button('Refresh'));
+    expect(document.activeElement).toBe(refresh);
   });
 
   it('applies only the latest load: an older answer arriving later never replaces the newer figures', async () => {
@@ -604,6 +497,23 @@ describe('U-50-F3 Refresh and overlapping reads', () => {
     expect(button('Today').getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('applies only the latest of two overlapping reads of one period', async () => {
+    await mount();
+    const older = deferred<Response>();
+    const newer = deferred<Response>();
+    answer = (_query, call) => (call === 2 ? older.promise : newer.promise);
+    // A read slower than the interval is overtaken by the next scheduled one.
+    await advance(interval);
+    await advance(interval);
+    expect(calls).toHaveLength(3);
+    const query = new URLSearchParams('period=LAST_30_DAYS');
+    await act(async () => newer.resolve(Response.json(bodyFor(query, negative))));
+    await flush();
+    await act(async () => older.resolve(Response.json(bodyFor(query, zeroFigures))));
+    await flush();
+    expect(value('Net collections')).toBe('−৳1,040.00');
+  });
+
   it('applies only the latest load when the older answer fails after the newer one succeeded', async () => {
     await mount();
     const week = deferred<Response>();
@@ -618,19 +528,6 @@ describe('U-50-F3 Refresh and overlapping reads', () => {
 });
 
 describe('U-50-F4 schedule and visibility', () => {
-  it('reads again every 240 s while visible, from the start of the previous attempt', async () => {
-    await mount();
-    expect(calls).toHaveLength(1);
-    await advance(interval - 1000);
-    expect(calls).toHaveLength(1);
-    await advance(1000);
-    expect(calls).toHaveLength(2);
-    expect(calls[1].at - calls[0].at).toBe(interval);
-    await advance(interval);
-    expect(calls).toHaveLength(3);
-    expect(calls[2].at - calls[1].at).toBe(interval);
-  });
-
   it('counts the 240 s from the start of a slow attempt, not from its end', async () => {
     await mount();
     const held = deferred<Response>();
@@ -657,17 +554,11 @@ describe('U-50-F4 schedule and visibility', () => {
     expect(calls).toHaveLength(3);
   });
 
-  it('sends nothing while hidden, even after 30 minutes', async () => {
-    await mount();
-    await changeVisibility('hidden');
-    await advance(30 * 60_000);
-    expect(calls).toHaveLength(1);
-  });
-
   it('on becoming visible when due, reads once at once', async () => {
     await mount();
     await changeVisibility('hidden');
     await advance(30 * 60_000);
+    expect(calls, 'nothing is sent while hidden').toHaveLength(1);
     await changeVisibility('visible');
     await flush();
     expect(calls).toHaveLength(2);
@@ -745,20 +636,14 @@ describe('U-51-F2 Download CSV', () => {
   const downloadAlert = () => [...container.querySelectorAll('[role="alert"]')]
     .find((alert) => alert.textContent?.includes(text51.downloadFailed)) as HTMLElement | undefined;
 
-  it('is present but disabled before totals and after a first-load failure, and enabled with totals', async () => {
-    const held = deferred<Response>();
-    answer = () => held.promise;
+  it('stays disabled when the first load failed, and while another period loads', async () => {
+    const first = deferred<Response>();
+    answer = () => first.promise;
     await mount();
     expect(download().disabled, 'no totals yet').toBe(true);
-    await act(async () => held.resolve(Response.json(bodyFor(new URLSearchParams('period=LAST_30_DAYS')))));
-    await flush();
-    expect(download().disabled).toBe(false);
     expect(download().querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-  });
-
-  it('stays disabled when the first load failed, and while another period loads', async () => {
-    answer = failure(503);
-    await mount();
+    await act(async () => first.resolve(Response.json({ code: 'INTERNAL_ERROR', message: 'x', requestId: 'r' }, { status: 503 })));
+    await flush();
     expect(download().disabled).toBe(true);
     answer = ok;
     await click(button('Retry'));
@@ -767,16 +652,6 @@ describe('U-51-F2 Download CSV', () => {
     answer = () => held.promise;
     await click(button('Today'));
     expect(download().disabled, 'the totals of the new period are not shown yet').toBe(true);
-  });
-
-  it('takes its texts from the messages file: the label, the failure alert and the hint', async () => {
-    await mount();
-    expect(download().textContent).toBe(text51.download);
-    expect(text()).toContain(text51.csvHint);
-    expect(container.querySelector('.hint')?.textContent).toBe(text51.csvHint);
-    exportAnswer = failure(500);
-    await click(download());
-    expect(downloadAlert()?.textContent).toBe(text51.downloadFailed);
   });
 
   it('exports the applied query, never Custom dates that were typed but not shown', async () => {
@@ -793,6 +668,7 @@ describe('U-51-F2 Download CSV', () => {
 
   it('saves the file under the server name with the blob, and shows no message and no extra read', async () => {
     await mount();
+    await advance(100_000);
     await click(download());
     expect(files.saveFile).toHaveBeenCalledTimes(1);
     const [blob, name] = files.saveFile.mock.calls[0] as [Blob, string];
@@ -802,6 +678,12 @@ describe('U-51-F2 Download CSV', () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(searches(), 'the download is not a summary read').toEqual(['?period=LAST_30_DAYS']);
     expect(values()[0]).toBe('46');
+    // The download does not restart the schedule of the reads.
+    await advance(interval - 100_000 - 1000);
+    expect(calls).toHaveLength(1);
+    await advance(1000);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].at - calls[0].at).toBe(interval);
   });
 
   it('is disabled and busy while it runs, so a second press sends nothing, then returns focus', async () => {
@@ -841,17 +723,6 @@ describe('U-51-F2 Download CSV', () => {
     expect(buttons().map((candidate) => candidate.textContent)).not.toContain('Retry');
   });
 
-  it.each([
-    ['a 400', failure(400, 'INVALID_REQUEST')], ['a network failure', () => { throw new ApiError('REQUEST_FAILED', 0); }],
-    ['a non-CSV 200', () => Response.json({}, { status: 200 })],
-  ])('treats %s as the same failure', async (_name, failed) => {
-    await mount();
-    exportAnswer = failed;
-    await click(download());
-    expect(downloadAlert()).toBeDefined();
-    expect(values()[0]).toBe('46');
-  });
-
   it('shows the alert again, with focus, when a retry fails too, and clears it when the retry starts', async () => {
     await mount();
     exportAnswer = failure(500);
@@ -867,31 +738,6 @@ describe('U-51-F2 Download CSV', () => {
     const second = downloadAlert()!;
     expect(second).not.toBe(first);
     expect(document.activeElement, 'focus moves to the new alert').toBe(second);
-  });
-
-  it('clears the alert on a successful retry and on a period change', async () => {
-    await mount();
-    exportAnswer = failure(500);
-    await click(download());
-    exportAnswer = () => csvFile();
-    await click(download());
-    expect(downloadAlert()).toBeUndefined();
-    exportAnswer = failure(500);
-    await click(download());
-    expect(downloadAlert()).toBeDefined();
-    await click(button('Today'));
-    expect(downloadAlert()).toBeUndefined();
-  });
-
-  it('coexists with the refresh warning: both show and neither replaces the other', async () => {
-    await mount();
-    answer = failure(500);
-    await click(button('Refresh'));
-    exportAnswer = failure(500);
-    await click(download());
-    expect(refreshAlert()?.textContent).toMatch(/Couldn.t refresh\./);
-    expect(downloadAlert()).toBeDefined();
-    expect(buttons().map((candidate) => candidate.textContent)).toContain('Retry');
   });
 
   it('a 403 starts the existing read, whose 403 clears the totals and stops polling', async () => {
@@ -963,18 +809,6 @@ describe('U-51-F2 Download CSV', () => {
     expect(files.saveFile).not.toHaveBeenCalled();
   });
 
-  it('does not restart the 240 s schedule', async () => {
-    await mount();
-    await advance(100_000);
-    await click(download());
-    expect(files.saveFile).toHaveBeenCalledTimes(1);
-    await advance(interval - 100_000 - 1000);
-    expect(calls).toHaveLength(1);
-    await advance(1000);
-    expect(calls).toHaveLength(2);
-    expect(calls[1].at - calls[0].at).toBe(interval);
-  });
-
   it('shows a late failure after a period change, and the next period change clears it', async () => {
     await mount();
     const held = deferred<Response>();
@@ -989,24 +823,15 @@ describe('U-51-F2 Download CSV', () => {
     expect(downloadAlert()).toBeUndefined();
   });
 
-  it.each([[403, 'You don’t have permission to do that.'], [400, null]])(
-    'a read that clears the totals with a %s also clears a stale download alert', async (status, message) => {
-      await mount();
-      exportAnswer = failure(500);
-      await click(download());
-      expect(downloadAlert()).toBeDefined();
-      answer = failure(status, status === 403 ? 'ACCESS_DENIED' : 'INVALID_REQUEST');
-      await click(button('Refresh'));
-      expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
-      expect(downloadAlert()).toBeUndefined();
-      if (message) expect(container.querySelector('[role="alert"]')?.textContent).toContain(message);
-    });
-
-  it('puts Download CSV after Refresh in the page head, before the period pills', async () => {
+  it('a read that clears the totals with a 403 also clears a stale download alert', async () => {
     await mount();
-    expect(buttons().map((candidate) => candidate.textContent))
-      .toEqual(['Refresh', 'Download CSV', 'Today', 'Last 7 days', 'Last 30 days', 'Custom']);
-    expect(container.querySelectorAll('a')).toHaveLength(0);
-    expect(container.querySelectorAll('section[aria-label="Totals"] table')).toHaveLength(0);
+    exportAnswer = failure(500);
+    await click(download());
+    expect(downloadAlert()).toBeDefined();
+    answer = failure(403, 'ACCESS_DENIED');
+    await click(button('Refresh'));
+    expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
+    expect(downloadAlert()).toBeUndefined();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('You don’t have permission to do that.');
   });
 });

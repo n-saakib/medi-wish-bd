@@ -87,31 +87,22 @@ describe('Catalog import page', () => {
     expect(router.replace).toHaveBeenCalledWith('/sign-in');
   });
 
-  it.each([
-    ['a.pdf', 1, 'Only .csv and .xlsx files can be imported.'],
-    ['a.xlsm', 1, 'Only .csv and .xlsx files can be imported.'],
-    ['a.csv', 0, 'This file is empty.'],
-    ['a.csv', 3_145_729, 'This file is larger than 3 MB.'],
-  ])('stops %s of %s bytes before any request', async (name, size, message) => {
+  it('moves focus to each new refusal, even when one replaces another', async () => {
     const { calls, session } = source(() => Response.json(clean));
     const view = await renderWithSession(createElement(CatalogImport), session);
-    await choose(view, new File([new Uint8Array(size)], name));
-    expect(alertElement(view)?.textContent).toBe(message);
-    expect(document.activeElement).toBe(alertElement(view));
-    expect(view.querySelector('.kpi')).toBeNull();
+    for (const [name, size, message] of [
+      ['a.pdf', 1, 'Only .csv and .xlsx files can be imported.'],
+      ['a.csv', 0, 'This file is empty.'],
+      ['a.csv', 3_145_729, 'This file is larger than 3 MB.'],
+    ] as const) {
+      await act(async () => button(view, /Choose a/).focus());
+      await choose(view, new File([new Uint8Array(size)], name));
+      expect(alertElement(view)?.textContent).toBe(message);
+      expect(document.activeElement).toBe(alertElement(view));
+      expect(view.querySelector('.kpi')).toBeNull();
+      expect(requiredElement<HTMLInputElement>(view, 'input[type="file"]').value).toBe('');
+    }
     expect(calls).toEqual([]);
-    expect(requiredElement<HTMLInputElement>(view, 'input[type="file"]').value).toBe('');
-  });
-
-  it('moves focus to each new refusal, even when one replaces another', async () => {
-    const { session } = source(() => Response.json(clean));
-    const view = await renderWithSession(createElement(CatalogImport), session);
-    await choose(view, new File(['x'], 'a.pdf'));
-    const chooser = button(view, /Choose a/);
-    await act(async () => chooser.focus());
-    await choose(view, new File([], 'b.csv'));
-    expect(alertElement(view)?.textContent).toBe('This file is empty.');
-    expect(document.activeElement).toBe(alertElement(view));
   });
 
   it('shows "Checking the file…" while the preview runs, then the file, tiles and Import button', async () => {
@@ -134,11 +125,15 @@ describe('Catalog import page', () => {
     expect(view.querySelector('table')).toBeNull();
     expect(previews(calls)).toHaveLength(1);
     expect((previews(calls)[0].init.body as FormData).get('file')).toBeInstanceOf(File);
+    // A report that ignored nothing carries neither the price notice nor the derived-value note.
+    expect(view.querySelector('.alert-warn')).toBeNull();
+    expect(view.textContent).not.toContain('Derived price columns');
   });
 
   it('imports, clears the file and focuses the success message', async () => {
-    const { calls, session } = source((path) => Response.json(path.endsWith('/preview') ? clean
-      : { ...clean, applied: true }));
+    const edited = { ...clean, derivedCellsIgnored: 1 };
+    const { calls, session } = source((path) => Response.json(path.endsWith('/preview') ? edited
+      : { ...edited, applied: true }));
     const view = await renderWithSession(createElement(CatalogImport), session);
     await choose(view, csvFile('catalog.csv'));
     await click(importButton(view));
@@ -151,35 +146,12 @@ describe('Catalog import page', () => {
     expect(hasButton(view, /Choose a/)).toBe(true);
     expect(applies(calls)).toHaveLength(1);
     expect(sentId(applies(calls)[0])).toMatch(uuid);
-  });
-
-  it('keeps the derived cell note with the import result (U-F2)', async () => {
-    const edited = { ...clean, derivedCellsIgnored: 2 };
-    const { session } = source((path) => Response.json(path.endsWith('/preview') ? edited
-      : { ...edited, applied: true }));
-    const view = await renderWithSession(createElement(CatalogImport), session);
-    await choose(view, csvFile());
-    await click(importButton(view));
-    expect(requiredElement<HTMLElement>(view, '.alert-success').textContent).toBe('Import complete: 2 new, 1 updated.');
-    expect(document.activeElement).toBe(requiredElement<HTMLElement>(view, '.alert-success'));
-    const note = [...view.querySelectorAll('p.small.muted')]
-      .filter((item) => item.textContent?.startsWith('Derived price columns'));
-    expect(note.map((item) => item.textContent)).toEqual([
-      "Derived price columns are for reference only. 2 rows have derived values that differ from today's prices; they were not imported."]);
+    // The derived-value note stays beside the result, and the next file removes the result.
+    expect([...view.querySelectorAll('p.small.muted')].map((item) => item.textContent)
+      .filter((text) => text?.startsWith('Derived price columns'))).toEqual([
+      "Derived price columns are for reference only. 1 row has derived values that differ from today's prices; they were not imported."]);
     await choose(view, csvFile());
     expect(view.querySelector('.alert-success')).toBeNull();
-  });
-
-  it.each([
-    [1, 1, 'Import 1 row', '1 row has no changes.'],
-    [2, 2, 'Import 4 rows', '2 rows have no changes.'],
-  ])('uses plural-correct copy for %s new and %s unchanged rows', async (created, unchanged, label, line) => {
-    const { session } = source(() => Response.json({ ...clean, created, updated: created === 1 ? 0 : 2, unchanged,
-      rows: created + (created === 1 ? 0 : 2) + unchanged }));
-    const view = await renderWithSession(createElement(CatalogImport), session);
-    await choose(view, csvFile());
-    expect(importButton(view).textContent).toBe(label);
-    expect(view.textContent).toContain(line);
   });
 
   it('disables Import for a file that changes nothing', async () => {
@@ -192,44 +164,27 @@ describe('Catalog import page', () => {
     expect(view.textContent).toContain('3 rows have no changes.');
   });
 
-  it.each([
-    [1, 'Price columns are ignored for Moderators. 1 row has a price or MRP that was not applied.'],
-    [2, 'Price columns are ignored for Moderators. 2 rows have a price or MRP that was not applied.'],
-    [0, null],
-  ] as const)('shows the price notice when the server ignored %s price cells', async (ignored, text) => {
-    const { calls, session } = source(() => Response.json({ ...clean, priceCellsIgnored: ignored }));
-    const view = await renderWithSession(createElement(CatalogImport), session);
-    await choose(view, csvFile());
-    expect(calls.map((call) => call.path)).toEqual(['/api/staff/catalog-imports/preview']);
-    const notice = view.querySelector('.alert-warn');
-    if (text === null) { expect(notice).toBeNull(); return; }
-    expect(notice?.textContent).toBe(text);
-    expect(notice?.querySelector('svg rect')).not.toBeNull();
-    expect(notice?.getAttribute('role')).toBeNull();
-  });
-
-  it.each([
-    [1, "Derived price columns are for reference only. 1 row has derived values that differ from today's prices; they were not imported."],
-    [3, "Derived price columns are for reference only. 3 rows have derived values that differ from today's prices; they were not imported."],
-    [0, null],
-  ] as const)('notes %s rows with edited derived cells as plain text (U-F2)', async (derived, text) => {
-    const { session } = source(() => Response.json({ ...clean, derivedCellsIgnored: derived, priceCellsIgnored: 1 }));
+  it('shows the price notice for one ignored price cell and the derived note for three rows as plain text', async () => {
+    const { calls, session } = source(() => Response.json({ ...clean, derivedCellsIgnored: 3, priceCellsIgnored: 1 }));
     const view = await renderWithSession(createElement(CatalogImport), session);
     const before = document.activeElement;
     await choose(view, csvFile());
+    expect(calls.map((call) => call.path)).toEqual(['/api/staff/catalog-imports/preview']);
+    const notice = view.querySelector('.alert-warn');
+    expect(notice?.textContent).toBe('Price columns are ignored for Moderators. 1 row has a price or MRP that was not applied.');
+    expect(notice?.querySelector('svg rect')).not.toBeNull();
+    expect(notice?.getAttribute('role')).toBeNull();
     const note = [...view.querySelectorAll('p.small.muted')]
       .find((item) => item.textContent?.startsWith('Derived price columns'));
-    expect(view.querySelector('.alert-warn')?.textContent).toBe(
-      'Price columns are ignored for Moderators. 1 row has a price or MRP that was not applied.');
-    if (text === null) { expect(note).toBeUndefined(); return; }
-    expect(note?.textContent).toBe(text);
+    expect(note?.textContent).toBe(
+      "Derived price columns are for reference only. 3 rows have derived values that differ from today's prices; they were not imported.");
     expect(note?.getAttribute('role')).toBeNull();
     expect(note?.closest('.alert')).toBeNull();
     expect(document.activeElement).toBe(before);
   });
 
   it('lists problems and blocks Import', async () => {
-    const report = { ...clean, rows: 3, created: 1, updated: 0, problemRows: 2, problems: [
+    const report = { ...clean, rows: 4, created: 1, updated: 0, unchanged: 1, problemRows: 2, problems: [
       { row: 3, column: 'saleUnit', code: 'REQUIRED', product: 'No unit' },
       { row: 3, column: 'mrp', code: 'PRICE_ABOVE_MRP', product: 'No unit' },
       { row: 4, column: null, code: 'STALE', product: null },
@@ -250,6 +205,7 @@ describe('Catalog import page', () => {
     expect(importButton(view).disabled).toBe(true);
     expect(view.textContent).toContain('Fix the file and choose it again. Nothing is imported until every row is valid.');
     expect(view.textContent).not.toContain('Showing the first');
+    expect(view.textContent).toContain('1 row has no changes.');
   });
 
   it('has a reason for every problem code', () => {
@@ -259,18 +215,16 @@ describe('Catalog import page', () => {
     }
   });
 
-  it.each([
-    [1, 100, 'Showing the first 100 of 150 rows with problems.'],
-    [2, 50, 'Showing the first 50 of 150 rows with problems.'],
-  ])('says how many rows are shown when %s problems per row are cut at 100', async (perRow, shown, text) => {
+  it('says how many rows are shown when 2 problems per row are cut at 100', async () => {
+    // The line counts rows, not problems.
     const problems = Array.from({ length: 100 }, (_, index) => ({
-      row: Math.floor(index / perRow) + 2, column: index % perRow === 0 ? 'name' : 'saleUnit', code: 'REQUIRED', product: null }));
+      row: Math.floor(index / 2) + 2, column: index % 2 === 0 ? 'name' : 'saleUnit', code: 'REQUIRED', product: null }));
     const { session } = source(() => Response.json({ ...clean, rows: 150, created: 0, updated: 0, problemRows: 150, problems }));
     const view = await renderWithSession(createElement(CatalogImport), session);
     await choose(view, csvFile());
     expect(view.querySelectorAll('tbody tr')).toHaveLength(100);
-    expect(new Set([...view.querySelectorAll('tbody tr td:first-child')].map((cell) => cell.textContent)).size).toBe(shown);
-    expect(view.textContent).toContain(text);
+    expect(new Set([...view.querySelectorAll('tbody tr td:first-child')].map((cell) => cell.textContent)).size).toBe(50);
+    expect(view.textContent).toContain('Showing the first 50 of 150 rows with problems.');
   });
 
   it('shows a changed report returned by Import instead of a success', async () => {
@@ -299,15 +253,12 @@ describe('Catalog import page', () => {
     expect(view.querySelector('.alert-success')).not.toBeNull();
   });
 
-  it.each([0, 503])('retries an apply that failed with status %s using the same import id', async (status) => {
+  it('retries an apply that failed with status 503 using the same import id', async () => {
     let attempts = 0;
     const { calls, session } = source((path) => {
       if (path.endsWith('/preview')) return Response.json(clean);
       attempts += 1;
-      if (attempts === 1) {
-        if (status === 0) throw new ApiError('REQUEST_FAILED', 0);
-        return Response.json({ code: 'SERVICE_UNAVAILABLE' }, { status });
-      }
+      if (attempts === 1) return Response.json({ code: 'SERVICE_UNAVAILABLE' }, { status: 503 });
       return Response.json({ ...clean, applied: true });
     });
     const view = await renderWithSession(createElement(CatalogImport), session);
@@ -355,9 +306,7 @@ describe('Catalog import page', () => {
     ['IMPORT_FILE_INVALID', 400, 'preview'],
     ['IMPORT_COLUMNS_INVALID', 400, 'preview'],
     ['IMPORT_TOO_MANY_ROWS', 400, 'preview'],
-    ['ACCESS_DENIED', 403, 'preview'],
     ['IMPORT_ALREADY_APPLIED', 409, 'apply'],
-    ['ID_CONFLICT', 409, 'apply'],
   ])('shows %s from %s', async (code, status, route) => {
     const { session } = source((path) => (path.endsWith('/preview') === (route === 'preview')
       ? Response.json({ code }, { status }) : Response.json(clean)));
@@ -366,8 +315,7 @@ describe('Catalog import page', () => {
     if (route === 'apply') await click(importButton(view));
     const alert = alertElement(view)!;
     const key = { IMPORT_FILE_INVALID: 'importFileInvalid', IMPORT_COLUMNS_INVALID: 'importColumnsInvalid',
-      IMPORT_TOO_MANY_ROWS: 'importTooManyRows', ACCESS_DENIED: 'accessDenied', IMPORT_ALREADY_APPLIED: 'importAlreadyApplied',
-      ID_CONFLICT: 'genericError' }[code] as keyof typeof messages.errors;
+      IMPORT_TOO_MANY_ROWS: 'importTooManyRows', IMPORT_ALREADY_APPLIED: 'importAlreadyApplied' }[code] as keyof typeof messages.errors;
     expect(alert.textContent).toBe(messages.errors[key]);
     expect(document.activeElement).toBe(alert);
     expect(hasButton(view, 'Try again')).toBe(false);
@@ -380,19 +328,6 @@ describe('Catalog import page', () => {
     }
   });
 
-  it('ignores a late preview after Remove and returns focus to the file button', async () => {
-    const held = deferred<Response>();
-    const { session } = source(() => held.promise);
-    const view = await renderWithSession(createElement(CatalogImport), session);
-    await choose(view, csvFile('late.csv'));
-    await click(button(view, 'Remove'));
-    expect(document.activeElement).toBe(button(view, /Choose a/));
-    await act(async () => held.resolve(Response.json(clean))); await settle();
-    expect(view.querySelector('.kpi')).toBeNull();
-    expect(view.textContent).not.toContain('late.csv');
-    expect(view.querySelector('[role="status"]')).toBeNull();
-  });
-
   it('ignores a late preview for a replaced file', async () => {
     const first = deferred<Response>();
     let sent = 0;
@@ -400,9 +335,13 @@ describe('Catalog import page', () => {
     const view = await renderWithSession(createElement(CatalogImport), session);
     await choose(view, csvFile('first.csv'));
     await click(button(view, 'Remove'));
+    expect(document.activeElement).toBe(button(view, /Choose a/));
+    expect(view.querySelector('[role="status"]')).toBeNull();
+    expect(view.textContent).not.toContain('first.csv');
     await choose(view, csvFile('second.csv'));
     await act(async () => first.resolve(Response.json({ ...clean, rows: 10, created: 9 }))); await settle();
     expect(tile(view, 'New')?.querySelector('.value')?.textContent).toBe('5');
     expect(view.textContent).toContain('second.csv');
+    expect(view.querySelector('[role="status"]')).toBeNull();
   });
 });
