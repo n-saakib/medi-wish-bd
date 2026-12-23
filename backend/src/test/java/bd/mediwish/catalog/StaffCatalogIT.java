@@ -338,7 +338,8 @@ class StaffCatalogIT {
                     List.of(CatalogTestApi.catalogBody(product, Map.of()))), 400, "INVALID_REQUEST");
 
             // The JSON remains otherwise valid: whitespace alone takes it past the 16 KiB request limit.
-            String valid = "{\"sellingPrice\":\"11.50\",\"mrp\":null,\"version\":0}";
+            // Four whole digits: a timestamp in a log line cannot spell this amount.
+            String valid = "{\"sellingPrice\":\"7411.50\",\"mrp\":null,\"version\":0}";
             String oversized = valid.substring(0, valid.length() - 1) + " ".repeat(17 * 1024) + "}";
             assertError(api.send("PUT", "/api/staff/products/" + id + "/pricing", admin, oversized),
                     400, "INVALID_REQUEST");
@@ -349,7 +350,7 @@ class StaffCatalogIT {
                     Long.class, UUID.fromString(id))).isOne();
             ApiAssertions.assertOmits("captured output", output.getAll(),
                     List.of(categoryName, categoryName.toUpperCase(), (String) product.get("name"),
-                            "11.50", search, oversized));
+                            "7411.50", search, oversized));
         }
     }
 

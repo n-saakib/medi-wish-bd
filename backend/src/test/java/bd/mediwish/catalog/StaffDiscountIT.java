@@ -312,7 +312,7 @@ class StaffDiscountIT {
     void theDiscountLifecycleWritesOneAuditRowPerChangeAndNothingElse(CapturedOutput output) throws Exception {
         try (var api = DiscountTestApi.start()) {
             var admin = api.actor("ADMIN");
-            var product = api.activeProduct(admin, id(api.category(admin)), "100.00");
+            var product = api.activeProduct(admin, id(api.category(admin)), "9100.00");
             UUID discountId = UUID.randomUUID();
             var body = DiscountTestApi.createBody(discountId, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
             var unrelated = fingerprints(api);
@@ -332,10 +332,10 @@ class StaffDiscountIT {
             assertOnlyTheDiscountChanged(api, "repeated create", unrelated, id(product), stored);
             assertThat(catalogVersion(api)).as("repeated create").isEqualTo(version + 1);
 
-            var update = DiscountTestApi.updateBody(view, Map.of("kind", "FLAT", "value", "43.21"));
+            var update = DiscountTestApi.updateBody(view, Map.of("kind", "FLAT", "value", "4321.87"));
             var updated = api.send("PUT", "/api/staff/discounts/" + discountId, admin, update);
             assertThat(updated.statusCode()).isEqualTo(200);
-            assertThat(json(updated)).containsEntry("version", 1).containsEntry("value", "43.21");
+            assertThat(json(updated)).containsEntry("version", 1).containsEntry("value", "4321.87");
             assertOnlyTheDiscountChanged(api, "edit", unrelated, id(product), stored);
             var again = api.send("PUT", "/api/staff/discounts/" + discountId, admin, update);
             assertThat(again.statusCode()).as("repeated edit").isEqualTo(200);
@@ -345,14 +345,14 @@ class StaffDiscountIT {
 
             // The Discount is computed from the current selling price, and pricing keeps only that price.
             long changes = productChanges(api, id(product));
-            product = api.price(admin, product, "200.00");
-            assertPrice(product, "156.79", discountId.toString());
+            product = api.price(admin, product, "9200.00");
+            assertPrice(product, "4878.13", discountId.toString());
             assertThat(productChanges(api, id(product))).isEqualTo(changes + 1);
             assertThat(api.database().single("SELECT concat_ws('|', change_type, old_selling_price, "
                     + "new_selling_price, coalesce(old_mrp::text, '-'), coalesce(new_mrp::text, '-'), "
                     + "coalesce(old_require_validation::text, '-'), coalesce(new_require_validation::text, '-')) "
                     + "FROM product_changes WHERE product_id = ? ORDER BY occurred_at DESC, id LIMIT 1",
-                    String.class, id(product))).isEqualTo("PRICE_CHANGED|100.00|200.00|-|-|false|false");
+                    String.class, id(product))).isEqualTo("PRICE_CHANGED|9100.00|9200.00|-|-|false|false");
             unrelated = fingerprints(api);
             stored = productRow(api, id(product));
             version = catalogVersion(api);
@@ -372,8 +372,9 @@ class StaffDiscountIT {
                     .isOne();
             assertThat(api.database().query("SELECT change_type FROM discount_changes WHERE discount_id = ?",
                     row -> row.getString(1), discountId)).containsExactlyInAnyOrder("CREATED", "UPDATED", "ENDED");
+            // Four whole digits: a timestamp in a log line cannot spell any of these amounts.
             ApiAssertions.assertOmits("captured output", output.getAll(), List.of(admin.token(),
-                    (String) product.get("name"), "100.00", "200.00", "43.21", "156.79"));
+                    (String) product.get("name"), "9100.00", "9200.00", "4321.87", "4878.13"));
         }
     }
 
