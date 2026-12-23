@@ -244,7 +244,7 @@ class PublicCatalogServiceTest {
                 .containsExactly(expected.split(" "));
     }
 
-    // U1-07, U1-08
+    // U1-07, U1-08. That a candidate without an applied Discount is left out is proved above.
     @Test
     void discountedProductsAreCappedAtFiveAndImagesAreReadOnlyForThoseFive() {
         var candidates = new ArrayList<Product>();
@@ -254,9 +254,6 @@ class PublicCatalogServiceTest {
             candidates.add(product);
             priced.add(applied(product, "100.00", saving + ".00"));
         }
-        var undiscounted = named("Plain", UUID.randomUUID());
-        candidates.add(undiscounted);
-        priced.add(plain(undiscounted, "100.00"));
         offers(candidates, priced.toArray(EffectivePrice[]::new));
         var topIds = List.of(candidates.get(6).id(), candidates.get(5).id(), candidates.get(4).id(),
                 candidates.get(3).id(), candidates.get(2).id());

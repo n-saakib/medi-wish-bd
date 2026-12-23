@@ -103,7 +103,7 @@ class OrderMessagesTest {
             } else {
                 String sms = messages.sms(type, facts);
                 assertThat(sms).as("%s SMS", type).isEqualTo(text.sms()).hasSizeLessThanOrEqualTo(160);
-                assertGsm7(sms);
+                assertGsm7(type + " SMS", sms);
             }
             assertThat(messages.emailSubject(type, facts)).as("%s subject", type).isEqualTo(text.subject());
             assertThat(messages.emailBody(type, facts)).as("%s body", type).isEqualTo(text.body());
@@ -175,7 +175,7 @@ class OrderMessagesTest {
                 String shown = "Tk " + Pattern.quote(amount[1]) + "(?!\\d)";
                 String sms = messages.sms(type, facts);
                 assertThat(sms).as(row).containsPattern(shown).hasSizeLessThanOrEqualTo(160);
-                assertGsm7(sms);
+                assertGsm7(row, sms);
                 assertThat(messages.emailBody(type, facts)).as(row).containsPattern(shown);
             }
             var fraction = facts("COD", "1.005", null, "1.005");
@@ -216,16 +216,12 @@ class OrderMessagesTest {
                 new BigDecimal(amount));
     }
 
-    private static void assertGsm7(String text) {
-        assertThat(text.chars()).allMatch(c -> c >= 0x20 && c < 0x7f && NOT_GSM_BASIC.indexOf(c) < 0);
+    private static void assertGsm7(String row, String text) {
+        assertThat(text.chars()).as(row).allMatch(c -> c >= 0x20 && c < 0x7f && NOT_GSM_BASIC.indexOf(c) < 0);
     }
 
     private static ResourceBundleMessageSource bundle() {
-        var source = new ResourceBundleMessageSource();
-        source.setBasename("messages");
-        source.setDefaultEncoding("UTF-8");
-        source.setFallbackToSystemLocale(false);
-        return source;
+        return sourceWithSystemFallback(false);
     }
 
     // ---- Ticket 65 U-B5: the order messages stay English, whatever the server's default language ----

@@ -108,8 +108,6 @@ class ReportCsvTest {
         for (String bad : List.of("=1+1", "1,040.00", "1040", "1040.0", "01040.00", "-5.00", "+5.00", "999999999999.00",
                 "1040.001", "١٠٤٠.00", " 1.00", "1.00\n")) {
             refused("originalOrderValue", bad, summary("TODAY", 1, bad, "1.00", "0.00", "1.00"));
-        }
-        for (String bad : List.of("=1+1", "-5.00")) {
             refused("collected", bad, summary("TODAY", 1, "1.00", bad, "0.00", "1.00"));
             refused("refunded", bad, summary("TODAY", 1, "1.00", "1.00", bad, "1.00"));
         }

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.MediaType;
@@ -135,15 +136,16 @@ class CatalogControllerTest {
                 """.formatted(PRODUCT_ID, CATEGORY_ID)));
     }
 
-    @Test
-    void productListPassesEveryStatusAndLiteralSearchFilter() throws Exception {
-        when(products.list("Synthetic_%!", CATEGORY_ID, ProductStatus.NEEDS_PRICE, true, 2, 50))
+    @ParameterizedTest
+    @EnumSource(ProductStatus.class)
+    void productListPassesEveryStatusAndLiteralSearchFilter(ProductStatus filter) throws Exception {
+        when(products.list("Synthetic_%!", CATEGORY_ID, filter, true, 2, 50))
                 .thenReturn(new CatalogPage<>(List.of(), 2, 50, 1));
         when(products.list("", null, null, false, 0, 1)).thenReturn(new CatalogPage<>(List.of(), 0, 1, 0));
 
         var response = mvc.perform(get("/api/staff/products").param("q", "Synthetic_%!")
                         .param("categoryId", CATEGORY_ID.toString().toUpperCase(Locale.ROOT))
-                        .param("status", "NEEDS_PRICE").param("reviewRequired", "true")
+                        .param("status", filter.name()).param("reviewRequired", "true")
                         .param("page", "2").param("size", "50").param("inStock", "PRIVATE_QUERY"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
@@ -495,6 +497,9 @@ class CatalogControllerTest {
         row(cases, "category create", "text as a number", changed(CATEGORY_CREATE, "name", "1"));
         row(cases, "category update", "boolean null", changed(CATEGORY_UPDATE, "active", "null"));
         row(cases, "category update", "boolean as text", changed(CATEGORY_UPDATE, "active", "\"false\""));
+        // the two create routes each parse the body id themselves
+        row(cases, "category create", "short id", changed(CATEGORY_CREATE, "id", "\"1-1-1-1-1\""));
+        row(cases, "product create", "short id", changed(PRODUCT_CREATE, "id", "\"1-1-1-1-1\""));
         row(cases, "product create", "categoryId null", changed(PRODUCT_CREATE, "categoryId", "null"));
         row(cases, "product create", "short UUID", changed(PRODUCT_CREATE, "categoryId", "\"1-1-1-1-1\""));
         for (String kind : List.of("medicine", "UNKNOWN")) {

@@ -212,6 +212,9 @@ class ProductRulesTest {
         assertThat(ProductRules.diff(before, after, null, Money.parse("11.50"), null, null))
                 .containsExactly(ProductChangeType.CATALOG_UPDATED, ProductChangeType.REQUIRE_VALIDATION_CHANGED,
                         ProductChangeType.ACTIVATED, ProductChangeType.PRICE_CHANGED);
+        assertThat(ProductRules.diff(after, before, null, null, null, null))
+                .containsExactly(ProductChangeType.CATALOG_UPDATED, ProductChangeType.REQUIRE_VALIDATION_CHANGED,
+                        ProductChangeType.DEACTIVATED);
         assertThat(ProductRules.diff(before, before, null, null, null, null)).isEmpty();
         assertThat(ProductRules.diff(before, before, Money.parse("11.50"), Money.parse("11.50"),
                 null, Money.parse("12.00"))).containsExactly(ProductChangeType.PRICE_CHANGED);

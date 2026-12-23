@@ -260,10 +260,13 @@ class IntegrationHelperGuardTest {
 
     static Stream<String> views() { return VIEWS.keySet().stream().sorted(); }
 
+    // U-42-F5: cash collection
     @ParameterizedTest
     @MethodSource("views")
     void theUnchangedViewIsAccepted(String view) { CHECKS.get(view).accept(read(view)); }
 
+    // U-T1: cancellation requests; U-42-F5: cash collection; U-41-F5: delivery outcomes; E2E-49-05: Most Sold;
+    // U-B8: reports
     @ParameterizedTest
     @MethodSource("corruptedViews")
     void aCorruptedViewIsRefused(String row) {
@@ -274,7 +277,7 @@ class IntegrationHelperGuardTest {
                 .hasMessageContaining(cells[2].strip());
     }
 
-    /** An account closure comparison over no Orders, or over a truncated time, would pass while proving nothing. */
+    /** U-T1: an account closure comparison over no Orders, or over a truncated time, would pass while proving nothing. */
     @Test
     void evidenceReadsRefuseAnEmptyListAndKeepNanoseconds() {
         assertThatThrownBy(() -> AccountClosureTestApi.requireEvidenceOrders(List.of(), false))
@@ -327,6 +330,7 @@ class IntegrationHelperGuardTest {
         }
     }
 
+    // E2E-49-05
     @Test
     void theRunDriverRefusesAnEarlyOrRepeatedAsOf() {
         // no application behind it: a run the guard lets through fails on the missing application
@@ -366,6 +370,7 @@ class IntegrationHelperGuardTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    // U-B8
     @Test
     void reportsAreTheSameOnlyWhenNothingButAsOfDiffers() {
         var first = ReportTestApi.expectReport(read("report"));

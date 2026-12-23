@@ -31,7 +31,7 @@ class CsvExportSinkTest {
     @Test
     void commasQuotesAndLineBreaksStayInsideOneCell() throws IOException {
         var row = cells(CatalogImportRules.NAME, "Napa, extra");
-        row.set(3, "He said \"x\"");
+        row.set(7, "He said \"x\"");
         row.set(9, "first\r\nsecond");
         row.set(4, "নাপা");
 

@@ -256,6 +256,12 @@ class AccountCartServiceTest {
         ArgumentCaptor<Collection<Product>> priced = ArgumentCaptor.forClass(Collection.class);
         verify(prices).forProducts(priced.capture());
         assertThat(priced.getValue()).containsExactly(productA);
+
+        // an empty cart reads no Product and no price
+        when(lines.findByUserIdOrderByPosition(owner)).thenReturn(List.of());
+        clearInvocations(products, prices);
+        carts.markPricesSeen(owner);
+        verifyNoInteractions(products, prices);
     }
 
     // U-B24

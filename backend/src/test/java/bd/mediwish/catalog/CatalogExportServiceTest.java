@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.description;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -106,11 +107,12 @@ class CatalogExportServiceTest {
             try {
                 verify(products, times(1).description(matches + " matches"))
                         .search(any(), any(), any(), any(), any(Pageable.class));
-                verify(products).search(any(), any(), any(), any(), eq(PageRequest.of(0, 500)));
+                verify(products, description(matches + " matches"))
+                        .search(any(), any(), any(), any(), eq(PageRequest.of(0, 500)));
                 verify(entityManager, times(1).description(matches + " matches")).clear();
                 var rows = csv(file);
                 assertThat(rows).as("%d matches", matches).hasSize(1 + matches);
-                assertThat(rows.getFirst()).isEqualTo(CatalogExportRows.HEADERS);
+                assertThat(rows.getFirst()).as("%d matches header", matches).isEqualTo(CatalogExportRows.HEADERS);
             } finally {
                 Files.deleteIfExists(file);
             }

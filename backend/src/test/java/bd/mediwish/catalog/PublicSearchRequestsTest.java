@@ -9,6 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -54,9 +55,9 @@ class PublicSearchRequestsTest {
         assertInvalid(() -> PublicSearchRequests.normalize("     "));
         assertInvalid(() -> PublicSearchRequests.normalize(""));
         assertInvalid(() -> PublicSearchRequests.normalize(" n "));
-        for (String text : new String[]{"na\tpa", "na\npa", "na\u0000pa", "napa\r", "\u001fnapa"}) {
-            assertInvalid(() -> PublicSearchRequests.normalize(text));
-        }
+        Map.of("tab", "na\tpa", "line feed", "na\npa", "NUL", "na\u0000pa", "trailing CR", "napa\r",
+                        "leading U+001F", "\u001fnapa")
+                .forEach((row, text) -> assertInvalid(row, () -> PublicSearchRequests.normalize(text)));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -165,9 +166,13 @@ class PublicSearchRequestsTest {
     }
 
     private static void assertInvalid(Runnable call) {
+        assertInvalid("refused search text", call);
+    }
+
+    private static void assertInvalid(String row, Runnable call) {
         var error = catchThrowableOfType(InvalidCatalogException.class, call::run);
-        assertThat(error).isNotNull();
-        assertThat(error.field()).isEqualTo("q");
+        assertThat(error).as(row).isNotNull();
+        assertThat(error.field()).as(row).isEqualTo("q");
     }
 
     private static void assertBounds(PublicSearchRequests.PriceBucket bucket, String min, String max) {
