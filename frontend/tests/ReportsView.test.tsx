@@ -13,7 +13,7 @@ import { createSessionSource, requiredElement, SignOutProbe } from './renderWith
 
 // Ticket 50 U-50-F3 and U-50-F4: the Reports page against a fake authenticated session, with fake timers and a stubbed
 // document.visibilityState (as CartView.test.tsx does). The client rules are in reports.test.ts; the browser journeys
-// are in reportsPages.spec.ts and reportsRegression.spec.ts. Ticket 51 U-51-F2 adds the Download CSV button (its own
+// are in reports.spec.ts. Ticket 51 U-51-F2 adds the Download CSV button (its own
 // state, the applied query, one download at a time, failure, 403 and 401 paths); `saveFile` is replaced, so no file is saved.
 // Ticket 49 (E2E-49-04) adds the Most Sold card: the fake session routes by pathname, so the summary reads stay in `calls`,
 // the CSV reads in `exports` and the one card read is counted in `mostSoldCalls`. The card's own states are in

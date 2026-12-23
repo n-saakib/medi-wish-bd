@@ -13,7 +13,7 @@ import { createSessionSource, requiredElement, SignOutProbe } from './renderWith
 
 // Ticket 48 U-F2 (impl 11.1) with the e2e plan's section 7 additions: the Dashboard against a fake authenticated session, with
 // fake timers and a stubbed document.visibilityState (as ReportsView.test.tsx does). The client rules are in workQueues.test.ts;
-// the browser journeys are in dashboardPages.spec.ts and dashboardRegression.spec.ts.
+// the browser journeys are in dashboard.spec.ts.
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/staff/dashboard' }));

@@ -10,7 +10,7 @@ Amended after Ticket 41 (2026-12-10): seven event types (`ORDER_DELIVERED`, `ORD
 
 ## Ticket 38
 
-`messageEvents` gains `ORDER_CANCELLED` (eight events), matching the shared contract fixture and the backend contract; the API spec's follow-up triples skip events an Order does not hold.
+`messageEvents` gains `ORDER_CANCELLED` (eight events), matching the shared contract fixture and the backend contract; follow-up triples skip events an Order does not hold.
 
 
 ## Ticket 39

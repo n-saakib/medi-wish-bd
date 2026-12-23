@@ -106,6 +106,10 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/fakeApi.ts`](../tests/fakeApi.ts) | [`tests/fakeApi.ts.md`](tests/fakeApi.ts.md) — shared API, lock and promise fakes, not a test file |
 | [`tests/browser/catalogSupport.ts`](../tests/browser/catalogSupport.ts) | [`tests/browser/catalogSupport.ts.md`](tests/browser/catalogSupport.ts.md) — shared catalog-spec helpers and contract strings, not a spec |
 | [`tests/browser/journey.spec.ts`](../tests/browser/journey.spec.ts) | [`tests/browser/journey.spec.ts.md`](tests/browser/journey.spec.ts.md) |
+| [`tests/browser/accountClosure.spec.ts`](../tests/browser/accountClosure.spec.ts) | [`tests/browser/accountClosure.spec.ts.md`](tests/browser/accountClosure.spec.ts.md) — Closing an account, its completion and the closure sweep |
+| [`tests/browser/reports.spec.ts`](../tests/browser/reports.spec.ts) | [`tests/browser/reports.spec.ts.md`](tests/browser/reports.spec.ts.md) — Money and Order reports, CSV download and access |
+| [`tests/browser/dashboard.spec.ts`](../tests/browser/dashboard.spec.ts) | [`tests/browser/dashboard.spec.ts.md`](tests/browser/dashboard.spec.ts.md) — Staff dashboard counts, links and access |
+| [`tests/browser/notificationFailures.spec.ts`](../tests/browser/notificationFailures.spec.ts) | [`tests/browser/notificationFailures.spec.ts.md`](tests/browser/notificationFailures.spec.ts.md) — Failed notifications for staff: list, retry and who may see them |
 | [`tests/browser/cancellation.spec.ts`](../tests/browser/cancellation.spec.ts) | [`tests/browser/cancellation.spec.ts.md`](tests/browser/cancellation.spec.ts.md) — Cancelling an Order, the Admin cutoff and its history |
 | [`tests/browser/deliveryOutcome.spec.ts`](../tests/browser/deliveryOutcome.spec.ts) | [`tests/browser/deliveryOutcome.spec.ts.md`](tests/browser/deliveryOutcome.spec.ts.md) — Delivered, failed and returned parcels, and the money check |
 | [`tests/browser/dispatch.spec.ts`](../tests/browser/dispatch.spec.ts) | [`tests/browser/dispatch.spec.ts.md`](tests/browser/dispatch.spec.ts.md) — Ready, assignment and pickup by a delivery person |
@@ -533,7 +537,6 @@ Frontend tests for durable Order notifications, written test-first on 2026-12-07
 | --- | --- |
 | `tests/browser/notificationStatus.ts` | [tests/browser/notificationStatus.ts](tests/browser/notificationStatus.ts.md) — status route client and projection check, delivery poll, capture-file reader, per-Order row counts; leaf-only, not a spec |
 | `tests/orderNotifications.integration.test.ts` | [tests/orderNotifications.integration.test.ts](tests/orderNotifications.integration.test.ts.md) — N-26-01 account SMS and email `SENT` (skipped without the harness's `MEDI_WISH_TEST_SCHEMA`); always-run Customer `403` |
-| `tests/browser/orderNotificationsApi.spec.ts` | [tests/browser/orderNotificationsApi.spec.ts](tests/browser/orderNotificationsApi.spec.ts.md) — E2E-26-01 guest SMS through the capture provider, no password anywhere (Chrome only) |
 | `docs/ticket-26-e2e.md` | [ticket-26-e2e.md](ticket-26-e2e.md) — contract, coverage map, commands and open points |
 
 ## Ticket 33 Order history acceptance tests
@@ -1022,11 +1025,6 @@ Test-first browser, API and Node tests for staff seeing failed customer notifica
 | --- | --- |
 | `tests/browser/notificationFailureSeeds.ts` | [tests/browser/notificationFailureSeeds.ts](tests/browser/notificationFailureSeeds.ts.md) — Seed helpers standing in for provider failures, per occurrence and in bulk |
 | `tests/browser/notificationFailuresSupport.ts` | [tests/browser/notificationFailuresSupport.ts](tests/browser/notificationFailuresSupport.ts.md) — Ticket 52 contract, API client, matchers, page object and fixtures, not a spec |
-| `tests/browser/notificationFailuresApi.spec.ts` | [tests/browser/notificationFailuresApi.spec.ts](tests/browser/notificationFailuresApi.spec.ts.md) — API-52-01–05, Chrome only |
-| `tests/browser/notificationFailuresPages.spec.ts` | [tests/browser/notificationFailuresPages.spec.ts](tests/browser/notificationFailuresPages.spec.ts.md) — E2E-52-01–09 |
-| `tests/browser/notificationFailuresRegression.spec.ts` | [tests/browser/notificationFailuresRegression.spec.ts](tests/browser/notificationFailuresRegression.spec.ts.md) — E2E-52-11–14 |
-| `tests/browser/notificationFailuresSmoke.spec.ts` | [tests/browser/notificationFailuresSmoke.spec.ts](tests/browser/notificationFailuresSmoke.spec.ts.md) — E2E-52-20 smoke |
-| `tests/browser/notificationFailuresA11y.spec.ts` | [tests/browser/notificationFailuresA11y.spec.ts](tests/browser/notificationFailuresA11y.spec.ts.md) — E2E-52-21 accessibility and layout |
 | `tests/notificationFailures.integration.test.ts` | [tests/notificationFailures.integration.test.ts](tests/notificationFailures.integration.test.ts.md) — N-52-01 failure path (sanity) |
 | `docs/ticket-52-e2e.md` | [ticket-52-e2e.md](ticket-52-e2e.md) — cases, commands, environment notes and the verification record |
 
@@ -1064,11 +1062,6 @@ Implementation (the `/account/closure` page and client) and the E2E test plan fo
 | --- | --- |
 | `docs/ticket-46-e2e.md` | [ticket-46-e2e.md](ticket-46-e2e.md) - cases, assumptions, implementation state and verification results |
 | `tests/browser/accountClosureSupport.ts` | [tests/browser/accountClosureSupport.ts](tests/browser/accountClosureSupport.ts.md) - contract, copy keys, API client, SQL readers, R1 fingerprint, fixtures, matchers and page objects, not a spec |
-| `tests/browser/accountClosureApi.spec.ts` | [tests/browser/accountClosureApi.spec.ts](tests/browser/accountClosureApi.spec.ts.md) - API-46-01-03, Chrome only |
-| `tests/browser/accountClosurePages.spec.ts` | [tests/browser/accountClosurePages.spec.ts](tests/browser/accountClosurePages.spec.ts.md) - E2E-46-01-06 |
-| `tests/browser/accountClosureRegression.spec.ts` | [tests/browser/accountClosureRegression.spec.ts](tests/browser/accountClosureRegression.spec.ts.md) - E2E-46-10-13 |
-| `tests/browser/accountClosureSmoke.spec.ts` | [tests/browser/accountClosureSmoke.spec.ts](tests/browser/accountClosureSmoke.spec.ts.md) - E2E-46-20 smoke |
-| `tests/browser/accountClosureA11y.spec.ts` | [tests/browser/accountClosureA11y.spec.ts](tests/browser/accountClosureA11y.spec.ts.md) - E2E-46-21 accessibility and layout |
 | `tests/accountClosure.integration.test.ts` | [tests/accountClosure.integration.test.ts](tests/accountClosure.integration.test.ts.md) - N-46-01 |
 | `src/lib/accountClosure.ts` | [src/lib/accountClosure.ts](src/lib/accountClosure.ts.md) - closure view projection, `loadClosure`, `requestClosure` |
 | `src/account/AccountClosure.tsx` | [src/account/AccountClosure.tsx](src/account/AccountClosure.tsx.md) - the closure form and closing warning |
@@ -1085,18 +1078,13 @@ Frontend tests, written test-first on 2026-12-19, for completing account closure
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-47-e2e.md` | [ticket-47-e2e.md](ticket-47-e2e.md) - cases, assumptions, sweep opt-in and verification |
-| `tests/browser/accountClosureCompletionApi.spec.ts` | [tests/browser/accountClosureCompletionApi.spec.ts](tests/browser/accountClosureCompletionApi.spec.ts.md) - API-47-01-03, Chrome only |
-| `tests/browser/accountClosureCompletionPages.spec.ts` | [tests/browser/accountClosureCompletionPages.spec.ts](tests/browser/accountClosureCompletionPages.spec.ts.md) - E2E-47-01-05 |
-| `tests/browser/accountClosureCompletionRegression.spec.ts` | [tests/browser/accountClosureCompletionRegression.spec.ts](tests/browser/accountClosureCompletionRegression.spec.ts.md) - E2E-47-10-13 |
-| `tests/browser/accountClosureCompletionSmoke.spec.ts` | [tests/browser/accountClosureCompletionSmoke.spec.ts](tests/browser/accountClosureCompletionSmoke.spec.ts.md) - E2E-47-20 smoke |
-| `tests/browser/accountClosureCompletionA11y.spec.ts` | [tests/browser/accountClosureCompletionA11y.spec.ts](tests/browser/accountClosureCompletionA11y.spec.ts.md) - E2E-47-21 accessibility and layout |
 | `tests/accountClosureCompletion.integration.test.ts` | [tests/accountClosureCompletion.integration.test.ts](tests/accountClosureCompletion.integration.test.ts.md) - N-47-01 |
 | `tests/sessionRedirect.test.ts` | [sessionRedirect](tests/sessionRedirect.test.ts.md) - U-F3 |
 | `tests/browser/testApi.ts`, `playwright.config.ts`, `tests/testApi.test.ts` | [testApi](tests/browser/testApi.ts.md), [playwright.config](playwright.config.ts.md), [testApi units](tests/testApi.test.ts.md) - sweep opt-in `closureSweepSettings` |
 | `tests/browser/accountClosureSupport.ts`, `tests/accountHelpers.test.ts` | [support](tests/browser/accountClosureSupport.ts.md), [support units](tests/accountHelpers.test.ts.md) - id-keyed readers, `retainedEvidence`, completion fixtures |
 | `tests/accountClosure.test.ts`, `tests/AccountClosure.test.tsx`, `tests/SessionProvider.test.ts` | [U-F1](tests/accountClosure.test.ts.md), [U-F2](tests/AccountClosure.test.tsx.md), [U-F3](tests/SessionProvider.test.ts.md) - Ticket 47 sections |
 | `src/lib/accountClosure.ts`, `src/account/AccountClosure.tsx`, `src/auth/SessionProvider.tsx`, `src/auth/sessionRedirect.ts`, `src/auth/SignOutNotice.tsx`, `messages/en.json` | [accountClosure](src/lib/accountClosure.ts.md), [AccountClosure](src/account/AccountClosure.tsx.md), [SessionProvider](src/auth/SessionProvider.tsx.md), [sessionRedirect](src/auth/sessionRedirect.ts.md), [SignOutNotice](src/auth/SignOutNotice.tsx.md), [en.json](messages/en.json.md) - Ticket 47 production code: the `CLOSED` state, `closure.deletion`, `signOut({ notice: 'accountClosed' })` and the `home.accountClosed` notice |
-| `tests/browser/accountClosurePages.spec.ts`, `accountClosureApi.spec.ts`, `accountClosureRegression.spec.ts`, `tests/addresses.test.ts`, `tests/profile.test.ts`, `tests/fakeApi.ts` | Ticket 46 tests adjusted: a Customer with nothing open now closes at once, and `CLOSED` is refused by the profile and address projections |
+| `tests/addresses.test.ts`, `tests/profile.test.ts`, `tests/fakeApi.ts` | Ticket 46 tests adjusted: a Customer with nothing open now closes at once, and `CLOSED` is refused by the profile and address projections |
 
 ## Ticket 43 cancellation request acceptance tests
 
@@ -1214,10 +1202,6 @@ Merged into `dev` as `e856719c` after the date-input layout fix `0b5dc15d`; post
 | `tests/fixtures/reportsContract.json` | [tests/fixtures/reportsContract.json](tests/fixtures/reportsContract.json.md) — contract examples |
 | `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-50-01 to 03 against the real API |
 | `tests/browser/reportsSupport.ts` | [tests/browser/reportsSupport.ts](tests/browser/reportsSupport.ts.md) — browser helpers, not a spec |
-| `tests/browser/reportsPages.spec.ts` | [tests/browser/reportsPages.spec.ts](tests/browser/reportsPages.spec.ts.md) — E2E-50-01 to 06 |
-| `tests/browser/reportsRegression.spec.ts` | [tests/browser/reportsRegression.spec.ts](tests/browser/reportsRegression.spec.ts.md) — E2E-50-10 to 16 |
-| `tests/browser/reportsSmoke.spec.ts` | [tests/browser/reportsSmoke.spec.ts](tests/browser/reportsSmoke.spec.ts.md) — E2E-50-20 smoke |
-| `tests/browser/reportsA11y.spec.ts` | [tests/browser/reportsA11y.spec.ts](tests/browser/reportsA11y.spec.ts.md) — E2E-50-21 and 22 accessibility and layout |
 | `tests/StaffHome.test.ts` | [tests/StaffHome.test.ts](tests/StaffHome.test.ts.md) — Ticket 50: the Reports link |
 
 Frontend implementation (Ticket 50):
@@ -1240,10 +1224,6 @@ Test-first cases for **Download CSV** on `/staff/reports` and `GET /api/staff/re
 | `tests/fixtures/reportsContract.json` | [tests/fixtures/reportsContract.json](tests/fixtures/reportsContract.json.md) — the `export` and `errors.internal` examples |
 | `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-51-01 and N-51-02 against the real API |
 | `tests/browser/reportsSupport.ts` | [tests/browser/reportsSupport.ts](tests/browser/reportsSupport.ts.md) — export helpers |
-| `tests/browser/reportsCsv.spec.ts` | [tests/browser/reportsCsv.spec.ts](tests/browser/reportsCsv.spec.ts.md) — E2E-51-01, 03, 05, 10, 11, 12, 14 |
-| `tests/browser/reportsPages.spec.ts` | [tests/browser/reportsPages.spec.ts](tests/browser/reportsPages.spec.ts.md) — E2E-50-04 allows the new control |
-| `tests/browser/reportsSmoke.spec.ts` | [tests/browser/reportsSmoke.spec.ts](tests/browser/reportsSmoke.spec.ts.md) — E2E-51-20 smoke |
-| `tests/browser/reportsA11y.spec.ts` | [tests/browser/reportsA11y.spec.ts](tests/browser/reportsA11y.spec.ts.md) — E2E-51-21 accessibility and layout |
 
 ## Ticket 48 work-queue dashboard tests
 
@@ -1259,10 +1239,6 @@ Test-first cases for the staff `/staff/dashboard` page and `GET /api/staff/work-
 | `tests/browser/diagnostics.ts` | [tests/browser/diagnostics.ts](tests/browser/diagnostics.ts.md) — safe one-line CI diagnostics for specs and helpers, not a spec |
 | `tests/browser/dhakaMidnight.ts` | [tests/browser/dhakaMidnight.ts](tests/browser/dhakaMidnight.ts.md) — the 17:55–18:05 UTC Dhaka-midnight window and the wait that clears it, not a spec |
 | `tests/browser/dashboardSupport.ts` | [tests/browser/dashboardSupport.ts](tests/browser/dashboardSupport.ts.md) — browser helpers, not a spec |
-| `tests/browser/dashboardPages.spec.ts` | [tests/browser/dashboardPages.spec.ts](tests/browser/dashboardPages.spec.ts.md) — E2E-48-01 to 06 |
-| `tests/browser/dashboardRegression.spec.ts` | [tests/browser/dashboardRegression.spec.ts](tests/browser/dashboardRegression.spec.ts.md) — E2E-48-10 to 16 |
-| `tests/browser/dashboardSmoke.spec.ts` | [tests/browser/dashboardSmoke.spec.ts](tests/browser/dashboardSmoke.spec.ts.md) — E2E-48-20 smoke |
-| `tests/browser/dashboardA11y.spec.ts` | [tests/browser/dashboardA11y.spec.ts](tests/browser/dashboardA11y.spec.ts.md) — E2E-48-21 and 22 |
 | `tests/StaffHome.test.ts`, `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/browser/staffRoles.spec.ts` | Ticket 48: Dashboard link, `staffOrderFilterParam`, `initialFilter` |
 
 Frontend implementation (Ticket 48):
