@@ -21,7 +21,7 @@ Only the guest-email card is built: the cancellation cutoff, Delivery fee and Ch
 
 ## Verification
 
-[`tests/StoreSettings.test.tsx`](../../tests/StoreSettings.test.tsx.md); browser specs `guestPasswordEmailPages.spec.ts` (E2E-32-04) and `guestPasswordEmailA11y.spec.ts`.
+[`tests/StoreSettings.test.tsx`](../../tests/StoreSettings.test.tsx.md); browser spec [`guestOrderAccess.spec.ts`](../../tests/browser/guestOrderAccess.spec.ts.md) (E2E-32-04, E2E-32-21).
 
 ## Ticket 38
 

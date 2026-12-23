@@ -106,6 +106,10 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/fakeApi.ts`](../tests/fakeApi.ts) | [`tests/fakeApi.ts.md`](tests/fakeApi.ts.md) — shared API, lock and promise fakes, not a test file |
 | [`tests/browser/catalogSupport.ts`](../tests/browser/catalogSupport.ts) | [`tests/browser/catalogSupport.ts.md`](tests/browser/catalogSupport.ts.md) — shared catalog-spec helpers and contract strings, not a spec |
 | [`tests/browser/journey.spec.ts`](../tests/browser/journey.spec.ts) | [`tests/browser/journey.spec.ts.md`](tests/browser/journey.spec.ts.md) |
+| [`tests/browser/accountRecovery.spec.ts`](../tests/browser/accountRecovery.spec.ts) | [`tests/browser/accountRecovery.spec.ts.md`](tests/browser/accountRecovery.spec.ts.md) — Account recovery codes issued by an Admin |
+| [`tests/browser/accountOrders.spec.ts`](../tests/browser/accountOrders.spec.ts) | [`tests/browser/accountOrders.spec.ts.md`](tests/browser/accountOrders.spec.ts.md) — A Customer's Order history and Order pages |
+| [`tests/browser/guestOrderAccess.spec.ts`](../tests/browser/guestOrderAccess.spec.ts) | [`tests/browser/guestOrderAccess.spec.ts.md`](tests/browser/guestOrderAccess.spec.ts.md) — A guest's access to one Order: tracking, the emailed password, privacy |
+| [`tests/browser/guestOrders.spec.ts`](../tests/browser/guestOrders.spec.ts) | [`tests/browser/guestOrders.spec.ts.md`](tests/browser/guestOrders.spec.ts.md) — Staff search and detail of guest Orders, and password regeneration |
 | [`tests/browser/catalogCache.spec.ts`](../tests/browser/catalogCache.spec.ts) | [`tests/browser/catalogCache.spec.ts.md`](tests/browser/catalogCache.spec.ts.md) — How soon a catalog change reaches the cached storefront |
 | [`tests/browser/search.spec.ts`](../tests/browser/search.spec.ts) | [`tests/browser/search.spec.ts.md`](tests/browser/search.spec.ts.md) — Product search, filters, paging, typo help and Bangla terms |
 | [`tests/browser/checkout.spec.ts`](../tests/browser/checkout.spec.ts) | [`tests/browser/checkout.spec.ts.md`](tests/browser/checkout.spec.ts.md) — Checkout for guests and Customers, lost answers, stock and price changes, privacy |
@@ -534,11 +538,6 @@ Browser, helper and integration tests for the signed-in Order history and Order 
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — history contract, checks, API client, fixtures, matchers and page locators, not a spec |
-| `tests/browser/accountOrdersPages.spec.ts` | [tests/browser/accountOrdersPages.spec.ts](tests/browser/accountOrdersPages.spec.ts.md) — E2E-33-01–03 |
-| `tests/browser/accountOrdersApi.spec.ts` | [tests/browser/accountOrdersApi.spec.ts](tests/browser/accountOrdersApi.spec.ts.md) — E2E-33-04 contract and read-only reads |
-| `tests/browser/accountOrdersRegression.spec.ts` | [tests/browser/accountOrdersRegression.spec.ts](tests/browser/accountOrdersRegression.spec.ts.md) — E2E-33-10, 12, 15, 16 |
-| `tests/browser/accountOrdersSmoke.spec.ts` | [tests/browser/accountOrdersSmoke.spec.ts](tests/browser/accountOrdersSmoke.spec.ts.md) — E2E-33-20 smoke |
-| `tests/browser/accountOrdersA11y.spec.ts` | [tests/browser/accountOrdersA11y.spec.ts](tests/browser/accountOrdersA11y.spec.ts.md) — E2E-33-21 accessibility and layout |
 | `tests/orders.integration.test.ts` | [Order history against the real API](tests/orders.integration.test.ts.md) — anonymous `401`, placed Order listed and read, unknown id `404` |
 | `docs/ticket-33-e2e.md` | [ticket-33-e2e.md](ticket-33-e2e.md) — coverage map, commands and verification record |
 
@@ -549,12 +548,6 @@ Browser, helper and integration tests for viewing one guest Order by Tracking Nu
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/guestTrackingSupport.ts` | [tests/browser/guestTrackingSupport.ts](tests/browser/guestTrackingSupport.ts.md) — tracking contract, checks, API client, SQL helpers, matchers and page helpers, not a spec |
-| `tests/browser/guestTrackingPages.spec.ts` | [tests/browser/guestTrackingPages.spec.ts](tests/browser/guestTrackingPages.spec.ts.md) — E2E-30-01, 02, 04 |
-| `tests/browser/guestTrackingApi.spec.ts` | [tests/browser/guestTrackingApi.spec.ts](tests/browser/guestTrackingApi.spec.ts.md) — E2E-30-03 API contract |
-| `tests/browser/guestTrackingRegression.spec.ts` | [tests/browser/guestTrackingRegression.spec.ts](tests/browser/guestTrackingRegression.spec.ts.md) — E2E-30-10, 15, 16, 17 |
-| `tests/browser/guestTrackingSecurity.spec.ts` | [tests/browser/guestTrackingSecurity.spec.ts](tests/browser/guestTrackingSecurity.spec.ts.md) — E2E-30-11–14 |
-| `tests/browser/guestTrackingSmoke.spec.ts` | [tests/browser/guestTrackingSmoke.spec.ts](tests/browser/guestTrackingSmoke.spec.ts.md) — E2E-30-20 smoke |
-| `tests/browser/guestTrackingA11y.spec.ts` | [tests/browser/guestTrackingA11y.spec.ts](tests/browser/guestTrackingA11y.spec.ts.md) — E2E-30-21 accessibility and layout |
 | `tests/guestTracking.integration.test.ts` | [Guest tracking against the real API](tests/guestTracking.integration.test.ts.md) — mismatch, open, read without `id`, end |
 | `docs/ticket-30-e2e.md` | [ticket-30-e2e.md](ticket-30-e2e.md) — contract, coverage map, commands and status |
 
@@ -566,11 +559,6 @@ E2E test plan for the Admin and Moderator guest-Order list filtered by checkout 
 | --- | --- |
 | `docs/ticket-44-e2e.md` | [ticket-44-e2e.md](ticket-44-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
 | `tests/browser/guestOrdersSupport.ts` | [tests/browser/guestOrdersSupport.ts](tests/browser/guestOrdersSupport.ts.md) — guest Order search contract, checks, API client, matchers and page object, not a spec |
-| `tests/browser/guestOrdersPages.spec.ts` | [tests/browser/guestOrdersPages.spec.ts](tests/browser/guestOrdersPages.spec.ts.md) — E2E-44-01, 03 (browser), 04 |
-| `tests/browser/guestOrdersApi.spec.ts` | [tests/browser/guestOrdersApi.spec.ts](tests/browser/guestOrdersApi.spec.ts.md) — E2E-44-02 contract and projection, API halves of 03, 11, 12 |
-| `tests/browser/guestOrdersRegression.spec.ts` | [tests/browser/guestOrdersRegression.spec.ts](tests/browser/guestOrdersRegression.spec.ts.md) — E2E-44-10–14 |
-| `tests/browser/guestOrdersSmoke.spec.ts` | [tests/browser/guestOrdersSmoke.spec.ts](tests/browser/guestOrdersSmoke.spec.ts.md) — E2E-44-20 smoke |
-| `tests/browser/guestOrdersA11y.spec.ts` | [tests/browser/guestOrdersA11y.spec.ts](tests/browser/guestOrdersA11y.spec.ts.md) — E2E-44-21 accessibility and layout |
 | `tests/staffGuestOrders.integration.test.ts` | [Guest Order search against the real API](tests/staffGuestOrders.integration.test.ts.md) — N-44-01 Customer `403`, find by mobile and Tracking Number, bounded `400` |
 
 ## Ticket 45 guest password regeneration acceptance tests
@@ -581,11 +569,6 @@ E2E test plan for Admin and Moderator regenerating one guest Order's password af
 | --- | --- |
 | `docs/ticket-45-e2e.md` | [ticket-45-e2e.md](ticket-45-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
 | `tests/browser/guestPasswordSupport.ts` | [tests/browser/guestPasswordSupport.ts](tests/browser/guestPasswordSupport.ts.md) — contract, checks, API client, audit readers, matchers and page object, not a spec |
-| `tests/browser/guestPasswordPages.spec.ts` | [tests/browser/guestPasswordPages.spec.ts](tests/browser/guestPasswordPages.spec.ts.md) — E2E-45-01, 02, 04, 05 (browser) |
-| `tests/browser/guestPasswordApi.spec.ts` | [tests/browser/guestPasswordApi.spec.ts](tests/browser/guestPasswordApi.spec.ts.md) — E2E-45-03, 05 and the API halves of 11, 13, 14 |
-| `tests/browser/guestPasswordRegression.spec.ts` | [tests/browser/guestPasswordRegression.spec.ts](tests/browser/guestPasswordRegression.spec.ts.md) — E2E-45-10–15 |
-| `tests/browser/guestPasswordSmoke.spec.ts` | [tests/browser/guestPasswordSmoke.spec.ts](tests/browser/guestPasswordSmoke.spec.ts.md) — E2E-45-20 smoke |
-| `tests/browser/guestPasswordA11y.spec.ts` | [tests/browser/guestPasswordA11y.spec.ts](tests/browser/guestPasswordA11y.spec.ts.md) — E2E-45-21 accessibility and layout |
 | `tests/staffGuestPassword.integration.test.ts` | [Guest password against the real API](tests/staffGuestPassword.integration.test.ts.md) — N-45-01 Customer `403`, regenerate, replay, not verified, bounded errors |
 
 ## Ticket 32 guest password email acceptance tests
@@ -595,8 +578,6 @@ E2E test plan for the optional immediate guest password email (Admin option on `
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-32-e2e.md` | [ticket-32-e2e.md](ticket-32-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
-| `tests/browser/guestPasswordEmailPages.spec.ts` | [tests/browser/guestPasswordEmailPages.spec.ts](tests/browser/guestPasswordEmailPages.spec.ts.md) — E2E-32-01, 02, 04, 05 |
-| `tests/browser/guestPasswordEmailA11y.spec.ts` | [tests/browser/guestPasswordEmailA11y.spec.ts](tests/browser/guestPasswordEmailA11y.spec.ts.md) — E2E-32-21 keyboard, labels and layouts |
 
 ## Ticket 34 staff Order review acceptance tests
 
@@ -813,11 +794,6 @@ The end-to-end test plan for support-assisted Customer recovery: an Admin recove
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/accountRecoverySupport.ts` | [tests/browser/accountRecoverySupport.ts](tests/browser/accountRecoverySupport.ts.md) — §0 copy and key sets, API wrappers, recovery SQL readers, page objects, network control and the page recorder, not a spec |
-| `tests/browser/accountRecoveryApi.spec.ts` | [tests/browser/accountRecoveryApi.spec.ts](tests/browser/accountRecoveryApi.spec.ts.md) — E2E-07-20 to 27 recovery API contract (T4) |
-| `tests/browser/accountRecoveryPages.spec.ts` | [tests/browser/accountRecoveryPages.spec.ts](tests/browser/accountRecoveryPages.spec.ts.md) — E2E-07-01 to 04 and 06 to 09, integration and page states (T5) |
-| `tests/browser/accountRecoveryRegression.spec.ts` | [tests/browser/accountRecoveryRegression.spec.ts](tests/browser/accountRecoveryRegression.spec.ts.md) — T6 regression, secrets, double submit, lost responses |
-| `tests/browser/accountRecoverySmoke.spec.ts` | [tests/browser/accountRecoverySmoke.spec.ts](tests/browser/accountRecoverySmoke.spec.ts.md) — T7 smoke |
-| `tests/browser/accountRecoveryA11y.spec.ts` | [tests/browser/accountRecoveryA11y.spec.ts](tests/browser/accountRecoveryA11y.spec.ts.md) — T7 accessibility and widths |
 | [`src/app/(auth)/recover-access/page.tsx`](../src/app/(auth)/recover-access/page.tsx) | [`src/app/(auth)/recover-access/page.tsx.md`](src/app/(auth)/recover-access/page.tsx.md) — the `/recover-access` page |
 | `src/admin/AccountRecoveryCard.tsx` | [src/admin/AccountRecoveryCard.tsx](src/admin/AccountRecoveryCard.tsx.md) — eligibility, issued-code chip and check history on the Admin user page |
 | `src/admin/AccountRecoveryDialog.tsx` | [src/admin/AccountRecoveryDialog.tsx](src/admin/AccountRecoveryDialog.tsx.md) — recovery check dialog with password re-entry and the one-time code view |
@@ -989,7 +965,6 @@ E2E test plan for the assignee recording Delivered or a failed attempt with a no
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 41 unit rows |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 41: Delivered, Delivery attempt failed and Returned |
 | `tests/browser/dispatchPages.spec.ts`, `dispatchRegression.spec.ts`, `dispatchSmoke.spec.ts`, `dispatchA11y.spec.ts` | [dispatchPages](tests/browser/dispatchPages.spec.ts.md), [dispatchRegression](tests/browser/dispatchRegression.spec.ts.md), [dispatchSmoke](tests/browser/dispatchSmoke.spec.ts.md), [dispatchA11y](tests/browser/dispatchA11y.spec.ts.md) — Ticket 41: select the Ready tab explicitly (default is To deliver) |
-| `tests/browser/accountOrdersPages.spec.ts`, `tests/browser/guestTrackingPages.spec.ts` | [accountOrdersPages](tests/browser/accountOrdersPages.spec.ts.md), [guestTrackingPages](tests/browser/guestTrackingPages.spec.ts.md) — Ticket 41: the "no progress tracker" assertion no longer matches `.progress` |
 
 ## Ticket 41 delivery outcomes frontend
 
@@ -1100,7 +1075,7 @@ E2E test plan for customer, guest and staff cancellation under the Admin cutoff 
 | `tests/browser/cancellationSmoke.spec.ts` | [tests/browser/cancellationSmoke.spec.ts](tests/browser/cancellationSmoke.spec.ts.md) — E2E-38-20 smoke |
 | `tests/browser/cancellationA11y.spec.ts` | [tests/browser/cancellationA11y.spec.ts](tests/browser/cancellationA11y.spec.ts.md) — E2E-38-21 accessibility and layout |
 | `tests/cancellation.integration.test.ts` | [tests/cancellation.integration.test.ts](tests/cancellation.integration.test.ts.md) — N-38-01 anonymous `401`, Customer `403`, owner-only cancel `404`/`200`/replay `409` |
-| `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, `guestPasswordEmailPages.spec.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [guestPasswordEmailPages](tests/browser/guestPasswordEmailPages.spec.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
+| `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
 | `tests/orderHelpers.test.ts`, `guestHelpers.test.ts`, `staffOrdersSupport.test.ts` | [orderHelpers](tests/orderHelpers.test.ts.md), [guestHelpers](tests/guestHelpers.test.ts.md), [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md) — Ticket 38 cases |
 
 ## Ticket 46 account closure
