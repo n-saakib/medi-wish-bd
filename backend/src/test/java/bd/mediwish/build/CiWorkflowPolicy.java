@@ -27,7 +27,8 @@ final class CiWorkflowPolicy {
         DATABASE_PORT, TEST_DB_ACTION, MIGRATION_START, API_SMOKE, BROWSER_COMMAND, CONDITIONS
     }
     record Inputs(Map<?, ?> workflow, Map<?, ?> action, String pom, String wrapper, String docker,
-                  Map<?, ?> packageJson, String browserConfig, String vitestConfig, Set<String> backendTests) {}
+                  Map<?, ?> packageJson, String browserConfig, String vitestConfig,
+                  Map<String, String> compatibilityTests) {}
 
     /** GitHub's per-job ceiling; the accepted suites are too long for a tighter fixed cap. */
     private static final int TIMEOUT_CAP_MINUTES = 360;
@@ -40,8 +41,8 @@ final class CiWorkflowPolicy {
     private static final Set<String> STEP_ENV_ALLOW_LIST = Set.of("MEDI_WISH_TEST_CLOSURE_SWEEP");
     /** The names a step may write to GITHUB_ENV: no test setting or npm_config_* for later steps. */
     private static final String GITHUB_ENV_ALLOW_LIST = "(?:TEST_)?DB_[A-Z]+|APP_AUTH_JWT_SECRET";
-    /** The classes the compatibility run names: Maven stays green while one of them exists, so each file must. */
-    private static final List<String> COMPATIBILITY_TESTS = List.of(
+    /** The classes the compatibility run names: Maven stays green while one of them exists, so each must be there. */
+    static final List<String> COMPATIBILITY_TESTS = List.of(
             "backend/src/test/java/bd/mediwish/compatibility/DependencyCompatibilityIT.java",
             "backend/src/test/java/bd/mediwish/catalog/OperationalSignalsIT.java");
     /** Per job, in step order: the Maven and verify commands and the upload of the jar the last build made. */
@@ -294,7 +295,11 @@ final class CiWorkflowPolicy {
             if (!built.equals(expected.getValue())) problems.add(expected.getKey() + " build steps differ from the documented ones");
         }
         for (String test : COMPATIBILITY_TESTS) {
-            if (!input.backendTests().contains(test)) problems.add("compatibility test class missing: " + test);
+            String name = test.substring(test.lastIndexOf('/') + 1, test.lastIndexOf('.'));
+            String source = input.compatibilityTests().getOrDefault(test, "");
+            if (!Pattern.compile("(?m)^(?:public )?class " + name + "\\b").matcher(source).find()) {
+                problems.add("compatibility test class missing: " + test);
+            }
         }
         for (var script : SCRIPTS.entrySet()) {
             if (!script.getValue().equals(map(input.packageJson().get("scripts")).get(script.getKey()))) {

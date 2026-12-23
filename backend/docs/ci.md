@@ -31,11 +31,11 @@ The `compatibility` profile adds two libraries that the shipped jar does not con
 | | |
 | --- | --- |
 | Proves with the libraries present | `DependencyCompatibilityIT`: the application starts and restarts on real PostgreSQL, migrations run once, no worker or dashboard starts and `/v3/api-docs` stays closed. `OperationalSignalsIT`: the health body and the operational signals keep their contract (the one product defect the former full repeat found). |
-| No longer proves with them | Everything else: sign-in, cart, Orders, stock, roles and notifications, the closed `/jobrunr` and `/dashboard` routes, and the recovery and concurrency tests. The `verify` step still runs all of these on the class path that ships. |
+| No longer proves with them | Everything else: sign-in, cart, Orders, stock, roles and notifications, the closed `/jobrunr` and `/dashboard` routes, and the other recovery and concurrency tests. The `verify` step still runs all of these on the class path that ships. |
 
 An effect that only another test would see is therefore found when the libraries are adopted: before that, or after changing how they start, run the whole suite with `.\mvnw.cmd -Pcompatibility verify`. Accepted by the owner on 2026-12-23.
 
-Failsafe fails only when none of the named classes exists, so `CiWorkflowPolicyTest` pins the command and requires both class files at their paths; rename or move one only together with the policy. The policy does not look inside the classes. In PowerShell, quote each `-D` argument.
+Failsafe fails only when none of the named classes exists, so `CiWorkflowPolicyTest` pins the command and requires each file to be at its path and to declare its class; rename or move one only together with the policy. It does not check the tests inside, and `DependencyCompatibilityIT` skips itself when a library class it looks for is missing, so read the skip count after a version change. In PowerShell, quote each `-D` argument.
 
 ## Inputs and fixture isolation
 
@@ -63,7 +63,7 @@ The jar is a successful job handoff with a retention of one day; its absence fai
 
 ## Suite sizes and timeouts
 
-The suites no longer fit 30 minutes: the backend job runs its whole suite and then the two compatibility classes, and the browser job runs the whole spec suite on one worker in two invocations. The per-job `job-minutes:` are recorded in the Ticket 55 evidence; the `timeout-minutes` values in `ci.yml` follow that measurement.
+The suites no longer fit 30 minutes: the backend job runs its whole suite and then the two compatibility classes (it has not been measured on GitHub since the compatibility step was shortened), and the browser job runs the whole spec suite on one worker in two invocations. The per-job `job-minutes:` are recorded in the Ticket 55 evidence; the `timeout-minutes` values in `ci.yml` follow that measurement.
 
 ## Owner setup and deferred work
 
@@ -77,7 +77,7 @@ Production releases/deployment, providers/hosting and the manual production migr
 
 - one workflow file, `ci.yml`, with exactly the three triggers and no filters; no job permissions, job `container` or local action other than `test-db`;
 - the five jobs, with `needs` of `backend` on `api-smoke` and `browser` only;
-- the Maven and `verify` commands of `backend` and `frontend` in order, with the jar uploaded after the package build; the two class files the compatibility command names; the `package.json` scripts CI runs; the two `.npmrc` lines; vitest and Playwright test selection, retries and browser recording;
+- the Maven and `verify` commands of `backend` and `frontend` in order, with the jar uploaded after the package build; the two classes the compatibility command names; the `package.json` scripts CI runs; the two `.npmrc` lines; vitest and Playwright test selection, retries and browser recording;
 - no `continue-on-error`, `||` outside the skipped-test guard or custom shell; `env` keys and names written to `GITHUB_ENV` with `echo` from allow-lists; no `${{` in a run script and no `secrets` expression;
 - exact Java, Node, npm and dependency versions; the failsafe plugin and the compatibility libraries in `pom.xml`; the failure uploads; the three migration start lines, the harness line and the skipped-test guard line.
 

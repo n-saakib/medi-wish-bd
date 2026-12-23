@@ -6,20 +6,17 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import bd.mediwish.build.CiWorkflowPolicy.Rule;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.FieldSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -40,6 +37,7 @@ class CiWorkflowPolicyTest {
     private static final String PACKAGE_JSON = "frontend/package.json";
     private static final String BROWSER_CONFIG = "frontend/playwright.config.ts";
     private static final String VITEST_CONFIG = "frontend/vitest.config.ts";
+    private static final String SIGNALS_TEST = "backend/src/test/java/bd/mediwish/catalog/OperationalSignalsIT.java";
 
     /**
      * The Disabled annotation, short or qualified; DisabledIf and the other conditional forms and EnabledIf stay allowed.
@@ -110,6 +108,8 @@ class CiWorkflowPolicyTest {
                     "-Pcompatibility verify", "-Pcompatibility -DskipITs verify", "backend build steps differ from the documented ones"),
             arguments("compatibility class dropped", COMMANDS, WORKFLOW,
                     ",OperationalSignalsIT", "", "backend build steps differ from the documented ones"),
+            arguments("compatibility class renamed inside its file", COMMANDS, SIGNALS_TEST,
+                    "class OperationalSignalsIT", "class RenamedIT", "compatibility test class missing: " + SIGNALS_TEST),
             arguments("offline Maven", COMMANDS, WORKFLOW, "-DskipTests package", "-o -DskipTests package", "offline Maven"),
             arguments("npm install instead of npm ci", COMMANDS, WORKFLOW, "run: npm ci", "run: npm install", "npm install; use npm ci"),
             arguments("failure ignored with continue-on-error", COMMANDS, WORKFLOW,
@@ -256,12 +256,12 @@ class CiWorkflowPolicyTest {
 
     /** A renamed, moved or deleted class would drop out of the compatibility run without failing it. */
     @ParameterizedTest
-    @ValueSource(strings = {"compatibility/DependencyCompatibilityIT.java", "catalog/OperationalSignalsIT.java"})
-    void aMissingCompatibilityClassIsRejected(String name) throws IOException {
-        String file = "backend/src/test/java/bd/mediwish/" + name;
-        var inputs = inputs(realFiles());
-        assertThat(inputs.backendTests().remove(file)).as("class file not found").isTrue();
-        assertThat(CiWorkflowPolicy.violations(COMMANDS, inputs)).containsExactly("compatibility test class missing: " + file);
+    @FieldSource("bd.mediwish.build.CiWorkflowPolicy#COMPATIBILITY_TESTS")
+    void aMissingCompatibilityClassIsRejected(String file) throws IOException {
+        var files = realFiles();
+        assertThat(files.remove(file)).as("class file not found").isNotNull();
+        assertThat(CiWorkflowPolicy.violations(COMMANDS, inputs(files)))
+                .containsExactly("compatibility test class missing: " + file);
     }
 
     @Test
@@ -294,7 +294,7 @@ class CiWorkflowPolicyTest {
             while (match.find()) {
                 String before = text.substring(0, match.start());
                 int line = (int) before.chars().filter(character -> character == '\n').count();
-                found.add(new Found(file, before, relative(file) + ":" + (line + 1)
+                found.add(new Found(file, before, ROOT.relativize(file).toString().replace('\\', '/') + ":" + (line + 1)
                         + ": " + text.lines().toList().get(line).trim()));
             }
         }
@@ -307,21 +307,17 @@ class CiWorkflowPolicyTest {
                 BROWSER_CONFIG, VITEST_CONFIG)) {
             files.put(file, Files.readString(ROOT.resolve(file)));
         }
+        for (String file : CiWorkflowPolicy.COMPATIBILITY_TESTS) {
+            if (Files.exists(ROOT.resolve(file))) files.put(file, Files.readString(ROOT.resolve(file)));
+        }
         return files;
     }
 
-    private static CiWorkflowPolicy.Inputs inputs(Map<String, String> files) throws IOException {
+    private static CiWorkflowPolicy.Inputs inputs(Map<String, String> files) {
         return new CiWorkflowPolicy.Inputs(yaml(files.get(WORKFLOW)), yaml(files.get(ACTION)), files.get(POM),
                 files.get(WRAPPER_PROPERTIES), files.get(DOCKERFILE), yaml(files.get(PACKAGE_JSON)),
-                files.get(BROWSER_CONFIG), files.get(VITEST_CONFIG), backendTests());
+                files.get(BROWSER_CONFIG), files.get(VITEST_CONFIG), files);
     }
-
-    private static Set<String> backendTests() throws IOException {
-        return sources("backend/src/test/java", ".java").stream().map(CiWorkflowPolicyTest::relative)
-                .collect(Collectors.toCollection(HashSet::new));
-    }
-
-    private static String relative(Path file) { return ROOT.relativize(file).toString().replace('\\', '/'); }
 
     private static Map<?, ?> yaml(String text) {
         var options = new LoaderOptions();
