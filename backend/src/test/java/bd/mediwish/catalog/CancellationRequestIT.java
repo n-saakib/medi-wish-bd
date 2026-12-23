@@ -126,7 +126,7 @@ class CancellationRequestIT {
     // ---- IT-43-01 Record, refusals, check order, coordination notes; IT-43-05 a to c ----
 
     // IT-43-01: a, b, h and IT-43-05: a (K1, K2, K8, K17; @cross-41-43). The requesting Moderator also confirmed the
-    // Order: their record outlives a demotion (@cross-08-38, @cross-08-39, @cross-08-43).
+    // Order, and who revised another one: their record outlives a demotion (@cross-08-38, @cross-08-39, @cross-08-43).
     @Test
     @Tag("contract")
     @Tag("regression")
@@ -139,6 +139,11 @@ class CancellationRequestIT {
         var order = requests.outOrder(k, m.session(), d1);
         var failed = requests.failedOrder(null, moderator, d1);
         String id = order.id();
+        var revisions = new OrderRevisionTestApi(cancels);
+        var products = revisions.revisionProducts();
+        String revised = revisions.threePackOrder(products, k).id();
+        revisions.revised(m.session(), revised,
+                OrderRevisionTestApi.to(revisions.lineOf(revised, products.pack()), 2));
         var catalog = outcomes.catalogFingerprint();
         var outbox = requests.outbox(id);
         var fingerprint = requests.r1Fingerprint(id);
@@ -198,6 +203,8 @@ class CancellationRequestIT {
         assertThat(items(after, "history")).as("after demotion: the confirmation still names them")
                 .filteredOn(entry -> CONFIRMED.equals(entry.get("status"))).singleElement()
                 .satisfies(entry -> assertThat(entry).containsEntry("actor", m.username()));
+        assertThat(items(requests.staffView(admin, revised), "revisions").getFirst())
+                .as("after demotion: the revision still names them").containsEntry("actor", m.username());
 
         var failureNotes = outcomes.statusNotes(failed.id());
         assertThat(failureNotes).containsExactly(NOTE);

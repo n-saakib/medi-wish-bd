@@ -272,6 +272,10 @@ class DeliveryOutcomeConcurrencyIT {
             assertThat(dispatch.assignee(retried)).isEqualTo(d2.username());
             assertThat(dispatch.assignmentRows(retried)).hasSize(assignments + 1);
         }
+        // A retry also writes the next assignment row.
+        String reassigned = outcomes.failedOrder(PLAIN, null, moderator, d1).id();
+        failThenRetry(reassigned, "order_assignments", "ORDER_OUT_FOR_DELIVERY",
+                () -> outcomes.retry(moderator, reassigned, review.version(reassigned), d2.id()));
     }
 
     // IT-41-06k, IT-42-06i: restart, with a recorded and a voided collection

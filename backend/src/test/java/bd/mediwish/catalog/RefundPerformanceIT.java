@@ -164,6 +164,14 @@ class RefundPerformanceIT {
         assertThat(statements("submit, 3 earlier cycles", () -> refunds.submit(k, submitThird, REASON)))
                 .as("submit constant").isEqualTo(submit);
 
+        // Earlier rejections add nothing to a submit or an approval.
+        String rejected = withEarlierRequests(refunds.pendingRequest(k, moderator, d1).id(), k);
+        refunds.rejected(moderator, rejected, REJECTION);
+        assertThat(statements("submit, 4 rejected requests", () -> refunds.submit(k, rejected, REASON)))
+                .as("submit after rejections").isEqualTo(submit);
+        assertThat(approveCount("approve, 4 rejected requests", rejected, "1.00")).as("approve after rejections")
+                .isEqualTo(approve);
+
         // The staff detail and the rejection after 0 and 3 earlier requests.
         String plain = refunds.pendingRequest(k, moderator, d1).id();
         String plain3 = withEarlierRequests(refunds.pendingRequest(k, moderator, d1).id(), k);

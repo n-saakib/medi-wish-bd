@@ -261,21 +261,23 @@ class CodCollectionConcurrencyIT {
     }
 
     /**
-     * The command fails at commit with a trigger on {@code orders} and writes nothing (a void's excess request stays
-     * pending), then succeeds once.
+     * The command fails at commit with a trigger on each of the tables it writes, in turn, and writes nothing (a void's
+     * excess request stays pending), then succeeds once.
      */
     private void failThenRetry(String orderId, Callable<HttpResponse<String>> command) throws Exception {
         long version = review.version(orderId);
         var before = collections.written(orderId);
         String tracking = api.database().single("SELECT tracking_number FROM orders WHERE id = ?::uuid",
                 String.class, orderId);
-        try (var ignored = notifications.withFailingUpdateTrigger("orders")) {
-            var failed = command.call();
-            assertError(failed, 500, "INTERNAL_ERROR");
-            assertOmits(failed, List.of(orderId, tracking, NOTE, REASON));
+        for (String table : List.of("orders", "cod_collections", "refund_requests")) {
+            try (var ignored = notifications.withFailingTrigger(table, "INSERT OR UPDATE")) {
+                var failed = command.call();
+                assertError(failed, 500, "INTERNAL_ERROR");
+                assertOmits(failed, List.of(orderId, tracking, NOTE, REASON));
+            }
+            assertThat(collections.written(orderId)).as("%s: nothing written", table).isEqualTo(before);
+            assertThat(review.version(orderId)).isEqualTo(version);
         }
-        assertThat(collections.written(orderId)).as("nothing written").isEqualTo(before);
-        assertThat(review.version(orderId)).isEqualTo(version);
         assertThat(command.call().statusCode()).as("the retry succeeds").isEqualTo(200);
         assertThat(review.version(orderId)).isEqualTo(version + 1);
     }

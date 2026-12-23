@@ -376,20 +376,30 @@ class CancellationRequestConcurrencyIT {
         var d1 = dispatch.deliveryPerson();
         Trigger orders = () -> notifications.withFailingUpdateTrigger("orders");
         var rows = new ArrayList<Executable>();
-        rows.add(() -> {
-            String id = out(d1).id();
-            String note = syntheticRequestNote();
-            failThenRetry(id, "request", note, orders,
-                    () -> requests.request(moderator, id, review.version(id), CUSTOMER_REQUEST, note));
-            assertThat(requests.requestCount(id)).as("request").isOne();
-            assertThat(requests.status(id)).as("request").isEqualTo(OUT);
-        });
-        rows.add(() -> {
-            String id = requestedOut(d1);
-            String note = syntheticCoordinationNote();
-            failThenRetry(id, "note", note, orders, () -> requests.note(moderator, id, review.version(id), note));
-            assertThat(requests.noteRows(id)).as("note").hasSize(1);
-        });
+        for (var table : List.of("orders", "cancellation_requests")) {
+            rows.add(() -> {
+                String label = "request, failure on " + table;
+                String id = out(d1).id();
+                String note = syntheticRequestNote();
+                Trigger trigger = table.equals("orders") ? orders : () -> notifications.withFailingTrigger(table);
+                failThenRetry(id, label, note, trigger,
+                        () -> requests.request(moderator, id, review.version(id), CUSTOMER_REQUEST, note));
+                assertThat(requests.requestCount(id)).as(label).isOne();
+                assertThat(requests.status(id)).as(label).isEqualTo(OUT);
+            });
+        }
+        for (var table : List.of("orders", "cancellation_request_notes")) {
+            rows.add(() -> {
+                String label = "note, failure on " + table;
+                // Built before the trigger: the request writes orders too.
+                String id = requestedOut(d1);
+                String note = syntheticCoordinationNote();
+                Trigger trigger = table.equals("orders") ? orders : () -> notifications.withFailingTrigger(table);
+                failThenRetry(id, label, note, trigger,
+                        () -> requests.note(moderator, id, review.version(id), note));
+                assertThat(requests.noteRows(id)).as(label).hasSize(1);
+            });
+        }
         for (var table : List.of("orders", "outbox_events")) {
             rows.add(() -> {
                 String label = "Returned from Out, failure on " + table;
@@ -519,11 +529,6 @@ class CancellationRequestConcurrencyIT {
         assertThat(outcomes.statusEvents(orderId)).extracting(DeliveryOutcomeTestApi.StatusEvent::to)
                 .doesNotContain(RETURNED);
         assertThat(outcomes.events(orderId, "ORDER_RETURNED")).isZero();
-    }
-
-    private static void assertOneWinner(List<HttpResponse<String>> answers) {
-        assertThat(answers).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
-        assertError(answers.stream().filter(answer -> answer.statusCode() == 409).findFirst().orElseThrow(), 409, STALE);
     }
 
     /** What a restart must keep for one Order. */

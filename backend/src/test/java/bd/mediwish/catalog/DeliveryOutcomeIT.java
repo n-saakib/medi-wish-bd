@@ -241,12 +241,13 @@ class DeliveryOutcomeIT {
     @Tag("regression")
     void staffRecordReturnedFromAFailedAttempt() throws Exception {
         var d1 = dispatch.deliveryPerson();
-        var order = outcomes.failedOrder(PLAIN, null, moderator, d1);
+        var order = outcomes.outOrder(PLAIN, null, moderator, d1);
         String id = order.id();
-        long version = review.version(id);
-        var snapshot = outcomes.dispatchedSnapshot(id);
         var money = review.moneyFingerprint(id);
         var catalog = outcomes.catalogFingerprint();
+        outcomes.markFailed(d1, id, NOTE);          // the failed attempt is part of what must change no money
+        long version = review.version(id);
+        var snapshot = outcomes.dispatchedSnapshot(id);
         int statusRows = outcomes.statusEvents(id).size();
         var outbox = new ArrayList<>(review.outboxEvents(id));
 

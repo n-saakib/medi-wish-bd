@@ -146,7 +146,7 @@ class CancellationIT {
                 String who = customer == null ? "guest" : "account";
                 cells.add(() -> {
                     String cell = cutoff + "/" + round.accepted() + "/" + who;
-                    var order = built(cell, round.accepted(), customer, d1, SELF_SERVICE, cutoff);
+                    var order = built(cell, round.accepted(), customer, d1, SELF_SERVICE);
                     accepted(cell, order, null);
                     // The same command again (Ticket 38 replay): the Order is Cancelled now.
                     refusals.add(refused(cell + " again", order));
@@ -154,7 +154,7 @@ class CancellationIT {
                 for (String status : round.refused()) {
                     cells.add(() -> {
                         String cell = cutoff + "/" + status + "/" + who;
-                        var order = built(cell, status, customer, d1, option(status, cutoff), cutoff);
+                        var order = built(cell, status, customer, d1, option(status, cutoff));
                         refusals.add(refused(cell, order));
                         if (staffAllowed(status)) return;
                         var before = cancels.written(order.id());
@@ -169,7 +169,7 @@ class CancellationIT {
             }
             cells.add(() -> {
                 String cell = cutoff + "/" + round.staffAccepted() + "/staff";
-                var order = built(cell, round.staffAccepted(), k, d1, option(round.staffAccepted(), cutoff), cutoff);
+                var order = built(cell, round.staffAccepted(), k, d1, option(round.staffAccepted(), cutoff));
                 accepted(cell, order, moderator);
             });
         }
@@ -188,10 +188,9 @@ class CancellationIT {
     }
 
     private ManualReviewTestApi.Placed built(String cell, String status, CatalogTestApi.Actor customer,
-                                             DispatchTestApi.Person assignee, String expected, String cutoff)
+                                             DispatchTestApi.Person assignee, String expected)
             throws Exception {
         var order = cancels.orderIn(status, customer, moderator, assignee);
-        assertThat(expected).as(cell).isEqualTo(option(status, cutoff));
         assertThat(cancels.optionShown(order)).as(cell + " shown").isEqualTo(expected);
         return order;
     }

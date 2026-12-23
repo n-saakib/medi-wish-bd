@@ -299,7 +299,8 @@ class CodCollectionIT {
         String out = outcomes.outOrder(PLAIN, null, moderator, d1).id();
         String returned = outcomes.failedOrder(PLAIN, null, moderator, d1).id();
         assertThat(outcomes.returned(moderator, returned, review.version(returned)).statusCode()).isEqualTo(200);
-        for (var entry : Map.of(out, OUT, returned, RETURNED).entrySet()) {
+        String never = dispatch.confirmed(PLAIN, null, moderator).id();      // never dispatched: no pickup time
+        for (var entry : Map.of(out, OUT, returned, RETURNED, never, "CONFIRMED").entrySet()) {
             String id = entry.getKey();
             assertThat(collections.status(id)).isEqualTo(entry.getValue());
             long version = review.version(id);
