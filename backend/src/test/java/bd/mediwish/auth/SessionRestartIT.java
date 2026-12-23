@@ -185,7 +185,7 @@ class SessionRestartIT {
 
     /** A restart builds a new calendar bean, so the fixed instant is set on each run. */
     private void fixTheAddressCalendar() {
-        api.app().bean(MovableAddressChangeCalendar.Calendar.class).set(AddressChangeLimitIT.FIXED);
+        api.app().bean(MovableAddressChangeCalendar.Calendar.class).set(AddressBookIT.FIXED);
     }
 
     private String auditRow(String requestId) throws Exception {
