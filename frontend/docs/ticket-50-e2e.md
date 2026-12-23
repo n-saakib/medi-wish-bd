@@ -13,7 +13,7 @@ Report dated Orders, collections, Refunds and Net Collections. Worktree `worktre
 | E2E-50-20 | [`reportsSmoke.spec.ts`](tests/browser/reportsSmoke.spec.ts.md) | `@t50-T7 @smoke` | smoke (Sanity) |
 | E2E-50-21, 22 | [`reportsA11y.spec.ts`](tests/browser/reportsA11y.spec.ts.md) | `@t50-T7 @a11y @compat` | keyboard, announcements, focus, targets, layouts |
 | E2E-50-30 | [`reportsDemo.spec.ts`](tests/browser/reportsDemo.spec.ts.md) | `@t50-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-50-01 to 03 | [`reports.integration.test.ts`](tests/reports.integration.test.ts.md) | Vitest `integration` | refusals, contract, read-only |
+| N-50-01 to 03 | [`reports.integration.test.ts`](tests/reports.integration.test.ts.md) | Vitest `integration` | every period through the client and the reversed range; roles and query shapes are `RouteAccessIT` and `ReportPeriodTest` |
 | U-50-F1 to F5 | [`reports.test.ts`](tests/reports.test.ts.md), [`ReportsView.test.tsx`](tests/ReportsView.test.tsx.md), [`reportHelpers.test.ts`](tests/reportHelpers.test.ts.md), [`StaffHome.test.ts`](tests/StaffHome.test.ts.md), [`catalog.test.ts`](tests/catalog.test.ts.md) | Vitest `unit` | client, view, fixture, helpers, staff link, money format |
 
 ## Assumed production interface
@@ -58,7 +58,7 @@ Recorded 2026-12-16:
 | Command (from `frontend`) | Result |
 | --- | --- |
 | `npx playwright test --project=chrome --project=msedge "reports[A-Z]"` | 38 passed, 2 skipped (E2E-50-30 on each browser; no `MEDI_WISH_DEMO_DIR`) |
-| `npx vitest run --project integration tests/reports.integration.test.ts` under the `startTestApi` harness | 6 passed |
+| `npx vitest run --project integration tests/reports.integration.test.ts` under the `startTestApi` harness (the file as it was before Ticket 70) | 6 passed |
 | `npm run lint`, `npx tsc --noEmit -p .` | clean |
 
 Recorded by the ticket session at `ef139c4f` and not rerun with the spec fixes: frontend unit 4087 of 4087, Node tests 13 of 13, browser tags of the affected earlier tickets 52 passed and 10 skipped.

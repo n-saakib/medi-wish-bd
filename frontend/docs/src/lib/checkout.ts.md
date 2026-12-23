@@ -26,7 +26,7 @@ The Ticket 25 checkout API boundary (plan §4): the Delivery Fee read, the guest
 
 ## Verification
 
-[`tests/checkout.test.ts`](../../tests/checkout.test.ts.md) (U-F1–U-F3, Ticket 32 request and projection cases); [`tests/guestPasswordEmail.integration.test.ts`](../../tests/guestPasswordEmail.integration.test.ts) against the real API.
+[`tests/checkout.test.ts`](../../tests/checkout.test.ts.md) (U-F1–U-F3, Ticket 32 request and projection cases); [`tests/guestOrders.integration.test.ts`](../../tests/guestOrders.integration.test.ts.md) against the real API.
 
 ## Ticket 38
 

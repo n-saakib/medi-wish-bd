@@ -24,7 +24,7 @@ Record delivery success, failed attempts, retry and return. Worktree `worktrees\
 | E2E-41-20 | [`deliveryOutcomeSmoke.spec.ts`](tests/browser/deliveryOutcomeSmoke.spec.ts.md) | `@t41-T7 @smoke` | smoke (Sanity) |
 | E2E-41-21 | [`deliveryOutcomeA11y.spec.ts`](tests/browser/deliveryOutcomeA11y.spec.ts.md) | `@t41-T7 @a11y @compat` | keyboard, labels, announcements, 44 px targets, 375/1280 px, tracker |
 | E2E-41-30 | [`deliveryOutcomeDemo.spec.ts`](tests/browser/deliveryOutcomeDemo.spec.ts.md) | `@t41-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-41-01 | [`deliveryOutcomes.integration.test.ts`](tests/deliveryOutcomes.integration.test.ts.md) | Vitest `integration` | anonymous `401`, Customer `403`; under the harness the assignee-only Delivered |
+| N-41-01 | [`delivery.integration.test.ts`](tests/delivery.integration.test.ts.md) | Vitest `integration` | under the harness the assignee's Delivered (the anonymous `401` and Customer `403` are now `RouteAccessIT`) |
 
 Helpers: [`deliveryOutcomeSupport.ts`](tests/browser/deliveryOutcomeSupport.ts.md), unit-checked by [`deliveryHelpers.test.ts`](tests/deliveryHelpers.test.ts.md). Edited for Ticket 41 (plan section 12): [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md), [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md) and their unit tests; the Ticket 40 specs ([`dispatchPages`](tests/browser/dispatchPages.spec.ts.md), [`dispatchRegression`](tests/browser/dispatchRegression.spec.ts.md), [`dispatchSmoke`](tests/browser/dispatchSmoke.spec.ts.md), [`dispatchA11y`](tests/browser/dispatchA11y.spec.ts.md), [`dispatchDemo`](tests/browser/dispatchDemo.spec.ts.md)) for the new **To deliver** default tab; and the "no progress tracker" assertions of [`accountOrdersPages`](tests/browser/accountOrdersPages.spec.ts.md) and [`guestTrackingPages`](tests/browser/guestTrackingPages.spec.ts.md), which now check the read-only tracker with `expectTracker` instead.
 
@@ -83,7 +83,7 @@ Each run records revision, date, commands and counts; environment blocks are kep
 | `backend`: `.\mvnw.cmd -o -q test` | 1832 passed |
 | `backend`: focused ITs `DeliveryOutcome*IT`, `Dispatch*IT`, `StaffOrder*IT`, `OrderNotification*IT`, `*MigrationIT` | 209 passed, 0 failed |
 | `npx tsc --noEmit`; `npm run lint`; `npx vitest run --project unit` | clean; clean; 113 files, 2952 passed |
-| N-41-01 through the `testApi.ts` harness: `npx vitest run --project integration tests/deliveryOutcomes.integration.test.ts && npm run probe` | 2 passed; `{"liveness":"up","readiness":"up"}` |
+| N-41-01 through the `testApi.ts` harness: the Node test (now `tests/delivery.integration.test.ts`), then `npm run probe` | 2 passed; `{"liveness":"up","readiness":"up"}` |
 | `npx playwright test --grep "@t41"` (Chrome and Edge) | 27 passed, 5 skipped (the demo spec needs `MEDI_WISH_DEMO_DIR`; API specs are Chrome only) |
 | Ticket 40 `dispatch*.spec.ts`, `accountOrdersPages`, `guestTrackingPages` (Chrome and Edge) | 35 passed, 2 failed, 5 skipped: E2E-40-21 expected an empty To deliver list after Try again although the test picks up Q earlier (test bug from the Ticket 41 edit); fixed in `e7dab42` and `npx playwright test tests/browser/dispatchA11y.spec.ts` rerun 2 passed |
 
@@ -94,4 +94,4 @@ Each run records revision, date, commands and counts; environment blocks are kep
 | Command (from `frontend`) | Result |
 | --- | --- |
 | `npx playwright test tests/browser/deliveryOutcomeSmoke.spec.ts` (E2E-41-20, Chrome and Edge) | 2 passed |
-| N-41-01 through the `testApi.ts` harness: `npx vitest run --project integration tests/deliveryOutcomes.integration.test.ts && npm run probe` | 2 passed; `{"liveness":"up","readiness":"up"}` |
+| N-41-01 through the `testApi.ts` harness: the Node test (now `tests/delivery.integration.test.ts`), then `npm run probe` | 2 passed; `{"liveness":"up","readiness":"up"}` |

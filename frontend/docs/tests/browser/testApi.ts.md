@@ -65,7 +65,7 @@ Every helper throws when no User matches. Unit tests for the new helpers' guards
 node --input-type=module -e "import { execSync } from 'node:child_process'; const { default: startTestApi, apiUrl } = await import('./tests/browser/testApi.ts'); const stop = await startTestApi(); try { execSync('npm run test:integration && npm run probe', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); } finally { await stop(); }"
 ```
 
-This route also gives the API the capture provider and capture directory, which Ticket 26's `tests/orderNotifications.integration.test.ts` needs to see its deliveries sent. An API started by hand for those commands needs the same three `APP_NOTIFICATIONS_*` settings.
+This route also gives the API the capture provider and capture directory, which `tests/customerMessages.integration.test.ts` needs to see its SMS sent. An API started by hand for those commands needs the same three `APP_NOTIFICATIONS_*` settings.
 
 Production defaults are unchanged: the lifetime, cookie, CORS and notification overrides exist only in this process's environment.
 
@@ -83,4 +83,4 @@ Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`
 
 `apiLocaleSettings(value)` (exported, with the variable name `apiLocaleVariable` = `MEDI_WISH_TEST_API_LOCALE`) decides the language of the API error `message` for the jar it starts, as `APP_I18N_DEFAULT_LOCALE` (backend `app.i18n.default-locale`). Unset, empty or `en` gives `en`, so every existing suite keeps reading English API text under the packaged Bangla default; `bn` starts the jar with the packaged default (N-65-01 and S-65-03); anything else (`fr`, `EN`, `both`, `bn `) throws a message naming `MEDI_WISH_TEST_API_LOCALE` before any port, database or process is touched. `apiEnvironment` drops an inherited `APP_*` variable, so this knob is the only source. Specs that need Bangla API text send `Accept-Language: bn` instead.
 
-An API started **by hand** for `npm run test:integration` and `npm run probe` (not through this setup) needs `APP_I18N_DEFAULT_LOCALE=en` beside the three `APP_NOTIFICATIONS_*` settings, because some integration files assert the English API text (for example `catalogImport.integration.test.ts` expects `Authentication is required.`) and a normally started jar answers Bangla. A missing variable shows up as a plain message mismatch, not a silent pass.
+An API started **by hand** for `npm run test:integration` and `npm run probe` (not through this setup) needs `APP_I18N_DEFAULT_LOCALE=en` beside the three `APP_NOTIFICATIONS_*` settings, because some integration files assert the English API text (for example `refusals.integration.test.ts` expects `Authentication is required.`) and a normally started jar answers Bangla. A missing variable shows up as a plain message mismatch, not a silent pass.

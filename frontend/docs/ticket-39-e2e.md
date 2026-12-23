@@ -14,7 +14,7 @@ Record support-agreed Product removals and quantity reductions. Worktree `worktr
 | E2E-39-20 | [`revisionSmoke.spec.ts`](tests/browser/revisionSmoke.spec.ts.md) | smoke (Sanity) |
 | E2E-39-21 | [`revisionA11y.spec.ts`](tests/browser/revisionA11y.spec.ts.md) | keyboard, labels, announcements, 44 px targets, 375/1280 px |
 | E2E-39-30 | [`revisionDemo.spec.ts`](tests/browser/revisionDemo.spec.ts.md) | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-39-01 | [`revision.integration.test.ts`](tests/revision.integration.test.ts.md) | both halves of the Node failure path |
+| N-39-01 | [`staffOrders.integration.test.ts`](tests/staffOrders.integration.test.ts.md) | the Moderator's revision; the anonymous `401` and Customer `403` are now `RouteAccessIT` |
 
 Helpers: [`revisionSupport.ts`](tests/browser/revisionSupport.ts.md), unit-checked by [`orderHelpers.test.ts`](tests/orderHelpers.test.ts.md). Edited for Ticket 39: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md), [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md), [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), [`guestTrackingSupport.ts`](tests/browser/guestTrackingSupport.ts.md), [`cancellationSupport.ts`](tests/browser/cancellationSupport.ts.md), [`fakeApi.ts`](tests/fakeApi.ts.md), the two contract fixtures ([`codCollectionContract.json`](tests/fixtures/codCollectionContract.json.md), [`deliveryOutcomeContract.json`](tests/fixtures/deliveryOutcomeContract.json.md)) and the four matching unit tests.
 

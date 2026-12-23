@@ -23,7 +23,7 @@ Assign a DeliveryPerson and dispatch only reviewed contents. Worktree `worktrees
 | E2E-40-20 | [`dispatchSmoke.spec.ts`](tests/browser/dispatchSmoke.spec.ts.md) | `@t40-T7 @smoke` | smoke (Sanity) |
 | E2E-40-21 | [`dispatchA11y.spec.ts`](tests/browser/dispatchA11y.spec.ts.md) | `@t40-T7 @a11y @compat` | keyboard, labels, announcements, 44 px targets, 375/1280 px |
 | E2E-40-30 | [`dispatchDemo.spec.ts`](tests/browser/dispatchDemo.spec.ts.md) | `@t40-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-40-01 | [`deliveryOrders.integration.test.ts`](tests/deliveryOrders.integration.test.ts.md) | Vitest `integration` | anonymous `401`, Customer `403`; under the harness the gated pickup |
+| N-40-01 | [`delivery.integration.test.ts`](tests/delivery.integration.test.ts.md) | Vitest `integration` | under the harness the gated pickup (the anonymous `401` and Customer `403` are now `RouteAccessIT`) |
 
 Helpers: [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), unit-checked by [`deliveryHelpers.test.ts`](tests/deliveryHelpers.test.ts.md). Edited for Ticket 40 (plan section 11): [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md), [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md), their unit tests, and E2E-34-05 in [`staffOrdersPages.spec.ts`](tests/browser/staffOrdersPages.spec.ts.md). `manualReviewSupport.ts`, `guestTrackingSupport.ts` and `guestOrdersSupport.ts` needed no edit: they read the edited lists.
 
@@ -95,4 +95,4 @@ Record each run with revision, date, commands and counts per file and browser; k
 | Command (from `frontend`) | Result |
 | --- | --- |
 | `npx playwright test tests/browser/dispatchSmoke.spec.ts` (E2E-40-20, Chrome and Edge) | 2 passed |
-| N-40-01 through the `testApi.ts` harness: `npx vitest run --project integration tests/deliveryOrders.integration.test.ts && npm run probe` | 2 passed; `{"liveness":"up","readiness":"up"}` |
+| N-40-01 through the `testApi.ts` harness: the Node test (now `tests/delivery.integration.test.ts`), then `npm run probe` | 2 passed; `{"liveness":"up","readiness":"up"}` |

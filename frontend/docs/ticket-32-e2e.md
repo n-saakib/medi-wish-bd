@@ -118,7 +118,7 @@ Tag `@t32-T8`; every option change goes through `withGuestEmailOption`; follows 
 
 ## Node integration test
 
-N-32-01 `tests/guestPasswordEmail.integration.test.ts` (vitest `integration` project, under `startTestApi`): the client functions of `src/lib/checkout.ts` and `src/lib/storeSettings.ts` against the real API. With `MEDI_WISH_TEST_SCHEMA` set, an Admin enables the option, a guest Order with an email is placed and the send maps to the sent result; it then restores the option. Always runs: a refused send (unknown Tracking Number) and a Customer setting write map to their bounded error keys.
+N-32-01 the guestPasswordEmail Node test (now `tests/guestOrders.integration.test.ts`) (vitest `integration` project, under `startTestApi`): the client functions of `src/lib/checkout.ts` and `src/lib/storeSettings.ts` against the real API. With `MEDI_WISH_TEST_SCHEMA` set, an Admin enables the option, a guest Order with an email is placed and the send maps to the sent result; it then restores the option. Always runs: a refused send (unknown Tracking Number) and a Customer setting write map to their bounded error keys.
 
 ## Owned by unit and backend IT
 
@@ -170,7 +170,7 @@ Before the story closes, run on Chrome and Edge: `@t32`, `@t25`, `@t26`, `@t30`,
 | --- | --- |
 | `npx playwright test --grep "@t32"` (first run) | 36 passed, 2 failed, 2 skipped: E2E-32-02 on Chrome and Edge (test defect, see below) |
 | `npx playwright test --grep "E2E-32-02"`, then `--grep "@t32"` again | 2 passed; then 38 passed, 2 skipped (E2E-32-30 without `MEDI_WISH_DEMO_DIR`) |
-| N-32-01 `npx vitest run --project integration tests/guestPasswordEmail.integration.test.ts` and `npm run probe` under `startTestApi` (`MEDI_WISH_API_URL` set) | 2 passed, 0 skipped; `{"liveness":"up","readiness":"up"}`; API stopped, role and folders removed |
+| N-32-01 the guestPasswordEmail Node test (now `tests/guestOrders.integration.test.ts`) and `npm run probe` under `startTestApi` (`MEDI_WISH_API_URL` set) | 2 passed, 0 skipped; `{"liveness":"up","readiness":"up"}`; API stopped, role and folders removed |
 | `npx playwright test --grep "@cross-(08\|25\|26\|30\|45)-32\|@t25\|@t26\|@t30\|@t33\|@t34\|@t44\|@t45"` (202 tests, run twice) | each run 189 passed, 12 skipped (demo cases and Chrome-only cases on Edge), 1 failed: a different Edge-only test timed out each time (E2E-34-14 at 240 s, then E2E-45-10 at 420 s), both late in the run and not Ticket 32 code |
 | `--grep "E2E-34-14" --repeat-each 2`; `--grep "E2E-45-10" --repeat-each 3` | 4 passed; 6 passed (about 5 s each on Chrome and Edge) |
 | `npx playwright test tests/browser/staffRoles.spec.ts tests/browser/privacy.spec.ts tests/browser/matrix.spec.ts` | 70 passed |
@@ -196,4 +196,4 @@ Open: the two Edge timeouts stop with the page idle at the end of the case (afte
 
 The E2E-32-02 Chrome failure did not repeat alone and is recorded as intermittent with an unconfirmed cause.
 
-**Sanity on `dev` `bc8a6eb` (the revert merge), 2026-12-09.** Jar rebuilt in the main checkout. `npx playwright test tests/browser/checkoutSmoke.spec.ts tests/browser/guestPasswordEmailSmoke.spec.ts`: 4 passed (E2E-25-11 and E2E-32-20 on Chrome and Edge). Under `startTestApi`: `tests/checkout.integration.test.ts` and N-32-01 `tests/guestPasswordEmail.integration.test.ts` 2 files / 4 tests passed; `npm run probe`: `{"liveness":"up","readiness":"up"}`. Throwaway role dropped (0 `mw_%` roles or schemas left).
+**Sanity on `dev` `bc8a6eb` (the revert merge), 2026-12-09.** Jar rebuilt in the main checkout. `npx playwright test tests/browser/checkoutSmoke.spec.ts tests/browser/guestPasswordEmailSmoke.spec.ts`: 4 passed (E2E-25-11 and E2E-32-20 on Chrome and Edge). Under `startTestApi`: `tests/checkout.integration.test.ts` and N-32-01 the guestPasswordEmail Node test (now `tests/guestOrders.integration.test.ts`) 2 files / 4 tests passed; `npm run probe`: `{"liveness":"up","readiness":"up"}`. Throwaway role dropped (0 `mw_%` roles or schemas left).

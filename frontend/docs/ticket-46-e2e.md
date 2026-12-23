@@ -14,7 +14,7 @@ Request account closure while finishing existing transactions. Worktree `worktre
 | E2E-46-20 | [`accountClosureSmoke.spec.ts`](tests/browser/accountClosureSmoke.spec.ts.md) | smoke (Sanity) |
 | E2E-46-21 | [`accountClosureA11y.spec.ts`](tests/browser/accountClosureA11y.spec.ts.md) | keyboard, labels, announcements, 44 px targets, 375/1280 px |
 | E2E-46-30 | [`accountClosureDemo.spec.ts`](tests/browser/accountClosureDemo.spec.ts.md) | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-46-01 | [`accountClosure.integration.test.ts`](tests/accountClosure.integration.test.ts.md) | both halves of the Node failure path |
+| N-46-01 | [`session.integration.test.ts`](tests/session.integration.test.ts.md), [`refusals.integration.test.ts`](tests/refusals.integration.test.ts.md) | both halves of the Node failure path |
 
 Helpers: [`accountClosureSupport.ts`](tests/browser/accountClosureSupport.ts.md), unit-checked by [`accountHelpers.test.ts`](tests/accountHelpers.test.ts.md). Every spec is tagged `@t46` and a task tag (`@t46-T5` to `@t46-T8`); cross-story tags follow plan section 10. Production unit tests (U-F) belong to the implementation and are not written here.
 

@@ -110,7 +110,7 @@ Tag `@t44-T8`; follows `staffOrdersDemo.spec.ts` (`test.setTimeout(600_000)`, `M
 
 ## Node integration test
 
-N-44-01 `tests/staffGuestOrders.integration.test.ts` (vitest `integration` project, under `startTestApi`) checks `searchGuestOrders` from `src/lib/staffGuestOrders.ts` against the real API: a filtered success projects, and an invalid filter maps to the bounded error key.
+N-44-01 the staffGuestOrders Node test (now `tests/guestOrders.integration.test.ts`) (vitest `integration` project, under `startTestApi`) checks `searchGuestOrders` from `src/lib/staffGuestOrders.ts` against the real API: a filtered success projects, and an invalid filter maps to the bounded error key.
 
 ## Owned by unit and backend IT
 
@@ -170,7 +170,7 @@ Written test-first on 2026-12-08 (`002e77c`): `tests/guestOrdersSupport.test.ts`
 | N-44-01 and `npm run probe` under `startTestApi` (`MEDI_WISH_API_URL` set) | 1 file, 2 passed, 0 skipped; liveness and readiness `up` |
 | In-app browser walk-through (synthetic data on the test API and `next start`, 3115) | Moderator: `/staff` links **Guest orders**; the unfiltered list shows both notes and 23 guest Orders (the account Order under the shared mobile is absent); `+880 1871-404033` finds exactly its two guest Orders newest first; the account Order's Tracking Number finds "No guest orders match."; a lower-case guest Tracking Number finds 1; `0171` shows the inline error with focus, `aria-invalid` and `aria-describedby`; **Next** shows "Showing 21–23 of 23" with focus kept on the pager; a row opens the Ticket 34 detail; the URL never carries a filter and storage stays empty; 375 px has no page overflow, full-width fields and 44 px targets. Customer: `/staff/guest-orders` returns to `/account` |
 
-**Post-merge sanity on `dev` (2026-12-08, merge `6f4b73e`, jar rebuilt with `mvnw -o -q -DskipTests package`).** `npx playwright test --grep "E2E-44-20"`: 2 passed (Chrome 4.7 s, Edge 3.5 s). With an API started through `startTestApi` (throwaway 55433 schema, `MEDI_WISH_API_URL` set): `npx vitest run --project integration tests/staffGuestOrders.integration.test.ts` 2 passed (ran, not skipped); `npm run probe` `{"liveness":"up","readiness":"up"}`. The API was stopped and its role, schema and folders removed (no `mw_%` role left).
+**Post-merge sanity on `dev` (2026-12-08, merge `6f4b73e`, jar rebuilt with `mvnw -o -q -DskipTests package`).** `npx playwright test --grep "E2E-44-20"`: 2 passed (Chrome 4.7 s, Edge 3.5 s). With an API started through `startTestApi` (throwaway 55433 schema, `MEDI_WISH_API_URL` set): the staffGuestOrders Node test (now `tests/guestOrders.integration.test.ts`) 2 passed (ran, not skipped); `npm run probe` `{"liveness":"up","readiness":"up"}`. The API was stopped and its role, schema and folders removed (no `mw_%` role left).
 
 ## Deviations while writing the specs
 

@@ -1,11 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import { expect, it } from 'vitest';
+import { probeHealth } from '../src/lib/health.ts';
+import { apiBase } from './integrationSupport';
 
 function apiUrl(path: string): URL {
-  const baseUrl = process.env.MEDI_WISH_API_URL;
-  if (!baseUrl) throw new Error('Set MEDI_WISH_API_URL to the running test backend.');
-  return new URL(path, baseUrl);
+  return new URL(path, apiBase());
 }
+
+it('story 01: the real backend is live, ready, and exposes only public health status', async () => {
+  expect(await probeHealth(apiBase())).toEqual({ liveness: 'up', readiness: 'up' });
+});
 
 it('smoke: anonymous profile access returns the bounded authentication error', async () => {
   const response = await fetch(apiUrl('/api/user/me'), { redirect: 'error', signal: AbortSignal.timeout(5000) });

@@ -1,124 +1,124 @@
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { loadAccountCart, putCartLine } from '../src/lib/accountCart';
-import { ApiError, apiRequest, endpoint } from '../src/lib/api';
-import { createCatalogClient } from '../src/lib/catalog';
 import {
-  checkoutTotal, loadDeliveryFee, openGuestCheckout, placeAccountOrder, trackingNumberPattern, type PlacementBody,
+  deleteCartLine, loadAccountCart, markCartPricesSeen, mergeGuestCart, putCartLine, type AccountCart,
+} from '../src/lib/accountCart';
+import { ApiError } from '../src/lib/api';
+import {
+  checkoutTotal, loadDeliveryFee, placeAccountOrder, trackingNumberPattern, type PlacementBody,
 } from '../src/lib/checkout';
-import { createSessionClient, type SessionClient } from '../src/lib/session';
-import { registerUser } from '../src/lib/user';
-import { grantRole, illustrativeDeliveryFee, testSchemaVariable } from './browser/testApi';
+import { loadOrderDetail, loadOrderPage } from '../src/lib/orders';
+import { illustrativeDeliveryFee, testSchemaVariable } from './browser/testApi';
+import {
+  apiBase, expectEnvelope, freshUser, placeAccountOrderFor, recordingFetch, seedProduct, signedIn, syntheticAddress,
+} from './integrationSupport';
 
-function apiBase(): string {
-  const baseUrl = process.env.MEDI_WISH_API_URL;
-  if (!baseUrl) throw new Error('Set MEDI_WISH_API_URL to the running test backend before integration tests.');
-  return baseUrl;
-}
+// The account cart, checkout and Order history clients against the packaged API. The refusals without a session or a
+// guest binding are in refusals.integration.test.ts; Products need the harness's staff roles.
 
-function syntheticUser(prefix: string) {
-  return { username: `${prefix}.${randomBytes(4).toString('hex')}`, mobile: `018${randomInt(10_000_000, 100_000_000)}`,
-    password: `Synthetic-${randomBytes(8).toString('hex')}` };
-}
+const inHarness = Boolean(process.env[testSchemaVariable]);
 
-/** A fresh sign-in per phase: Node fetch keeps no refresh cookie, and the test API's access tokens live 10 s. */
-async function signedIn(user: { username: string; password: string }): Promise<SessionClient> {
-  const session = createSessionClient({ baseUrl: apiBase() });
-  await session.signIn(user.username, user.password);
-  return session;
-}
+const emptyCart = (cart: AccountCart['cart']) => {
+  expect(cart.lines).toEqual([]);
+  expect(cart.summary).toEqual({ items: '0.00', saving: '0.00', availableLines: 0, unavailableLines: 0 });
+  expect(cart.pricedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+};
 
-/** Sends the real client's request without any Bearer token, so the API itself answers the anonymous call. */
-function anonymousSession(baseUrl: string): Pick<SessionClient, 'authenticatedFetch'> {
-  return { authenticatedFetch: (path, init, readResponse) => apiRequest(fetch, endpoint(path, baseUrl), init, readResponse) };
-}
+it('ticket 24: a signed-in Customer reads, merges into and commands an empty account cart through the real client', async () => {
+  const session = await signedIn(await freshUser('cart'));
 
-/** The bounded envelope: exactly `code`, `message` and `requestId`, correlated, `no-store`, without the request. */
-async function expectEnvelope(response: Response, status: number, code: string, sent: string[]): Promise<void> {
-  expect(response.status).toBe(status);
-  expect(response.headers.get('cache-control')).toContain('no-store');
-  const text = await response.text();
-  for (const value of sent) expect(text).not.toContain(value);
-  const body = JSON.parse(text) as Record<string, unknown>;
-  expect(Object.keys(body).sort()).toEqual(['code', 'message', 'requestId']);
-  expect(body.code).toBe(code);
-  expect(body.requestId).toBe(response.headers.get('x-request-id'));
-}
+  const loaded = await loadAccountCart(session);
+  emptyCart(loaded.cart);
+  expect(loaded.seenPrices).toEqual([]);
+  expect(loaded.accountState).toBe('ACTIVE');
+  expect(loaded.merge).toBeNull();
 
-function placementBody(productId: string, expectedTotal: string): PlacementBody {
-  return {
-    placementId: randomUUID(), paymentMethod: 'COD', lines: [{ productId, quantity: 2 }], expectedTotal,
-    address: { recipientName: 'Synthetic Recipient', mobile: `017${randomInt(10_000_000, 100_000_000)}`,
-      addressLine: 'House 1, Road 2, Synthetic Area', city: 'Dhaka' },
-  };
-}
+  const unlisted = randomUUID();
+  const notFound = await putCartLine(session, unlisted, 1).catch((reason: unknown) => reason);
+  expect(notFound).toBeInstanceOf(ApiError);
+  expect(notFound).toMatchObject({ code: 'NOT_FOUND', status: 404 });
 
-it('ticket 25: the real client reads the Delivery Fee, and the refusals are bounded envelopes', async () => {
-  const baseUrl = apiBase();
-  const fee = await loadDeliveryFee(undefined, { baseUrl });
-  expect(fee).toMatch(/^\d{1,11}\.\d{2}$/);
-  if (process.env[testSchemaVariable]) expect(fee).toBe(illustrativeDeliveryFee);
-
-  const productId = randomUUID();
-  const body = placementBody(productId, checkoutTotal('10.00', fee));
-  const anonymous = await fetch(new URL('/api/user/me/orders', baseUrl), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  const mergeId = randomUUID();
+  const merged = await mergeGuestCart(session, mergeId, [{ productId: unlisted, quantity: 2 }]);
+  emptyCart(merged.cart);
+  expect(merged.merge).toEqual({
+    mergeId, replayed: false, merged: [], capped: [], notMerged: [{ productId: unlisted, reason: 'UNAVAILABLE' }],
   });
-  await expectEnvelope(anonymous, 401, 'AUTHENTICATION_REQUIRED', [body.placementId, productId]);
-  const unsigned = await placeAccountOrder(anonymousSession(baseUrl), body).catch((reason: unknown) => reason);
-  expect(unsigned).toBeInstanceOf(ApiError);
-  expect(unsigned).toMatchObject({ code: 'AUTHENTICATION_REQUIRED', status: 401 });
+  const replay = await mergeGuestCart(session, mergeId, [{ productId: unlisted, quantity: 2 }]);
+  expect(replay.merge).toEqual({ ...merged.merge, replayed: true });
+  emptyCart(replay.cart);
 
-  const forgedToken = randomBytes(16).toString('hex');
-  const noPair = await fetch(new URL('/api/checkout/guest-binding', baseUrl), {
-    method: 'POST', headers: { 'X-XSRF-TOKEN': forgedToken },
-  });
-  await expectEnvelope(noPair, 403, 'ACCESS_DENIED', [forgedToken]);
-  expect(noPair.headers.get('set-cookie') ?? '').not.toContain('MW_GUEST_CHECKOUT');
-  await expect(openGuestCheckout(forgedToken, { baseUrl })).rejects.toMatchObject({ code: 'ACCESS_DENIED', status: 403 });
+  const deleted = await deleteCartLine(session, unlisted);
+  emptyCart(deleted.cart);
+  expect(deleted.merge).toBeNull();
+  const seen = await markCartPricesSeen(session);
+  emptyCart(seen.cart);
+  expect(seen.seenPrices).toEqual([]);
+  expect(await loadAccountCart(session)).toEqual(seen);
 });
 
-/** Products exist only through staff routes, and staff only through the harness's operator SQL (`grantRole`). */
-it.skipIf(!process.env[testSchemaVariable])('ticket 25: an account placement maps 201 and then a 200 replay through the real client', async () => {
-  const baseUrl = apiBase();
-  const admin = syntheticUser('coadmin');
-  const customer = syntheticUser('cocust');
-  await registerUser(admin, { baseUrl });
-  await registerUser(customer, { baseUrl });
-  grantRole(admin.username, 'ADMIN');
-
-  const catalog = createCatalogClient(await signedIn(admin));
-  const category = await catalog.createCategory({ id: randomUUID(), name: `Checkout IT ${randomBytes(4).toString('hex')}` });
-  const draft = {
-    id: randomUUID(), kind: 'EQUIPMENT' as const, name: `Synthetic thermometer ${randomBytes(4).toString('hex')}`,
-    brandName: null, genericName: null, dosageForm: null, manufacturer: 'Synthetic Care', categoryId: category.id,
-    saleUnit: '1 piece', description: null, requireValidation: false,
-  };
-  const created = await catalog.createProduct(draft);
-  const priced = await catalog.updatePricing(created.id, { sellingPrice: '42.50', mrp: null, version: created.version });
-  const { id, kind, ...fields } = draft;
-  expect([id, kind]).toEqual([created.id, 'EQUIPMENT']);
-  expect((await catalog.updateProduct(created.id, { ...fields, active: true, version: priced.version })).status).toBe('ACTIVE');
-
-  const session = await signedIn(customer);
-  const cart = await putCartLine(session, created.id, 2);
+it.skipIf(!inHarness)('ticket 25: an account placement maps 201 and then a 200 replay through the real client', async () => {
+  const productId = await seedProduct('42.50');
+  const session = await signedIn(await freshUser('cocust'));
+  const cart = await putCartLine(session, productId, 2);
   expect(cart.cart.summary.items).toBe('85.00');
-  const fee = await loadDeliveryFee(undefined, { baseUrl });
+  const fee = await loadDeliveryFee(undefined, { baseUrl: apiBase() });
+  expect(fee).toMatch(/^\d{1,11}\.\d{2}$/);
+  expect(fee).toBe(illustrativeDeliveryFee);
   const total = checkoutTotal(cart.cart.summary.items, fee);
-  const body = placementBody(created.id, total);
+  const body: PlacementBody = {
+    placementId: randomUUID(), paymentMethod: 'COD', lines: [{ productId, quantity: 2 }], expectedTotal: total,
+    address: syntheticAddress(),
+  };
 
   const placed = await placeAccountOrder(session, body);
   if (placed.kind !== 'placed') throw new Error(`Expected a new Order, got ${placed.kind}`);
-  expect(placed.guestPassword).toBeNull();
+  expect(placed.guestPassword === null, 'no password for an account').toBe(true);
   expect(placed.order).toMatchObject({ status: 'PLACED', paymentMethod: 'COD',
     summary: { items: '85.00', saving: '0.00', deliveryFee: fee, total } });
-  expect(placed.order.trackingNumber).toMatch(trackingNumberPattern);
+  expect(trackingNumberPattern.test(placed.order.trackingNumber), 'the Tracking Number format').toBe(true);
   expect((await loadAccountCart(session)).cart.lines).toEqual([]);
 
   const replay = await placeAccountOrder(session, body);
   if (replay.kind !== 'replayed') throw new Error(`Expected a replay, got ${replay.kind}`);
-  expect(replay).not.toHaveProperty('guestPassword');
-  const { placedAt, ...stored } = placed.order;
+  expect('guestPassword' in replay, 'a password on the replay').toBe(false);
+  const { placedAt, trackingNumber, ...stored } = placed.order;
+  expect(replay.order.trackingNumber === trackingNumber, 'the replay is the same Order').toBe(true);
   expect(replay.order).toMatchObject(stored);
   expect(Date.parse(replay.order.placedAt)).toBe(Date.parse(placedAt));
+});
+
+it.skipIf(!inHarness)('ticket 33: a placed account Order is listed and read; an unknown id is a bounded 404', async () => {
+  const productId = await seedProduct('42.50');
+  const customer = await freshUser('ohcust');
+  const { orderId, trackingNumber, total } = await placeAccountOrderFor(customer, productId);
+  expect(total).toBe(checkoutTotal('42.50', illustrativeDeliveryFee));
+
+  const recorder = recordingFetch();
+  const reader = await signedIn(customer, recorder);
+  const expectUncachedSuccess = (step: string) => {
+    const answer = recorder.last();
+    expect(answer.status, step).toBe(200);
+    expect(answer.headers.get('cache-control'), step).toContain('no-store');
+    expect(answer.headers.get('x-request-id'), step).toBeTruthy();
+  };
+
+  const page = await loadOrderPage(reader, 0);
+  expectUncachedSuccess('the history read');
+  expect(page).toMatchObject({ page: 0, size: 20, totalItems: 1 });
+  expect(page.items).toHaveLength(1);
+  const { trackingNumber: listed, ...item } = page.items[0];
+  expect(listed === trackingNumber, 'the listed Tracking Number').toBe(true);
+  expect(item).toEqual({ id: orderId, status: 'PLACED', placedAt: expect.any(String), total });
+
+  const found = await loadOrderDetail(reader, orderId);
+  expectUncachedSuccess('the detail read');
+  if (found.kind !== 'found') throw new Error(`Expected the Order, got ${found.kind}`);
+  expect(found.order.trackingNumber === trackingNumber, 'the detail Tracking Number').toBe(true);
+  expect(found.order).toMatchObject({ id: orderId, paymentMethod: 'COD',
+    summary: { items: '42.50', deliveryFee: illustrativeDeliveryFee, total },
+    delivery: { recipientName: 'Synthetic Recipient', addressLine: 'House 1, Road 2, Synthetic Area', city: 'Dhaka' } });
+
+  expect(await loadOrderDetail(reader, randomUUID())).toEqual({ kind: 'notFound' });
+  expectEnvelope(recorder.last(), 404, 'NOT_FOUND');
 });

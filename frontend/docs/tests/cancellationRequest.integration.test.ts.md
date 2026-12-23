@@ -1,5 +1,0 @@
-# `cancellationRequest.integration.test.ts`
-
-Source: [`../../tests/cancellationRequest.integration.test.ts`](../../tests/cancellationRequest.integration.test.ts)
-
-**N-43-01**, Ticket 43's Node Sanity failure path against the real API in plain `fetch`. Harness-free: `POST /api/staff/orders/{id}/cancellation-request` and `.../cancellation-request/notes` on a random id without a Bearer token are the bounded `401 AUTHENTICATION_REQUIRED`. Under the harness (`it.skipIf` without `MEDI_WISH_TEST_SCHEMA`): a Customer places a plain Order, a Moderator confirms it and marks it ready for a DeliveryPerson who picks it up; the Customer's and the DeliveryPerson's requests are `403 ACCESS_DENIED` and leave the Order Out at the same version with no request, and the Moderator's request is `200` with the Order still `OUT_FOR_DELIVERY`, `version` plus one and an open `cancellationRequest`. The routes and body are inlined (no browser helper import). Timeout 120 s. Written test-first on 2026-12-14 ([`ticket-43-e2e.md`](../ticket-43-e2e.md)).

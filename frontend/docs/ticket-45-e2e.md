@@ -115,7 +115,7 @@ Tag `@t45-T8`; follows `guestOrdersDemo.spec.ts` (`test.setTimeout(600_000)`, `M
 
 ## Node integration test
 
-N-45-01 `tests/staffGuestPassword.integration.test.ts` (vitest `integration` project, under `startTestApi`) checks `regenerateGuestPassword` and the `guestAccess` projection of `src/lib/staffOrders.ts` against the real API: a verified success projects the password, a replay projects `null`, and a stale or invalid command maps to the bounded error keys.
+N-45-01 the staffGuestPassword Node test (now `tests/guestOrders.integration.test.ts`) (vitest `integration` project, under `startTestApi`) checks `regenerateGuestPassword` and the `guestAccess` projection of `src/lib/staffOrders.ts` against the real API: a verified success projects the password, a replay projects `null`, and a stale or invalid command maps to the bounded error keys.
 
 ## Owned by unit and backend IT
 
@@ -180,7 +180,7 @@ Review: five implementation review rounds (Sonnet reviewers); round 4 found one 
 
 Observation, not a Ticket 45 defect: in the desktop app's browser pane a command posted after the 10-second test access token expired got a `401` from refresh and signed out. Ticket 34's **Confirm** does the same there, while curl and Playwright Chrome/Edge refresh normally (`[200,200]`), so it is pane-specific and pre-existing; recorded as a follow-up.
 
-**Post-merge sanity on `dev` (2026-12-08, merge `560fac0`, jar rebuilt with `mvnw -o -q -DskipTests package`, `MEDI_WISH_TEST_PORT_SHIFT=30`).** `npx playwright test --grep "E2E-45-20"`: 2 passed (Chrome 5.5 s, Edge 3.9 s). With an API started through `startTestApi` (throwaway 55433 schema, `MEDI_WISH_API_URL` set): `npx vitest run --project integration tests/staffGuestPassword.integration.test.ts` 2 passed (ran, not skipped); `npm run probe` `{"liveness":"up","readiness":"up"}`. The API was stopped and its role, schema and folders removed.
+**Post-merge sanity on `dev` (2026-12-08, merge `560fac0`, jar rebuilt with `mvnw -o -q -DskipTests package`, `MEDI_WISH_TEST_PORT_SHIFT=30`).** `npx playwright test --grep "E2E-45-20"`: 2 passed (Chrome 5.5 s, Edge 3.9 s). With an API started through `startTestApi` (throwaway 55433 schema, `MEDI_WISH_API_URL` set): the staffGuestPassword Node test (now `tests/guestOrders.integration.test.ts`) 2 passed (ran, not skipped); `npm run probe` `{"liveness":"up","readiness":"up"}`. The API was stopped and its role, schema and folders removed.
 
 ## Deviations while writing the specs
 
