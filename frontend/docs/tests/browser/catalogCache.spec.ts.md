@@ -11,7 +11,8 @@ Cached catalog views. A second `next start` on port 3118 reads the API through a
 | ID | Project | Checks |
 | --- | --- | --- |
 | E2E-20-07 | Chrome | Repeat views reuse cached reads, one version read per document request, and no browser credential reaches the API. |
-| E2E-20-08, 20-09, 20-13, 20-25, `@smoke` | Chrome | A Product edit (one version bump, visible within 20 s), an image replacement, a deactivation and a reactivation show on the next load to a guest and a signed-in Customer. |
+| E2E-20-08, 20-13, 20-25, `@smoke` | Chrome | A Product edit (one version bump, visible within 20 s) and an image replacement show on the next load to a guest and a signed-in Customer. |
+| E2E-20-09 | Chrome | A deactivated Product disappears and a reactivated one returns on the next load, for a guest and a signed-in Customer. |
 | E2E-20-10 | Chrome | A Category rename, deactivation and reactivation reach the nav, the list and the Category page. |
 | E2E-20-11, 20-12, 20-14 | Chrome | Discount changes, a move by import or staff edit, and a new business date update prices and offers. |
 | E2E-20-15 | Chrome | Client-side navigation after an edit shows the new data. |

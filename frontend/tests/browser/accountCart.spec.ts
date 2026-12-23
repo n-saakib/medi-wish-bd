@@ -1,5 +1,5 @@
-import type { Page } from '@playwright/test';
-import { createCategory, expect, token } from './catalogSupport';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { createCategory, expect, token, type ActorKind, type ApiActor } from './catalogSupport';
 import {
   accountCartApi, accountCartPaths, accountCartUi, addFromCard, addFromProductPage, cardCart, cartCopy, cartQuantities,
   cartResponseWhere, cartStorageKey, cartTableCounts, cartUi, deactivateProduct, expectAccountCartError,
@@ -599,52 +599,63 @@ test('R-3 a duplicated tab replays the merge and two tabs with different guest c
     }
   });
 
-test('E2E-24-04 E2E-24-05 a capped line, an unavailable Product, a full cart and a changed price are each named in one live region and fit at 320 and 1280 px',
-  { tag: ['@t24', '@t24-T5', '@t24-T7', '@t24-ui', '@a11y', '@cross-14-24', '@cross-23-24', '@cross-24-25'] },
+/**
+ * A guest cart of five lines is merged into a Customer's 48-line cart: one line is capped, one Product was retired, one
+ * no longer fits and one was repriced. Ends signed in at 320 px, before /cart is opened.
+ */
+async function mergeWithConflicts(
+  page: Page, actors: (kind: ActorKind) => Promise<ApiActor>, api: APIRequestContext,
+) {
+  const admin = await actors('admin');
+  const category = await createCategory(admin, `Conflict ${token()}`);
+  const longUnit = 'Box of 50 strips of 10 film-coated tablets';
+  const c = await seedCartProduct(admin, category.id, `${word()} Paracetamol Extended Release 665 mg`, '10.00', null,
+    { saleUnit: longUnit });
+  const gone = await seedCartProduct(admin, category.id, `${word()} retired`, '20.00');
+  const twin = await seedCartProduct(admin, category.id, `${word()} twin`, '20.00', null, { genericName: gone.genericName });
+  const fits = await seedCartProduct(admin, category.id, `${word()} fits`, '30.00');
+  const extra = await seedCartProduct(admin, category.id, `${word()} extra`, '40.00');
+  const repriced = await seedCartProduct(admin, category.id, `${word()} repriced`, '50.00');
+  const filler = await createCategory(admin, `Filler ${token()}`);
+  expect(seedSearchCatalog(filler.id, word(), 47)).toBe(47);
+  const catalog = publicCatalog(api);
+  const fillers = [...(await catalog.categoryPage(filler.id, 0)).items, ...(await catalog.categoryPage(filler.id, 1)).items];
+  expect(fillers).toHaveLength(47);
+  const customer = await registerThroughApi(api);
+  const account = accountCartApi(api, customer);
+  await account.seed([{ productId: c.id, quantity: 98 }, ...fillers.map((card) => ({ productId: card.id, quantity: 1 }))]);
+  expect((await account.get()).cart.lines, '48 account lines before the merge').toHaveLength(48);
+
+  await openStorefront(page, `/products/${c.id}`);
+  await addFromProductPage(page, c.name, 5);
+  await openStorefront(page, `/categories/${category.id}`);
+  for (const product of [gone, repriced, fits, extra]) await addFromCard(storefront(page).card(product.name), product.name);
+  await expect.poll(() => storedQuantities(page))
+    .toEqual({ [c.id]: 5, [gone.id]: 1, [repriced.id]: 1, [fits.id]: 1, [extra.id]: 1 });
+  const mergeId = (await storedMergeId(page))!;
+  await repriceProduct(admin, repriced.id, '60.00');
+  await deactivateProduct(admin, gone.id);
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  const merged = await (await signInWithCart(page, customer)).json() as AccountCart;
+  expect(merged.merge).toEqual({
+    mergeId, replayed: false, merged: [c.id, repriced.id, fits.id], capped: [c.id],
+    notMerged: [{ productId: gone.id, reason: 'UNAVAILABLE' }, { productId: extra.id, reason: 'CART_FULL' }],
+  });
+  await expectNoGuestCart(page);
+  const server = await account.get();
+  const quantities = Object.fromEntries(cartQuantities(server));
+  expect(server.cart.lines).toHaveLength(50);
+  expect([quantities[c.id], quantities[repriced.id], quantities[fits.id]]).toEqual([99, 1, 1]);
+  for (const absent of [gone, extra, twin]) expect(quantities[absent.id], 'not saved anywhere').toBeUndefined();
+  return { account, server, longUnit, c, gone, twin, extra, repriced };
+}
+
+test('E2E-24-04 a capped line, an unavailable Product, a full cart and a changed price are each named on /cart after a merge',
+  { tag: ['@t24', '@t24-T5', '@t24-ui', '@cross-14-24', '@cross-23-24', '@cross-24-25'] },
   async ({ page, actors, api }) => {
     test.setTimeout(300_000);
-    const admin = await actors('admin');
-    const category = await createCategory(admin, `Conflict ${token()}`);
-    const longUnit = 'Box of 50 strips of 10 film-coated tablets';
-    const c = await seedCartProduct(admin, category.id, `${word()} Paracetamol Extended Release 665 mg`, '10.00', null,
-      { saleUnit: longUnit });
-    const gone = await seedCartProduct(admin, category.id, `${word()} retired`, '20.00');
-    const twin = await seedCartProduct(admin, category.id, `${word()} twin`, '20.00', null, { genericName: gone.genericName });
-    const fits = await seedCartProduct(admin, category.id, `${word()} fits`, '30.00');
-    const extra = await seedCartProduct(admin, category.id, `${word()} extra`, '40.00');
-    const repriced = await seedCartProduct(admin, category.id, `${word()} repriced`, '50.00');
-    const filler = await createCategory(admin, `Filler ${token()}`);
-    expect(seedSearchCatalog(filler.id, word(), 47)).toBe(47);
-    const catalog = publicCatalog(api);
-    const fillers = [...(await catalog.categoryPage(filler.id, 0)).items, ...(await catalog.categoryPage(filler.id, 1)).items];
-    expect(fillers).toHaveLength(47);
-    const customer = await registerThroughApi(api);
-    const account = accountCartApi(api, customer);
-    await account.seed([{ productId: c.id, quantity: 98 }, ...fillers.map((card) => ({ productId: card.id, quantity: 1 }))]);
-    expect((await account.get()).cart.lines, '48 account lines before the merge').toHaveLength(48);
-
-    await openStorefront(page, `/products/${c.id}`);
-    await addFromProductPage(page, c.name, 5);
-    await openStorefront(page, `/categories/${category.id}`);
-    for (const product of [gone, repriced, fits, extra]) await addFromCard(storefront(page).card(product.name), product.name);
-    await expect.poll(() => storedQuantities(page))
-      .toEqual({ [c.id]: 5, [gone.id]: 1, [repriced.id]: 1, [fits.id]: 1, [extra.id]: 1 });
-    const mergeId = (await storedMergeId(page))!;
-    await repriceProduct(admin, repriced.id, '60.00');
-    await deactivateProduct(admin, gone.id);
-
-    await page.setViewportSize({ width: 320, height: 800 });
-    const merged = await (await signInWithCart(page, customer)).json() as AccountCart;
-    expect(merged.merge).toEqual({
-      mergeId, replayed: false, merged: [c.id, repriced.id, fits.id], capped: [c.id],
-      notMerged: [{ productId: gone.id, reason: 'UNAVAILABLE' }, { productId: extra.id, reason: 'CART_FULL' }],
-    });
-    await expectNoGuestCart(page);
-    const server = await account.get();
-    const quantities = Object.fromEntries(cartQuantities(server));
-    expect(server.cart.lines).toHaveLength(50);
-    expect([quantities[c.id], quantities[repriced.id], quantities[fits.id]]).toEqual([99, 1, 1]);
-    for (const absent of [gone, extra, twin]) expect(quantities[absent.id], 'not saved anywhere').toBeUndefined();
+    const { account, server, longUnit, c, gone, twin, extra, repriced } = await mergeWithConflicts(page, actors, api);
 
     await test.step('the notice survives a reload before /cart is first opened (E12)', async () => {
       await openStorefront(page, '/');
@@ -675,6 +686,18 @@ test('E2E-24-04 E2E-24-05 a capped line, an unavailable Product, a full cart and
       await expect.poll(async () => (await account.get()).seenPrices.find((item) => item.productId === repriced.id)?.price)
         .toBe('60.00');
     });
+  });
+
+test('E2E-24-05 the merge notices share one live region, fit at 320 and 1280 px and are gone after the Customer leaves /cart',
+  { tag: ['@t24', '@t24-T5', '@t24-T7', '@t24-ui', '@a11y', '@cross-23-24'] },
+  async ({ page, actors, api }) => {
+    test.setTimeout(300_000);
+    const { account, server, longUnit, c, gone, extra, repriced } = await mergeWithConflicts(page, actors, api);
+    const ui = cartUi(page);
+    const more = accountCartUi(page);
+    await openCart(page);
+    await expect(more.mergeNotices).toHaveCount(3);
+    await expect(ui.notice(repriced.name, '60.00', '50.00')).toBeVisible();
 
     await test.step('one polite live region holds every notice; no status role is added', async () => {
       await expect(more.notices).toHaveCount(1);

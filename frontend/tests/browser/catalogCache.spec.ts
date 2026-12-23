@@ -162,29 +162,21 @@ async function attachPrefetchReads(browser: Browser, p1: Product, testInfo: Test
   }
 }
 
-test('E2E-20-08 E2E-20-09 E2E-20-13 E2E-20-25 a Product edit, a replaced image, a deactivation and a reactivation '
-  + 'show on the next load to a guest and a signed-in Customer',
+test('E2E-20-08 E2E-20-13 E2E-20-25 a Product edit and a replaced image show on the next load to a guest and a '
+  + 'signed-in Customer',
   t20('@t20-T5', '@t20-T7', '@t20-ui', '@smoke', '@smoke-20', '@cross-14-20', '@cross-15-20', '@cross-17-20',
-    '@cross-18-20', '@cross-19-20'), async ({ actors, api, browser, page }) => {
+    '@cross-19-20'), async ({ actors, api, browser, page }) => {
     const admin = await actors('admin');
     adapter.mode('pass');
-    await resetOffers(admin);
     const fixture = await seeded(admin);
-    const c = fixture.c;
     let p = fixture.p;
     const details = `/products/${p.id}`;
-    const category = `/categories/${c.id}`;
+    const category = `/categories/${fixture.c.id}`;
 
     const context = await siteContext(browser, site);
     try {
       const customerPage = await context.newPage();
       const customer = await registerThroughApi(customerPage.request);
-      /** Every customer load ends signed in, so the next navigation cannot abort a session refresh in flight. */
-      const customerOpens = async (path: string, status = 200) => {
-        const response = await open(customerPage, path, status);
-        await expectSignedIn(customerPage, customer.username);
-        return response;
-      };
 
       await test.step('an edit reaches both viewers with one fresh read', async () => {
         for (const path of [details, category]) await warm(page, path);
@@ -244,44 +236,72 @@ test('E2E-20-08 E2E-20-09 E2E-20-13 E2E-20-25 a Product edit, a replaced image, 
           'the replacement is read once').toBe(1);
         expect(after.includes(i1.id), 'the replaced image is gone').toBe(false);
         expect(after.includes(i2.id), 'the new image is shown').toBe(true);
-        const signedIn = await (await customerOpens(details)).text();
+        const signedIn = await (await customerOpens(customerPage, customer.username, details)).text();
         expect([signedIn.includes(i1.id), signedIn.includes(i2.id)], 'the Customer gets the new image').toEqual([false, true]);
         expect((await api.get(publicImage(i2.url))).headers()['cache-control']).toBe('public, max-age=60');
-      });
-
-      await test.step('a deactivation removes the Product everywhere and a reactivation restores it', async () => {
-        await discountApi(admin).create(discountDraft('PRODUCT', p.id));
-        const paths = ['/', category, details];
-        for (const path of paths) await warm(page, path);
-        expect(await visitCounts(page, paths, ['offers', 'categoryPage', 'product']), 'a reload without an edit reads nothing')
-          .toEqual({ offers: 0, categoryPage: 0, product: 0 });
-
-        p = await updateProduct(admin, p, { active: false });
-        await warm(page, details, 404);
-        await expect(storefront(page).notFoundTitle).toBeVisible();
-        await warm(page, category);
-        await expect(storefront(page).card(p.name)).toHaveCount(0);
-        await warm(page, '/');
-        await expect(homeOffers(page).card(p.name)).toHaveCount(0);
-        await customerOpens(details, 404);
-        await expect(storefront(customerPage).notFoundTitle).toBeVisible();
-        expect(await searchApi(api).ids({ q: p.name })).not.toContain(p.id);
-        await expectPublicNotFound(await api.get(`/api/products/${p.id}/price`));
-
-        p = await updateProduct(admin, p, { active: true });
-        await warm(page, details);
-        await expect(storefront(page).heading).toHaveText(p.name);
-        await warm(page, category);
-        await expect(storefront(page).card(p.name)).toHaveCount(1);
-        await warm(page, '/');
-        await expect(homeOffers(page).card(p.name)).toHaveCount(1);
-        await customerOpens(details);
-        await expect(storefront(customerPage).heading).toHaveText(p.name);
       });
     } finally {
       await context.close();
     }
   });
+
+test('E2E-20-09 a deactivated Product disappears and a reactivated one returns on the next load, for a guest and a '
+  + 'signed-in Customer',
+  t20('@t20-T5', '@t20-ui', '@cross-14-20', '@cross-18-20', '@cross-19-20'), async ({ actors, api, browser, page }) => {
+    const admin = await actors('admin');
+    adapter.mode('pass');
+    await resetOffers(admin);
+    const fixture = await seeded(admin);
+    let p = fixture.p;
+    const details = `/products/${p.id}`;
+    const category = `/categories/${fixture.c.id}`;
+
+    const context = await siteContext(browser, site);
+    try {
+      const customerPage = await context.newPage();
+      const customer = await registerThroughApi(customerPage.request);
+      await open(customerPage, details);
+      await signIn(customerPage, customer.username, customer.password);
+      await expectSignedIn(customerPage, customer.username);
+
+      await discountApi(admin).create(discountDraft('PRODUCT', p.id));
+      const paths = ['/', category, details];
+      for (const path of paths) await warm(page, path);
+      expect(await visitCounts(page, paths, ['offers', 'categoryPage', 'product']), 'a reload without an edit reads nothing')
+        .toEqual({ offers: 0, categoryPage: 0, product: 0 });
+
+      p = await updateProduct(admin, p, { active: false });
+      await warm(page, details, 404);
+      await expect(storefront(page).notFoundTitle).toBeVisible();
+      await warm(page, category);
+      await expect(storefront(page).card(p.name)).toHaveCount(0);
+      await warm(page, '/');
+      await expect(homeOffers(page).card(p.name)).toHaveCount(0);
+      await customerOpens(customerPage, customer.username, details, 404);
+      await expect(storefront(customerPage).notFoundTitle).toBeVisible();
+      expect(await searchApi(api).ids({ q: p.name })).not.toContain(p.id);
+      await expectPublicNotFound(await api.get(`/api/products/${p.id}/price`));
+
+      p = await updateProduct(admin, p, { active: true });
+      await warm(page, details);
+      await expect(storefront(page).heading).toHaveText(p.name);
+      await warm(page, category);
+      await expect(storefront(page).card(p.name)).toHaveCount(1);
+      await warm(page, '/');
+      await expect(homeOffers(page).card(p.name)).toHaveCount(1);
+      await customerOpens(customerPage, customer.username, details);
+      await expect(storefront(customerPage).heading).toHaveText(p.name);
+    } finally {
+      await context.close();
+    }
+  });
+
+/** Opens `path` as the Customer. Every load ends signed in, so the next navigation cannot abort a session refresh. */
+async function customerOpens(page: Page, username: string, path: string, status = 200) {
+  const response = await open(page, path, status);
+  await expectSignedIn(page, username);
+  return response;
+}
 
 /**
  * Asserts the category bar shows exactly the first `navCategoryCount` active Categories the API lists now, then All

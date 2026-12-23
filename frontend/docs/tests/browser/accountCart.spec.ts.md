@@ -14,7 +14,8 @@ The account cart and the guest-cart merge against the built Next server, the pac
 | E2E-24-02 | Chrome | Add and steppers on home, category, search and the Product page use the account cart; web storage never holds it. |
 | R-2, R-4 | both | The next Customer in the same tab never sees the earlier cart; an ended or revoked session keeps only unmerged guest lines. |
 | R-3 | both | A duplicated tab replays the merge once; two tabs with different guest carts both merge. |
-| E2E-24-04, 24-05 notices | both | A capped line, an unavailable Product, a full cart and a changed price are named in one live region and fit at 320 and 1280 px. |
+| E2E-24-04 conflicts | both | After a merge, /cart names a capped line, an unavailable Product, a full cart and a changed price; the notice survives a reload first. |
+| E2E-24-05 notices | both | The same notices share one live region, fit at 320 and 1280 px, and are gone after the Customer leaves /cart. |
 | E2E-24-05 price | Chrome | A price change is announced once across reloads; a deactivated Product can only be removed. |
 | E4 | Chrome | A Product added while the session is restoring is merged once the session exists. |
 
