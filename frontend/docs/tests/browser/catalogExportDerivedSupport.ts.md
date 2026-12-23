@@ -15,4 +15,4 @@ Ticket 22.01 end-to-end helpers (browser test plan §3.3). Not a spec.
 | `discountSnapshot` | ACTIVE and SCHEDULED Discounts whose id or target is in the given ids, sorted, deep-copied, without `productCount` (it counts the Category's Products, which a test may change without touching a Discount). |
 | `priceSnapshot`, `PriceState`, `f4Ids` | Per Product: `sellingPrice`, `mrp`, `effectivePrice`, `appliedDiscount`, `version` and the number of `PRICE_CHANGED` history entries; the ids an F4 snapshot covers. |
 
-Used by [`catalogExportDerivedApi.spec.ts`](catalogExportDerivedApi.spec.ts.md) and [`catalogExportDerivedUi.spec.ts`](catalogExportDerivedUi.spec.ts.md). Contract: [ticket-22.01-e2e.md](../../ticket-22.01-e2e.md).
+Used by [`catalogExchange.spec.ts`](catalogExchange.spec.ts.md). Contract: [ticket-22.01-e2e.md](../../ticket-22.01-e2e.md).

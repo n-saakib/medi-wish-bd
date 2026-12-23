@@ -104,16 +104,15 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/dateTime.test.ts`](../tests/dateTime.test.ts) | [`tests/dateTime.test.ts.md`](tests/dateTime.test.ts.md) |
 | [`tests/renderWithSession.ts`](../tests/renderWithSession.ts) | [`tests/renderWithSession.ts.md`](tests/renderWithSession.ts.md) — shared mounted-test helper, not a test file |
 | [`tests/fakeApi.ts`](../tests/fakeApi.ts) | [`tests/fakeApi.ts.md`](tests/fakeApi.ts.md) — shared API, lock and promise fakes, not a test file |
-| [`tests/browser/catalogDatabase.spec.ts`](../tests/browser/catalogDatabase.spec.ts) | [`tests/browser/catalogDatabase.spec.ts.md`](tests/browser/catalogDatabase.spec.ts.md) |
-| [`tests/browser/catalogApi.spec.ts`](../tests/browser/catalogApi.spec.ts) | [`tests/browser/catalogApi.spec.ts.md`](tests/browser/catalogApi.spec.ts.md) |
-| [`tests/browser/catalogUi.spec.ts`](../tests/browser/catalogUi.spec.ts) | [`tests/browser/catalogUi.spec.ts.md`](tests/browser/catalogUi.spec.ts.md) — catalog journeys support empty and populated lists |
 | [`tests/browser/catalogSupport.ts`](../tests/browser/catalogSupport.ts) | [`tests/browser/catalogSupport.ts.md`](tests/browser/catalogSupport.ts.md) — shared catalog-spec helpers and contract strings, not a spec |
 | [`tests/browser/journey.spec.ts`](../tests/browser/journey.spec.ts) | [`tests/browser/journey.spec.ts.md`](tests/browser/journey.spec.ts.md) |
-| [`tests/browser/privacy.spec.ts`](../tests/browser/privacy.spec.ts) | [`tests/browser/privacy.spec.ts.md`](tests/browser/privacy.spec.ts.md) — credential privacy and restored-session navigation |
-| [`tests/browser/profile.spec.ts`](../tests/browser/profile.spec.ts) | [`tests/browser/profile.spec.ts.md`](tests/browser/profile.spec.ts.md) — Ticket 11 browser acceptance tests (`@t11-T5`), including native successful-stage focus, modal focus confinement and filled-field privacy |
+| [`tests/browser/discounts.spec.ts`](../tests/browser/discounts.spec.ts) | [`tests/browser/discounts.spec.ts.md`](tests/browser/discounts.spec.ts.md) — Discounts page: journeys, stale tabs, lost answers and layout |
+| [`tests/browser/catalogAdmin.spec.ts`](../tests/browser/catalogAdmin.spec.ts) | [`tests/browser/catalogAdmin.spec.ts.md`](tests/browser/catalogAdmin.spec.ts.md) — Products, Categories, prices, roles and layout of the staff catalog pages |
+| [`tests/browser/privacy.spec.ts`](../tests/browser/privacy.spec.ts) | [`tests/browser/privacy.spec.ts.md`](tests/browser/privacy.spec.ts.md) — Credentials, tokens and contacts stay out of every surface |
+| [`tests/browser/profile.spec.ts`](../tests/browser/profile.spec.ts) | [`tests/browser/profile.spec.ts.md`](tests/browser/profile.spec.ts.md) — Customer profile: journey, refusals, layout and keyboard |
 | [`tests/browser/profileSupport.ts`](../tests/browser/profileSupport.ts) | [`tests/browser/profileSupport.ts.md`](tests/browser/profileSupport.ts.md) — Ticket 11 spec helpers and contract strings, not a spec |
-| [`tests/browser/matrix.spec.ts`](../tests/browser/matrix.spec.ts) | [`tests/browser/matrix.spec.ts.md`](tests/browser/matrix.spec.ts.md) |
-| [`tests/browser/staffRoles.spec.ts`](../tests/browser/staffRoles.spec.ts) | [`tests/browser/staffRoles.spec.ts.md`](tests/browser/staffRoles.spec.ts.md) — Ticket 08 Users and roles pages, including keyboard/reload and guarded-document readiness |
+| [`tests/browser/matrix.spec.ts`](../tests/browser/matrix.spec.ts) | [`tests/browser/matrix.spec.ts.md`](tests/browser/matrix.spec.ts.md) — Shared page checks at 320, 768 and 1280 px, and the CORS preflight |
+| [`tests/browser/staffRoles.spec.ts`](../tests/browser/staffRoles.spec.ts) | [`tests/browser/staffRoles.spec.ts.md`](tests/browser/staffRoles.spec.ts.md) — Role changes and who may open Users and roles |
 | [`tests/browser/support.ts`](../tests/browser/support.ts) | [`tests/browser/support.ts.md`](tests/browser/support.ts.md) — shared browser-spec helpers, not a spec |
 | [`tests/browser/apiSession.ts`](../tests/browser/apiSession.ts) | [`tests/browser/apiSession.ts.md`](tests/browser/apiSession.ts.md) — test-only API client, role-API, refresh/pinned-token and noncacheable enrollment assertions, not a spec |
 | [`tests/browser/testApi.ts`](../tests/browser/testApi.ts) | [`tests/browser/testApi.ts.md`](tests/browser/testApi.ts.md) — Playwright global setup with guarded PostgreSQL routing and run-owned resources |
@@ -154,7 +153,7 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/productImages.integration.test.ts`](../tests/productImages.integration.test.ts) | [`tests/productImages.integration.test.ts.md`](tests/productImages.integration.test.ts.md) |
 | [`tests/catalogImport.integration.test.ts`](../tests/catalogImport.integration.test.ts) | [`tests/catalogImport.integration.test.ts.md`](tests/catalogImport.integration.test.ts.md) — Ticket 21 anonymous 401 and Customer 403 on the import routes |
 | [`tests/browser/addressSupport.ts`](../tests/browser/addressSupport.ts) | [`tests/browser/addressSupport.ts.md`](tests/browser/addressSupport.ts.md) — guarded Ticket 12 fixtures, full-row no-write checks and API contract assertions |
-| [`tests/browser/addresses.spec.ts`](../tests/browser/addresses.spec.ts) | [`tests/browser/addresses.spec.ts.md`](tests/browser/addresses.spec.ts.md) — Ticket 12 browser validation, privacy, authentication and malformed-mutation recovery, keyboard and layouts |
+| [`tests/browser/addresses.spec.ts`](../tests/browser/addresses.spec.ts) | [`tests/browser/addresses.spec.ts.md`](tests/browser/addresses.spec.ts.md) — Saved addresses: journey, keyboard, layout, stale tab, limits and privacy |
 
 ## Commands and environment
 
@@ -233,10 +232,7 @@ The integrated Ticket 14/15/16 journey in E2E-16-14 retains listed image identit
 
 | Source | Documentation |
 | --- | --- |
-| [tests/browser/discountApi.spec.ts](../tests/browser/discountApi.spec.ts) | [tests/browser/discountApi.spec.ts.md](tests/browser/discountApi.spec.ts.md) |
-| [tests/browser/discountDatabase.spec.ts](../tests/browser/discountDatabase.spec.ts) | [tests/browser/discountDatabase.spec.ts.md](tests/browser/discountDatabase.spec.ts.md) |
 | [tests/browser/discountSupport.ts](../tests/browser/discountSupport.ts) | [tests/browser/discountSupport.ts.md](tests/browser/discountSupport.ts.md) |
-| [tests/browser/discountUi.spec.ts](../tests/browser/discountUi.spec.ts) | [tests/browser/discountUi.spec.ts.md](tests/browser/discountUi.spec.ts.md) (real list forwarding, Product-table readiness, focused polite stale warning and padded-cell scrolling with full target visibility) |
 
 ## Ticket 16 discount implementation
 
@@ -430,7 +426,7 @@ Ticket 13 keeps Roles as the default Admin user mode, adds explicit body-only pr
 | Project file | Documentation |
 | --- | --- |
 | `tests/adminProfiles.integration.test.ts` | [tests/adminProfiles.integration.test.ts](tests/adminProfiles.integration.test.ts.md) |
-| `tests/browser/adminProfiles.spec.ts` | [tests/browser/adminProfiles.spec.ts](tests/browser/adminProfiles.spec.ts.md) |
+| [`tests/browser/adminProfiles.spec.ts`](../tests/browser/adminProfiles.spec.ts) | [`tests/browser/adminProfiles.spec.ts.md`](tests/browser/adminProfiles.spec.ts.md) — User profile search and detail for an Admin |
 | `tests/browser/adminProfileSupport.ts` | [tests/browser/adminProfileSupport.ts](tests/browser/adminProfileSupport.ts.md) |
 
 T5 adds E2E-13-01–07 and E2E-13-11 with `@t13-T5` plus the documented cross-story/regression tags. E2E-13-DEMO is opt-in under `@t13-demo` and runs in T8. The accepted E2E-08-45 amendment retains `@t08`/`@t08-T6` and adds `@cross-08-13`; only the opened target's two displayed contact values are exempted from detail-text privacy checks. T5/T7 and final T8 live gates passed on 2026-10-25/26 at 505299c plus working changes; helper units remain separate evidence.
@@ -451,9 +447,6 @@ Browser tests and how to run them: [ticket-21-e2e.md](ticket-21-e2e.md).
 | --- | --- |
 | [`tests/browser/catalogImportFixtures.ts`](../tests/browser/catalogImportFixtures.ts) | [`tests/browser/catalogImportFixtures.ts.md`](tests/browser/catalogImportFixtures.ts.md) — CSV/XLSX and hazardous-file builders, not a spec |
 | [`tests/browser/catalogImportSupport.ts`](../tests/browser/catalogImportSupport.ts) | [`tests/browser/catalogImportSupport.ts.md`](tests/browser/catalogImportSupport.ts.md) — import routes, copy, API/database helpers and page locators, not a spec |
-| [`tests/browser/catalogImportDatabase.spec.ts`](../tests/browser/catalogImportDatabase.spec.ts) | [`tests/browser/catalogImportDatabase.spec.ts.md`](tests/browser/catalogImportDatabase.spec.ts.md) — E2E-21-13 table and guards |
-| [`tests/browser/catalogImportApi.spec.ts`](../tests/browser/catalogImportApi.spec.ts) | [`tests/browser/catalogImportApi.spec.ts.md`](tests/browser/catalogImportApi.spec.ts.md) — E2E-21-01 … 12 and 24 API contract |
-| [`tests/browser/catalogImportUi.spec.ts`](../tests/browser/catalogImportUi.spec.ts) | [`tests/browser/catalogImportUi.spec.ts.md`](tests/browser/catalogImportUi.spec.ts.md) — E2E-21-14 … 23 and 25 Import page |
 
 ## Ticket 22 catalog export
 
@@ -471,9 +464,7 @@ The Products page **Export** button opens a dialog that downloads every Product 
 | `tests/catalogPages.test.ts` | [tests/catalogPages.test.ts](tests/catalogPages.test.ts.md#ticket-22) — F-8–F-14 |
 | `tests/catalogExport.integration.test.ts` | [tests/catalogExport.integration.test.ts](tests/catalogExport.integration.test.ts.md) — anonymous 401 probe |
 | `tests/browser/catalogExportSupport.ts` | [tests/browser/catalogExportSupport.ts](tests/browser/catalogExportSupport.ts.md) — helpers, not a spec |
-| `tests/browser/catalogExportApi.spec.ts` | [tests/browser/catalogExportApi.spec.ts](tests/browser/catalogExportApi.spec.ts.md) — E2E-22-01–19 |
-| `tests/browser/catalogExportUi.spec.ts` | [tests/browser/catalogExportUi.spec.ts](tests/browser/catalogExportUi.spec.ts.md) — E2E-22-20–29 |
-| `tests/browser/catalogExchange.spec.ts` | [tests/browser/catalogExchange.spec.ts](tests/browser/catalogExchange.spec.ts.md) — E2E-22-30–32, export then re-import unchanged (with Ticket 21) |
+| [`tests/browser/catalogExchange.spec.ts`](../tests/browser/catalogExchange.spec.ts) | [`tests/browser/catalogExchange.spec.ts.md`](tests/browser/catalogExchange.spec.ts.md) — Product import and export in the browser |
 
 ## Ticket 22.01 derived export columns
 
@@ -488,8 +479,6 @@ The export gains five `derived.*` price and Discount columns that the import ign
 | `tests/CatalogImport.test.tsx` | [tests/CatalogImport.test.tsx](tests/CatalogImport.test.tsx.md) — U-F2 |
 | `tests/catalogPages.test.ts` | [tests/catalogPages.test.ts](tests/catalogPages.test.ts.md#ticket-22) — F-9 hint text |
 | `tests/browser/catalogExportDerivedSupport.ts` | [tests/browser/catalogExportDerivedSupport.ts](tests/browser/catalogExportDerivedSupport.ts.md) — fixture F4, snapshots, tamper and rebuild helpers, not a spec |
-| `tests/browser/catalogExportDerivedApi.spec.ts` | [tests/browser/catalogExportDerivedApi.spec.ts](tests/browser/catalogExportDerivedApi.spec.ts.md) — E2E-2201-01–19 |
-| `tests/browser/catalogExportDerivedUi.spec.ts` | [tests/browser/catalogExportDerivedUi.spec.ts](tests/browser/catalogExportDerivedUi.spec.ts.md) — E2E-2201-20–25 |
 | `tests/browser/catalogExportSupport.ts` | [tests/browser/catalogExportSupport.ts](tests/browser/catalogExportSupport.ts.md) — 20-name `HEADERS`, `expectedDerived`, `cellOf`, `fileRows` |
 | `tests/browser/catalogImportSupport.ts` | [tests/browser/catalogImportSupport.ts](tests/browser/catalogImportSupport.ts.md) — `derivedCellsIgnored` report key and the derived note |
 
@@ -1428,4 +1417,4 @@ Tests written before the implementation. T2 (locale, switch, digits, formatters,
 | `tests/browser/banglaSecurity.spec.ts` | [tests/browser/banglaSecurity.spec.ts](tests/browser/banglaSecurity.spec.ts.md) — SEC-65-01, 03 |
 | `tests/browser/banglaA11y.spec.ts` | [tests/browser/banglaA11y.spec.ts](tests/browser/banglaA11y.spec.ts.md) — A-65-01..03, P-65-01, 02 |
 | `tests/dateTime.test.ts`, `tests/catalog.test.ts`, `tests/reports.test.ts`, `tests/testApi.test.ts`, `tests/renderWithSession.ts`, `tests/homeSections.test.tsx`, `tests/StorefrontComponents.test.tsx` | Ticket 65 sections of their pages: `bn` formatting cases, the API locale knob, the optional `{ locale }` render option, `getLocale`/`getFormatter` mock stubs |
-| `tests/browser/checkoutPages.spec.ts`, `addresses.spec.ts`, `catalogApi.spec.ts` | Ticket 65 sections of their pages: the six cases that expected Bengali digits to be refused now expect them accepted and stored Latin |
+| `tests/browser/checkoutPages.spec.ts`, `addresses.spec.ts` | Ticket 65 sections of their pages: the six cases that expected Bengali digits to be refused now expect them accepted and stored Latin |

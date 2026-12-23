@@ -1,13 +1,22 @@
 # `tests/browser/catalogExchange.spec.ts`
 
-Source: [`tests/browser/catalogExchange.spec.ts`](../../../tests/browser/catalogExchange.spec.ts)
+Source: [`../../../tests/browser/catalogExchange.spec.ts`](../../../tests/browser/catalogExchange.spec.ts)
 
-Tickets 21 + 22 together: the export writes the import template, so a file the export just wrote imports again with nothing to change. Tags `@t21 @t22 @regression`; synthetic data in a fresh category per test.
+## Purpose
 
-| Acceptance IDs | Observable coverage |
-| --- | --- |
-| E2E-22-30, `@smoke` | An Admin filters the Products page by an F3 category, downloads the export through the dialog, previews that file on the Import page and sees 0 new, 0 updated, 0 problems, no problem rows and "3 unchanged". |
-| E2E-22-31 | For an Admin and a Moderator, the CSV and XLSX export of a category (with a guarded `'`/`＝`/`＠` Bengali Product added) has the `HEADERS` header and previews and applies with all 4 rows unchanged; a later XLSX export shows the stored name, brand and version unchanged. |
-| E2E-22-32 | A description `-for wounds` exported as CSV or XLSX is refused on preview as one `description` `FORMULA` problem (decision D9 kept). |
+Catalog export and import in the real browser: the export dialog on `/staff/products`, the Import page `/staff/products/import`, and a file that goes out through one and back through the other.
 
-Helpers: [`catalogSupport.ts`](catalogSupport.ts.md), [`catalogExportSupport.ts`](catalogExportSupport.ts.md), [`catalogImportSupport.ts`](catalogImportSupport.ts.md). Backend counterpart: `CatalogExchangeRoundTripIT` ([backend page](../../../../backend/docs/src/test/java/bd/mediwish/catalog/CatalogExchangeRoundTripIT.java.md)).
+## Cases
+
+| ID | Project | Checks |
+| --- | --- | --- |
+| E2E-22-21, `@smoke` | both | Keyboard only: export the applied (not the typed) filter as Excel; request parameters, derived values match the list, focus returns to Export; one request; Escape sends none. |
+| E2E-2201-23 | both | An untouched XLSX changes nothing; edited derived cells with a new description change only the description, no price or Discount. |
+| E2E-21-16, `@smoke` | both | A Moderator downloads the template and imports a CSV; prices are not applied and the Moderator is told; list, editor and storefront agree. |
+| E2E-21-18 | Chrome | Problem lines are listed, Import is disabled and nothing is written; the corrected file imports. |
+| E2E-21-23 | Chrome | A double click sends one apply; a lost response is retried with the same import id and imports once. |
+| E2E-21-25 | both | Keyboard at 375 and 1280 px: checking status, result and refusal focus, problem table, no page scroll, 44 px targets. |
+
+## Data and limits
+
+Synthetic Products in a fresh category per test. In E2E-21-23 the first apply is sent from the test with the page's token, origin, import id and file, because Chromium drops a blob-backed file part from an intercepted request body; its answer is then lost. Helpers: [`catalogSupport.ts`](catalogSupport.ts.md), [`catalogExportSupport.ts`](catalogExportSupport.ts.md), [`catalogExportDerivedSupport.ts`](catalogExportDerivedSupport.ts.md), [`catalogImportSupport.ts`](catalogImportSupport.ts.md), [`catalogImportFixtures.ts`](catalogImportFixtures.ts.md). File formats, formula guards and authorization are proved by backend tests.
