@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 43 IT-43-09 (K14; no SLA, Ticket 59 owns load): whole-request prepared-statement counts, as
- * {@code DeliveryOutcomePerformanceIT} and {@code CodCollectionPerformanceIT}, and the staff detail payload bound.
+ * {@code DeliveryOrderViewIT} and {@code CodCollectionQueueIT}, and the staff detail payload bound.
  * The request and note commands cost the same whatever the Order and however many notes it holds; the queue page, the
  * delivery page of 20 Out items and the customer and guest detail cost the same with and without a request (the flag
  * is read in the same statement, D9 to D11); the staff detail costs exactly one statement more with a request and the

@@ -2,12 +2,16 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/CodCollectionIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/CodCollectionIT.java)
 
-Ticket 42 IT-42-01 (tags `integration`, `contract`; cross-34/40/41/30/33/44): a Moderator record (row actor, request id, `order_version`, version plus one; status, history, snapshot, assignee, totals and outbox unchanged), an Admin record with the note stored stripped, a second record `409`, every other status `409` with nothing written, a stale version then the current one, amounts as entered (shortfall, excess, `7`, `7.5`, `0.01`, `99999999999.99`; stored at scale 2, `excess = max(0, collected - payable)`), the OD5 note rule (a differing amount without a note `400` and nothing written; scale-insensitive equality, `300` against 300.00 needs none), the time bounds (floor minus one second and ten minutes ahead refused, the exact pickup minute accepted), the C7 check order (`415`, unparseable `400`, malformed path id `404` for any JSON body, body `400`, unknown Order `404` identical to the Ticket 34 detail `404`, state and version `409` before time and note `400`), void then record again (the voided row unchanged, one version step per accepted command), Ticket 41 commands on a collected Order `409` and a non-assignee `404`, and the projections (staff detail widened for Delivered, Out, Returned and Cancelled Orders and identical for Moderator and Admin; queue item and delivery item unchanged; customer, guest and staff guest search bodies identical before and after a record and free of collection words).
+Ticket 42 COD collections over HTTP on real PostgreSQL (tag `integration`; methods also `contract`, `regression` or `security`). 10 tests:
 
-Implementation note: `theQueueItemAndTheDeliveryItemCarryNoCollection` reads the staff queue item from the All queue instead of `?status=DELIVERED`, which the staff status filter refuses (`400`, as `DeliveryOutcomeIT` asserts; plan C5 leaves the status filter unchanged).
+- **One record** on an approved guest Order: answer, row and entry; status, history, assignee, review rows, snapshot, totals, catalog, outbox and the staff queue item unchanged; no refund request or notice.
+- **Repeats and replays** are `409` and never raise the collected total; void and record again keeps one active amount.
+- **Void, then record again**: ten times the total opens one excess request; a stale, too long or never-collected void is refused; the void (padded 500-unit reason) withdraws the request; the new record opens a new one. No notice, outbox row, catalog or total change.
+- **Every other status** is refused (Out for delivery and Returned; all eight are in `CodCollectionRulesTest`); Moderator and Admin read the same zero figures.
+- **Amounts as entered** at two decimals, a note required when they differ (the refusal does not echo the amount), the excess request above the total; `300` on `300.00` needs no note.
+- **Time bounds** on a second delivery attempt, from the first pickup minute to now.
+- **Check order**, with the unknown Order's record and void answering as the detail `404`.
+- **Customer, guest and search views** never hold a collection, a note, a void reason or a staff name; markup is literal for staff.
+- **Revised payable** (IT-39-04h) and **clean logs**.
 
-Ticket 35 (W21): row k compares the customer, guest and search views apart from `payment`, which is asserted exactly: unpaid before the record, `paid` with `canRequestRefund` after a record at the total, and a `REQUESTED` excess request with no reason after a record above it; no collection word appears in any raw body. Rows f and i check that a record above the total opens one `COLLECTION_EXCESS PENDING_REVIEW` request of the excess, with no outbox intent and matching staff refund figures, and that none opens at or below it.
-
-Ticket 36 W20: the customer `payment` maps gain `refunded` "0.00" (after `paid`), and the excess request map gains a trailing `refundedOn` null.
-
-Ticket 43 (test-first): the queue item key pin has nine keys with `cancellationRequested` after `status`.
+The queue and statement counts are in [`CodCollectionQueueIT`](CodCollectionQueueIT.java.md), the restart case in [`DeliveryOutcomeConcurrencyIT`](DeliveryOutcomeConcurrencyIT.java.md), races and failures in [`CodCollectionConcurrencyIT`](CodCollectionConcurrencyIT.java.md). Route-level refusals and body shapes are in `RouteAccessIT` and `StaffOrderRequestsTest`.

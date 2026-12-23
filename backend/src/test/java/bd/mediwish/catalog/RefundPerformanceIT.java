@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 35 IT-35-09 (no SLA, Ticket 59; implementation plan 11.2): whole-request prepared-statement counts, as
- * {@code CodCollectionPerformanceIT}. The Refunds tab costs the same for 1, 20 and 1,000 pending Orders; the staff
+ * {@code CodCollectionQueueIT}. The Refunds tab costs the same for 1, 20 and 1,000 pending Orders; the staff
  * detail the same for 1 and 50 requests on one Order; on the plain shape the staff detail, approve and reject cost
  * the same with 0 and 3 earlier requests and the submit the same across those fixtures; the Q23 floor shape costs
  * exactly one statement more for the staff detail, approve and reject; the Order's own staff customer and the earlier

@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 39 IT-39-04 rows a to f and i (R1; K8, K9, K10, K13, A12): a revision never reprices and never converts a
  * line, the accepted evidence survives repeated revisions, dispatched contents stay frozen, and a placement replay
  * after a revision still answers with the placement-time figures. Rows g and h live in {@link DispatchRegressionIT}
- * and {@link CodCollectionRegressionIT}. Expected figures come from the accepted snapshot, never from current prices;
+ * and {@link CodCollectionIT}. Expected figures come from the accepted snapshot, never from current prices;
  * the accepted fingerprint is {@code ManualReviewTestApi.moneyFingerprint}, which excludes {@code revision_number}.
  */
 @Tag("integration")
