@@ -1,0 +1,445 @@
+import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { APIResponse, Page, Route } from '@playwright/test';
+import {
+  activeSessionCountById, closureRoutes, closureStateById, countClosureCalls, microInstant, outboxRowCount,
+  removedDataSql, retainedEvidence, retainedEvidenceSql,
+} from './browser/accountClosureSupport';
+import {
+  anyTimeCopy, checkPosts, checkResultKeys, chipPattern, codePattern, completionPosts, historyKeys, holdNext,
+  isRecoveryRoute, looseCopy, loseFirstResponse, overviewKeys, passwordAttemptRow, passwordFingerprint, recordPage,
+  recordTablesText, recoveryAuditRows, recoveryCheckRows, recoveryCheckRowsById, storedText, uuidPattern,
+  type RecordedCall,
+} from './browser/accountRecoverySupport';
+import { expectAddressBook, storedAddressState, syntheticAddress, type AddressBook } from './browser/addressSupport';
+import { profileAccessRowIds, profileAccessRowsById } from './browser/adminProfileSupport';
+import { apiUrl, testSchemaVariable } from './browser/testApi';
+
+// Unit tests of the account browser helpers: a loose matcher, a lost guard or a comparison that always holds would let a
+// defect pass the specs. Each helper has its own top-level describe, so it can be deleted together with the helper.
+
+vi.mock('node:child_process', () => ({ execFileSync: vi.fn(), spawn: vi.fn() }));
+
+describe('accountClosureSupport', () => {
+  const schema = 'mw_browser_0123456789ab';
+  const userId = '0b8f3c52-5d1e-4c43-9a57-0e8d3a1b6c77';
+  const trackingNumber = 'MW-ABCD-2345';
+
+  beforeEach(() => {
+    vi.stubEnv(testSchemaVariable, schema);
+    vi.stubEnv('TEST_DB_HOST', '127.0.0.1');
+    vi.stubEnv('TEST_DB_PORT', '55433');
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
+
+  describe('microInstant', () => {
+    it('tells two times that differ only in the last microsecond apart and refuses a non-UTC value', () => {
+      expect(microInstant('2026-12-16T09:30:00Z')).toBe('2026-12-16T09:30:00.000000Z');
+      expect(microInstant('2026-12-16T09:30:00.5Z')).toBe('2026-12-16T09:30:00.500000Z');
+      expect(microInstant('2026-12-16T09:30:00.123456Z')).toBe('2026-12-16T09:30:00.123456Z');
+      expect(microInstant('2026-12-16T09:30:00.123456789Z')).toBe('2026-12-16T09:30:00.123456Z');
+      expect(microInstant('2026-12-16T09:30:00.123456Z')).not.toBe(microInstant('2026-12-16T09:30:00.123457Z'));
+      expect(() => microInstant('2026-12-16T09:30:00+06:00')).toThrow();
+      expect(() => microInstant('not a time')).toThrow();
+    });
+  });
+
+  describe('request matchers', () => {
+    it('count the closure calls of a page record, leaving a 401 retry out', () => {
+      const calls = [
+        { method: 'POST', path: closureRoutes.api, status: 200 },
+        { method: 'POST', path: closureRoutes.api, status: 401 },
+        { method: 'POST', path: closureRoutes.api, status: null },
+        { method: 'GET', path: closureRoutes.api, status: 200 },
+        { method: 'POST', path: '/api/user/me/orders', status: 200 },
+      ];
+      expect(countClosureCalls(calls, 'POST')).toBe(2);
+      expect(countClosureCalls(calls, 'GET')).toBe(1);
+    });
+  });
+
+  describe('id-keyed readers (Ticket 47: a completed account has no registered username)', () => {
+    it('closureStateById refuses an id that is not a UUID before any SQL runs', () => {
+      for (const bad of ['', 'closed:0b8f3c525d1e4c439a570e8d3a1b6c77', `${userId}'; DROP TABLE users; --`,
+        'closure.k1a2b3c4', userId.slice(1), `${userId}0`]) {
+        expect(() => closureStateById(bad), bad).toThrow(/UUID/);
+      }
+      expect(execFileSync).not.toHaveBeenCalled();
+    });
+
+    it('count sessions and outbox rows, and refuse a non-numeric answer', () => {
+      vi.mocked(execFileSync).mockReturnValueOnce('3');
+      expect(activeSessionCountById(userId)).toBe(3);
+      vi.mocked(execFileSync).mockReturnValueOnce('oops');
+      expect(() => activeSessionCountById(userId)).toThrow();
+      vi.mocked(execFileSync).mockReturnValueOnce('7');
+      expect(outboxRowCount()).toBe(7);
+      vi.mocked(execFileSync).mockReturnValueOnce('');
+      expect(() => outboxRowCount()).toThrow();
+    });
+  });
+
+  describe('removedData', () => {
+    it('names every table completion empties (C4) and tests the pseudonym against the id', () => {
+      const sql = removedDataSql(schema, userId);
+      for (const table of ['saved_addresses', 'saved_address_changes', 'current_password_attempt_limits', 'cart_lines',
+        'cart_merges', 'user_sessions', 'account_recovery_checks']) expect(sql, table).toContain(`${schema}.${table}`);
+      expect(sql).toContain("'closed:' || replace(u.id::text, '-', '')");
+      expect(sql).toContain("'!closed'");
+      expect(sql).toContain('revoked_at IS NULL');
+      expect(sql).toContain('code_hash IS NOT NULL');
+    });
+  });
+
+  describe('retainedEvidence (the C5 fingerprint)', () => {
+    it('refuses an empty Order set unless allowEmpty is set, so {} against {} cannot pass', () => {
+      vi.mocked(execFileSync).mockReturnValue('{}');
+      expect(() => retainedEvidence(userId)).toThrow(/no Order/);
+      expect(() => retainedEvidence(userId, { skip: [trackingNumber] })).toThrow(/no Order/);
+      expect(retainedEvidence(userId, { allowEmpty: true })).toEqual({});
+      vi.mocked(execFileSync).mockReturnValueOnce('');
+      expect(() => retainedEvidence(userId)).toThrow(/no Order/);
+    });
+
+    it('reads the Orders of the user id with every evidence table and leaves skipped Orders out', () => {
+      const sql = retainedEvidenceSql(schema, userId, { skip: [trackingNumber, 'MW-WXYZ-2345'] });
+      expect(sql).toContain(`o.customer_user_id = '${userId}'::uuid`);
+      for (const table of ['order_lines', 'order_revisions', 'order_revision_lines', 'order_status_changes',
+        'order_reviews', 'order_assignments', 'cod_collections', 'refund_requests', 'refunds', 'cancellation_requests',
+        'outbox_events']) {
+        expect(sql, table).toContain(`${schema}.${table} x`);
+      }
+      expect(sql).toContain(`NOT IN ('${trackingNumber}', 'MW-WXYZ-2345')`);
+      expect(retainedEvidenceSql(schema, userId)).not.toContain('NOT IN');
+    });
+  });
+});
+
+describe('accountRecoverySupport', () => {
+  const schema = 'mw_browser_123456abcdef';
+  const id = '3f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f';
+  const userId = '0b6e2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f';
+  const sql = (call = 0) => (vi.mocked(execFileSync).mock.calls[call][2] as { input: string }).input;
+
+  beforeEach(() => {
+    vi.stubEnv(testSchemaVariable, schema);
+    vi.stubEnv('TEST_DB_HOST', '127.0.0.1');
+    vi.stubEnv('TEST_DB_PORT', '55433');
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
+
+  describe('contract constants', () => {
+    it('accepts only displayed Crockford codes', () => {
+      expect(codePattern.test('7KQ2-M9XD-4HTR')).toBe(true);
+      for (const code of ['7kq2-m9xd-4htr', '7KQ2M9XD4HTR', '7KQ2-M9XD-4HT', '7KQ2-M9XD-4HTRX', 'UKQ2-M9XD-4HTR',
+        'IKQ2-M9XD-4HTR', 'LKQ2-M9XD-4HTR', 'OKQ2-M9XD-4HTR', ' 7KQ2-M9XD-4HTR']) {
+        expect(codePattern.test(code), code).toBe(false);
+      }
+    });
+
+    it('names only the recovery routes', () => {
+      for (const keys of [checkResultKeys, overviewKeys, historyKeys]) expect(keys).toEqual([...keys].sort());
+      expect(isRecoveryRoute(`/api/admin/users/${userId}/account-recovery`)).toBe(true);
+      expect(isRecoveryRoute('/api/auth/account-recovery/complete')).toBe(true);
+      expect(isRecoveryRoute(`/api/admin/users/${userId}`)).toBe(false);
+      expect(isRecoveryRoute(`/api/admin/users/${userId}/profile`)).toBe(false);
+      expect(uuidPattern.test(id)).toBe(true);
+      expect(uuidPattern.test(`${id}0`)).toBe(false);
+    });
+  });
+
+  describe('copy and value helpers', () => {
+    it('matches copy inside longer text with either apostrophe', () => {
+      const couldnt = looseCopy("Couldn't confirm.");
+      expect(couldnt.test("Outcome: Couldn't confirm. Done")).toBe(true);
+      expect(couldnt.test('Outcome: Couldn\u2019t confirm.')).toBe(true);
+      expect(couldnt.test('Could not confirm.')).toBe(false);
+      expect(looseCopy('a.b (c)').test('xa.b (c)y')).toBe(true);
+      expect(looseCopy('a.b (c)').test('axb (c)')).toBe(false);
+      // A time template matches at any time, but only around the template text.
+      const issued = anyTimeCopy((time) => `Issued at ${time}.`);
+      expect(issued.test('Issued at 3 Mar 2026, 10:15 am.')).toBe(true);
+      expect(issued.test('Issued at .')).toBe(false);
+      expect(issued.test('Expires at 10:15.')).toBe(false);
+      expect(chipPattern.test('Code issued · expires 6 Dec 2026, 4:30 pm')).toBe(true);
+      expect(chipPattern.test('No code issued')).toBe(false);
+    });
+  });
+
+  describe('SQL readers', () => {
+    it('reads both record tables as text in this run\'s schema', () => {
+      vi.mocked(execFileSync).mockReturnValueOnce('check-row').mockReturnValueOnce('audit-row');
+      expect(recordTablesText()).toBe('check-row\naudit-row');
+      expect(sql()).toContain(`FROM ${schema}.account_recovery_checks x`);
+      expect(sql(1)).toContain(`FROM ${schema}.security_audit_events x`);
+    });
+
+    it('refuses a missing projection or fingerprint', () => {
+      vi.mocked(execFileSync).mockReturnValueOnce('{"attempts": 2, "windowStartedAt": "t"}').mockReturnValueOnce('')
+        .mockReturnValueOnce('0123456789abcdef0123456789abcdef').mockReturnValueOnce('');
+      expect(passwordAttemptRow('synthetic.user')).toEqual({ attempts: 2, windowStartedAt: 't' });
+      expect(passwordAttemptRow('synthetic.user')).toBeNull();
+      expect(passwordFingerprint('synthetic.user')).toBe('0123456789abcdef0123456789abcdef');
+      expect(sql(2)).toContain('SELECT md5(password_hash)');
+      expect(() => passwordFingerprint('synthetic.user')).toThrow(/No synthetic User/);
+      vi.mocked(execFileSync).mockReturnValue('');
+      expect(() => recoveryCheckRows('synthetic.user')).toThrow(/projection/);
+      expect(() => recoveryAuditRows('synthetic.user')).toThrow(/projection/);
+    });
+
+    it('refuses non-UUID check ids before SQL', () => {
+      expect(() => recoveryCheckRowsById([id, "x' OR true--"])).toThrow(/UUID/);
+      expect(execFileSync).not.toHaveBeenCalled();
+    });
+  });
+
+  type StubRequest = { url: () => string; method: () => string; postData: () => string | null };
+
+  function stubRequest(method: string, url: string, postData: string | null = null): StubRequest {
+    return { url: () => url, method: () => method, postData: () => postData };
+  }
+
+  function stubResponse(request: StubRequest, status: number, text: () => Promise<string>, requestId = 'request-1') {
+    return { request: () => request, status: () => status, headers: () => ({ 'x-request-id': requestId }), text };
+  }
+
+  describe('recordPage', () => {
+    it('records API calls, console messages and main-frame URLs, and settles pending body reads', async () => {
+      const mainFrame = { url: () => 'http://127.0.0.1:3115/admin/users/x' };
+      const page = Object.assign(new EventEmitter(), { mainFrame: () => mainFrame });
+      const recorder = recordPage(page as unknown as Page);
+      const checkPath = `/api/admin/users/${userId}/account-recovery`;
+
+      const preflight = stubRequest('OPTIONS', `${apiUrl}${checkPath}`);
+      const site = stubRequest('GET', 'http://127.0.0.1:3115/api/other');
+      const searched = stubRequest('GET', `${apiUrl}/api/products?q=term`);
+      const check = stubRequest('POST', `${apiUrl}${checkPath}`,
+        JSON.stringify({ commandId: id, method: 'VIDEO_CALL', outcome: 'VERIFIED', password: 'admin-secret' }));
+      const expired = stubRequest('GET', `${apiUrl}${checkPath}`);
+      const retried = stubRequest('GET', `${apiUrl}${checkPath}`);
+      const completion = stubRequest('POST', `${apiUrl}/api/auth/account-recovery/complete`,
+        JSON.stringify({ username: 'u', recoveryCode: 'c', newPassword: 'p', commandId: id }));
+      const aborted = stubRequest('POST', `${apiUrl}${checkPath}`, 'not json');
+      for (const request of [preflight, site, check, expired, retried, completion, aborted, searched]) {
+        page.emit('request', request);
+      }
+
+      let finish!: (text: string) => void;
+      page.emit('response', stubResponse(check, 200, () => new Promise((resolve) => { finish = resolve; }), 'check-request'));
+      page.emit('response', stubResponse(expired, 401, async () => '{"code":"AUTHENTICATION_REQUIRED"}'));
+      page.emit('response', stubResponse(retried, 200, () => Promise.reject(new Error('navigated'))));
+      page.emit('console', { text: () => 'console line' });
+      page.emit('framenavigated', mainFrame);
+      page.emit('framenavigated', { url: () => 'http://127.0.0.1:3115/child' });
+
+      const settling = recorder.settled();
+      page.emit('response', stubResponse(completion, 204, async () => ''));
+      finish('{"recoveryCode":"7KQ2-M9XD-4HTR"}');
+      await settling;
+
+      expect(recorder.calls).toEqual([
+        { method: 'POST', path: checkPath, query: '', status: 200, requestId: 'check-request', requestBody: { commandId: id },
+          text: '{"recoveryCode":"7KQ2-M9XD-4HTR"}' },
+        { method: 'GET', path: checkPath, query: '', status: 401, requestId: 'request-1',
+          text: '{"code":"AUTHENTICATION_REQUIRED"}' },
+        { method: 'GET', path: checkPath, query: '', status: 200, requestId: 'request-1', text: '' },
+        { method: 'POST', path: '/api/auth/account-recovery/complete', query: '', status: 204, requestId: 'request-1',
+          text: '' },
+        { method: 'POST', path: checkPath, query: '', status: null, requestId: null, text: '' },
+        { method: 'GET', path: '/api/products', query: '?q=term', status: null, requestId: null, text: '' },
+      ]);
+      expect(JSON.stringify(recorder.calls)).not.toContain('admin-secret');
+      expect(recorder.console).toEqual(['console line']);
+      expect(recorder.urls).toEqual(['http://127.0.0.1:3115/admin/users/x']);
+    });
+  });
+
+  describe('recorded call filters', () => {
+    const checkPath = `/api/admin/users/${userId}/account-recovery`;
+    const otherPath = `/api/admin/users/${id}/account-recovery`;
+    const completionPath = '/api/auth/account-recovery/complete';
+    const call = (method: string, path: string, status: number | null): RecordedCall =>
+      ({ method, path, query: '', status, requestId: null, text: '' });
+    const calls = [
+      call('POST', checkPath, 401), call('POST', checkPath, 200), call('GET', checkPath, 200),
+      call('POST', otherPath, 200), call('POST', checkPath, 200),
+      call('POST', completionPath, 401), call('POST', completionPath, 400), call('POST', completionPath, null),
+    ];
+
+    it('keeps check and completion POSTs, leaving 401s out, and filters checks by User', () => {
+      expect(checkPosts(calls).map((entry) => entry.path)).toEqual([checkPath, otherPath, checkPath]);
+      expect(checkPosts(calls, userId)).toHaveLength(2);
+      expect(completionPosts(calls).map((entry) => entry.status)).toEqual([400, null]);
+    });
+  });
+
+  type StubRoute = {
+    request: () => StubRequest;
+    fetch: ReturnType<typeof vi.fn>;
+    fulfill: ReturnType<typeof vi.fn>;
+    abort: ReturnType<typeof vi.fn>;
+    continue: ReturnType<typeof vi.fn>;
+    fallback: ReturnType<typeof vi.fn>;
+  };
+
+  function stubRoute(request: StubRequest, status = 200, text = 'body'): StubRoute {
+    return { request: () => request, fetch: vi.fn().mockResolvedValue({ status: () => status, text: async () => text }),
+      fulfill: vi.fn(), abort: vi.fn(), continue: vi.fn(), fallback: vi.fn() };
+  }
+
+  function routedPage() {
+    const handlers: ((route: Route) => Promise<void>)[] = [];
+    const page = { route: vi.fn(async (_url: unknown, handler: (route: Route) => Promise<void>) => { handlers.push(handler); }) };
+    return { page: page as unknown as Page, handle: (route: StubRoute) => handlers[0](route as unknown as Route) };
+  }
+
+  const isCompletion = (url: URL, method: string) => method === 'POST' && url.pathname === '/api/auth/account-recovery/complete';
+  const completionUrl = `${apiUrl}/api/auth/account-recovery/complete`;
+
+  describe('loseFirstResponse', () => {
+    it('passes a 401 through, loses the first other answer, delivers later ones and keeps the server answers', async () => {
+      const { page, handle } = routedPage();
+      const answers = await loseFirstResponse(page, isCompletion);
+
+      const preflight = stubRoute(stubRequest('OPTIONS', completionUrl));
+      const other = stubRoute(stubRequest('GET', completionUrl));
+      await handle(preflight);
+      await handle(other);
+      expect(preflight.fallback).toHaveBeenCalled();
+      expect(other.fallback).toHaveBeenCalled();
+      expect(preflight.fetch).not.toHaveBeenCalled();
+
+      const unauthorized = stubRoute(stubRequest('POST', completionUrl), 401);
+      await handle(unauthorized);
+      expect(unauthorized.fulfill).toHaveBeenCalledWith({ response: await unauthorized.fetch.mock.results[0].value });
+      expect(unauthorized.abort).not.toHaveBeenCalled();
+
+      const first = stubRoute(stubRequest('POST', completionUrl), 204, '');
+      const second = stubRoute(stubRequest('POST', completionUrl), 400, '{"code":"RECOVERY_CODE_INVALID"}');
+      await handle(first);
+      await handle(second);
+      expect(first.abort).toHaveBeenCalledWith('failed');
+      expect(first.fulfill).not.toHaveBeenCalled();
+      expect(second.fulfill).toHaveBeenCalled();
+      expect(second.abort).not.toHaveBeenCalled();
+      expect(answers).toEqual([{ status: 204, text: '' }, { status: 400, text: '{"code":"RECOVERY_CODE_INVALID"}' }]);
+    });
+  });
+
+  describe('holdNext', () => {
+    it('holds the next match until released (fail false)', async () => {
+      const { page, handle } = routedPage();
+      const release = await holdNext(page, isCompletion);
+      const held = stubRoute(stubRequest('POST', completionUrl));
+      const handled = handle(held);
+      await Promise.resolve();
+      expect(held.continue).not.toHaveBeenCalled();
+      expect(held.abort).not.toHaveBeenCalled();
+      release(false);
+      await handled;
+      expect(held.continue).toHaveBeenCalledTimes(1);
+      const later = stubRoute(stubRequest('POST', completionUrl));
+      await handle(later);
+      expect(later.fallback).toHaveBeenCalled();
+    });
+  });
+
+  describe('storedText', () => {
+    it('joins web storage entries and cookies', async () => {
+      const page = {
+        evaluate: vi.fn().mockResolvedValue(['theme=dark', 'draft=value']),
+        context: () => ({ cookies: async () => [{ name: 'MW_REFRESH', value: 'cookie-value' }] }),
+      };
+      expect(await storedText(page as unknown as Page)).toBe('theme=dark\ndraft=value\nMW_REFRESH=cookie-value');
+    });
+  });
+});
+
+describe('addressSupport', () => {
+  const schema = 'mw_browser_123456abcdef';
+
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
+
+  function responseWithText(value: unknown, field?: 'label' | 'recipientName' | 'addressLine' | 'city'): APIResponse {
+    const book = { accountState: 'ACTIVE', limit: 3,
+      changeAllowance: { perWeek: 5, perMonth: 10, remainingThisWeek: 4, remainingThisMonth: 9 },
+      items: [{ ...syntheticAddress(),
+        ...(field ? { [field]: value } : { label: value, recipientName: value, addressLine: value, city: value }),
+        isDefault: true, version: 0 }] } as AddressBook;
+    return { status: () => 200, headers: () => ({ 'cache-control': 'no-store', 'x-request-id': 'synthetic-request-id' }),
+      json: async () => book } as unknown as APIResponse;
+  }
+
+  it('expectAddressBook accepts null labels and Java-preserved spacing characters', async () => {
+    for (const value of ['\u00a0', '\ufeff', '\u00a0Text\u00a0', '\ufeffText\ufeff']) {
+      const book = await expectAddressBook(responseWithText(value));
+      expect(book.items[0], JSON.stringify(value))
+        .toMatchObject({ label: value, recipientName: value, addressLine: value, city: value });
+    }
+    expect((await expectAddressBook(responseWithText(null, 'label'))).items[0].label).toBeNull();
+    expect((await expectAddressBook(responseWithText('Two Spaces'))).items[0].label).toBe('Two Spaces');
+  });
+
+  it('expectAddressBook refuses an empty, missing, untrimmed, double-spaced or control-character field', async () => {
+    await expectAddressBook(responseWithText('Text', 'addressLine'));
+    for (const [what, field, value] of [
+      ['an empty name', 'recipientName', ''],
+      ['a missing city', 'city', null],
+      ['a leading space', 'addressLine', ' Text'],
+      ['a trailing space', 'addressLine', 'Text '],
+      ['a double space', 'addressLine', 'Two  Spaces'],
+      ['U+0000', 'addressLine', 'Forbidden\u0000Text'],
+      ['U+0085', 'addressLine', 'Forbidden\u0085Text'],
+      ['U+2028', 'addressLine', 'Forbidden\u2028Text'],
+      ['U+2029', 'addressLine', 'Forbidden\u2029Text'],
+      ['an empty label', 'label', ''],
+    ] as const) {
+      await expect(expectAddressBook(responseWithText(value, field)), what).rejects.toThrow();
+    }
+  });
+
+  describe('guarded address database readers', () => {
+    it('preserves every own address/change column, including identity and timestamps', () => {
+      const psql = vi.mocked(execFileSync);
+      vi.stubEnv(testSchemaVariable, schema);
+      const state = { addresses: [{ id: 'address-id', user_id: 'user-id', version: 1,
+        created_at: '2030-01-16T06:00:00+00:00', updated_at: '2030-01-16T06:01:00+00:00' }],
+      changes: [{ id: 'change-id', user_id: 'user-id', changed_at: '2030-01-16T06:00:00+00:00' }] };
+      psql.mockReturnValueOnce(JSON.stringify(state)).mockReturnValueOnce('{"addresses":[],"changes":[]}');
+      expect(storedAddressState('synthetic.user')).toEqual(state);
+      expect(storedAddressState('synthetic.user')).toEqual({ addresses: [], changes: [] });
+      const options = psql.mock.calls[0][2] as { input: string };
+      for (const [table, alias, order] of [['saved_addresses', 'a', 'created_at'],
+        ['saved_address_changes', 'c', 'changed_at']]) {
+        expect(options.input).toContain(`${schema}.${table} ${alias}`);
+        expect(options.input).toContain(`to_jsonb(${alias}) ORDER BY ${alias}.${order}, ${alias}.id`);
+        expect(options.input).toContain(`u.id = ${alias}.user_id`);
+      }
+      expect(options.input.match(/WHERE u.username = 'synthetic.user'/g)).toHaveLength(2);
+    });
+  });
+});
+
+describe('adminProfileSupport', () => {
+  const schema = 'mw_browser_123456abcdef';
+  const id = '3f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f';
+
+  beforeEach(() => {
+    vi.stubEnv(testSchemaVariable, schema);
+    vi.stubEnv('TEST_DB_HOST', '127.0.0.1');
+    vi.stubEnv('TEST_DB_PORT', '55433');
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
+
+  describe('Admin profile helper refusal guards', () => {
+    it('refuses non-UUID audit/subject ids "x\' OR true--" before SQL', () => {
+      // The second value checks the end of the pattern: SQL after a valid UUID.
+      for (const value of ["x' OR true--", `${id};DROP`]) {
+        expect(() => profileAccessRowIds(value), value).toThrow(/UUID/);
+        expect(() => profileAccessRowsById([id, value]), value).toThrow(/UUID/);
+      }
+      expect(execFileSync).not.toHaveBeenCalled();
+    });
+  });
+});

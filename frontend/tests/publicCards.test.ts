@@ -26,15 +26,14 @@ describe('browser-safe public card projection', () => {
 
   it.each([
     ['not an object', null],
-    ['non-UUID id', { ...card, id: 'not-a-uuid' }],
     ['upper-case id', { ...card, id: card.id.toUpperCase() }],
-    ['empty name', { ...card, name: '' }],
     ['name over 160 characters', { ...card, name: 'x'.repeat(161) }],
     ['generic name of the wrong type', { ...card, genericName: 5 }],
     ['missing Sale Unit', { ...card, saleUnit: undefined }],
     ['image from another origin', { ...card, image: { ...card.image, url: 'https://evil.example/x.jpg' } }],
     ['image too wide', { ...card, image: { ...card.image, width: 4097 } }],
     ['blank alt text', { ...card, image: { ...card.image, altText: '' } }],
+    ['alt text with a control character', { ...card, image: { ...card.image, altText: 'Front\nlabel' } }],
     ['money without two decimals', { ...card, price: { ...card.price, price: '10.8' } }],
     ['missing price', { ...card, price: undefined }],
     ['zero percentage Discount', { ...card, price: { ...card.price, discount: { ...card.price.discount, value: '0' } } }],

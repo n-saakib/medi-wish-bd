@@ -47,17 +47,14 @@ afterEach(async () => {
 });
 
 describe.each(headers)('U-F8 the language switch in %s (Ticket 65)', (_name, header, staff) => {
-  it.each([
-    ['en', banglaName, 'bn'],
-    ['bn', englishName, 'en'],
-  ] as const)('in %s it is one button showing the other language, %s, in its own script', async (locale, shown, spanLanguage) => {
-    const container = await renderWithSession(header(), signedIn(staff), { locale });
+  it(`in en it is one button showing the other language, ${banglaName}, in its own script`, async () => {
+    const container = await renderWithSession(header(), signedIn(staff), { locale: 'en' });
     const buttons = switchButtons(container);
 
     expect(buttons).toHaveLength(1);
     const [button] = buttons;
-    expect(button.textContent).toBe(shown);
-    expect(button.querySelector('span[lang]')?.getAttribute('lang')).toBe(spanLanguage);
+    expect(button.textContent).toBe(banglaName);
+    expect(button.querySelector('span[lang]')?.getAttribute('lang')).toBe('bn');
     expect(button.getAttribute('type')).toBe('button');
     // The visible text is the accessible name: no aria-label, no pressed or current state.
     expect(button.hasAttribute('aria-label')).toBe(false);
@@ -65,34 +62,6 @@ describe.each(headers)('U-F8 the language switch in %s (Ticket 65)', (_name, hea
     expect(button.hasAttribute('aria-current')).toBe(false);
     expect(button.hasAttribute('disabled')).toBe(false);
     expect(button.tabIndex).toBeGreaterThanOrEqual(0);
-  });
-
-  it('writes only NEXT_LOCALE with the contract attributes, refreshes, and keeps the URL and storage alone', async () => {
-    const setItem = vi.spyOn(Storage.prototype, 'setItem');
-    const container = await renderWithSession(header(), signedIn(staff), { locale: 'en' });
-    const url = window.location.href;
-
-    switchButtons(container)[0].click();
-
-    expect(cookieWrites).toHaveLength(1);
-    const [name, ...attributes] = cookieWrites[0].split(';').map((part) => part.trim());
-    expect(name).toBe('NEXT_LOCALE=bn');
-    expect(attributes).toEqual(expect.arrayContaining(['Path=/', 'Max-Age=31536000', 'SameSite=Lax']));
-    expect(attributes.some((attribute) => /^httponly$/i.test(attribute))).toBe(false);
-    // jsdom serves http://localhost, so the cookie is not Secure.
-    expect(attributes.some((attribute) => /^secure$/i.test(attribute))).toBe(false);
-    expect(refresh).toHaveBeenCalledTimes(1);
-    expect(window.location.href).toBe(url);
-    expect(setItem).not.toHaveBeenCalled();
-  });
-
-  it('writes en from a Bangla page', async () => {
-    const container = await renderWithSession(header(), signedIn(staff), { locale: 'bn' });
-
-    switchButtons(container)[0].click();
-
-    expect(cookieWrites[0].split(';')[0]).toBe('NEXT_LOCALE=en');
-    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -117,6 +86,46 @@ describe('U-F8 the switch component and the sign-in header (Ticket 65)', () => {
     expect(cookieWrites).toEqual([]);
     button.click();
     expect(cookieWrites).toHaveLength(1);
+  });
+
+  it('writes only NEXT_LOCALE with the contract attributes, refreshes, and keeps the URL and storage alone', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const container = await renderWithSession(createElement(LanguageSwitch), undefined, { locale: 'en' });
+    const url = window.location.href;
+
+    switchButtons(container)[0].click();
+
+    expect(cookieWrites).toHaveLength(1);
+    const [name, ...attributes] = cookieWrites[0].split(';').map((part) => part.trim());
+    expect(name).toBe('NEXT_LOCALE=bn');
+    expect(attributes).toEqual(expect.arrayContaining(['Path=/', 'Max-Age=31536000', 'SameSite=Lax']));
+    expect(attributes.some((attribute) => /^httponly$/i.test(attribute))).toBe(false);
+    // jsdom serves http://localhost, so the cookie is not Secure.
+    expect(attributes.some((attribute) => /^secure$/i.test(attribute))).toBe(false);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(window.location.href).toBe(url);
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('writes en from a Bangla page, where it is one button showing English in its own script', async () => {
+    const container = await renderWithSession(createElement(LanguageSwitch), undefined, { locale: 'bn' });
+    const buttons = switchButtons(container);
+
+    expect(buttons).toHaveLength(1);
+    const [button] = buttons;
+    expect(button.textContent).toBe(englishName);
+    expect(button.querySelector('span[lang]')?.getAttribute('lang')).toBe('en');
+    expect(button.getAttribute('type')).toBe('button');
+    // The visible text is the accessible name: no aria-label, no pressed or current state.
+    expect(button.hasAttribute('aria-label')).toBe(false);
+    expect(button.hasAttribute('aria-pressed')).toBe(false);
+    expect(button.hasAttribute('aria-current')).toBe(false);
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(button.tabIndex).toBeGreaterThanOrEqual(0);
+    button.click();
+
+    expect(cookieWrites[0].split(';')[0]).toBe('NEXT_LOCALE=en');
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('puts the switch and the back link in one group in the sign-in header', async () => {

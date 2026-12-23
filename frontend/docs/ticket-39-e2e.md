@@ -16,7 +16,7 @@ Record support-agreed Product removals and quantity reductions. Worktree `worktr
 | E2E-39-30 | [`revisionDemo.spec.ts`](tests/browser/revisionDemo.spec.ts.md) | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
 | N-39-01 | [`revision.integration.test.ts`](tests/revision.integration.test.ts.md) | both halves of the Node failure path |
 
-Helpers: [`revisionSupport.ts`](tests/browser/revisionSupport.ts.md), unit-checked by [`revisionSupport.test.ts`](tests/revisionSupport.test.ts.md). Edited for Ticket 39: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md), [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md), [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), [`guestTrackingSupport.ts`](tests/browser/guestTrackingSupport.ts.md), [`cancellationSupport.ts`](tests/browser/cancellationSupport.ts.md), [`fakeApi.ts`](tests/fakeApi.ts.md), the two contract fixtures ([`codCollectionContract.json`](tests/fixtures/codCollectionContract.json.md), [`deliveryOutcomeContract.json`](tests/fixtures/deliveryOutcomeContract.json.md)) and the four matching unit tests.
+Helpers: [`revisionSupport.ts`](tests/browser/revisionSupport.ts.md), unit-checked by [`orderHelpers.test.ts`](tests/orderHelpers.test.ts.md). Edited for Ticket 39: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md), [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md), [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), [`guestTrackingSupport.ts`](tests/browser/guestTrackingSupport.ts.md), [`cancellationSupport.ts`](tests/browser/cancellationSupport.ts.md), [`fakeApi.ts`](tests/fakeApi.ts.md), the two contract fixtures ([`codCollectionContract.json`](tests/fixtures/codCollectionContract.json.md), [`deliveryOutcomeContract.json`](tests/fixtures/deliveryOutcomeContract.json.md)) and the four matching unit tests.
 
 ## Assumptions and deviations
 
@@ -35,7 +35,7 @@ Helpers: [`revisionSupport.ts`](tests/browser/revisionSupport.ts.md), unit-check
 
 - Every browser spec and N-39-01 fail at their first positive control (no **Reduce or remove**, revise route answers `404`).
 - `revisionSupport.test.ts`: "finds every messages/en.json key" and the copy-dependent patterns fail with `MISSING_MESSAGE` until the 38 Ticket 39 `en.json` keys exist.
-- Production unit tests that use the widened `fakeApi.ts` and the two contract fixtures (for example `codCollectionContract.test.ts`, `deliveryOutcomeContract.test.ts`, `StaffOrderDetail.test.tsx`, `OrderDetail.test.tsx`, `orders.test.ts`) go red until the production types, clients and components carry the revision fields (plan C20).
+- Production unit tests that use the widened `fakeApi.ts` and the two contract fixtures (for example `staffOrders.test.ts`, `deliveryOrders.test.ts`, `StaffOrderDetail.test.tsx`, `OrderDetail.test.tsx`, `orders.test.ts`) go red until the production types, clients and components carry the revision fields (plan C20).
 
 ## Commands
 

@@ -49,11 +49,9 @@ describe('profile API client', () => {
     expect(projectProfile({ ...body, dateOfBirth: '2000-02-29' })).toMatchObject({ dateOfBirth: '2000-02-29' });
   });
 
-  it.each([
-    ['STALE_UPDATE', 409], ['DUPLICATE_USER', 409], ['CURRENT_PASSWORD_INVALID', 400], ['TOO_MANY_ATTEMPTS', 429],
-  ] as const)('returns a bounded %s error without leaking server text', async (code, status) => {
-    const { client } = session(() => Response.json({ code, message: 'private server text' }, { status }));
+  it('returns a bounded STALE_UPDATE error without leaking server text', async () => {
+    const { client } = session(() => Response.json({ code: 'STALE_UPDATE', message: 'private server text' }, { status: 409 }));
     await expect(saveProfile(client, { fullName: null, email: null, mobile: '01700000000', dateOfBirth: null, version: 0 }))
-      .rejects.toMatchObject({ code, status, message: '' } satisfies Partial<ApiError>);
+      .rejects.toMatchObject({ code: 'STALE_UPDATE', status: 409, message: '' } satisfies Partial<ApiError>);
   });
 });

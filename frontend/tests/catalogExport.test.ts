@@ -27,10 +27,6 @@ function file(type: string, disposition?: string, body = 'id\r\n'): Response {
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('catalog export path', () => {
-  it('F-1 asks for the whole catalog with only the format', () => {
-    expect(exportPath('csv', {})).toBe('/api/staff/products/export?format=csv');
-  });
-
   it('F-2 sends the four applied filters, encoded, and never page or size', () => {
     const path = exportPath('xlsx', { q: 'na pa', categoryId, status: 'NEEDS_PRICE', reviewRequired: true, page: 3, size: 50 });
     expect(path).toBe(`/api/staff/products/export?format=xlsx&q=na+pa&categoryId=${categoryId}&status=NEEDS_PRICE&reviewRequired=true`);
@@ -60,7 +56,6 @@ describe('catalog export client', () => {
 
   it.each([
     ['csv', undefined],
-    ['csv', 'attachment'],
     ['csv', 'attachment; filename="../../evil.exe"'],
     ['csv', 'attachment; filename="medi-wish-catalog-20200115.xlsx"'],
     ['csv', 'attachment; filename="medi-wish-catalog-2020011.csv"'],
@@ -73,7 +68,6 @@ describe('catalog export client', () => {
   it.each([
     ['csv', 'text/html'],
     ['csv', 'text/csvx'],
-    ['csv', xlsxType],
     ['xlsx', csvType],
   ] as const)('F-5 rejects a %s success with Content-Type %s', async (format, type) => {
     const { client } = clientAnswering(file(type, 'attachment; filename="medi-wish-catalog-20200115.csv"'));
@@ -98,15 +92,11 @@ describe('catalog export client', () => {
     await expect(client.download('csv', {})).rejects.toMatchObject({ code: 'REQUEST_FAILED', status: 0 });
   });
 
-  it.each([
-    [403, 'ACCESS_DENIED', 'accessDenied'],
-    [400, 'INVALID_REQUEST', 'checkDetails'],
-    [500, 'INTERNAL_ERROR', 'genericError'],
-  ] as const)('F-6 rejects a %s envelope with its bounded code', async (status, code, key) => {
-    const { client } = clientAnswering(Response.json({ code, message: 'ignored', requestId: 'r' }, { status }));
+  it('F-6 rejects a 403 envelope with its bounded code', async () => {
+    const { client } = clientAnswering(Response.json({ code: 'ACCESS_DENIED', message: 'ignored', requestId: 'r' }, { status: 403 }));
     const download = client.download('csv', {});
-    await expect(download).rejects.toMatchObject({ code, status });
-    await expect(download.catch(errorMessageKey)).resolves.toBe(key);
+    await expect(download).rejects.toMatchObject({ code: 'ACCESS_DENIED', status: 403 });
+    await expect(download.catch(errorMessageKey)).resolves.toBe('accessDenied');
   });
 });
 

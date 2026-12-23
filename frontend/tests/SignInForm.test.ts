@@ -42,14 +42,11 @@ describe('SignInForm', () => {
     expect(form.querySelector('[role="alert"], [role="status"]')).toBeNull();
     expect(requiredElement(form, 'a[href="/register"]').textContent).toBe('Create an account');
     expect(form.querySelectorAll('a')).toHaveLength(2);
-  });
-
-  it('places the Forgot? link to /recover-access between the identifier and the password', async () => {
-    const form = await renderWithSession(createElement(SignInForm));
     const forgot = requiredElement(form, 'a[href="/recover-access"]');
     expect(forgot.textContent).toBe('Forgot?');
     // globals.css gives `.field-link` a 44 px target.
     expect(forgot.classList.contains('field-link')).toBe(true);
+    // The link sits between the identifier and the password, in that tab order.
     const order = [...form.querySelectorAll('input, a')].map((element) => element.id || element.getAttribute('href'));
     expect(order.slice(0, 3)).toEqual(['sign-in-identifier', '/recover-access', 'sign-in-password']);
   });

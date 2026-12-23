@@ -10,3 +10,7 @@ The accepted main-image hint stays below the grid in the empty state as well as 
 Description saves trim only ASCII spaces, preserving accepted Unicode boundaries and forwarding control characters for backend refusal.
 
 After a committed upload or removal, or an authoritative conflict recovery, a failed metadata read hides the stale grid, clears status, and focuses the list-load alert. Only a GET retry remains available; it cannot replay the completed mutation. Refreshed-list messages appear only after a successful read. Pending controls remain disabled until the refresh settles.
+
+## Ticket 73
+
+A browser may close the modal itself, without a cancel event the page can refuse. While a description save is in flight the dialog is then shown again, so a failure appears in it; otherwise the native close acts as Close and returns focus to the thumbnail. Removing, replacing, making main and recovering from a stale or limit conflict close the dialog while a request is still pending; the `showing` ref records that, so their queued `close` event does not reopen it.

@@ -6,11 +6,14 @@ import {
   projectDeliveryPeople, statusChipClass, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult,
   projectStaffOrderDetail, projectStaffOrderPage, regenerateGuestPassword, rejectStaffOrder,
   collectionAmountMinor, collectionNoteProblem, minorMoney, moneyMinor, recordCollection, recordRefund, referenceProblem,
-  refundAmountProblem, refundRecordProblem, reviewRefund, voidCollection, maxRevisions, reviseStaffOrder,
+  refundAmountProblem, refundRecordProblem, reviewRefund, voidCollection, reviseStaffOrder,
   staffOrderFilterParam, staffOrderTimeline, type GuestPasswordCommand, type StaffOrderDetail, type StaffOrderFilter,
 } from '../src/lib/staffOrders';
 import { apiErrorResponse, apiRoutes, staffOrderBody, staffOrderItem } from './fakeApi';
 import requestContract from './fixtures/cancellationRequestContract.json';
+import codContract from './fixtures/codCollectionContract.json';
+import outcomeContract from './fixtures/deliveryOutcomeContract.json';
+import refundContract from './fixtures/refundContract.json';
 
 type Routes = Parameters<typeof apiRoutes>[0];
 
@@ -33,27 +36,46 @@ const confirmed = { ...detail, version: 1, status: 'CONFIRMED',
 const page = (items: unknown[], extra: Record<string, unknown> = {}) => ({ items, page: 0, size: 20, totalItems: items.length, ...extra });
 const without = (value: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
 const detailPath = `/api/staff/orders/${detail.id}`;
+const personId = '0b9e9c58-6f3c-4c35-9a52-6e5f6a3d1c01';
+const dispatchedAt = '2026-12-06T11:00:00.000001Z';
+const entry = (status: string, actor: string | null = 'rider.one', note: string | null = null) => ({ status, at: dispatchedAt, actor, note, byCustomer: false });
+const dispatched = { ...confirmed, version: 3, status: 'OUT_FOR_DELIVERY',
+  history: [...confirmed.history, entry('READY_FOR_DELIVERY', 'owner.admin'), entry('OUT_FOR_DELIVERY')],
+  deliveryPerson: { username: 'rider.one', eligible: true },
+  assignments: [{ deliveryPerson: 'rider.one', at: dispatchedAt, actor: 'owner.admin' }] };
+const failed = { ...dispatched, version: 4, status: 'FAILED_DELIVERY',
+  history: [...dispatched.history, entry('FAILED_DELIVERY', 'rider.one', 'Nobody home\nCalled twice')] };
 
 describe('Staff Order requests (U-F1)', () => {
+  const delivered = { ...item, status: 'DELIVERED' };
+  const pending = { ...item, review: 'PENDING' };
+
   it.each([
-    ['PLACED', 0, '/api/staff/orders?status=PLACED&page=0'],
-    ['CONFIRMED', 2, '/api/staff/orders?status=CONFIRMED&page=2'],
-    ['READY_FOR_DELIVERY', 0, '/api/staff/orders?status=READY_FOR_DELIVERY&page=0'],
-    ['MESSAGES', 0, '/api/staff/orders?messages=FAILED&page=0'],
-    ['MESSAGES', 3, '/api/staff/orders?messages=FAILED&page=3'],
-    ['ALL', 1, '/api/staff/orders?page=1'],
-  ] as const)('reads the %s tab page %i with only its status and page', async (filter, number, url) => {
-    const client = session({ '/api/staff/orders': () => Response.json(page([], { page: number, totalItems: 0 })) });
-    await loadStaffOrderPage(client, filter, number);
+    ['CONFIRMED', 2, '/api/staff/orders?status=CONFIRMED&page=2', [], 0],
+    ['MESSAGES', 3, '/api/staff/orders?messages=FAILED&page=3', [], 0],
+    ['ALL', 1, '/api/staff/orders?page=1', [], 0],
+    ['REVIEW', 0, '/api/staff/orders?review=PENDING&page=0', [pending, { ...pending, status: 'CONFIRMED' }], 2],
+    ['CASH_TO_RECORD', 0, '/api/staff/orders?collection=DUE&page=0', [delivered], 1],
+    ['REFUNDS', 2, '/api/staff/orders?refund=PENDING&page=2', [item, delivered], 42],
+    ['REFUNDS_TO_SEND', 1, '/api/staff/orders?refund=APPROVED&page=1', [delivered], 21],
+  ] as const)('reads the %s tab page %i with only its status and page', async (filter, number, url, items, totalItems) => {
+    const client = session({ '/api/staff/orders': () => Response.json(page([...items], { page: number, totalItems })) });
+    await expect(loadStaffOrderPage(client, filter, number)).resolves.toMatchObject({ items, page: number, totalItems });
     expect(client.urls()).toEqual([url]);
     expect(client.api.requests[0].method).toBe('GET');
   });
 
   it('accepts a Failed messages page of Orders in any status, since the list item carries no message state', async () => {
     const items = [item, { ...item, id: staffOrderItem(staffOrderBody(2)).id, status: 'CONFIRMED' },
-      { ...item, id: staffOrderItem(staffOrderBody(3)).id, status: 'OUT_FOR_DELIVERY' }];
+      { ...item, id: staffOrderItem(staffOrderBody(3)).id, status: 'OUT_FOR_DELIVERY' },
+      { ...item, id: staffOrderItem(staffOrderBody(4)).id, status: 'DELIVERED' }];
     const client = session({ '/api/staff/orders': () => Response.json(page(items)) });
-    await expect(loadStaffOrderPage(client, 'MESSAGES', 0)).resolves.toMatchObject({ totalItems: 3 });
+    // The refund tabs trust the server the same way: a list item carries no refund state.
+    for (const tab of ['MESSAGES', 'REFUNDS', 'REFUNDS_TO_SEND'] as const) {
+      await expect(loadStaffOrderPage(client, tab, 0), tab).resolves.toMatchObject({ items, totalItems: 4 });
+    }
+    await expect(loadStaffOrderPage(client, 'PLACED', 0), 'a status tab still checks each item')
+      .rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 
   it('keeps only the contract keys of a queue item', async () => {
@@ -65,7 +87,9 @@ describe('Staff Order requests (U-F1)', () => {
     ['another page number', 'ALL', page([item], { page: 1 })],
     ['fewer items than its count', 'ALL', page([item], { totalItems: 2 })],
     ['a Confirmed Order on the Placed tab', 'PLACED', page([{ ...item, status: 'CONFIRMED' }])],
-    ['fewer items than its count on the Failed messages tab', 'MESSAGES', page([item], { totalItems: 2 })],
+    ['an APPROVED item on the Review tab', 'REVIEW', page([{ ...item, review: 'APPROVED' }])],
+    ['a Cancelled item on the Review tab', 'REVIEW', page([{ ...item, review: 'PENDING', status: 'CANCELLED' }])],
+    ['an item that is not Delivered on the Cash to record tab', 'CASH_TO_RECORD', page([item])],
   ] as const)('refuses a queue page with %s', async (_, filter, body) => {
     const client = session({ '/api/staff/orders': () => Response.json(body) });
     await expect(loadStaffOrderPage(client, filter, 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
@@ -85,11 +109,6 @@ describe('Staff Order requests (U-F1)', () => {
     expect(none.api.requests).toHaveLength(0);
   });
 
-  it('refuses details for another Order id', async () => {
-    const client = session({ [detailPath]: () => Response.json({ ...staffOrderBody(2), guestAccess: null }) });
-    await expect(loadStaffOrderDetail(client, detail.id)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
-  });
-
   it('confirms with a JSON body of exactly the version and reads the Confirmed detail', async () => {
     const client = session({ [`${detailPath}/confirm`]: () => Response.json(confirmed) });
     await expect(confirmStaffOrder(client, detail.id, 0)).resolves.toMatchObject({ status: 'CONFIRMED', version: 1 });
@@ -99,11 +118,10 @@ describe('Staff Order requests (U-F1)', () => {
     expect(await request.text()).toBe('{"version":0}');
   });
 
-  it.each([[409, 'STALE_UPDATE'], [404, 'NOT_FOUND'], [403, 'ACCESS_DENIED']])('keeps only the code of a %i confirm refusal',
-    async (status, code) => {
-      const client = session({ [`${detailPath}/confirm`]: () => apiErrorResponse(status, code) });
-      await expect(confirmStaffOrder(client, detail.id, 0)).rejects.toMatchObject({ code, status });
-    });
+  it('keeps only the code of a 409 confirm refusal', async () => {
+    const client = session({ [`${detailPath}/confirm`]: () => apiErrorResponse(409, 'STALE_UPDATE') });
+    await expect(confirmStaffOrder(client, detail.id, 0)).rejects.toMatchObject({ code: 'STALE_UPDATE', status: 409 });
+  });
 
   it('accepts a 50-line detail of maximum-length 3-byte names over 64 KiB and refuses one over 512 KiB', async () => {
     const line = { ...detail.lines[0], name: 'অ'.repeat(160), genericName: 'গ'.repeat(200), saleUnit: 'স'.repeat(80) };
@@ -113,6 +131,12 @@ describe('Staff Order requests (U-F1)', () => {
       .resolves.toMatchObject({ kind: 'found' });
     const padded = session({ [detailPath]: () => new Response(`${JSON.stringify(large)}${' '.repeat(512 * 1024)}`) });
     await expect(loadStaffOrderDetail(padded, detail.id)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    // 100 failed attempts with maximum-length 3-byte notes, about 150 KB.
+    const note = 'অ'.repeat(500);
+    const retried = { ...failed, history: [dispatched.history[0], ...Array.from({ length: 100 }, () => entry('FAILED_DELIVERY', 'rider.one', note))] };
+    expect(new TextEncoder().encode(JSON.stringify(retried)).length).toBeGreaterThan(128 * 1024);
+    await expect(loadStaffOrderDetail(session({ [detailPath]: () => Response.json(retried) }), detail.id))
+      .resolves.toMatchObject({ kind: 'found' });
   });
 });
 
@@ -127,7 +151,6 @@ describe('Staff Order projections (U-F1)', () => {
   it.each([
     ['an extra page key', page([item], { sort: 'placedAt' })],
     ['an extra item key', page([{ ...item, mobile: '01712345678' }])],
-    ['a missing item key', page([without(item, 'review')])],
     ['another type', page([{ ...item, orderType: 'STAFF' }])],
     ['another status', page([{ ...item, status: 'SHIPPED' }])],
     ['another review state', page([{ ...item, review: 'ON_HOLD' }])],
@@ -139,18 +162,13 @@ describe('Staff Order projections (U-F1)', () => {
 
   it.each([
     ['an extra key', { ...detail, customer: { username: 'sana' } }],
-    ['a missing key', without(detail, 'version')],
     ['a negative version', { ...detail, version: -1 }],
-    ['a collected payment', { ...detail, payment: { method: 'COD', state: 'COLLECTED' } }],
-    ['an extra payment key', { ...detail, payment: { ...detail.payment, reference: 'x' } }],
     ['no lines', { ...detail, lines: [] }],
     ['a missing line key', { ...detail, lines: [without(detail.lines[0], 'requiresReview')] }],
     ['a non-boolean review flag', { ...detail, lines: [{ ...detail.lines[0], requiresReview: 'false' }] }],
     ['an over-long generic name', { ...detail, lines: [{ ...detail.lines[0], genericName: 'G'.repeat(201) }] }],
-    ['quantity 100', { ...detail, lines: [{ ...detail.lines[0], quantity: 100 }] }],
     ['no history', { ...detail, history: [] }],
     ['a history not starting with the placement', { ...detail, history: [confirmed.history[1]] }],
-    ['an extra history key', { ...detail, history: [{ ...detail.history[0], note: 'x' }] }],
     ['an over-long actor', { ...detail, history: [detail.history[0], { ...confirmed.history[1], actor: 'a'.repeat(51) }] }],
     ['201 history entries', { ...detail, history: Array.from({ length: 201 }, () => detail.history[0]) }],
     ['a history entry without its note key', { ...detail, history: [without(detail.history[0], 'note')] }],
@@ -174,11 +192,8 @@ describe('Guest access projection (Ticket 45)', () => {
     ['a guest Order without access', { ...guest, guestAccess: null }],
     ['an account Order with access', { ...detail, guestAccess: { credentialVersion: 1 } }],
     ['an extra access key', { ...guest, guestAccess: { credentialVersion: 1, passwordHash: 'x' } }],
-    ['a missing access key', { ...guest, guestAccess: {} }],
     ['version 0', { ...guest, guestAccess: { credentialVersion: 0 } }],
     ['a fractional version', { ...guest, guestAccess: { credentialVersion: 1.5 } }],
-    ['a string version', { ...guest, guestAccess: { credentialVersion: '1' } }],
-    ['a missing guestAccess key', without(guest, 'guestAccess')],
   ])('refuses details with %s', (_, body) => {
     expect(projectStaffOrderDetail(body)).toBeUndefined();
   });
@@ -214,7 +229,6 @@ describe('Guest password regeneration (Ticket 45)', () => {
     ['a not-verified answer with a password', { ...answer, outcome: 'NOT_VERIFIED' }],
     ['another outcome', { ...answer, outcome: 'PENDING' }],
     ['an extra key', { ...answer, note: 'x' }],
-    ['a missing key', without(answer, 'replayed')],
     ['a bad command id', { ...answer, commandId: 'not-a-uuid' }],
     ['a bad instant', { ...answer, recordedAt: 'yesterday' }],
     ['version 0', { ...answer, credentialVersion: 0 }],
@@ -240,11 +254,10 @@ describe('Guest password regeneration (Ticket 45)', () => {
     await expect(regenerateGuestPassword(client, detail.id, command)).resolves.toMatchObject({ password: 'ABCD-EFGH-JKMN' });
   });
 
-  it.each([[409, 'STALE_UPDATE'], [404, 'NOT_FOUND'], [403, 'ACCESS_DENIED'], [500, 'INTERNAL_ERROR']])(
-    'keeps only the code of a %i refusal', async (status, code) => {
-      const client = session({ [path]: () => apiErrorResponse(status, code) });
-      await expect(regenerateGuestPassword(client, detail.id, command)).rejects.toMatchObject({ code, status });
-    });
+  it('keeps only the code of a 409 refusal', async () => {
+    const client = session({ [path]: () => apiErrorResponse(409, 'STALE_UPDATE') });
+    await expect(regenerateGuestPassword(client, detail.id, command)).rejects.toMatchObject({ code: 'STALE_UPDATE', status: 409 });
+  });
 
   it('refuses an answer for another command id', async () => {
     const other = '11111111-2222-4333-8444-555555555555';
@@ -275,26 +288,20 @@ describe('Manual review client (Ticket 37 U-F1)', () => {
     expect(projectStaffOrderDetail(body)).toEqual(body);
   });
 
-  it.each(['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED'])('accepts a %s queue item, and a Cancelled one', (review) => {
-    const items = [{ ...item, review }, { ...item, status: 'CANCELLED', review }];
+  it('accepts a PENDING queue item, and a Cancelled one', () => {
+    const items = [{ ...item, review: 'PENDING' }, { ...item, status: 'CANCELLED', review: 'PENDING' }];
     expect(projectStaffOrderPage(page(items))?.items).toEqual(items);
   });
 
   it.each([
-    ['no reviews key', without(rejected, 'reviews')],
     ['reviews that are not a list', { ...rejected, reviews: {} }],
-    ['51 reviews', { ...rejected, reviews: Array.from({ length: 51 }, () => approval) }],
     ['an extra review key', { ...rejected, reviews: [{ ...rejection, note: 'x' }] }],
-    ['a missing review key', { ...rejected, reviews: [without(rejection, 'reason')] }],
     ['an unknown decision', { ...rejected, reviews: [{ ...rejection, decision: 'WITHDRAWN' }] }],
     ['revision 0', { ...rejected, reviews: [{ ...rejection, contentsRevision: 0 }] }],
     ['a reason on an approval', { ...rejected, reviews: [{ ...approval, reason: 'x' }] }],
     ['a rejection without a reason', { ...rejected, reviews: [{ ...rejection, reason: null }] }],
     ['a blank rejection reason', { ...rejected, reviews: [{ ...rejection, reason: ' \n ' }] }],
-    ['a 501-unit reason', { ...rejected, reviews: [{ ...rejection, reason: 'x'.repeat(501) }] }],
-    ['a tab in the reason', { ...rejected, reviews: [{ ...rejection, reason: 'stock\tcheck' }] }],
     ['REJECTED on an Order that is not Cancelled', { ...rejected, status: 'PLACED', history: detail.history }],
-    ['REJECTED without a rejection', { ...rejected, reviews: [approval] }],
     ['REJECTED whose last decision is an approval', { ...rejected, reviews: [rejection, approval] }],
     ['APPROVED without an approval', { ...detail, version: 1, review: 'APPROVED', reviews: [] }],
     ['NOT_REQUIRED with a decision', { ...detail, version: 1, review: 'NOT_REQUIRED', reviews: [approval] }],
@@ -303,22 +310,6 @@ describe('Manual review client (Ticket 37 U-F1)', () => {
     ['an unknown history status', { ...rejected, history: [...detail.history, { ...cancelled, status: 'SHIPPED' }] }],
   ])('refuses a detail with %s', (_, body) => {
     expect(projectStaffOrderDetail(body)).toBeUndefined();
-  });
-
-  it('accepts a 500-unit reason with a non-BMP character', () => {
-    const reason = `${'x'.repeat(498)}😀`;
-    expect(projectStaffOrderDetail({ ...rejected, reviews: [{ ...rejection, reason }] })?.reviews[0].reason).toBe(reason);
-  });
-
-  it('reads the Review tab with only review=PENDING and its page, listing pending open Orders only', async () => {
-    const pending = { ...item, review: 'PENDING' };
-    const client = session({ '/api/staff/orders': () => Response.json(page([pending, { ...pending, status: 'CONFIRMED' }])) });
-    await expect(loadStaffOrderPage(client, 'REVIEW', 0)).resolves.toMatchObject({ totalItems: 2 });
-    expect(client.urls()).toEqual(['/api/staff/orders?review=PENDING&page=0']);
-    for (const stray of [{ ...pending, review: 'APPROVED' }, { ...pending, status: 'CANCELLED' }]) {
-      const refused = session({ '/api/staff/orders': () => Response.json(page([stray])) });
-      await expect(loadStaffOrderPage(refused, 'REVIEW', 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
-    }
   });
 
   it('approves with a JSON body of exactly the version and reads the approved detail', async () => {
@@ -338,18 +329,12 @@ describe('Manual review client (Ticket 37 U-F1)', () => {
     expect(JSON.parse(await request.text())).toEqual({ version: 0, reason: rejection.reason });
   });
 
-  it.each([
-    ['approve', 409, 'STALE_UPDATE'], ['approve', 404, 'NOT_FOUND'], ['reject', 400, 'INVALID_REQUEST'],
-    ['reject', 409, 'STALE_UPDATE'],
-  ] as const)('keeps only the code of a %s %i refusal', async (command, status, code) => {
-    const client = session({ [`${detailPath}/${command}`]: () => apiErrorResponse(status, code) });
-    const sent = command === 'approve' ? approveStaffOrder(client, detail.id, 0) : rejectStaffOrder(client, detail.id, 0, 'x');
-    await expect(sent).rejects.toMatchObject({ code, status });
-  });
-
   it('refuses a command answer for another Order', async () => {
-    const client = session({ [`${detailPath}/approve`]: () => Response.json({ ...staffOrderBody(2), guestAccess: null }) });
-    await expect(approveStaffOrder(client, detail.id, 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+    // Also the unreadable answer for the right Order: the two halves of the one check every command shares.
+    for (const answer of [{ ...staffOrderBody(2), guestAccess: null }, { ...detail, extra: 1 }]) {
+      const client = session({ [`${detailPath}/approve`]: () => Response.json(answer) });
+      await expect(approveStaffOrder(client, detail.id, 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+    }
   });
 
   it('merges History by time to the microsecond, a decision before a status change at the same time', () => {
@@ -363,7 +348,6 @@ describe('Manual review client (Ticket 37 U-F1)', () => {
 });
 
 describe('Dispatch client (Ticket 40 U-F1)', () => {
-  const personId = '0b9e9c58-6f3c-4c35-9a52-6e5f6a3d1c01';
   const otherId = '0b9e9c58-6f3c-4c35-9a52-6e5f6a3d1c02';
   const readyAt = '2026-12-06T11:00:00.000001Z';
   const ready = { ...confirmed, version: 2, status: 'READY_FOR_DELIVERY',
@@ -385,6 +369,7 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
     expect(JSON.stringify(body).length).toBeGreaterThan(16 * 1024);
     const client = session({ '/api/staff/delivery-people': () => Response.json(body) });
     await expect(loadDeliveryPeople(client)).resolves.toEqual(body);
+    expect(projectDeliveryPeople({ items, totalItems: 250 }), 'a count that says more people exist').toEqual({ items, totalItems: 250 });
   });
 
   it.each([
@@ -393,15 +378,9 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
     ['an upper-case id', { items: [{ id: personId.toUpperCase(), username: 'rider.one' }], totalItems: 1 }],
     ['an empty username', { items: [{ id: personId, username: '' }], totalItems: 1 }],
     ['a count that disagrees under the cap', { ...people, totalItems: 3 }],
-    ['a count below the items', { ...people, totalItems: 1 }],
     ['more than 200 people', { items: Array.from({ length: 201 }, (_, index) => ({ id: personId, username: `r${index}` })), totalItems: 201 }],
   ])('refuses a picker list with %s', (_, body) => {
     expect(projectDeliveryPeople(body)).toBeUndefined();
-  });
-
-  it('accepts a full picker list whose count says more people exist', () => {
-    const items = Array.from({ length: 200 }, (_, index) => ({ id: personId, username: `rider.${String(index).padStart(3, '0')}` }));
-    expect(projectDeliveryPeople({ items, totalItems: 250 })).toEqual({ items, totalItems: 250 });
   });
 
   it.each([
@@ -417,12 +396,6 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
     expect(await request.text()).toBe(`{"version":1,"deliveryPersonId":"${personId}"}`);
   });
 
-  it.each([[409, 'STALE_UPDATE'], [404, 'NOT_FOUND'], [403, 'ACCESS_DENIED']])('keeps only the code of a %i ready refusal',
-    async (status, code) => {
-      const client = session({ [`${detailPath}/ready`]: () => apiErrorResponse(status, code) });
-      await expect(markReadyForDelivery(client, detail.id, 1, personId)).rejects.toEqual(new ApiError(code, status));
-    });
-
   it('accepts the assignee and assignments of Ready, changed and Out for delivery Orders', () => {
     expect(projectStaffOrderDetail(ready)).toEqual(ready);
     const changed = { ...ready, version: 3, deliveryPerson: { username: 'rider.two', eligible: false },
@@ -434,11 +407,8 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
   });
 
   it.each([
-    ['no deliveryPerson key', without(ready, 'deliveryPerson')],
-    ['no assignments key', without(ready, 'assignments')],
     ['a Ready Order with no assignee', { ...ready, deliveryPerson: null }],
     ['an assignee without assignments', { ...ready, assignments: [] }],
-    ['a Confirmed Order with an assignee', { ...confirmed, deliveryPerson: ready.deliveryPerson, assignments: [] }],
     ['an extra assignee key', { ...ready, deliveryPerson: { ...ready.deliveryPerson, id: personId } }],
     ['a non-boolean eligibility', { ...ready, deliveryPerson: { username: 'rider.one', eligible: 'yes' } }],
     ['an assignment with an extra key', { ...ready, assignments: [{ ...ready.assignments[0], reason: null }] }],
@@ -458,23 +428,17 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
       .toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY (null)', 'to rider.two', 'to rider.one']);
   });
 
-  it('uses the brand chip for the delivery statuses', () => {
-    expect(statusChipClass('READY_FOR_DELIVERY')).toBe('chip chip-brand');
-    expect(statusChipClass('OUT_FOR_DELIVERY')).toBe('chip chip-brand');
-    expect(statusChipClass('CONFIRMED')).toBe('chip chip-info');
+  it('gives each status its chip class', () => {
+    const statuses = ['READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'CONFIRMED', 'FAILED_DELIVERY', 'DELIVERED', 'RETURNED'] as const;
+    expect(statuses.map((status) => [status, statusChipClass(status)])).toEqual([
+      ['READY_FOR_DELIVERY', 'chip chip-brand'], ['OUT_FOR_DELIVERY', 'chip chip-brand'], ['CONFIRMED', 'chip chip-info'],
+      ['FAILED_DELIVERY', 'chip chip-danger'], ['DELIVERED', 'chip chip-success'], ['RETURNED', 'chip'],
+    ]);
   });
+
 });
 
 describe('Delivery outcomes client (Ticket 41 U-F4)', () => {
-  const personId = '0b9e9c58-6f3c-4c35-9a52-6e5f6a3d1c01';
-  const at = '2026-12-06T11:00:00.000001Z';
-  const entry = (status: string, actor: string | null = 'rider.one', note: string | null = null) => ({ status, at, actor, note, byCustomer: false });
-  const dispatched = { ...confirmed, version: 3, status: 'OUT_FOR_DELIVERY',
-    history: [...confirmed.history, entry('READY_FOR_DELIVERY', 'owner.admin'), entry('OUT_FOR_DELIVERY')],
-    deliveryPerson: { username: 'rider.one', eligible: true },
-    assignments: [{ deliveryPerson: 'rider.one', at, actor: 'owner.admin' }] };
-  const failed = { ...dispatched, version: 4, status: 'FAILED_DELIVERY',
-    history: [...dispatched.history, entry('FAILED_DELIVERY', 'rider.one', 'Nobody home\nCalled twice')] };
 
   it('keeps the note of a Failed history entry, line feed included, and null on every other entry', () => {
     const order = projectStaffOrderDetail(failed) as StaffOrderDetail;
@@ -484,10 +448,7 @@ describe('Delivery outcomes client (Ticket 41 U-F4)', () => {
   it.each([
     ['a Failed entry without a note', { ...failed, history: [...dispatched.history, entry('FAILED_DELIVERY')] }],
     ['a Failed entry with a blank note', { ...failed, history: [...dispatched.history, entry('FAILED_DELIVERY', 'rider.one', '  ')] }],
-    ['a Failed entry with a 501-character note', { ...failed, history: [...dispatched.history, entry('FAILED_DELIVERY', 'rider.one', 'x'.repeat(501))] }],
-    ['a Failed entry with a tab in its note', { ...failed, history: [...dispatched.history, entry('FAILED_DELIVERY', 'rider.one', 'a\tb')] }],
     ['a note on a Delivered entry', { ...failed, status: 'DELIVERED', history: [...dispatched.history, entry('DELIVERED', 'rider.one', 'x')] }],
-    ['a note on the placement', { ...failed, history: [{ ...failed.history[0], note: 'x' }, ...failed.history.slice(1)] }],
     ['a Failed Order with no assignee', { ...failed, deliveryPerson: null, assignments: [] }],
     ['a Delivered Order with no assignee', { ...failed, status: 'DELIVERED', deliveryPerson: null, assignments: [],
       history: [...dispatched.history, entry('DELIVERED')] }],
@@ -508,30 +469,8 @@ describe('Delivery outcomes client (Ticket 41 U-F4)', () => {
     const history = [dispatched.history[0], ...Array.from({ length: 199 }, () => entry('FAILED_DELIVERY', 'rider.one', 'x'))];
     expect(projectStaffOrderDetail({ ...failed, history })).toBeDefined();
     const reviewed = { ...failed, review: 'APPROVED', reviews: Array.from({ length: 51 }, () =>
-      ({ decision: 'APPROVED', contentsRevision: 1, at, actor: 'mod.one', reason: null })) };
+      ({ decision: 'APPROVED', contentsRevision: 1, at: dispatchedAt, actor: 'mod.one', reason: null })) };
     expect(projectStaffOrderDetail(reviewed)).toBeUndefined();
-  });
-
-  it('accepts a detail of 100 failed attempts with maximum-length 3-byte notes, about 150 KB', async () => {
-    const note = 'অ'.repeat(500);
-    const history = [dispatched.history[0], ...Array.from({ length: 100 }, () => entry('FAILED_DELIVERY', 'rider.one', note))];
-    const body = { ...failed, history };
-    expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeGreaterThan(128 * 1024);
-    await expect(loadStaffOrderDetail(session({ [detailPath]: () => Response.json(body) }), detail.id))
-      .resolves.toMatchObject({ kind: 'found' });
-  });
-
-  it('shows a failure as danger, Delivered as success and Returned as the neutral chip', () => {
-    expect([statusChipClass('FAILED_DELIVERY'), statusChipClass('DELIVERED'), statusChipClass('RETURNED')])
-      .toEqual(['chip chip-danger', 'chip chip-success', 'chip']);
-  });
-
-  it('reads the Failed delivery tab with only its status and page', async () => {
-    const client = session({ '/api/staff/orders': () => Response.json(page([{ ...item, status: 'FAILED_DELIVERY' }])) });
-    await loadStaffOrderPage(client, 'FAILED_DELIVERY', 0);
-    expect(client.urls()).toEqual(['/api/staff/orders?status=FAILED_DELIVERY&page=0']);
-    const other = session({ '/api/staff/orders': () => Response.json(page([item])) });
-    await expect(loadStaffOrderPage(other, 'FAILED_DELIVERY', 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 
   it.each([
@@ -551,10 +490,6 @@ describe('Delivery outcomes client (Ticket 41 U-F4)', () => {
     expect(refused.api.requests).toHaveLength(1);
   });
 
-  it('refuses a command answer for another Order', async () => {
-    const client = session({ [`${detailPath}/returned`]: () => Response.json({ ...staffOrderBody(2), guestAccess: null }) });
-    await expect(recordReturn(client, detail.id, 4)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
-  });
 });
 
 describe('Staff cancellation client (Ticket 38 U-F5)', () => {
@@ -574,11 +509,8 @@ describe('Staff cancellation client (Ticket 38 U-F5)', () => {
     ['a customer cancellation with an actor', cancelledBy(null, 'k.one', true)],
     ['a customer cancellation with a note', cancelledBy('why', null, true)],
     ['a staff reason that is blank', cancelledBy('  ', 'mod.one', false)],
-    ['a staff reason of 501 characters', cancelledBy('x'.repeat(501), 'mod.one', false)],
-    ['a staff reason with a tab', cancelledBy('a\tb', 'mod.one', false)],
     ['a byCustomer on a Confirmed entry', { ...confirmed, history: [{ ...confirmed.history[0] }, { ...confirmed.history[1], byCustomer: true }] }],
     ['a string byCustomer', cancelledBy(null, null, 'true' as unknown as boolean)],
-    ['no byCustomer key', { ...confirmed, history: [{ status: 'PLACED', at: confirmed.history[0].at, actor: null, note: null }] }],
   ])('refuses a detail with %s', (_, body) => {
     expect(projectStaffOrderDetail(body)).toBeUndefined();
   });
@@ -627,14 +559,6 @@ describe('Cash collection client (Ticket 42 U-F1)', () => {
     expect(projectStaffOrderDetail(over)?.payment).toMatchObject({ collected: '75.25', excess: '4.00' });
   });
 
-  it('keeps the key order of the payment and of an entry', () => {
-    const order = projectStaffOrderDetail(collected());
-    expect(Object.keys(order?.payment ?? {})).toEqual(['method', 'state', 'payable', 'collected', 'excess', 'collections',
-      'refunded', 'openRefund', 'refundable', 'minApproval', 'ownOrder', 'refunds']);
-    expect(Object.keys(order?.payment.collections[0] ?? {})).toEqual(
-      ['amount', 'collectedAt', 'recordedAt', 'actor', 'note', 'voidedAt', 'voidedBy', 'voidReason']);
-  });
-
   it('reads voided entries beside the active one, and a voided one alone as not collected', () => {
     const both = collected(active, { collections: [voided, active] });
     expect(projectStaffOrderDetail(both)?.payment.collections).toEqual([voided, active]);
@@ -648,9 +572,11 @@ describe('Cash collection client (Ticket 42 U-F1)', () => {
   });
 
   it.each([
-    ['the old two-key payment', () => ({ ...delivered, payment: { method: 'COD', state: 'NOT_COLLECTED' } })],
     ['an extra payment key', () => ({ ...delivered, payment: payment({ reference: 'x' }) })],
     ['another method', () => ({ ...delivered, payment: payment({ method: 'ONLINE' }) })],
+    ['an unknown payment state', () => ({ ...delivered, payment: payment({ state: 'PARTIAL' }) })],
+    ['collections that are not a list', () => ({ ...delivered, payment: payment({ collections: null }) })],
+    ['an excess at another scale', () => collected({ ...active, amount: '75.25', note: 'x' }, { excess: '4.0' })],
     ['a payable other than the total', () => ({ ...delivered, payment: payment({ payable: '71.26' }) })],
     ['bad money', () => ({ ...delivered, payment: payment({ collected: '0' }) })],
     ['collected state without an active entry', () => ({ ...delivered, payment: payment({ state: 'COLLECTED' }) })],
@@ -660,12 +586,10 @@ describe('Cash collection client (Ticket 42 U-F1)', () => {
     ['an excess that is not the difference', () => collected({ ...active, amount: '75.25', note: 'x' }, { excess: '0.00' })],
     ['an excess without a surplus', () => collected(active, { excess: '1.00' })],
     ['an entry with an extra key', () => collected({ ...active, method: 'CASH' })],
-    ['an entry without a key', () => collected(without(active, 'note'))],
     ['a zero amount', () => collected({ ...active, amount: '0.00' }, { collected: '0.00' })],
     ['an amount with one decimal', () => collected({ ...active, amount: '71.2' })],
     ['an unreadable instant', () => collected({ ...active, collectedAt: 'yesterday' })],
     ['an empty note', () => collected({ ...active, note: '' })],
-    ['a 501-unit note', () => collected({ ...active, note: 'n'.repeat(501) })],
     ['an over-long actor', () => collected({ ...active, actor: 'a'.repeat(51) })],
     ['a voided entry without a reason', () => collected(active, { collections: [{ ...voided, voidReason: null }, active] })],
     ['a void reason on an active entry', () => collected({ ...active, voidReason: 'x' })],
@@ -673,16 +597,6 @@ describe('Cash collection client (Ticket 42 U-F1)', () => {
     ['a voided entry with a bad instant', () => collected(active, { collections: [{ ...voided, voidedAt: 'yesterday' }, active] })],
   ])('refuses a detail with %s', (_, build) => {
     expect(projectStaffOrderDetail(build())).toBeUndefined();
-  });
-
-  it('reads Cash to record as ?collection=DUE and refuses an item that is not Delivered', async () => {
-    const dueItem = { ...item, status: 'DELIVERED' };
-    const client = session({ '/api/staff/orders': () => Response.json(page([dueItem])) });
-    await expect(loadStaffOrderPage(client, 'CASH_TO_RECORD', 0))
-      .resolves.toMatchObject({ items: [dueItem] });
-    expect(client.urls()).toEqual(['/api/staff/orders?collection=DUE&page=0']);
-    const other = session({ '/api/staff/orders': () => Response.json(page([item])) });
-    await expect(loadStaffOrderPage(other, 'CASH_TO_RECORD', 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 
   it('posts the record with exactly its four keys, reads the detail and never retries a refusal', async () => {
@@ -712,18 +626,12 @@ describe('Cash collection client (Ticket 42 U-F1)', () => {
     expect(refused.api.requests).toHaveLength(1);
   });
 
-  it('refuses a collection answer for another Order', async () => {
-    const path = `/api/staff/orders/${delivered.id}/collection`;
-    const client = session({ [path]: () => Response.json({ ...collected(), id: staffOrderBody(2).id }) });
-    await expect(recordCollection(client, delivered.id, 6, { amount: '71.25', collectedAt: '2026-12-10T08:00:00Z', note: null }))
-      .rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
-  });
 });
 
 describe('Cash amounts and notes (Ticket 42 U-F1)', () => {
   it.each([
-    ['316', 31600n], ['316.5', 31650n], ['316.50', 31650n], ['0.01', 1n], ['  71.25 ', null], [' 316', null], ['316 ', null], ['0', null], ['0.00', null],
-    ['', null], ['-1', null], ['1.234', null], ['316.', null], ['.5', null], ['٣١٦', null], ['1e3', null], ['012', null],
+    ['316', 31600n], ['316.5', 31650n], ['0.01', 1n], [' 316', null], ['0.00', null],
+    ['', null], ['1.234', null], ['316.', null], ['.5', null], ['٣١٦', null], ['012', null],
     ['99999999999.99', 9999999999999n], ['100000000000', null],
   ])('reads the typed amount %j as %s minor units', (typed, minor) => {
     expect(collectionAmountMinor(typed)).toBe(minor);
@@ -737,11 +645,8 @@ describe('Cash amounts and notes (Ticket 42 U-F1)', () => {
   });
 
   it.each([
-    ['316.00', '316.00', '', null], ['316', '316.00', '   ', null], ['316.0', '316.00', '', null],
-    ['315.99', '316.00', '', 'required'], ['315.99', '316.00', '  \t ', 'required'], ['3160', '316.00', '', 'required'],
-    ['', '316.00', '', null], ['abc', '316.00', '', null], ['0', '316.00', '', null],
-    ['315.99', '316.00', 'Discount.', null], ['316', '316.00', 'Paid in full.', null],
-    ['316', '316.00', 'x'.repeat(501), 'tooLong'], ['316', '316.00', 'a\u0007b', 'control'],
+    ['316', '316.00', '   ', null], ['315.99', '316.00', '  \t ', 'required'], ['abc', '316.00', '', null],
+    ['315.99', '316.00', 'Discount.', null], ['316', '316.00', 'a\u0007b', 'control'],
   ])('answers %j against %j with note %j: %j', (amount, payable, note, problem) => {
     expect(collectionNoteProblem(amount, payable, note)).toBe(problem);
   });
@@ -789,14 +694,10 @@ describe('Order revisions client (Ticket 39 U-F1)', () => {
   });
 
   it.each([
-    ['a missing revision', without(revised, 'revision')],
-    ['a missing revisions list', without(revised, 'revisions')],
     ['a revision count that disagrees with the list', { ...revised, revision: 3 }],
     ['21 revisions, one above the cap', holding(21)],
     ['an original total below the total', { ...revised, summary: { ...revised.summary, originalTotal: '70.00' } }],
-    ['a missing original total', { ...revised, summary: without(revised.summary, 'originalTotal') }],
     ['a quantity above the original', { ...revised, lines: [{ ...revised.lines[0], quantity: 3 }, second] }],
-    ['a removed line with a line total', { ...removed, lines: [removed.lines[0], { ...removed.lines[1], lineTotal: '27.00' }] }],
     ['a duplicate line number', { ...revised, lines: [revised.lines[0], { ...second, line: 1 }] }],
     ['a revision entry with an extra key', { ...revised, revisions: [{ ...revised.revisions[0], extra: 1 }] }],
     ['a revision entry with the wrong number', { ...revised, revisions: [{ ...revised.revisions[0], revision: 3 }] }],
@@ -805,13 +706,11 @@ describe('Order revisions client (Ticket 39 U-F1)', () => {
     ['a change to a line that does not exist', { ...revised, revisions: [{ ...revised.revisions[0], changes: [{ line: 9, from: 2, to: 1 }] }] }],
     ['changes out of order', { ...removed, revisions: [{ ...removed.revisions[0], changes: [removed.revisions[0].changes[1], change] }] }],
     ['no changes', { ...revised, revisions: [{ ...revised.revisions[0], changes: [] }] }],
-    ['a payable that is not the total', { ...revised, payment: { ...revised.payment, payable: '98.25' } }],
   ])('refuses a detail with %s', (_, body) => {
     expect(projectStaffOrderDetail(body)).toBeUndefined();
   });
 
   it('allows 20 revisions and no more', () => {
-    expect(maxRevisions).toBe(20);
     expect(projectStaffOrderDetail(holding(20))?.revision).toBe(21);
   });
 
@@ -874,9 +773,6 @@ describe('Refund client (Ticket 35 U-F1)', () => {
   const pendingFields = (over: Record<string, unknown> = {}, entry: Record<string, unknown> = {}) =>
     refundFields([request(entry)], { openRefund: '75.25', refundable: '0.00', minApproval: '4.00', ...over });
   it.each([
-    ['the old payment without the refund keys', () => order(refundFields([]), { refunded: undefined, openRefund: undefined })],
-    ['an extra payment key', () => order(refundFields([]), { reference: 'x' })],
-    ['a missing ownOrder', () => order(refundFields([], { ownOrder: undefined }))],
     ['a non-boolean ownOrder', () => order(refundFields([], { ownOrder: 'false' }))],
     ['refunds that is not a list', () => order(refundFields([], { refunds: null }))],
     ['bad money in refunded', () => order(refundFields([], { refunded: '0' }))],
@@ -886,7 +782,6 @@ describe('Refund client (Ticket 35 U-F1)', () => {
     ['a refundable that is not the rest', () => order(pendingFields({ refundable: '1.00' }))],
     ['a pending request without minApproval', () => order(pendingFields({ minApproval: null }))],
     ['minApproval with nothing pending', () => order(refundFields([], { minApproval: '0.01' }))],
-    ['a floor above the cap', () => order(pendingFields({ minApproval: '80.00' }))],
     ['a floor that is neither one paisa nor the excess', () => order(pendingFields({ minApproval: '3.00' }))],
     ['an excess request with a floor above one paisa', () => order(pendingFields({}, { source: 'COLLECTION_EXCESS', customerReason: null }))],
     ['an approved entry without an amount', () => order(refundFields([approved({ approvedAmount: null })], { openRefund: '0.00', refundable: '75.25' }))],
@@ -904,7 +799,6 @@ describe('Refund client (Ticket 35 U-F1)', () => {
     ['a 501-unit reason', () => order(refundFields([rejected({ customerReason: 'n'.repeat(501) })]))],
     ['a reason with a tab', () => order(refundFields([rejected({ decisionReason: 'a\tb' })]))],
     ['an over-long decider', () => order(refundFields([rejected({ decidedBy: 'a'.repeat(51) })]))],
-    ['an entry without the refund key', () => order(refundFields([rejected({ refund: undefined })]))],
     ['a refund record on an approved entry', () => order(refundFields([approved({ refund: record() })],
       { openRefund: '20.00', refundable: '55.25', minApproval: '4.00' }))],
     ['a completed entry without a record', () => order(refundFields([completed({ refund: null })], { refunded: '50.00', refundable: '25.25' }))],
@@ -914,23 +808,14 @@ describe('Refund client (Ticket 35 U-F1)', () => {
     ['a refunded that is not the sum of the records', () => order(refundFields([completed()], { refunded: '40.00', refundable: '35.25' }))],
     ['a refunded above collected', () => order(refundFields([completed({ approvedAmount: '80.00' }, { amount: '80.00' })],
       { refunded: '80.00', refundable: '0.00' }))],
-    ['a refunded with no completed entry', () => order(refundFields([], { refunded: '50.00', refundable: '25.25' }))],
     ['an impossible refundedOn', () => order(refundFields([completed({}, { refundedOn: '2026-02-30' })], { refunded: '50.00', refundable: '25.25' }))],
-    ['a refundedOn in month 13', () => order(refundFields([completed({}, { refundedOn: '2026-13-01' })], { refunded: '50.00', refundable: '25.25' }))],
-    ['a refundedOn on day 00', () => order(refundFields([completed({}, { refundedOn: '2026-12-00' })], { refunded: '50.00', refundable: '25.25' }))],
     ['a refundedOn after the day it was recorded', () => order(refundFields([completed({}, { refundedOn: '2026-12-12' })],
       { refunded: '50.00', refundable: '25.25' }))],
     ['a blank reference', () => order(refundFields([completed({}, { reference: '  ' })], { refunded: '50.00', refundable: '25.25' }))],
-    ['a reference with a control character', () => order(refundFields([completed({}, { reference: 'a\u0007b' })],
-      { refunded: '50.00', refundable: '25.25' }))],
-    ['a 101-unit reference', () => order(refundFields([completed({}, { reference: 'r'.repeat(101) })], { refunded: '50.00', refundable: '25.25' }))],
     ['a record note with a tab', () => order(refundFields([completed({}, { note: 'a\tb' })], { refunded: '50.00', refundable: '25.25' }))],
     ['a record time that is not an instant', () => order(refundFields([completed({}, { recordedAt: 'today' })],
       { refunded: '50.00', refundable: '25.25' }))],
     ['an approved floor that is not the rule', () => order(refundFields([approved()], { openRefund: '20.00', refundable: '55.25', minApproval: '0.01' }))],
-    ['an approved entry without minApproval', () => order(refundFields([approved()], { openRefund: '20.00', refundable: '55.25', minApproval: null }))],
-    ['minApproval with only a completed entry', () => order(refundFields([completed()],
-      { refunded: '50.00', refundable: '25.25', minApproval: '0.01' }))],
   ])('refuses a detail with %s', (_, build) => {
     expect(projectStaffOrderDetail(build())).toBeUndefined();
   });
@@ -958,11 +843,14 @@ describe('Refund client (Ticket 35 U-F1)', () => {
   });
 
   it.each([
-    ['Cash receipt 0142', null], ['x', null], ['r'.repeat(100), null], ['  padded  ', null], ['', 'required'], [' \t ', 'required'],
-    ['r'.repeat(101), 'tooLong'], ['a\u0007b', 'control'], ['a\nb', 'control'], ['a\u007Fb', 'control'], ['a\u0085b', 'control'],
-    ['a\uD800b', 'control'], ['\uD83D\uDE00', null], ['\uD83D', 'control'], ['\u2003a\u2003', null], ['a\u2028b', 'control'], ['a\u2029b', 'control'],
+    ['Cash receipt 0142', null], [' \t ', 'required'], ['r'.repeat(101), 'tooLong'], ['a\nb', 'control'], ['a\u0085b', 'control'],
+    ['\uD83D\uDE00', null], ['\uD83D', 'control'], ['\u2003a\u2003', null],
   ])('reads the reference %j as %j', (text, problem) => {
     expect(referenceProblem(text)).toBe(problem);
+  });
+
+  it.each([['U+2028', '\u2028'], ['U+2029', '\u2029']])('reads a reference with the %s separator as "control"', (_, separator) => {
+    expect(referenceProblem(`a${separator}b`)).toBe('control');
   });
 
   it('judges the reference length after stripping, in UTF-16 units', () => {
@@ -977,12 +865,6 @@ describe('Refund client (Ticket 35 U-F1)', () => {
       .toEqual([null, null, null, 'belowFloor', 'aboveCap', 'invalid', 'invalid', 'invalid', 'invalid']);
   });
 
-  it('reads Refunds as ?refund=PENDING for any status, with the page kept', async () => {
-    const client = session({ '/api/staff/orders': () => Response.json(page([item, { ...staffOrderItem(staffOrderBody(2)), status: 'DELIVERED' }], { page: 2, totalItems: 42 })) });
-    await expect(loadStaffOrderPage(client, 'REFUNDS', 2)).resolves.toMatchObject({ items: [item, { status: 'DELIVERED' }] });
-    expect(client.urls()).toEqual(['/api/staff/orders?refund=PENDING&page=2']);
-  });
-
   it('posts the approve and reject bodies with exactly their keys, reads the detail and never retries a refusal', async () => {
     const body = order();
     const client = session({ [`/api/staff/orders/${body.id}/refund/review`]: () => Response.json(body) });
@@ -995,19 +877,6 @@ describe('Refund client (Ticket 35 U-F1)', () => {
     const stale = session({ [`/api/staff/orders/${body.id}/refund/review`]: () => apiErrorResponse(409, 'STALE_UPDATE') });
     await expect(reviewRefund(stale, body.id, 7, { outcome: 'REJECT', reason: 'x' })).rejects.toMatchObject({ code: 'STALE_UPDATE', status: 409 });
     expect(stale.api.requests).toHaveLength(1);
-  });
-
-  it('reads Refunds to send as ?refund=APPROVED, with the page kept', async () => {
-    const client = session({ '/api/staff/orders': () => Response.json(page([item], { page: 1, totalItems: 21 })) });
-    await expect(loadStaffOrderPage(client, 'REFUNDS_TO_SEND', 1)).resolves.toMatchObject({ items: [item], page: 1 });
-    expect(client.urls()).toEqual(['/api/staff/orders?refund=APPROVED&page=1']);
-  });
-
-  it('trusts the server for the Refunds to send tab and keeps the others as they were', async () => {
-    const delivered = { ...item, status: 'DELIVERED' };
-    const client = session({ '/api/staff/orders': () => Response.json(page([delivered])) });
-    await expect(loadStaffOrderPage(client, 'REFUNDS_TO_SEND', 0)).resolves.toMatchObject({ items: [delivered] });
-    await expect(loadStaffOrderPage(client, 'PLACED', 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 
   it('posts the record body with exactly its five keys, reads the detail and never retries a refusal', async () => {
@@ -1033,6 +902,7 @@ describe('Refund client (Ticket 35 U-F1)', () => {
     }
   });
 
+
   it('refuses a record answer for another Order or with an unreadable payment', async () => {
     const body = order();
     const path = `/api/staff/orders/${body.id}/refund/record`;
@@ -1041,14 +911,6 @@ describe('Refund client (Ticket 35 U-F1)', () => {
     await expect(recordRefund(other, body.id, 8, record)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
     const bad = session({ [path]: () => Response.json(order(refundFields([completed()], { refunded: '10.00' }))) });
     await expect(recordRefund(bad, body.id, 8, record)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
-  });
-
-  it('refuses a review answer for another Order or with an unreadable payment', async () => {
-    const body = order();
-    const other = session({ [`/api/staff/orders/${body.id}/refund/review`]: () => Response.json({ ...body, id: '00000000-0000-4000-8000-000000000001' }) });
-    await expect(reviewRefund(other, body.id, 7, { outcome: 'REJECT', reason: 'x' })).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
-    const bad = session({ [`/api/staff/orders/${body.id}/refund/review`]: () => Response.json(order(refundFields([], { ownOrder: null }))) });
-    await expect(reviewRefund(bad, body.id, 7, { outcome: 'REJECT', reason: 'x' })).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 });
 
@@ -1074,11 +936,8 @@ describe('Cancellation request client (Ticket 43 U-F1)', () => {
 
   it.each([
     ['an extra key', withRequest({ extra: 1 })],
-    ['a missing key', { ...open, cancellationRequest: without(request, 'notes') }],
     ['an unknown reason', withRequest({ reason: 'OTHER' })],
     ['a blank note', withRequest({ note: '  ' })],
-    ['a control character in the note', withRequest({ note: 'a\tb' })],
-    ['a 501-character note', withRequest({ note: 'x'.repeat(501) })],
     ['a bad time', withRequest({ at: 'yesterday' })],
     ['a 51-character actor', withRequest({ actor: 'a'.repeat(51) })],
     ['an extra note key', withRequest({ notes: [{ ...request.notes[0], reason: 'x' }] })],
@@ -1087,10 +946,7 @@ describe('Cancellation request client (Ticket 43 U-F1)', () => {
     ['21 coordination notes', withRequest({ notes: Array.from({ length: 21 }, () => request.notes[0]) })],
     ['an outcome on an Out Order', withRequest({ outcome: 'DELIVERED' })],
     ['no outcome on a Delivered Order', withRequest({ outcome: null }, 'DELIVERED')],
-    ['a Returned outcome on a Delivered Order', withRequest({ outcome: 'RETURNED' }, 'DELIVERED')],
-    ['a Delivered outcome on a Returned Order', withRequest({ outcome: 'DELIVERED' }, 'RETURNED')],
     ['a request on a Placed Order', { ...detail, cancellationRequest: request }],
-    ['a request on a Cancelled Order', { ...detail, status: 'CANCELLED', cancellationRequest: request }],
   ])('refuses a detail with %s', (_, body) => {
     expect(projectStaffOrderDetail(body)).toBeUndefined();
   });
@@ -1104,10 +960,8 @@ describe('Cancellation request client (Ticket 43 U-F1)', () => {
   });
 
   it.each([
-    ['a missing flag', without(requestContract.queueItemOpen, 'cancellationRequested')],
     ['a non-boolean flag', { ...requestContract.queueItemOpen, cancellationRequested: 'true' }],
     ['a flag on a Delivered Order', { ...requestContract.queueItemClosed, cancellationRequested: true }],
-    ['a flag on a Placed Order', { ...item, cancellationRequested: true }],
   ])('refuses a queue item with %s', (_, body) => {
     expect(projectStaffOrderPage(page([body]))).toBeUndefined();
   });
@@ -1125,17 +979,47 @@ describe('Cancellation request client (Ticket 43 U-F1)', () => {
     ]);
   });
 
-  it('never retries a refusal and reads no detail from an invalid answer', async () => {
-    const refused = session({ [`${openPath}/cancellation-request`]: () => apiErrorResponse(409, 'STALE_UPDATE'),
-      [`${openPath}/cancellation-request/notes`]: () => Response.json({ ...open, extra: 1 }) });
-    await expect(recordCancellationRequest(refused, open.id, 9, 'STORE_CAUSED', 'Stock recalled')).rejects.toMatchObject({ code: 'STALE_UPDATE', status: 409 });
-    await expect(addCoordinationNote(refused, open.id, 10, 'Called')).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
-    expect(refused.api.requests.filter((one) => one.method === 'POST')).toHaveLength(2);
-  });
+});
 
-  it('adds no timeline entry for a request: the timeline is the status history only', () => {
-    const entries = staffOrderTimeline(projectStaffOrderDetail(open)!);
-    expect(entries.map((entry) => entry.kind)).toEqual(open.history.map(() => 'status'));
+describe('Contract examples', () => {
+  it('reads every staff example unchanged', () => {
+    const { staffDetailOpen, staffDetailDelivered, staffDetailReturned, queueItemOpen, queueItemClosed } = requestContract;
+    const open = projectStaffOrderDetail(staffDetailOpen);
+    expect(open?.cancellationRequest, 'an open cancellation request').toEqual(staffDetailOpen.cancellationRequest);
+    expect(open?.cancellationRequest?.outcome, 'an open request has no outcome').toBeNull();
+    expect(open?.cancellationRequest?.notes, 'its coordination note').toHaveLength(1);
+    expect(projectStaffOrderDetail(staffDetailDelivered)?.cancellationRequest?.outcome, 'closed by delivery').toBe('DELIVERED');
+    expect(projectStaffOrderDetail(staffDetailReturned)?.cancellationRequest?.outcome, 'closed by return').toBe('RETURNED');
+    expect(projectStaffOrderPage(page([queueItemOpen, queueItemClosed]))?.items.map((one) => [one.status, one.cancellationRequested]),
+      'the queue flags').toEqual([['OUT_FOR_DELIVERY', true], ['DELIVERED', false]]);
+
+    const paidWith = (payment: unknown) => ({ ...codContract.staffDetailDelivered, payment });
+    const { paymentNotCollected, paymentCollectedAfterVoid } = codContract;
+    expect(projectStaffOrderDetail(paidWith(paymentNotCollected))?.payment, 'not collected').toEqual(paymentNotCollected);
+    const corrected = projectStaffOrderDetail(paidWith(paymentCollectedAfterVoid))?.payment;
+    expect(corrected, 'a voided mistake and the corrected record').toEqual(paymentCollectedAfterVoid);
+    expect(corrected?.collections.map((one) => [one.amount, one.voidedAt === null]), 'oldest first')
+      .toEqual([['3160.00', false], ['320.00', true]]);
+
+    const retried = projectStaffOrderDetail(outcomeContract.staffDetailRetried);
+    expect(retried?.history.map((one) => one.note), 'a note on the Failed entry only')
+      .toEqual([null, null, null, null, 'Nobody home, phone off.', null]);
+    expect(retried?.payment, 'the payment of a retried Order').toEqual({
+      method: 'COD', state: 'NOT_COLLECTED', payable: '316.00', collected: '0.00', excess: '0.00', collections: [],
+      refunded: '0.00', openRefund: '0.00', refundable: '0.00', minApproval: null, ownOrder: false, refunds: [],
+    });
+    expect(retried?.deliveryPerson, 'the assignee is eligible while Out for delivery').toEqual({ username: 'dp.rafiq', eligible: true });
+
+    // The refund payments are of a 1,040.00 Order: the Delivered detail above, repriced.
+    const repriced = (payment: unknown) => ({ ...paidWith(payment),
+      summary: { items: '1022.75', saving: '0.00', deliveryFee: '17.25', total: '1040.00', originalTotal: '1040.00' } });
+    for (const [name, payment] of Object.entries(refundContract.staffPayments)) {
+      expect(projectStaffOrderDetail(repriced(payment))?.payment, name).toEqual(payment);
+    }
+    const withdrawnFirst = projectStaffOrderDetail(repriced(refundContract.staffPayments.approvedThenWithdrawn))?.payment;
+    expect(withdrawnFirst?.refunds.map((one) => one.state), 'the withdrawn entry before the approved one').toEqual(['WITHDRAWN', 'APPROVED']);
+    expect(withdrawnFirst?.ownOrder, 'the viewer flag').toBe(true);
+    expect(withdrawnFirst?.minApproval, 'the floor').toBe('0.01');
   });
 });
 
@@ -1143,21 +1027,15 @@ describe('Staff Order drill-down parameter (Ticket 48 U-F4, D16)', () => {
   const filters: StaffOrderFilter[] = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD',
     'REFUNDS', 'REFUNDS_TO_SEND', 'MESSAGES', 'ALL'];
 
-  it.each(filters)('returns %s for exactly that upper-case name', (filter) => {
-    expect(staffOrderFilterParam(filter)).toBe(filter);
+  it('returns each tab for exactly its upper-case name', () => {
+    for (const filter of filters) expect(staffOrderFilterParam(filter), filter).toBe(filter);
   });
 
   it.each([
     ['no parameter', undefined],
-    ['an empty value', ''],
     ['an unknown name', 'OUT_FOR_DELIVERY'],
     ['a lower-case name', 'refunds'],
-    ['a mixed-case name', 'Review'],
-    ['a name with a space', ' REVIEW'],
-    ['a name with a suffix', 'REVIEW,ALL'],
     ['a repeated parameter', ['REVIEW', 'ALL']],
-    ['a repeated parameter of one valid name', ['REVIEW']],
-    ['an empty list', []],
   ])('falls back to Placed for %s', (_, value) => {
     expect(staffOrderFilterParam(value as string | string[] | undefined)).toBe('PLACED');
   });

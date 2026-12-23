@@ -22,7 +22,7 @@ Run from `frontend/` with `npm run test:unit`. The Vitest configuration includes
 
 ## Startup waiting
 
-The exported `waitForHealth` boundary is tested with a fake clock, sleep and probe. Cases cover immediate success; readiness retries; reporting only changed statuses; truncating sleeps and request timeouts to the remaining deadline; stopping after a probe consumes the budget; no last probe with a budget under 100 ms when a timer fires one millisecond early (2026-12-22); safe normalization of a rejected probe; and rejection of zero, negative, fractional and nonfinite timeout/interval values. These waiting tests use no real delay or network.
+The exported `waitForHealth` boundary is tested with a fake clock, sleep and probe. Cases cover immediate success; readiness retries; reporting only changed statuses; truncating sleeps and request timeouts to the remaining deadline; stopping after a probe consumes the budget; no last probe with a budget under 100 ms when a timer fires one millisecond early (2026-12-22); safe normalization of a rejected probe; and rejection of zero and fractional timeout/interval values. These waiting tests use no real delay or network.
 
 ## Recorded verification
 

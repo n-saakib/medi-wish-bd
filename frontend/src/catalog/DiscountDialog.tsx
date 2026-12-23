@@ -155,7 +155,13 @@ export function DiscountDialog({ open, editing, authenticatedFetch, onClose, onR
   const described = (field: Field) => fieldErrors[field] ? `discount-${field}-error` : undefined;
   return <dialog ref={dialog} className="discount-dialog" aria-labelledby="discount-dialog-title"
     onKeyDown={keepFocus}
-    onCancel={(event) => { event.preventDefault(); close(); }}>
+    onCancel={(event) => { event.preventDefault(); close(); }}
+    onClose={() => {
+      const element = dialog.current;
+      if (!element || element.open || !open) return;
+      // A browser may close a modal without a cancel event; keep it open until the command in flight has answered.
+      if (pendingRef.current) element.showModal(); else close();
+    }}>
     <form className="stack" noValidate onSubmit={(event) => void save(event)} aria-busy={pending}>
       <h2 id="discount-dialog-title">{t(item ? 'editTitle' : 'newTitle')}</h2>
       {failure && <Alert tone="danger" focusOnShow>{errors(failure)}</Alert>}

@@ -8,4 +8,4 @@ It reuses existing styles only and adds no See all link or hero change (the Most
 
 Known limitation: the section is not wrapped in `Suspense`, so a slow or hung offers API delays the server-rendered homepage up to the existing 10-second client timeout before the section is dropped, the same as the existing Categories read. Owned by Tickets 20/59.
 
-Verification: [`HomeOffers.test.tsx`](../../tests/HomeOffers.test.tsx.md) (FU-08…FU-13). The page placement and real API join are covered by `tests/browser/homeOffers*.spec.ts`, run in Ticket 18 T5.
+Verification: [`homeSections.test.tsx`](../../tests/homeSections.test.tsx.md) (FU-08…FU-11). The page placement and real API join are covered by `tests/browser/homeOffers*.spec.ts`, run in Ticket 18 T5.

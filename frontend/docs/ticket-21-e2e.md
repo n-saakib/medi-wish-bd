@@ -7,7 +7,7 @@ Ticket 21 adds the staff Import page (`/staff/products/import`) and the two mult
 | File | What it covers |
 | --- | --- |
 | [`tests/browser/catalogImportFixtures.ts`](tests/browser/catalogImportFixtures.ts.md) | CSV and XLSX builders (template header, RFC 4180 quoting, inline/shared strings, formulas, hidden columns) and hazardous files (macro workbook, zip bomb, too many entries, duplicate entries, DOCTYPE, legacy XLS, PNG). Not a spec. |
-| [`tests/catalogImportFixtures.test.ts`](tests/catalogImportFixtures.test.ts.md) | Unit checks of those builders (runs in `npm run test:unit`). |
+| [`tests/catalogHelpers.test.ts`](tests/catalogHelpers.test.ts.md) | Unit checks of those builders (runs in `npm run test:unit`). |
 | [`tests/browser/catalogImportSupport.ts`](tests/browser/catalogImportSupport.ts.md) | Routes, report and problem key lists, the four `IMPORT_*` messages, the page copy (`importCopy`), API helpers, database reads (`importCounts`, `catalogImportRow`) and the page locators (`importPage`). Not a spec. |
 | [`tests/browser/catalogImportDatabase.spec.ts`](tests/browser/catalogImportDatabase.spec.ts.md) | E2E-21-13: the `catalog_imports` table, its checks and partial unique index (`@t21-T2`). |
 | [`tests/browser/catalogImportApi.spec.ts`](tests/browser/catalogImportApi.spec.ts.md) | E2E-21-01 … 12 and 24: authorization, strict parts, CSV/XLSX previews, all-or-nothing problems, file refusals, Moderator price cells, formulas, retry/replay, stale rows and audit, hazards, parity with single edits, role changes (`@t21-T4`, `@t21-T6`). |

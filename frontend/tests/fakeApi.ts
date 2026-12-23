@@ -301,7 +301,7 @@ export function refundFields(collected = '0.00') {
   };
 }
 /** The customer `payment` of an unpaid Order with no request (Ticket 35 A6, Ticket 36 A4). */
-export const unpaidCustomerPayment = () => ({
+const unpaidCustomerPayment = () => ({
   paid: null as string | null, refunded: '0.00', canRequestRefund: false,
   refund: null as null | {
     state: 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'REFUNDED'; amount: string | null; reason: string | null;

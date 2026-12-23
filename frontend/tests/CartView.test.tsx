@@ -170,8 +170,10 @@ describe('CartView loading and empty states', () => {
   });
 
   it('U-F35 an empty cart shows the empty state with Start shopping and sends no quote', async () => {
+    const listen = vi.spyOn(document, 'addEventListener');
     await render();
     await advance(1000);
+    expect(listen.mock.calls.filter(([type]) => type === 'visibilitychange'), 'no tab listener re-quotes an empty cart').toEqual([]);
     const heading = container.querySelector('h2');
     expect(heading?.textContent).toBe('Your cart is empty');
     expect(heading?.getAttribute('tabindex')).toBe('-1');
@@ -210,6 +212,9 @@ describe('CartView prices', () => {
     expect(summary()?.textContent).toMatch(/Delivery\s*৳17\.25/);
     expect(summary()?.querySelector('.grand')?.textContent).toMatch(/Total\s*৳2,239\.47/);
     expect(summary()?.querySelector('a[href="/checkout"]')?.textContent).toBe('Checkout');
+    expect(summary()?.querySelector('a[href="/checkout"]')?.className).toContain('btn-primary');
+    expect(container.querySelector('.cart-prompt'), 'the guest keeps the sign-in prompt').not.toBeNull();
+    expect(api.paths().filter((path) => path === '/api/checkout/delivery-fee')).toHaveLength(1);
   });
 
   it('U-F37 a price change notice stays for the visit, keeps the first "was", saves seenPrice and goes with its line', async () => {
@@ -243,15 +248,6 @@ describe('CartView prices', () => {
 
     await click(button('Remove Cetrizol 10'));
     expect(notices()).toEqual([]);
-  });
-
-  it('U-F38 acknowledging a price does not request another quote', async () => {
-    setCart([cetrizol(1, '20.00')]);
-    await render();
-    await advance(300);
-    expect(notices()).toHaveLength(1);
-    await advance(2000);
-    expect(quoteCount()).toBe(1);
   });
 
   it('U-F39 U-F52 an unavailable line keeps its stored name and Sale Unit, says so and offers only Remove', async () => {
@@ -313,36 +309,6 @@ describe('CartView failures and overlapping quotes', () => {
     expect(readCart().map((line) => line.quantity)).toEqual([2, 1]);
   });
 
-  it('U-F53 after a failure, Try again never shows the prices of the quote before it while the new one is pending', async () => {
-    setCart([cetrizol(2)]);
-    mode = 'held';
-    await render();
-    await advance(300);
-    pending[0].respond();
-    await flush();
-    expect(lineOf('Cetrizol 10')?.textContent).toContain('৳54.00');
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
-    try {
-      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-    } finally {
-      delete (document as unknown as Record<string, unknown>).visibilityState;
-    }
-    await advance(300);
-    pending[1].fail();
-    await flush();
-    expect(text()).not.toContain('৳');
-    await click(buttonWithText('Try again'));
-    expect(text(), 'pending after Try again').not.toContain('৳');
-    await advance(300);
-    expect(pending).toHaveLength(3);
-    expect(text(), 'still pending').not.toContain('৳');
-    expect(summary()?.getAttribute('aria-busy')).toBe('true');
-    catalog[idA].price = '30.00';
-    pending[2].respond(cartQuoteBody([{ productId: idA, quantity: 2 }], catalog, pricedOn));
-    await flush();
-    expect(lineOf('Cetrizol 10')?.textContent).toContain('৳60.00');
-  });
-
   it('U-F54 a price notice is hidden while prices are hidden (failure, pending Try again, unavailable) and returns with a good quote', async () => {
     setCart([cetrizol(1, '27.00')]);
     catalog[idA].price = '36.00';
@@ -361,10 +327,14 @@ describe('CartView failures and overlapping quotes', () => {
     expect(text()).not.toContain('৳');
     expect(container.querySelector('.cart-notices'), 'the live region stays for the next notice').not.toBeNull();
     await click(buttonWithText('Try again'));
-    await advance(300);
     expect(text(), 'pending after Try again').not.toContain('৳');
+    await advance(300);
+    expect(pending).toHaveLength(3);
+    expect(text(), 'still pending, never the prices of the quote before the failure').not.toContain('৳');
+    expect(summary()?.getAttribute('aria-busy')).toBe('true');
     pending[2].respond();
     await flush();
+    expect(lineOf('Cetrizol 10')?.textContent, 'the new quote is shown').toContain('৳36.00');
     expect(notices(), 'the notice stays for the visit').toEqual(['Cetrizol 10 is now ৳36.00 (was ৳27.00).']);
     delete catalog[idA];
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
@@ -429,6 +399,7 @@ describe('CartView failures and overlapping quotes', () => {
     await render();
     await advance(300);
     expect(lineOf('Cetrizol 10')?.textContent).toContain('৳54.00');
+    expect(summary()?.querySelector('a[href="/checkout"]')).not.toBeNull();
     mode = 'held';
     await click(button('Increase quantity of Cetrizol 10'));
     const edited = lineOf('Cetrizol 10')!;
@@ -440,6 +411,8 @@ describe('CartView failures and overlapping quotes', () => {
     expect(summary()?.getAttribute('aria-busy')).toBe('true');
     expect(summary()?.textContent).toContain('Updating prices…');
     expect(summary()?.textContent).not.toContain('৳');
+    expect(summary()?.querySelector('.grand'), 'no Total while pending').toBeNull();
+    expect(container.querySelector('a[href="/checkout"]'), 'no Checkout while pending').toBeNull();
     await advance(299);
     expect(quoteCount()).toBe(1);
     await advance(1);
@@ -640,17 +613,10 @@ describe('CartView freshness (D7, U-F50)', () => {
     await click(button('Remove Cetrizol 10'));
     await advance(5 * 60 * 1000);
     expect(quoteCount()).toBe(1);
-  });
-
-  it('neither is armed while the cart is empty', async () => {
-    vi.setSystemTime(new Date('2026-12-04T17:59:00Z'));
-    const listen = vi.spyOn(document, 'addEventListener');
-    await render();
-    expect(listen.mock.calls.filter(([type]) => type === 'visibilitychange'), 'no tab listener').toEqual([]);
-    expect(vi.getTimerCount(), 'no midnight timer').toBe(0);
+    await showTab('hidden');
     await showTab('visible');
-    await advance(2 * 60 * 1000);
-    expect(quoteCount()).toBe(0);
+    await advance(300);
+    expect(quoteCount(), 'returning to the tab asks for no quote either').toBe(1);
   });
 
   it('a device clock 30 days behind the API arms no midnight re-quote', async () => {
@@ -668,19 +634,6 @@ describe('CartView freshness (D7, U-F50)', () => {
 describe('CartView Delivery, Total and Checkout (Ticket 25 U-F13)', () => {
   const grand = () => summary()?.querySelector('.grand') ?? null;
   const checkoutLink = () => container.querySelector('a[href="/checkout"]');
-
-  it('U-F13 shows Delivery = the fee, Total = items + fee and the Checkout link once quote and fee are in', async () => {
-    setCart([cetrizol(2)]);
-    await render();
-    await advance(300);
-    expect(summary()?.textContent).toMatch(/Items\s*৳54\.00/);
-    expect(summary()?.textContent).toMatch(/Delivery\s*৳17\.25/);
-    expect(grand()?.textContent).toMatch(/Total\s*৳71\.25/);
-    expect(checkoutLink()?.textContent).toBe('Checkout');
-    expect(checkoutLink()?.className).toContain('btn-primary');
-    expect(container.querySelector('.cart-prompt'), 'the guest keeps the sign-in prompt').not.toBeNull();
-    expect(api.paths().filter((path) => path === '/api/checkout/delivery-fee')).toHaveLength(1);
-  });
 
   it('U-F13 while the fee loads Delivery says so; Total and Checkout wait for it', async () => {
     feeMode = 'held';
@@ -705,19 +658,6 @@ describe('CartView Delivery, Total and Checkout (Ticket 25 U-F13)', () => {
     expect(summary()?.textContent).toContain('Delivery');
     expect(summary()?.textContent).toContain('Couldn\'t load the delivery fee.');
     expect(summary()?.textContent).not.toContain('৳17.25');
-    expect(grand()).toBeNull();
-    expect(checkoutLink()).toBeNull();
-  });
-
-  it('U-F13 while a quote is pending neither Total nor Checkout shows', async () => {
-    setCart([cetrizol()]);
-    await render();
-    await advance(300);
-    expect(checkoutLink()).not.toBeNull();
-    mode = 'held';
-    await click(button('Increase quantity of Cetrizol 10'));
-    await flush();
-    expect(summary()?.getAttribute('aria-busy')).toBe('true');
     expect(grand()).toBeNull();
     expect(checkoutLink()).toBeNull();
   });

@@ -19,7 +19,7 @@ Test-first preparation on 2026-12-01 in `ticket-19-flexible-search`, at revision
 
 | File | Ids | Tags |
 | --- | --- | --- |
-| [searchSupport.ts](tests/browser/searchSupport.ts.md) and its [unit test](tests/searchSupport.test.ts.md) | Shared contract, guards, fixtures, locators | Unit project |
+| [searchSupport.ts](tests/browser/searchSupport.ts.md) and its [unit test](tests/catalogHelpers.test.ts.md) | Shared contract, guards, fixtures, locators | Unit project |
 | [searchApi.spec.ts](tests/browser/searchApi.spec.ts.md) | E2E-19-01, 03, 05, 07 | `@t19 @t19-T5 @t19-api` |
 | [searchPages.spec.ts](tests/browser/searchPages.spec.ts.md) | E2E-19-08…16 | `@t19 @t19-T5 @t19-ui` |
 | [searchRegression.spec.ts](tests/browser/searchRegression.spec.ts.md) | E2E-19-17…22, 28 | `@t19 @t19-T6` plus per-test tags |

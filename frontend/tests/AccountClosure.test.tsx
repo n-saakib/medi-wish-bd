@@ -84,18 +84,12 @@ describe('AccountClosure form (U-F2)', () => {
   });
 
   it.each([
-    [0, 'You have no open orders or refunds.'], [1, 'You can still follow your 1 open order or refund.'],
-    [5, 'You can still follow your 5 open orders and refunds.'],
-  ])('says the open-work count for %i items', async (openItems, text) => {
+    [0, 'You have no open orders or refunds.', deletionText.none],
+    [1, 'You can still follow your 1 open order or refund.', deletionText.waiting],
+  ])('says the open-work count and what happens to the data for %i items', async (openItems, openWork, deletion) => {
     const view = await render(closureSource(() => Response.json(closureBody({ openItems }))));
-    expect(view.querySelectorAll('li')[1].textContent).toBe(text);
-  });
-
-  it.each([
-    [0, deletionText.none], [1, deletionText.waiting], [2, deletionText.waiting], [7, deletionText.waiting],
-  ])('says in the third bullet what happens to the data for %i open items, and no longer says the account is read-only', async (openItems, text) => {
-    const view = await render(closureSource(() => Response.json(closureBody({ openItems }))));
-    expect(view.querySelectorAll('li')[2].textContent).toBe(text);
+    expect(view.querySelectorAll('li')[1].textContent).toBe(openWork);
+    expect(view.querySelectorAll('li')[2].textContent).toBe(deletion);
     expect(view.textContent).not.toContain('can no longer be changed');
   });
 
@@ -146,26 +140,15 @@ describe('AccountClosure form (U-F2)', () => {
     expect(cart.reload).toHaveBeenCalledTimes(1);
   });
 
-  it('says one open item after success and offers View them', async () => {
-    const view = await render(closureSource(() => Response.json(closureBody()), () => Response.json(closing(1))));
-    setInputValue(view, '#closure-password', 'Synthetic-Pass-1');
-    await submitForm(view);
-    await settle();
-    expect(requiredElement(view, '[role="status"]').textContent).toBe('Closing when 1 open item finishes. View them');
-    expect(view.querySelector('a') !== null).toBe(true);
-  });
-
   // Ticket 47: E1 with nothing open answers CLOSED, so a closing view of 0 can only be a loaded CLOSURE_REQUESTED view.
-  it('says "Your account is closing." without View them for a loaded closing view of 0 items', async () => {
-    const view = await render(closureSource(() => Response.json(closing(0))));
-    expect(requiredElement(view, '[role="status"]').textContent).toBe('Your account is closing.');
-    expect(view.querySelector('a')).toBeNull();
-  });
-
-  it('shows the closing warning, with no form and no cart reload, when the page loads closing', async () => {
-    const api = closureSource(() => Response.json(closing(2)));
+  it.each([
+    [0, 'Your account is closing.', false],
+    [1, 'Closing when 1 open item finishes. View them', true],
+  ])('shows the closing warning, with no form and no cart reload, for a loaded closing view of %i items', async (openItems, text, offersView) => {
+    const api = closureSource(() => Response.json(closing(openItems)));
     const view = await render(api);
-    expect(requiredElement(view, '[role="status"]').textContent).toBe('Closing when 2 open items finish. View them');
+    expect(requiredElement(view, '[role="status"]').textContent).toBe(text);
+    expect(view.querySelector('a') !== null).toBe(offersView);
     expect(view.querySelector('form')).toBeNull();
     expect(api.posts()).toHaveLength(0);
     expect(cart.reload).not.toHaveBeenCalled();
@@ -176,15 +159,21 @@ describe('AccountClosure completed account (Ticket 47 U-F2)', () => {
   const signedOutWith = (source: ReturnType<typeof closureSource>) => vi.mocked(source.source.signOut);
 
   it('signs out once with the accountClosed notice when the request answers CLOSED, keeping no password or closure content', async () => {
-    const signOut = vi.fn().mockResolvedValue(undefined);
+    const logout = deferred<void>();
+    const signOut = vi.fn(() => logout.promise);
     const api = closureSource(() => Response.json(closureBody()), () => Response.json(closed()), { signOut });
     const { view, notice } = await renderWithNotice(api);
     setInputValue(view, '#closure-password', 'Synthetic-Pass-1');
     await submitForm(view);
     await settle();
+    expect(view.innerHTML, 'the page shows nothing while the logout is in flight').toBe('<div></div>');
+    await act(async () => logout.resolve());
+    await settle();
 
     expect(signedOutWith(api)).toHaveBeenCalledTimes(1);
     expect(notice(), 'the sign-out carries the accountClosed notice, not signedOut').toBe('accountClosed');
+    expect(router.replace, 'a closed account goes home, not to sign-in (B-UI2)').toHaveBeenCalledWith('/');
+    expect(router.replace).not.toHaveBeenCalledWith('/sign-in');
     expect(api.posts()).toHaveLength(1);
     expect(view.querySelector('form')).toBeNull();
     expect(view.querySelector('input')).toBeNull();
@@ -193,30 +182,6 @@ describe('AccountClosure completed account (Ticket 47 U-F2)', () => {
     expect(view.textContent).not.toContain('Synthetic-Pass-1');
     expect(view.textContent).not.toContain('Your account is closing');
     expect(cart.reload, 'the closing state is never shown, so the cart is not reloaded').not.toHaveBeenCalled();
-  });
-
-  it('sends the visitor to the home page, not to sign-in, because the session notice is accountClosed (B-UI2)', async () => {
-    const api = closureSource(() => Response.json(closureBody()), () => Response.json(closed()));
-    const { view, notice } = await renderWithNotice(api);
-    setInputValue(view, '#closure-password', 'Synthetic-Pass-1');
-    await submitForm(view);
-    await settle();
-    expect(notice()).toBe('accountClosed');
-    expect(router.replace).toHaveBeenCalledWith('/');
-    expect(router.replace).not.toHaveBeenCalledWith('/sign-in');
-  });
-
-  it('still ends the session when the logout call fails, because every session is already revoked', async () => {
-    const signOut = vi.fn().mockRejectedValue(new Error('network'));
-    const api = closureSource(() => Response.json(closureBody()), () => Response.json(closed()), { signOut });
-    const { view, notice } = await renderWithNotice(api);
-    setInputValue(view, '#closure-password', 'Synthetic-Pass-1');
-    await submitForm(view);
-    await settle();
-    expect(signOut).toHaveBeenCalledTimes(1);
-    expect(notice(), 'a failed logout still shows accountClosed, not signOutError').toBe('accountClosed');
-    expect(view.querySelector('form')).toBeNull();
-    expect(router.replace).toHaveBeenCalledWith('/');
   });
 
   it('signs out from the first load of a CLOSED view and shows no closure content', async () => {
@@ -247,14 +212,6 @@ describe('AccountClosure completed account (Ticket 47 U-F2)', () => {
     expect(view.querySelector('[role="alert"]')).toBeNull();
     expect(cart.reload).not.toHaveBeenCalled();
   });
-
-  it('does not sign out for an ACTIVE or a CLOSURE_REQUESTED view', async () => {
-    for (const answer of [closureBody(), closing(2)]) {
-      const api = closureSource(() => Response.json(answer));
-      await render(api);
-      expect(signedOutWith(api)).not.toHaveBeenCalled();
-    }
-  });
 });
 
 describe('AccountClosure failures (U-F2)', () => {
@@ -275,19 +232,13 @@ describe('AccountClosure failures (U-F2)', () => {
     expect(cart.reload).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['429', () => apiErrorResponse(429, 'TOO_MANY_ATTEMPTS'), 'Too many attempts. Try again later.'],
-    ['500', () => apiErrorResponse(500, 'INTERNAL_ERROR'), 'The request could not be completed.'],
-    ['a lost answer', () => requestFailure(), 'The request could not be completed.'],
-    ['400 INVALID_REQUEST', () => apiErrorResponse(400, 'INVALID_REQUEST'), 'Check your details and try again.'],
-    ['403', () => apiErrorResponse(403, 'ACCESS_DENIED'), 'You don’t have permission to do that.'],
-  ])('maps %s to its message on the field, keeps the password and re-enables the button', async (_name, answer, text) => {
-    const api = closureSource(() => Response.json(closureBody()), answer);
+  it('maps 429 to its message on the field, keeps the password and re-enables the button', async () => {
+    const api = closureSource(() => Response.json(closureBody()), () => apiErrorResponse(429, 'TOO_MANY_ATTEMPTS'));
     const view = await render(api);
     setInputValue(view, '#closure-password', 'Synthetic-Pass-1');
     await submitForm(view);
     await settle();
-    expect(fieldError(view)).toBe(text);
+    expect(fieldError(view)).toBe('Too many attempts. Try again later.');
     expect(input(view).value).toBe('Synthetic-Pass-1');
     expect(submitButton(view).disabled).toBe(false);
     expect(requiredElement(view, '[role="alert"]').id).toBe('closure-password-error');

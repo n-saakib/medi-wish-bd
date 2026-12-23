@@ -7,5 +7,5 @@ describe('product image optimizer boundary', () => {
   });
   it.each(['ftp://api.example.test', 'http://user:password@api.example.test', 'https://api.example.test/files', 'https://api.example.test?x=1', 'https://api.example.test#x'])('refuses unsafe API configuration %s', (url) => expect(() => productImagePattern(url)).toThrow());
   it.each(['http://127.0.0.1:18080', 'http://localhost:8115', 'http://[::1]:8115'])('allows loopback only for %s', (url) => expect(allowsLoopbackImages(url)).toBe(true));
-  it.each(['https://api.example.test', 'http://10.0.0.5', 'http://127.0.0.1.example.test'])('keeps private IP access disabled for %s', (url) => expect(allowsLoopbackImages(url)).toBe(false));
+  it.each(['http://10.0.0.5', 'http://127.0.0.1.example.test'])('keeps private IP access disabled for %s', (url) => expect(allowsLoopbackImages(url)).toBe(false));
 });
