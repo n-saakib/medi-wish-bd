@@ -14,4 +14,4 @@ Field normalization, account-state checks, stale versions, the current-password 
 
 ## Verification
 
-`ProfileControllerTest` exercises this MVC boundary; `ProfileIT` covers it over HTTP and PostgreSQL.
+`ProfileControllerTest` exercises this MVC boundary; `UserProfileIT` covers it over HTTP and PostgreSQL.

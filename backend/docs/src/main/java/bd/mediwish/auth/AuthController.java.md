@@ -24,4 +24,4 @@ The controller throws domain exceptions; `ApiExceptionHandler` turns them into t
 
 ## Verification
 
-`AuthControllerTest` covers the registration projection, login responses and length boundaries, the CSRF bootstrap, `204` refresh without a cookie, rotation `Max-Age`, cookie clearing on rejected refresh and logout of each distinct value. `RegistrationIT`, `SignInIT`, `SessionIT` and `ConcurrentSessionIT` cover the routes over real HTTP and PostgreSQL.
+`AuthControllerTest` covers the registration projection, login responses and length boundaries, the CSRF bootstrap, `204` refresh without a cookie, rotation `Max-Age`, cookie clearing on rejected refresh and logout of each distinct value. `RegistrationIT`, `SignInIT` and `SessionIT` cover the routes over real HTTP and PostgreSQL.

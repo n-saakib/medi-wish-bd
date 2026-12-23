@@ -19,4 +19,4 @@ Every cookie is `HttpOnly`, `SameSite=Lax`, scoped to `Path=/api/auth` and `Secu
 
 ## Verification
 
-`AuthControllerTest` asserts cookie attributes, remaining-lifetime `Max-Age`, clearing on rejected, unusable or duplicated cookies and logout of each distinct value. `SessionIT` and `ConcurrentSessionIT` cover the cookie over real HTTP and PostgreSQL.
+`AuthControllerTest` asserts cookie attributes, remaining-lifetime `Max-Age`, clearing on rejected, unusable or duplicated cookies and logout of each distinct value. `SessionIT` covers the cookie over real HTTP and PostgreSQL.
