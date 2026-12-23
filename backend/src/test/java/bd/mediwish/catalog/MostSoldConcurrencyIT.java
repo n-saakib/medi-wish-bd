@@ -46,8 +46,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 49 E2E-49-17 and 18 (@cross-34-49, @cross-35-49) on real PostgreSQL: the nightly run beside other work and a
  * run that fails. Two calls give one run; a held run row is skipped at once; reads during a run that waits for the
  * Catalog version lock keep the previous list, never a mix, and an Order delivered meanwhile is counted once by the run
- * after; a connection cut during a run changes nothing and the retry succeeds. Waiting is observed through
- * {@link ConcurrentDiscountIT#awaitBlocked}. Each test uses its own run instants.
+ * after; a connection cut during a run changes nothing and the retry succeeds; a Product deactivated while a run is
+ * held leaves both reads. Waiting is observed through {@link ConcurrentDiscountIT#awaitBlocked}. Each test uses its own
+ * run instants.
  */
 @Tag("integration")
 @Tag("concurrency")
@@ -274,6 +275,46 @@ class MostSoldConcurrencyIT {
                 expected);
         assertThat(most.count("SELECT count(*) FROM most_sold_products")).as("one row per Product")
                 .isEqualTo(most.count("SELECT count(DISTINCT product_id) FROM most_sold_products"));
+        most.assertParity();
+    }
+
+    @Test
+    @Order(4)
+    @DisplayName("E2E-49-17d a Product deactivated while a run is held leaves both reads once both commit")
+    void aDeactivationDuringTheHoldLeavesTheReads() throws Exception {
+        String pe = most.plain();
+        most.paid(customer, placed(4), item(pe, 20)); // ranks first
+        // one-unit Products, so that more than ten are stored and rank 11 can back-fill the list
+        for (int i = 0; i < 7; i++) most.paid(customer, placed(5 + i), item(most.plain(), 1));
+        most.runAt(at(7));
+        var ranked = new ArrayList<>(most.ranking().keySet());
+        assertThat(ranked).as("more than ten stored Products").hasSizeGreaterThan(10);
+        String eleventh = ranked.get(10);
+        assertThat(MostSoldTestApi.ids(most.publicRead())).hasSize(10).contains(pe).doesNotContain(eleventh);
+        most.resetDateBefore(at(8));
+
+        // the deactivation also calls markChanged(), so it queues behind the held run and is sent asynchronously
+        try (var blocker = lock("SELECT version FROM catalog_version WHERE id = 1 FOR UPDATE");
+             var executor = Executors.newFixedThreadPool(2)) {
+            var running = executor.submit(() -> most.runIfDueRaw(at(8)));
+            ConcurrentDiscountIT.awaitBlocked(api.database(), blocker.pid(), 1);
+            var deactivating = executor.submit(() -> {
+                most.deactivate(pe);
+                return null;
+            });
+            ConcurrentDiscountIT.awaitBlocked(api.database(), blocker.pid(), 2);
+            assertThat(MostSoldTestApi.ids(most.publicRead())).as("neither has committed").contains(pe);
+            blocker.release();
+            assertThat(running.get(30, TimeUnit.SECONDS)).as("the run committed").isTrue();
+            deactivating.get(30, TimeUnit.SECONDS);
+        }
+
+        assertThat(most.runRow()).isEqualTo(Run.of(at(8)));
+        assertThat(MostSoldTestApi.ids(most.publicRead())).as("public list").doesNotContain(pe).hasSize(10)
+                .contains(eleventh);
+        assertThat(MostSoldTestApi.productIds(most.staffItems())).as("staff list").doesNotContain(pe).hasSize(10)
+                .contains(eleventh);
+        assertThat(most.stored(pe)).as("the row stays until the next run").isEqualTo(20);
         most.assertParity();
     }
 
