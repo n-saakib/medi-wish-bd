@@ -87,7 +87,10 @@ class BearerAccessTokenFilterTest {
         verifyNoInteractions(currentUsers);
     }
 
-    /** The API client cannot send Proxy-Authorization, so it is proved here; the profile IT covers the rest end to end. */
+    /**
+     * The API client cannot send Proxy-Authorization, so it is proved here; {@code SessionIT} covers the rest end to
+     * end.
+     */
     @Test
     void aTokenOutsideTheAuthorizationHeaderIsNeverRead() throws Exception {
         var request = profileRequest();

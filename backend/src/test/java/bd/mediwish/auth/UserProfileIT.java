@@ -105,7 +105,11 @@ class UserProfileIT {
     void aSaveChangesOnlyItsOwnersProfileAndNoOtherTable() throws Exception {
         User user = api.registered();
         String token = api.signIn(user).accessToken();
-        assertThat(api.postAddress(token, AuthApi.addressBody(UUID.randomUUID(), api.newAddress(), true)).statusCode())
+        var seed = api.newAddress();
+        // The saved address holds the mobile that the last save replaces.
+        var own = new AuthApi.Address(seed.label(), seed.recipientName(), user.mobile(), seed.addressLine(),
+                seed.city());
+        assertThat(api.postAddress(token, AuthApi.addressBody(UUID.randomUUID(), own, true)).statusCode())
                 .isEqualTo(201);
         var addressBook = json(api.addresses(token));
 

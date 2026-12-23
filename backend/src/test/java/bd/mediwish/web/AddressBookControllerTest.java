@@ -56,7 +56,9 @@ class AddressBookControllerTest {
                 create.replace("\"isDefault\":false", "\"isDefault\":0"), create.replace("\"isDefault\":false", "\"isDefault\":\"false\""),
                 create.replace("\"isDefault\":false", "\"isDefault\":false,\"private\":true"),
                 create.replace("\"mobile\":\"01700000000\"", "\"mobile\":1700000000"),
-                create.replace(id.toString(), "1-1-1-1-1"), create.replace(id.toString(), id.toString().toUpperCase(Locale.ROOT))}) {
+                create.replace(id.toString(), "1-1-1-1-1"),
+                create.replace(id.toString(), id.toString().toUpperCase(Locale.ROOT)),
+                create.replace("\"" + id + "\"", "null")}) {
             mvc.perform(post("/api/user/me/addresses").contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
                     .andExpect(jsonPath("$.requestId").isNotEmpty());
@@ -69,7 +71,7 @@ class AddressBookControllerTest {
             mvc.perform(put("/api/user/me/addresses/" + id).contentType(MediaType.APPLICATION_JSON).content(edit.replace("\"version\":0", "\"version\":" + bad)))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         }
-        for (String bad : new String[]{"", "-1", "+1", "1.5", "9223372036854775808", "1e2"}) {
+        for (String bad : new String[]{"", "-1", "+1", "1.5", "9223372036854775808", "1000000000000000000", "1e2"}) {
             mvc.perform(delete("/api/user/me/addresses/" + id).param("version", bad))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         }

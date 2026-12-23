@@ -82,6 +82,9 @@ class AdminProfileIT {
             assertThat(response.statusCode()).as("literal probe " + probe).isEqualTo(200);
             assertThat(items(json(response))).as("literal probe " + probe).isEmpty();
         }
+        var quotedEmail = api.profileSearch(admin.token(), Map.of("email", "x'or'1'='1@example.test"));
+        assertThat(quotedEmail.statusCode()).as("literal email probe").isEqualTo(200);
+        assertThat(items(json(quotedEmail))).as("literal email probe").isEmpty();
         assertError(api.profileSearch(admin.token(), Map.of("username", prefix + (char) 1)), 400, "INVALID_REQUEST");
         var overflow = api.profileSearch(admin.token(),Map.of("username",prefix,"page",Integer.MAX_VALUE,"size",50));
         assertThat(overflow.statusCode()).isEqualTo(200); var body=json(overflow);
@@ -162,6 +165,7 @@ class AdminProfileIT {
         var existing = refused(api.adminProfile(token, real), 403, "ACCESS_DENIED");
         var guessed = refused(api.adminProfile(token, UUID.randomUUID()), 403, "ACCESS_DENIED");
         assertThat(guessed).as("a real and a guessed ID look the same").isEqualTo(existing);
+        refused(api.adminProfile(token, api.userId(moderator)), 403, "ACCESS_DENIED");
 
         assertThat(api.database().single(count, Long.class)).isEqualTo(before);
     }

@@ -259,6 +259,8 @@ class AddressBookIT {
         assertError(api.postAddress(token,"{}"),400,"INVALID_REQUEST");
         assertError(api.putAddress(token,first,AuthApi.addressEdit(api.newAddress(),true,99)),409,"STALE_UPDATE");
         assertError(api.postAddress(token,AuthApi.addressBody(first,api.newAddress(),false)),409,"ID_CONFLICT");
+        assertError(api.putAddress(token,UUID.randomUUID(),AuthApi.addressEdit(api.newAddress(),true,0)),
+                404,"NOT_FOUND");
         used(api.addresses(token),user,3);
 
         var edited=change(token,first); used(edited,user,4);

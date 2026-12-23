@@ -14,6 +14,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -205,6 +206,19 @@ public final class TestDatabase implements AutoCloseable {
         List<T> values = query(sql, result -> result.getObject(1, type), parameters);
         if (values.size() != 1) throw new IllegalStateException("Expected one row but found " + values.size());
         return values.getFirst();
+    }
+
+    /** One MD5 per table of this schema, to prove that requests wrote nothing; {@code skip} names tables left out. */
+    public Map<String, String> tableHashes(List<String> skip) throws SQLException {
+        var hashes = new LinkedHashMap<String, String>();
+        for (String table : query("SELECT table_name FROM information_schema.tables WHERE table_schema = ? "
+                + "AND table_type = 'BASE TABLE' ORDER BY table_name", row -> row.getString(1), schema)) {
+            if (!table.matches("[a-z][a-z0-9_]{0,62}")) throw new IllegalStateException("Unexpected table name");
+            if (skip.contains(table)) continue;
+            hashes.put(table, single("SELECT md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) "
+                    + "FROM \"" + table + "\" r", String.class));
+        }
+        return hashes;
     }
 
     private static void bind(PreparedStatement statement, Object... parameters) throws SQLException {

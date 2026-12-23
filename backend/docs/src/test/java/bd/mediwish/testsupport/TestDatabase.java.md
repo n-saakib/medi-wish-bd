@@ -13,6 +13,7 @@ Owns one disposable schema `mw_it_<32 hex>` in `medi_wish_test`, never a databas
 | `update`, `query`, `single`, `Row` | Parameterized statements in the schema for test setup and assertions; `update` and `query` bind positional parameters through one private `bind`. |
 | `applicationProperties()` / `(int port)` | Random server port; datasource, Liquibase and Hibernate schema settings; the JobRunr table prefix, used only when the compatibility profile adds JobRunr, so each application keeps JobRunr's tables in its own schema; and synthetic auth settings. A proxy port switches the host to loopback. The `test` profile is activated by `TestApplication.launch`, not by a property. |
 | `syntheticAuthProperties()` | Test-only Base64 JWT secret and non-secure cookies for local HTTP. |
+| `tableHashes(skip)` | One MD5 per table of the schema, without the named ones, to prove that nothing else was written (`AuthApi` and `CatalogTestApi` call it). |
 | `schema()`, `host()`, `port()` | The generated schema and upstream address for proxies. |
 
 ## Verification

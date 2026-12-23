@@ -81,8 +81,9 @@ class ContactChangeIT {
         var current = api.signIn(user);
         var other = api.signIn(user);
         String mobile = api.newUser().mobile();
+        String wrong = wrong();
 
-        assertError(api.putProfileWithPassword(current.accessToken(), 0, null, user.email(), mobile, null, wrong()),
+        assertError(api.putProfileWithPassword(current.accessToken(), 0, null, user.email(), mobile, null, wrong),
                 400, "CURRENT_PASSWORD_INVALID");
         assertError(api.putProfile(current.accessToken(), AuthApi.profileBody(0, null, user.email(), mobile, null, " ")),
                 400, "CURRENT_PASSWORD_INVALID");
@@ -101,6 +102,8 @@ class ContactChangeIT {
         assertThat(api.revoked(user, RevocationReason.MOBILE_CHANGED)
                 + api.revoked(user, RevocationReason.EMAIL_CHANGED)).isZero();
         assertError(api.login(mobile, user.password()), 401, "AUTHENTICATION_FAILED");
+        // The rows of the counted attempts hold neither the attempted password nor a contact value.
+        assertProtectedRows(user, List.of(user.email(), user.mobile(), mobile, user.password(), wrong));
     }
 
     @ParameterizedTest

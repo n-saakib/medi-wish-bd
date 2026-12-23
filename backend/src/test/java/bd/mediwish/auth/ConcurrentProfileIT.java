@@ -16,6 +16,7 @@ import java.util.concurrent.*;
 
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.json;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.assertj.core.api.Assertions.*;
 
 /**
@@ -99,8 +100,11 @@ class ConcurrentProfileIT {
     }
 
     @Test
-    void aClosureAndAnEditSerializeInBothOrders() throws Exception {
-        // Closure first: the waiting edit sees it and writes nothing.
+    void aClosureAndAnEditSerializeInBothOrders() {
+        assertAll(this::anEditBehindAClosureWritesNothing, this::aClosureBehindAnEditApplies);
+    }
+
+    private void anEditBehindAClosureWritesNothing() throws Exception {
         var closing = api.registered();
         String closingToken = api.signIn(closing).accessToken();
         try (var gate = lock(api.userId(closing)); var workers = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -114,8 +118,9 @@ class ConcurrentProfileIT {
             assertError(save.get(10, TimeUnit.SECONDS), 409, "ACCOUNT_CLOSING");
             assertThat(json(api.profileOf(closingToken))).containsEntry("fullName", null).containsEntry("version", 0);
         }
+    }
 
-        // Edit first: it is saved, and the waiting closure applies afterwards.
+    private void aClosureBehindAnEditApplies() throws Exception {
         var user = api.registered();
         UUID id = api.userId(user);
         String token = api.signIn(user).accessToken();

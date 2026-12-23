@@ -85,6 +85,8 @@ class AccountRecoveryIT {
         var admin = superAdmin;
         var customer = api.registered();
         UUID id = api.userId(customer);
+        assertThat(json(api.recoveryOverview(admin.token(), id))).as("a Customer without checks")
+                .containsEntry("pendingCodeExpiresAt", null).containsEntry("checks", List.of());
 
         var response = api.recordRecoveryCheck(admin.token(), id, UUID.randomUUID(), "VIDEO_CALL", "VERIFIED",
                 admin.user().password());
