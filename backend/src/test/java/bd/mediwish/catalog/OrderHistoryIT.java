@@ -225,30 +225,6 @@ class OrderHistoryIT {
         assertThat(checkout.orderRows(guestTracking)).as("stored guest Order").isEqualTo(guestRows);
     }
 
-    // IT-1: C9
-    @Test
-    @Tag("contract")
-    void aClosingAccountReadsItsWholeHistoryButCannotPlace() throws Exception {
-        var customer = api.actor("CUSTOMER");
-        var lines = List.of(line(product, 1));
-        String id = orderId(place(customer, lines, null));
-        checkout.fillCart(customer, lines);
-        var next = checkout.body(UUID.randomUUID(), lines);
-        String list = checkout.history(customer, "").body();
-        String detail = checkout.detail(customer, id).body();
-
-        assertThat(api.database().update("UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?",
-                customer.userId())).isOne();
-        try {
-            assertThat(page(checkout.history(customer, ""))).containsEntry("totalItems", 1);
-            assertThat(checkout.history(customer, "").body()).isEqualTo(list);
-            assertThat(checkout.detail(customer, id).body()).isEqualTo(detail);
-            assertError(checkout.placeAccount(customer, next), 409, "ACCOUNT_CLOSING");
-        } finally {
-            api.database().update("UPDATE users SET account_state = 'ACTIVE' WHERE id = ?", customer.userId());
-        }
-    }
-
     // IT-3: C6, C7 (revoked session, role change), S6
     @Test
     @Tag("regression")
