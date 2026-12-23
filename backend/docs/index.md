@@ -42,7 +42,7 @@ Catalog checks cover control characters before trimming, stable persisted timest
 | Boundary | Documentation |
 | --- | --- |
 | CI workflow policy and regression tests | [`CiWorkflowPolicy.java.md`](src/test/java/bd/mediwish/build/CiWorkflowPolicy.java.md), [`CiWorkflowPolicyTest.java.md`](src/test/java/bd/mediwish/build/CiWorkflowPolicyTest.java.md) |
-| Health and restart behavior, including denied-route error bounds, HEAD checks, CSRF-before-authorization, redaction and request correlation | [`HealthIT.java.md`](src/test/java/bd/mediwish/health/HealthIT.java.md) |
+| Health probes, bounded and private refusals, request correlation, and which tokens read the diagnostics | [`HealthIT.java.md`](src/test/java/bd/mediwish/health/HealthIT.java.md) |
 | Integration harness: run-owned test schema, role safety, application launch under the `test` profile and shared response assertions | [`TestDatabase.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md), [`TestDatabaseGuardTest.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabaseGuardTest.java.md), [`TestApplication.java.md`](src/test/java/bd/mediwish/testsupport/TestApplication.java.md), [`ApiAssertions.java.md`](src/test/java/bd/mediwish/testsupport/ApiAssertions.java.md) — safe database, version, role and privilege guard failures are reported separately |
 | Connection-loss simulation | [`DisconnectableTcpProxy.java.md`](src/test/java/bd/mediwish/health/DisconnectableTcpProxy.java.md), [`DisconnectableTcpProxyTest.java.md`](src/test/java/bd/mediwish/health/DisconnectableTcpProxyTest.java.md) |
 | Startup refusals (each validator, identity, storage, the Liquibase claim), the non-web command and the exit code of a refused process | [`ConfigurationIT.java.md`](src/test/java/bd/mediwish/health/ConfigurationIT.java.md) |
@@ -763,7 +763,7 @@ Backend tests for Ticket 53, written test-first on 2026-12-09 (E2E plan in the T
 | IT-53-01 to IT-53-05, R-53-01, R-53-06, CT-53-02, S-53-02 | [`OperationalSignalsIT.java.md`](src/test/java/bd/mediwish/catalog/OperationalSignalsIT.java.md) |
 | IT-53-06 to IT-53-08, CT-53-03 | [`OperationalAlertIT.java.md`](src/test/java/bd/mediwish/catalog/OperationalAlertIT.java.md) |
 | IT-53-09, IT-53-10 privacy | [`DiagnosticsPrivacyIT.java.md`](src/test/java/bd/mediwish/catalog/DiagnosticsPrivacyIT.java.md) |
-| IT-53-11, R-53-02, S-53-03 access | [`DiagnosticsAccessIT.java.md`](src/test/java/bd/mediwish/health/DiagnosticsAccessIT.java.md) |
+| IT-53-11, R-53-02, S-53-03 access | [`HealthIT.java.md`](src/test/java/bd/mediwish/health/HealthIT.java.md), [`RouteAccessIT.java.md`](src/test/java/bd/mediwish/catalog/RouteAccessIT.java.md) |
 | IT-53-12 performance | [`OperationalSignalsPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/OperationalSignalsPerformanceIT.java.md) |
 
 Changed for Ticket 53 (sections appended to the existing mirrors): [TestDatabase](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) (monitor off), [NotificationWorkerTest](src/test/java/bd/mediwish/notification/NotificationWorkerTest.java.md) (U-53-08 heartbeat and counters) and [ConfigurationIT](src/test/java/bd/mediwish/health/ConfigurationIT.java.md) (R-53-05, CT-53-04). `HealthIT` is unchanged (R-53-03, S-53-01, CT-53-01).

@@ -218,6 +218,7 @@ class OperationalSignalsIT {
 
     @Test
     @Tag("recovery")
+    @Tag("regression")
     @DisplayName("IT-53-05a @cross-01-53 a database outage alerts without the database and recovers without restart")
     void aDatabaseOutageAlertsWithoutTheDatabaseAndRecovers() throws Exception {
         try (var m = MonitoringTestApi.start(Map.of());
@@ -232,9 +233,15 @@ class OperationalSignalsIT {
             proxy.disconnect();
             try {
                 long started = System.nanoTime();
-                assertThat(m.probe("readiness").statusCode()).isEqualTo(503);
+                var readiness = m.probe("readiness");
                 assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(8));
-                for (int i = 0; i < 3; i++) assertThat(m.probe("liveness").statusCode()).isEqualTo(200);
+                assertThat(readiness.statusCode()).isEqualTo(503);
+                assertThat(json(readiness)).as("readiness without the database").isEqualTo(Map.of("status", "DOWN"));
+                for (int i = 0; i < 3; i++) {
+                    var liveness = m.probe("liveness");
+                    assertThat(liveness.statusCode()).isEqualTo(200);
+                    assertThat(json(liveness)).as("liveness without the database").isEqualTo(Map.of("status", "UP"));
+                }
                 assertError(m.search("outage"), 500, "INTERNAL_ERROR");
 
                 m.check(c0.plusSeconds(60));
@@ -247,6 +254,8 @@ class OperationalSignalsIT {
                 proxy.reconnect();
             }
             awaitStatus(m, "readiness", 200);
+            assertThat(json(m.probe("readiness"))).as("readiness after recovery").isEqualTo(Map.of("status", "UP"));
+            assertThat(json(m.probe("liveness"))).as("liveness after recovery").isEqualTo(Map.of("status", "UP"));
 
             m.check(c0.plusSeconds(180));
             assertThat(MonitoringTestApi.alertEmails(DATABASE, "RESOLVED")).hasSize(1);

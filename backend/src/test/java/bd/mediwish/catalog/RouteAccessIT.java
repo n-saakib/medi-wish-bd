@@ -476,7 +476,8 @@ class RouteAccessIT {
             }
         }
         for (String path : TOOLING) {
-            for (var caller : List.of(anonymous, admin, new Caller("a Moderator", bearer(Role.MODERATOR)))) {
+            for (var caller : List.of(anonymous, admin, new Caller("a Moderator", bearer(Role.MODERATOR)),
+                    new Caller("a Customer", bearer(Role.CUSTOMER)))) {
                 refused(softly, "GET", path, caller);
             }
         }

@@ -31,7 +31,7 @@ The file supports local startup, packaged startup and health checks with the sam
 
 ## Verification
 
-`HealthIT` verifies health groups, database readiness, bounded responses, recovery and migration persistence. `ConfigurationIT` proves malformed datasource settings fail without printing a password. `DependencyCompatibilityIT` verifies the profile-specific overrides remain restricted. `AuthPropertiesTest` covers the auth settings, and `FirstAdminProvisioningIT` the provisioning property.
+`HealthIT` verifies the health groups, the bounded responses and the applied migration, `OperationalSignalsIT` readiness and liveness through a database outage and recovery, and `EnvironmentIsolationIT` that a restart applies no migration again. `ConfigurationIT` proves malformed datasource settings fail without printing a password. `DependencyCompatibilityIT` verifies the profile-specific overrides remain restricted. `AuthPropertiesTest` covers the auth settings, and `FirstAdminProvisioningIT` the provisioning property.
 
 Ticket 15 configures servlet multipart at 3 MB file / 4 MB request and Tomcat swallow at 8 MB so oversized and unauthorized uploads yield readable bounded errors. Storage provider/root/namespace are mandatory runtime settings. The local adapter is confined to exclusively local/test serving profiles.
 app.addresses.change-limits.per-week and per-month configure successful address changes (5 and 10). Both values must be present integers at least one; service construction rejects invalid limits. Limits change through configuration and restart, with no schema change.

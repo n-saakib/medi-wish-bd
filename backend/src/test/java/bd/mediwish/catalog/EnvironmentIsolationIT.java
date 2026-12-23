@@ -204,6 +204,7 @@ class EnvironmentIsolationIT {
     @Test
     @Tag("recovery")
     @Tag("regression")
+    @Tag("migration")
     @DisplayName("IT-54-03 R-54-03 @cross-26-54 a start against the other environment's schema is refused before "
             + "migration, changes nothing and leaves the owner restartable")
     void aStartAgainstTheOtherEnvironmentsSchemaIsRefusedBeforeMigration(CapturedOutput output) throws Exception {
@@ -264,6 +265,9 @@ class EnvironmentIsolationIT {
         owner.api().today(DiscountTestApi.TODAY);
         assertThat(get(owner, STAFF_ORDERS, owner.checkout().admin().token()).statusCode()).as("owner serves again")
                 .isEqualTo(200);
+        assertThat(changesets(database)).as("no changeset ran again on restart").isEqualTo(changesets);
+        assertThat(rows(database, "environment_identity", "outbox_events", "notification_deliveries"))
+                .as("identity and work records kept through the restart").isEqualTo(rows);
     }
 
     // ---- IT-54-04 ----
