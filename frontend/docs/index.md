@@ -82,7 +82,6 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`messages/en.json`](../messages/en.json) | [`messages/en.json.md`](messages/en.json.md) |
 | [`messages/bn.json`](../messages/bn.json) | [`messages/bn.json.md`](messages/bn.json.md) — Ticket 65 Bangla catalog (full translation, T3) |
 | [`tests/health.test.ts`](../tests/health.test.ts) | [`tests/health.test.ts.md`](tests/health.test.ts.md) |
-| [`tests/health.integration.test.ts`](../tests/health.integration.test.ts) | [`tests/health.integration.test.ts.md`](tests/health.integration.test.ts.md) |
 | [`tests/health-probe.integration.test.ts`](../tests/health-probe.integration.test.ts) | [`tests/health-probe.integration.test.ts.md`](tests/health-probe.integration.test.ts.md) |
 | [`tests/session.test.ts`](../tests/session.test.ts) | [`tests/session.test.ts.md`](tests/session.test.ts.md) |
 | [`tests/user.test.ts`](../tests/user.test.ts) | [`tests/user.test.ts.md`](tests/user.test.ts.md) |
@@ -92,6 +91,8 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/testApi.test.ts`](../tests/testApi.test.ts) | [`tests/testApi.test.ts.md`](tests/testApi.test.ts.md) — browser-test API setup, cleanup and inherited PostgreSQL routing regressions |
 | [`tests/smoke.integration.test.ts`](../tests/smoke.integration.test.ts) | [`tests/smoke.integration.test.ts.md`](tests/smoke.integration.test.ts.md) |
 | [`tests/session.integration.test.ts`](../tests/session.integration.test.ts) | [`tests/session.integration.test.ts.md`](tests/session.integration.test.ts.md) |
+| [`tests/integrationSupport.ts`](../tests/integrationSupport.ts) | [`tests/integrationSupport.ts.md`](tests/integrationSupport.ts.md) — shared API integration helpers, not a test |
+| [`tests/refusals.integration.test.ts`](../tests/refusals.integration.test.ts) | [`tests/refusals.integration.test.ts.md`](tests/refusals.integration.test.ts.md) — one real refusal per client |
 | [`tests/SiteHeader.test.ts`](../tests/SiteHeader.test.ts) | [`tests/SiteHeader.test.ts.md`](tests/SiteHeader.test.ts.md) |
 | [`tests/SignInForm.test.ts`](../tests/SignInForm.test.ts) | [`tests/SignInForm.test.ts.md`](tests/SignInForm.test.ts.md) |
 | [`tests/RegistrationForm.test.ts`](../tests/RegistrationForm.test.ts) | [`tests/RegistrationForm.test.ts.md`](tests/RegistrationForm.test.ts.md) |
@@ -133,7 +134,6 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`eslint.config.mjs`](../eslint.config.mjs) | [`eslint.config.mjs.md`](eslint.config.mjs.md) |
 | [`public/.gitkeep`](../public/.gitkeep) | [`public/.gitkeep.md`](public/.gitkeep.md) |
 | [`.npmrc`](../.npmrc) | [`.npmrc.md`](.npmrc.md) |
-| [tests/profile.integration.test.ts](../tests/profile.integration.test.ts) | [profile.integration.test.ts.md](tests/profile.integration.test.ts.md) — real anonymous-profile contract |
 | [`.gitignore`](../.gitignore) | [`.gitignore.md`](.gitignore.md) |
 | [`src/app/(store)/account/profile/page.tsx`](../src/app/(store)/account/profile/page.tsx) | [`src/app/(store)/account/profile/page.tsx.md`](src/app/(store)/account/profile/page.tsx.md) |
 | [`src/account/ProfileForm.tsx`](../src/account/ProfileForm.tsx) | [`src/account/ProfileForm.tsx.md`](src/account/ProfileForm.tsx.md) |
@@ -206,7 +206,6 @@ Ticket 14 completion corrections restore shared helper documentation parity, exa
 | `tests/UserRoleForm.test.ts` | [tests/UserRoleForm.test.ts](tests/UserRoleForm.test.ts.md) |
 | `tests/adminUsers.test.ts` | [tests/adminUsers.test.ts](tests/adminUsers.test.ts.md) |
 | `tests/apiErrors.test.ts` | [tests/apiErrors.test.ts](tests/apiErrors.test.ts.md) |
-| `tests/staffRoles.integration.test.ts` | [tests/staffRoles.integration.test.ts](tests/staffRoles.integration.test.ts.md) |
 
 ## Ticket 15 image acceptance tests
 
@@ -272,7 +271,6 @@ Ticket 12 current coverage additions and verification: [ticket-12-e2e-current.md
 | `src/app/(store)/account/addresses/page.tsx` | [Addresses route](<src/app/(store)/account/addresses/page.tsx.md>) |
 | `tests/addresses.test.ts` | [Projector and command units](tests/addresses.test.ts.md) |
 | `tests/AddressBook.test.tsx` | [Mounted behavior units](tests/AddressBook.test.tsx.md) |
-| `tests/addresses.integration.test.ts` | [Real API integration](tests/addresses.integration.test.ts.md) |
 
 Address dialog regressions additionally cover confirmation click default actions, held stale reconciliation and keyboard focus boundaries.
 
@@ -438,7 +436,6 @@ Ticket 13 keeps Roles as the default Admin user mode, adds explicit body-only pr
 
 | Project file | Documentation |
 | --- | --- |
-| `tests/adminProfiles.integration.test.ts` | [tests/adminProfiles.integration.test.ts](tests/adminProfiles.integration.test.ts.md) |
 | `tests/browser/adminProfiles.spec.ts` | [tests/browser/adminProfiles.spec.ts](tests/browser/adminProfiles.spec.ts.md) |
 | `tests/browser/adminProfilesApi.spec.ts` | [tests/browser/adminProfilesApi.spec.ts](tests/browser/adminProfilesApi.spec.ts.md) |
 | `tests/browser/adminProfilesDemo.spec.ts` | [tests/browser/adminProfilesDemo.spec.ts](tests/browser/adminProfilesDemo.spec.ts.md) |
@@ -1190,7 +1187,6 @@ Implementation (the `/account/closure` page and client) and the E2E test plan fo
 | `tests/browser/accountClosureSmoke.spec.ts` | [tests/browser/accountClosureSmoke.spec.ts](tests/browser/accountClosureSmoke.spec.ts.md) - E2E-46-20 smoke |
 | `tests/browser/accountClosureA11y.spec.ts` | [tests/browser/accountClosureA11y.spec.ts](tests/browser/accountClosureA11y.spec.ts.md) - E2E-46-21 accessibility and layout |
 | `tests/browser/accountClosureDemo.spec.ts` | [tests/browser/accountClosureDemo.spec.ts](tests/browser/accountClosureDemo.spec.ts.md) - E2E-46-30 demonstration |
-| `tests/accountClosure.integration.test.ts` | [tests/accountClosure.integration.test.ts](tests/accountClosure.integration.test.ts.md) - N-46-01 |
 | `src/lib/accountClosure.ts` | [src/lib/accountClosure.ts](src/lib/accountClosure.ts.md) - closure view projection, `loadClosure`, `requestClosure` |
 | `src/account/AccountClosure.tsx` | [src/account/AccountClosure.tsx](src/account/AccountClosure.tsx.md) - the closure form and closing warning |
 | `src/app/(store)/account/closure/page.tsx` | [src/app/(store)/account/closure/page.tsx](src/app/(store)/account/closure/page.tsx.md) - the `/account/closure` route |
@@ -1212,7 +1208,6 @@ Frontend tests, written test-first on 2026-12-19, for completing account closure
 | `tests/browser/accountClosureCompletionSmoke.spec.ts` | [tests/browser/accountClosureCompletionSmoke.spec.ts](tests/browser/accountClosureCompletionSmoke.spec.ts.md) - E2E-47-20 smoke |
 | `tests/browser/accountClosureCompletionA11y.spec.ts` | [tests/browser/accountClosureCompletionA11y.spec.ts](tests/browser/accountClosureCompletionA11y.spec.ts.md) - E2E-47-21 accessibility and layout |
 | `tests/browser/accountClosureCompletionDemo.spec.ts` | [tests/browser/accountClosureCompletionDemo.spec.ts](tests/browser/accountClosureCompletionDemo.spec.ts.md) - E2E-47-30 demonstration |
-| `tests/accountClosureCompletion.integration.test.ts` | [tests/accountClosureCompletion.integration.test.ts](tests/accountClosureCompletion.integration.test.ts.md) - N-47-01 |
 | `tests/sessionRedirect.test.ts` | [sessionRedirect](tests/sessionRedirect.test.ts.md) - U-F3 |
 | `tests/browser/testApi.ts`, `playwright.config.ts`, `tests/testApi.test.ts` | [testApi](tests/browser/testApi.ts.md), [playwright.config](playwright.config.ts.md), [testApi units](tests/testApi.test.ts.md) - sweep opt-in `closureSweepSettings` |
 | `tests/browser/accountClosureSupport.ts`, `tests/accountHelpers.test.ts` | [support](tests/browser/accountClosureSupport.ts.md), [support units](tests/accountHelpers.test.ts.md) - id-keyed readers, `retainedEvidence`, completion fixtures |
