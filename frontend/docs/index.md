@@ -88,6 +88,7 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/user.test.ts`](../tests/user.test.ts) | [`tests/user.test.ts.md`](tests/user.test.ts.md) |
 | [`tests/SessionProvider.test.ts`](../tests/SessionProvider.test.ts) | [`tests/SessionProvider.test.ts.md`](tests/SessionProvider.test.ts.md) |
 | [`tests/browserDiagnostics.test.ts`](../tests/browserDiagnostics.test.ts) | [`tests/browserDiagnostics.test.ts.md`](tests/browserDiagnostics.test.ts.md) — CI browser-command diagnostic privacy regressions |
+| [`tests/backendTestsStayOn.test.ts`](../tests/backendTestsStayOn.test.ts) | [`tests/backendTestsStayOn.test.ts.md`](tests/backendTestsStayOn.test.ts.md) — CI: the backend tests stay switched on |
 | [`tests/testApi.test.ts`](../tests/testApi.test.ts) | [`tests/testApi.test.ts.md`](tests/testApi.test.ts.md) — browser-test API setup, cleanup and inherited PostgreSQL routing regressions |
 | [`tests/smoke.integration.test.ts`](../tests/smoke.integration.test.ts) | [`tests/smoke.integration.test.ts.md`](tests/smoke.integration.test.ts.md) |
 | [`tests/session.integration.test.ts`](../tests/session.integration.test.ts) | [`tests/session.integration.test.ts.md`](tests/session.integration.test.ts.md) |
@@ -165,7 +166,7 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 
 The package requires Node.js `>=24.15.0 <25` and npm `11.19.0`, and pins Next.js `16.3.6`; the [manifest page](package.json.md) records the security-update rationale. From `frontend/`, use `npm ci` to install the locked dependency graph. `npm run verify` runs linting, strict TypeScript checking, unit tests, and the production build. The full `npm run test:integration` suite and `npm run probe` require a running backend URL in `MEDI_WISH_API_URL`; the focused CLI process test can run without the backend using `npx vitest run --project integration tests/health-probe.integration.test.ts`. The probe otherwise targets `http://127.0.0.1:8080`. Since Ticket 65 the backend packaged default answers Bangla API text, so a backend started by hand for these commands also needs `APP_I18N_DEFAULT_LOCALE=en` beside the three `APP_NOTIFICATIONS_*` settings (the test API of `tests/browser/testApi.ts` sets it; see its [page](tests/browser/testApi.ts.md)).
 
-The integration script uses verbose reporting so the workflow and acceptance harness retain named-suite evidence; see [the package manifest page](package.json.md).
+The integration script uses verbose reporting so the workflow retains named-suite evidence; see [the package manifest page](package.json.md).
 
 Ticket 17's public storefront reads the API origin per server request from `MEDI_WISH_SERVER_API_URL`; when unset it falls back to `NEXT_PUBLIC_MEDI_WISH_API_URL`, then `http://127.0.0.1:8080`. Set `MEDI_WISH_SITE_URL` to the public site's bare HTTP or HTTPS origin for absolute canonical URLs; it defaults to `http://127.0.0.1:3000` and rejects paths, credentials, queries and fragments.
 
