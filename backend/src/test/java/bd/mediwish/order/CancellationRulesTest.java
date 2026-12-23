@@ -35,36 +35,24 @@ class CancellationRulesTest {
             "RETURNED", List.of(NONE, NONE, NONE),
             "CANCELLED", List.of(NONE, NONE, NONE));
 
-    // U-B1
+    // U-B1 (D1, D2): the cutoff status itself is already closed; Ticket 43 D9: REQUESTED only for Out or Failed with a
+    // request, while pre-dispatch and terminal answers ignore it. An unknown status is never self-service.
     @Test
     void theOptionAndSelfServiceFollowTheSection5Matrix() {
         assertThat(MATRIX.keySet()).containsExactlyInAnyOrderElementsOf(STATUSES);
         for (String status : STATUSES) {
             for (Cutoff cutoff : Cutoff.values()) {
                 var expected = MATRIX.get(status).get(cutoff.ordinal());
-                assertThat(CancellationRules.option(status, cutoff, false)).as(status + " under " + cutoff)
-                        .isEqualTo(expected);
-                assertThat(CancellationRules.selfService(status, cutoff)).as(status + " under " + cutoff)
+                var row = status + " under " + cutoff;
+                assertThat(CancellationRules.option(status, cutoff, false)).as(row).isEqualTo(expected);
+                assertThat(CancellationRules.option(status, cutoff, true)).as(row + " with a request")
+                        .isEqualTo(afterDispatch(status) ? REQUESTED : expected);
+                assertThat(CancellationRules.selfService(status, cutoff)).as(row)
                         .isEqualTo(expected == SELF_SERVICE);
             }
         }
-    }
-
-    // U-B1: the cutoff is the status whose entry closes self-service (D1, D2).
-    @Test
-    void theCutoffStatusItselfIsAlreadyClosed() {
-        assertThat(CancellationRules.selfService("CONFIRMED", Cutoff.CONFIRMED)).isFalse();
-        assertThat(CancellationRules.selfService("READY_FOR_DELIVERY", Cutoff.READY_FOR_DELIVERY)).isFalse();
-        assertThat(CancellationRules.selfService("OUT_FOR_DELIVERY", Cutoff.OUT_FOR_DELIVERY)).isFalse();
-        assertThat(CancellationRules.selfService("PLACED", Cutoff.CONFIRMED)).isTrue();
-        assertThat(CancellationRules.selfService("READY_FOR_DELIVERY", Cutoff.OUT_FOR_DELIVERY)).isTrue();
-    }
-
-    // U-B1: an unknown status is never self-service.
-    @Test
-    void anUnknownStatusIsNeverSelfService() {
         for (Cutoff cutoff : Cutoff.values()) {
-            assertThat(CancellationRules.selfService("UNKNOWN", cutoff)).isFalse();
+            assertThat(CancellationRules.selfService("UNKNOWN", cutoff)).as("UNKNOWN under " + cutoff).isFalse();
         }
     }
 
@@ -84,20 +72,6 @@ class CancellationRulesTest {
 
     private static boolean afterDispatch(String status) {
         return List.of("OUT_FOR_DELIVERY", "FAILED_DELIVERY").contains(status);
-    }
-
-    // U-B1 (Ticket 43 D9): REQUESTED only for Out or Failed with a request; pre-dispatch and terminal answers ignore it.
-    @Test
-    void anOpenRequestTurnsSupportIntoRequestedOnlyAfterDispatch() {
-        for (String status : STATUSES) {
-            for (Cutoff cutoff : Cutoff.values()) {
-                var without = CancellationRules.option(status, cutoff, false);
-                var with = CancellationRules.option(status, cutoff, true);
-                assertThat(with).as(status + " under " + cutoff + " with a request")
-                        .isEqualTo(afterDispatch(status) ? REQUESTED : without);
-                assertThat(without).as(status + " without a request").isNotEqualTo(REQUESTED);
-            }
-        }
     }
 
     // U-B1 (D3): record only on Out or Failed, at the version, with no request yet.
@@ -148,6 +122,8 @@ class CancellationRulesTest {
                     assertThat(CancellationRules.note(status, 4, 4, exists, count)).as(label)
                             .isEqualTo(expected ? DispatchRules.Outcome.OK : DispatchRules.Outcome.STALE);
                     assertThat(CancellationRules.note(status, 4, 3, exists, count)).as(label + " stale version")
+                            .isEqualTo(DispatchRules.Outcome.STALE);
+                    assertThat(CancellationRules.note(status, 4, 5, exists, count)).as(label + " future version")
                             .isEqualTo(DispatchRules.Outcome.STALE);
                 }
             }

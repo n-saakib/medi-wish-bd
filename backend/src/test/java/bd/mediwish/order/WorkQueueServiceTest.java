@@ -84,7 +84,7 @@ class WorkQueueServiceTest {
     }
 
     @Test
-    void aMissingQueueRowIsAnIllegalState() {
+    void anythingButOneRowPerQueueIsAnIllegalState() {
         for (String missing : ORDER) {
             var rows = emptyRows();
             rows.removeIf(row -> row.queue().equals(missing));
@@ -92,24 +92,21 @@ class WorkQueueServiceTest {
             assertThatThrownBy(() -> service().read()).as("without %s", missing)
                     .isInstanceOf(IllegalStateException.class);
         }
-    }
-
-    @Test
-    void anExtraOrRepeatedQueueRowIsAnIllegalState() {
         var extra = emptyRows();
         extra.add(row("PICKED_UP", 0, null, 0, 0, 0));
         stub(extra);
-        assertThatThrownBy(() -> service().read()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service().read()).as("an extra queue").isInstanceOf(IllegalStateException.class);
 
         var repeated = emptyRows();
         repeated.add(row("PLACED", 1, SINCE, 1, 0, 0));
         stub(repeated);
-        assertThatThrownBy(() -> service().read()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service().read()).as("a repeated queue").isInstanceOf(IllegalStateException.class);
 
+        // Still ten rows, one of them renamed.
         var renamed = emptyRows();
         renamed.set(0, row("placed", 0, null, 0, 0, 0));
         stub(renamed);
-        assertThatThrownBy(() -> service().read()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service().read()).as("a renamed queue").isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -132,19 +129,10 @@ class WorkQueueServiceTest {
     }
 
     @Test
-    void aZeroQueueHasNoOldestSinceAndEmptyBuckets() {
-        stub(emptyRows());
-        for (var queue : queues(service().read())) {
-            if (queue.queue().equals("MESSAGES")) continue;
-            assertThat(queue.count()).as(queue.queue()).isZero();
-            assertThat(queue.oldestSince()).as(queue.queue()).isNull();
-            assertThat(queue.aging()).as(queue.queue()).containsExactly(0L, 0L, 0L);
-        }
-    }
-
-    @Test
-    void aQueueWithWorkKeepsItsOldestInstantAndBuckets() {
+    void aQueueShowsItsOldestInstantAndBucketsAndAnEmptyOneNoInstant() {
         var rows = emptyRows();
+        // An empty queue's row carries an instant here, which must be dropped.
+        rows.replaceAll(row -> row(row.queue(), 0, SINCE, 0, 0, 0));
         rows.set(1, row("CONFIRMED", 6, SINCE, 4, 2, 0));
         rows.set(3, row("OUT_FOR_DELIVERY", 9, SINCE, 4, 4, 1));
         stub(rows);
@@ -153,12 +141,13 @@ class WorkQueueServiceTest {
         assertThat(queues(body).get(1).oldestSince()).isEqualTo(SINCE);
         assertThat(queues(body).get(1).aging()).containsExactly(4L, 2L, 0L);
         assertThat(queues(body).get(3).aging()).containsExactly(4L, 4L, 1L);
-    }
-
-    @Test
-    void asOfIsTheDatabaseInstantOfTheRows() {
-        stub(emptyRows());
-        assertThat(service().read().asOf()).isEqualTo(AS_OF);
+        for (var queue : queues(body)) {
+            if (List.of("CONFIRMED", "OUT_FOR_DELIVERY", "MESSAGES").contains(queue.queue())) continue;
+            assertThat(queue.count()).as(queue.queue()).isZero();
+            assertThat(queue.oldestSince()).as(queue.queue()).isNull();
+            assertThat(queue.aging()).as(queue.queue()).containsExactly(0L, 0L, 0L);
+        }
+        assertThat(body.asOf()).isEqualTo(AS_OF);
     }
 
     @Test
@@ -189,14 +178,11 @@ class WorkQueueServiceTest {
                 WorkQueueViews.Person::out).containsExactly(
                 org.assertj.core.groups.Tuple.tuple("rider.karim", 2L, 3L),
                 org.assertj.core.groups.Tuple.tuple("rider.anika", 1L, 2L));
-    }
 
-    @Test
-    void anEmptyLoadIsNoPeopleAndZero() {
-        stub(emptyRows());
-        var load = service().read().deliveryLoad();
-        assertThat(load.people()).isEmpty();
-        assertThat(load.totalPeople()).isZero();
+        when(repository.load(anyInt())).thenReturn(List.of());
+        var empty = service().read().deliveryLoad();
+        assertThat(empty.people()).isEmpty();
+        assertThat(empty.totalPeople()).isZero();
     }
 
     @Test

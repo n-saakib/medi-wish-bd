@@ -44,10 +44,7 @@ class PlacementFingerprintTest {
         assertThat(PlacementFingerprint.of(Mode.ACCOUNT, base)).isNotEqualTo(fingerprint);
         assertThat(PlacementFingerprint.of(Mode.ACCOUNT, request(base.lines(), SAVED, null, "206.25")))
                 .isNotEqualTo(PlacementFingerprint.of(Mode.ACCOUNT, request(base.lines(), UUID.randomUUID(), null, "206.25")));
-    }
-
-    @Test
-    void aBoundaryShiftBetweenAddressFieldsDiffers() {
+        // The fields are length-prefixed, so moving text from one address field to the next changes the fingerprint.
         var left = request(List.of(new Line(A, 1)), null, new AddressFields(null, "ab", "01712345678", "c", "Dhaka"), "1.00");
         var right = request(List.of(new Line(A, 1)), null, new AddressFields(null, "a", "01712345678", "bc", "Dhaka"), "1.00");
         assertThat(PlacementFingerprint.of(Mode.GUEST, left)).isNotEqualTo(PlacementFingerprint.of(Mode.GUEST, right));

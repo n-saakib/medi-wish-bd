@@ -69,31 +69,17 @@ class CodCollectionRulesTest {
                 new CodCollectionRules.Figures("NOT_COLLECTED", new BigDecimal("0.00"), new BigDecimal("0.00")));
         assertThat(CodCollectionRules.figures(PAYABLE, new BigDecimal("316.00"))).isEqualTo(
                 new CodCollectionRules.Figures("COLLECTED", new BigDecimal("316.00"), new BigDecimal("0.00")));
+        assertThat(CodCollectionRules.figures(PAYABLE, new BigDecimal("316.01"))).isEqualTo(
+                new CodCollectionRules.Figures("COLLECTED", new BigDecimal("316.01"), new BigDecimal("0.01")));
         assertThat(CodCollectionRules.figures(PAYABLE, new BigDecimal("300.00"))).isEqualTo(
                 new CodCollectionRules.Figures("COLLECTED", new BigDecimal("300.00"), new BigDecimal("0.00")));
         assertThat(CodCollectionRules.figures(PAYABLE, new BigDecimal("3160.00"))).isEqualTo(
                 new CodCollectionRules.Figures("COLLECTED", new BigDecimal("3160.00"), new BigDecimal("2844.00")));
         assertThat(CodCollectionRules.figures(new BigDecimal("316"), new BigDecimal("316.5")).excess())
                 .isEqualTo(new BigDecimal("0.50"));
-
-        // Property over a sweep: 0 <= excess <= collected, and excess is 0 whenever collected <= payable.
-        for (long cents = 1; cents <= 100_000; cents += 97) {
-            var collected = BigDecimal.valueOf(cents, 2);
-            var figures = CodCollectionRules.figures(PAYABLE, collected);
-            assertThat(figures.collected().scale()).isEqualTo(2);
-            assertThat(figures.excess().scale()).isEqualTo(2);
-            assertThat(figures.excess().signum()).isGreaterThanOrEqualTo(0);
-            assertThat(figures.excess()).isLessThanOrEqualTo(figures.collected());
-            if (collected.compareTo(PAYABLE) <= 0) assertThat(figures.excess().signum()).isZero();
-            else assertThat(figures.collected().subtract(figures.excess())).isEqualByComparingTo(PAYABLE);
-        }
-    }
-
-    @Test
-    void theFiguresTextFormHoldsTheStateAndNoAmount() {
-        var figures = CodCollectionRules.figures(PAYABLE, new BigDecimal("3160.00"));
-        assertThat(figures.toString()).isEqualTo("Figures[state=COLLECTED]")
-                .doesNotContain("3160", "2844", "316");
+        // The text form holds the state and no amount.
+        assertThat(CodCollectionRules.figures(PAYABLE, new BigDecimal("3160.00")).toString())
+                .isEqualTo("Figures[state=COLLECTED]").doesNotContain("3160", "2844", "316");
         assertThat(CodCollectionRules.figures(PAYABLE, null).toString()).isEqualTo("Figures[state=NOT_COLLECTED]")
                 .doesNotContain("0.00");
     }

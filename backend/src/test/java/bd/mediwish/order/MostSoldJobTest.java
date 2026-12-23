@@ -115,6 +115,13 @@ class MostSoldJobTest {
         verifyNoInteractions(entities, catalogVersion);
         assertThat(transactions.begun).isZero();
         assertThat(output).doesNotContain("Most Sold");
+
+        // Due by the clock, but the locked row already holds today's date.
+        lockRows = List.of("2026-12-13");
+        assertThat(job(true, DUE).runIfDue(DUE)).isFalse();
+        assertThat(events).containsExactly("LOCK");
+        verify(catalogVersion, never()).markChanged();
+        assertThat(output).doesNotContain("Most Sold");
     }
 
     // UT-49-02c: another instance holds the row
