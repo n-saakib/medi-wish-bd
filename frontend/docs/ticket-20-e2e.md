@@ -15,7 +15,7 @@ The browser and API acceptance tests for Ticket 20 (cached catalog views stay fr
 
 | File | Ids | Tags |
 | --- | --- | --- |
-| [catalogCacheSupport.ts](tests/browser/catalogCacheSupport.ts.md) and its [unit test](tests/catalogCacheSupport.test.ts.md) | Version read, bump helper, header and log checks, counting adapter, cached site | Unit project |
+| [catalogCacheSupport.ts](tests/browser/catalogCacheSupport.ts.md) and its [unit test](tests/catalogHelpers.test.ts.md) | Version read, bump helper, header and log checks, counting adapter, cached site | Unit project |
 | [catalogCacheApi.spec.ts](tests/browser/catalogCacheApi.spec.ts.md) | E2E-20-01…06 | `@t20 @t20-T5 @t20-api` |
 | [catalogCachePages.spec.ts](tests/browser/catalogCachePages.spec.ts.md) | E2E-20-07…15 (in file order; cached site on port 3118) | `@t20 @t20-T5 @t20-ui` |
 | [catalogCacheOutage.spec.ts](tests/browser/catalogCacheOutage.spec.ts.md) | E2E-20-16 (once per mode), 17, 18, 28, 29, 30 (in file order; port 3118) | `@t20 @t20-T6 @t20-ui @regression` |

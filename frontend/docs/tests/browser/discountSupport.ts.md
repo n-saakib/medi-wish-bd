@@ -10,7 +10,7 @@
 
 `discountManager` and `discountDialog` locate controls by accessible names from the plan. The Type select and target select are independent; target Category / One product radios retain their own locators. `expectLabelledTargets` verifies visible controls have accessible names and 44px targets, measuring enclosing radio/checkbox labels.
 
-Pure date, body-building, wire assertions and client-route behavior are covered by `tests/discountSupport.test.ts`.
+Dates, wire assertions and page defaults are covered by `tests/catalogHelpers.test.ts`.
 
 Response guards also enforce canonical bounded positive flat money, real calendar dates and UTC instants, nullable updater names, requested Product identity, exact staff Product/history envelopes, the 20-entry history limit, valid derived discount values and all six stored fields null on derived events. Stored events require `discount: null`. Anonymous prices validate identity, positive selling/effective prices and optional MRP, nonnegative saving and a null-or-valid discount projection without computing prices.
 

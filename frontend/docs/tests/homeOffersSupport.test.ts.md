@@ -1,3 +1,0 @@
-# Homepage Offers helper unit tests
-
-`tests/homeOffersSupport.test.ts` checks the pure order helpers of `tests/browser/homeOffersSupport.ts` without a server. `savingCompare` puts the bigger share of the selling price first whatever the amounts, compares exactly (3.30 of 9.99 beats 33 of 100 and loses to 10 of 30) and reports an equal share as 0. `inOffersOrder` accepts an empty list, share order followed by case-insensitive name order, and equal names; it rejects name order over share, byte order (`Ac` before `ab`) and a reversed tie.
