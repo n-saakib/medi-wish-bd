@@ -1168,7 +1168,7 @@ The integration classes are compiled with the unit tests and are run separately 
 | IT helper and the date source | [`ReportTestApi.java.md`](src/test/java/bd/mediwish/catalog/ReportTestApi.java.md), [`MovableReportCalendar.java.md`](src/test/java/bd/mediwish/catalog/MovableReportCalendar.java.md) |
 | IT-50-01 to IT-50-04: figures, presets, Dhaka day edges | [`ReportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIT.java.md) |
 | IT-50-05 to IT-50-07 and IT-50-09: parameters, privacy, one statement, recovery, cost | [`ReportExportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportExportIT.java.md) |
-| IT-50-08 environment isolation | [`ReportIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIsolationIT.java.md) |
+| IT-48-09, E2E-49-19, IT-50-08 environment isolation | [`ReportIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIsolationIT.java.md) |
 
 IT-50-10 is a compatibility record with no new class: the ticket adds no changeset (the tail stays `043-cancellation-requests`), so the existing `*MigrationIT` suites must pass unchanged, which they did in the run below.
 
@@ -1190,7 +1190,6 @@ Merged into `dev` as `e856719c` (no backend product change after `ef139c4f`). Po
 | IT-48-01 to IT-48-03 and IT-48-05 to IT-48-07: counts, parity, privacy, one snapshot, reads that change no table | [`WorkQueueIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueIT.java.md) |
 | IT-48-04 aging, delivery-load order and cap, statement cost (IT-48-10), configured boundaries | [`WorkQueueAgingIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueAgingIT.java.md) |
 | IT-48-08 recovery: the report's lost-connection case stands for HTTP reads | [`ReportExportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportExportIT.java.md) |
-| IT-48-09 environment isolation | [`WorkQueueIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueIsolationIT.java.md) |
 
 IT-48-11 is a compatibility record with no new class: the ticket adds no changeset, so the existing `*MigrationIT` suites must pass unchanged.
 
@@ -1209,7 +1208,6 @@ Unit run 2026-12-19 on the ticket branch (production classes in place, no databa
 | IT helpers | [`MostSoldTestApi.java.md`](src/test/java/bd/mediwish/catalog/MostSoldTestApi.java.md), [`MostSoldSeed.java.md`](src/test/java/bd/mediwish/catalog/MostSoldSeed.java.md), [`ReportTestApi.java.md`](src/test/java/bd/mediwish/catalog/ReportTestApi.java.md) (`bulkSales`), [`TestDatabase.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) (worker off) |
 | E2E-49-10 to E2E-49-16, E2E-49-20 and E2E-49-22: ranking, window, money events, cut at ten, privacy, cost, schedule | [`MostSoldIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldIT.java.md) |
 | E2E-49-17 and 18: concurrency and a failed run | [`MostSoldConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldConcurrencyIT.java.md) |
-| E2E-49-19 environment isolation | [`MostSoldIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldIsolationIT.java.md) |
 | E2E-49-21 migration | [`ApplicationUpgradeMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/ApplicationUpgradeMigrationIT.java.md) |
 | Widened existing tests | [`SecurityConfigurationTest.java.md`](src/test/java/bd/mediwish/web/SecurityConfigurationTest.java.md), [`RouteSecurityTest.java.md`](src/test/java/bd/mediwish/web/RouteSecurityTest.java.md), the changelog-tail pins [`RefundMigrationIT.java.md`](src/test/java/bd/mediwish/order/RefundMigrationIT.java.md), and the new-table inventories [`GuestPasswordRegenerationIT.java.md`](src/test/java/bd/mediwish/catalog/GuestPasswordRegenerationIT.java.md), `AccountClosureMigrationIT` |
 
