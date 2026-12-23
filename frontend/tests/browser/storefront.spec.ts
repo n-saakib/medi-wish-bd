@@ -236,6 +236,9 @@ test.describe('a listed category of 25 discounted Products', () => {
         await page.reload();
         await expect(view.heading).toHaveText(last.name);
         expect(await mainText(page)).toBe(before);
+        // Checked here: the headers of a prefetch that the next navigation cancels never arrive.
+        await Promise.all(headerChecks);
+        expect(withAuthorization, 'no request carried an Authorization header').toEqual([]);
       });
 
       await test.step('the bar marks the category of the shown page only', async () => {
@@ -254,9 +257,6 @@ test.describe('a listed category of 25 discounted Products', () => {
         await expect(view.breadcrumbLinks).toHaveText([storefrontCopy.home, first.name]);
         await expect(view.breadcrumb.locator('a[aria-current]'), 'a Product breadcrumb marks no link').toHaveCount(0);
       });
-
-      await Promise.all(headerChecks);
-      expect(withAuthorization, 'no request carried an Authorization header').toEqual([]);
     });
 
   test('E2E-17-05 E2E-17-10 with JavaScript off, home, /categories, both category pages, an empty category and a Product hold title, canonical, cards, prices and details, and no stock wording',
