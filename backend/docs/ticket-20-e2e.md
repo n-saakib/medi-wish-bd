@@ -4,7 +4,7 @@ Integration tests for the catalog version that keys the storefront's cached cata
 
 | Tests | Tags | Observable contract |
 | --- | --- | --- |
-| [`CatalogVersionMigrationIT`](src/test/java/bd/mediwish/catalog/CatalogVersionMigrationIT.java.md) | `integration`, `migration` | Changeset `022-catalog-version` on an empty schema and as an upgrade from `021-catalog-imports`: one row, generation set, version 0, a second row refused by `ck_catalog_version_singleton`. |
+| [`ChangelogMigrationIT`](src/test/java/bd/mediwish/migration/ChangelogMigrationIT.java.md) | `integration`, `migration` | Changeset `022-catalog-version` on a fresh install and in the step-by-step upgrade: one row, generation set, version 0, a second row refused by `ck_catalog_version_singleton`. |
 | [`CatalogVersionIT`](src/test/java/bd/mediwish/catalog/CatalogVersionIT.java.md) | `integration` | T5 (I1 backend half): each writing Product, Category, Discount, image and import command +1; no-ops, replays and rejected commands +0; an import of N rows +1, an all-UNCHANGED import +0; restart safety; version route contract; the four reads are identical with and without `cv`. |
 | [`CatalogVersionFailureIT`](src/test/java/bd/mediwish/catalog/CatalogVersionFailureIT.java.md) | `integration`, `recovery` | U6: with `UPDATE` on `catalog_version` revoked, a staff edit, an image upload and a one-row import are each `500 INTERNAL_ERROR` with nothing committed (the upload's stored object removed); after the grant the same retry succeeds and bumps by 1. |
 | [`CatalogVersionMidnightIT`](src/test/java/bd/mediwish/catalog/CatalogVersionMidnightIT.java.md) | `integration` | Crossing Dhaka midnight changes `businessDate` without a bump and starts tomorrow's Discount in `/api/discounted-products`. |

@@ -781,7 +781,7 @@ class GuestPasswordRegenerationIT {
                 r -> r.getString(1), db.schema());
     }
 
-    /** As {@code GuestOrderSearchMigrationIT}: {@code beforeChangeset} stops just before 045 by its own id. */
+    /** {@code beforeChangeset} stops just before 045 by its own id. */
     private static void migrate(TestDatabase db, boolean beforeChangeset) throws Exception {
         try (var resources = new ClassLoaderResourceAccessor(); var connection = db.connect()) {
             var target = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
