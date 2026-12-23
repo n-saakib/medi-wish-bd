@@ -7,6 +7,7 @@ describe('shared administration errors', () => {
   it.each([
     ['CURRENT_PASSWORD_INVALID', 400, 'currentPasswordInvalid', 'Enter your current password to change your email or mobile.'],
     ['STORAGE_UNAVAILABLE', 503, 'storageUnavailable', 'Images cannot be saved right now. Try again shortly.'],
+    ['IMAGE_LIMIT_REACHED', 409, 'imageLimitReached', 'This Product already has the maximum number of images.'],
     ['STALE_UPDATE', 409, 'staleUpdate', 'This record changed after you opened it. Reload and try again.'],
     ['ACCESS_DENIED', 403, 'accessDenied', 'You don’t have permission to do that.'],
     ['NOT_FOUND', 404, 'notFound', 'This could not be found.'],

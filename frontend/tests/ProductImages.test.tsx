@@ -114,7 +114,7 @@ describe('Product Images card',()=>{
  it('reloads a concurrent image limit refusal and discards replay',async()=>{
   let lists=0;const {calls,session}=source((_path,init)=>init.method==='GET'?(lists++,Response.json({images:[],maxImages:8})):Response.json({code:'IMAGE_LIMIT_REACHED'},{status:409}));
   const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);await choose(view);
-  expect(lists).toBe(2);expect(calls.filter(c=>c.init.method==='POST')).toHaveLength(1);expect(view.textContent).toContain('maximum number of images');expect(view.textContent).not.toContain('Try again');
+  expect(lists).toBe(2);expect(calls.filter(c=>c.init.method==='POST')).toHaveLength(1);expect(view.textContent).toContain('This Product already has the maximum number of images.');expect(view.textContent).not.toContain('Try again');
  });
  it('keeps invalid and conflicting upload refusals bounded without offering replay',async()=>{
   let uploads=0;const {calls,session}=source((_path,init)=>init.method==='GET'?Response.json({images:[],maxImages:8}):Response.json({code:++uploads===1?'IMAGE_INVALID':'ID_CONFLICT'},{status:uploads===1?400:409}));
