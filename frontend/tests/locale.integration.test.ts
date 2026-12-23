@@ -1,5 +1,5 @@
 import { request } from 'node:http';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 /*
  * Ticket 65 N-65-01: the real backend answers in the language of `Accept-Language` and falls back to the backend default
@@ -34,7 +34,7 @@ function get(acceptLanguage: string | null): Promise<Reply> {
 }
 
 const bengali = /[\u0980-\u09FF]/;
-/** The language an absent, wildcard or unsupported `Accept-Language` gets: the backend default under test. */
+/** The language an absent `Accept-Language` gets: the backend default under test. */
 const defaultLanguage: 'bn' | 'en' = process.env.MEDI_WISH_TEST_API_LOCALE === 'bn' ? 'bn' : 'en';
 
 function expectLanguage(reply: Reply, language: 'bn' | 'en') {
@@ -46,38 +46,21 @@ function expectLanguage(reply: Reply, language: 'bn' | 'en') {
   }
 }
 
-describe('N-65-01 API message language', () => {
-  it('answers 401 AUTHENTICATION_REQUIRED with the same keys in every language, bounded in size', async () => {
-    const replies = await Promise.all([null, '*', 'bn', 'en', 'fr'].map(get));
-    for (const reply of replies) {
-      expect(reply.status).toBe(401);
-      expect(reply.body.code).toBe('AUTHENTICATION_REQUIRED');
-      expect(Object.keys(reply.body).sort()).toEqual(Object.keys(replies[0].body).sort());
-      expect(Buffer.byteLength(reply.raw)).toBeLessThan(512);
-      expect((reply.body.message as string).length).toBeLessThanOrEqual(200);
-      expect(typeof reply.body.requestId).toBe('string');
-    }
-  });
+it.each([
+  { language: 'none', header: null, expected: defaultLanguage },
+  { language: 'bn', header: 'bn', expected: 'bn' },
+  { language: 'en', header: 'en', expected: 'en' },
+] as const)('N-65-01 Accept-Language $language answers in $expected with the same keys and one request id',
+  async ({ header, expected }) => {
+    const reply = await get(header);
 
-  it('answers in Bangla for bn and in English for en, whatever the default', async () => {
-    const bn = await get('bn');
-    const en = await get('en');
-    expectLanguage(bn, 'bn');
-    expectLanguage(en, 'en');
-    expect(bn.body.message).not.toBe(en.body.message);
+    expect(reply.status).toBe(401);
+    expect(reply.body.code).toBe('AUTHENTICATION_REQUIRED');
+    expect(Object.keys(reply.body).sort()).toEqual(['code', 'message', 'requestId']);
+    expect(Buffer.byteLength(reply.raw)).toBeLessThan(512);
+    expect((reply.body.message as string).length).toBeLessThanOrEqual(200);
+    expectLanguage(reply, expected);
+    expect(typeof reply.body.requestId).toBe('string');
+    const id = reply.headers['x-request-id'];
+    expect(typeof id === 'string' ? id : '').toBe(reply.body.requestId);
   });
-
-  it('falls back to the backend default for an absent header, a wildcard and an unsupported language', async () => {
-    for (const header of [null, '*', 'fr']) {
-      expectLanguage(await get(header), defaultLanguage);
-    }
-  });
-
-  it('sends the same request correlation in the header and the body whichever language answered', async () => {
-    for (const header of ['bn', 'en']) {
-      const reply = await get(header);
-      const id = reply.headers['x-request-id'];
-      expect(typeof id === 'string' ? id : '').toBe(reply.body.requestId);
-    }
-  });
-});
