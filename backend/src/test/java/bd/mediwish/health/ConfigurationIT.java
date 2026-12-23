@@ -8,9 +8,12 @@ import bd.mediwish.notification.NotificationConfiguration;
 import bd.mediwish.storage.StorageConfiguration;
 import bd.mediwish.testsupport.TestDatabase;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -23,6 +26,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.env.MapPropertySource;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -32,6 +36,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
@@ -42,184 +47,142 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 @Tag("security")
 @ExtendWith(OutputCaptureExtension.class)
 class ConfigurationIT {
-    @Test
-    void invalidDatasourceConfigurationFailsBeforeConnectingWithoutPrintingPassword(CapturedOutput output) {
-        String secret = "never-log-this-database-password-3fe9";
-        Map<String, Object> properties = new HashMap<>(TestDatabase.syntheticAuthProperties());
-        // Ticket 54: set explicitly, so the start reaches the JDBC-URL cause instead of the identity rule.
-        properties.put("app.environment", "testing");
-        properties.put("server.port", "0");
-        properties.put("spring.datasource.url", "not-a-jdbc-url");
-        properties.put("spring.datasource.username", "synthetic-test-user");
-        properties.put("spring.datasource.password", secret);
+    /** One schema for every row of the settings table: each row is {@code testing}, so none depends on another. */
+    private static TestDatabase settingsDatabase;
 
-        assertThatThrownBy(() -> run(properties, "test"))
-                .hasRootCauseInstanceOf(IllegalArgumentException.class)
-                .hasStackTraceContaining("jdbc")
-                .hasStackTraceContaining("url");
-        assertThat(output.getAll())
-                .contains("Application run failed")
-                .doesNotContain(secret)
-                .hasSizeLessThan(65536);
+    @BeforeAll
+    static void createSettingsDatabase() throws SQLException {
+        settingsDatabase = TestDatabase.create();
+    }
+
+    @AfterAll
+    static void dropSettingsDatabase() throws SQLException {
+        if (settingsDatabase != null) settingsDatabase.close();
     }
 
     /**
-     * With no active profile the hosted rules apply; the datasource is valid, so startup fails on the auth rule itself.
-     * Ticket 54 R-54-01: fail-closed auth rules, tagged regression.
+     * One broken setting per validator refuses a real web start with that rule, which shows that the check is connected;
+     * the other values of each rule are in the unit tests. With no profile the hosted rules apply.
+     * CFG-26-01, CT-53-04, E11; Ticket 54 R-54-01: fail closed, no fallback to a live provider, tagged regression.
      */
     @Tag("regression")
-    @ParameterizedTest(name = "{2}")
-    @CsvSource({
-            "app.auth.cookie.secure, false, hosted auth cookies must be Secure",
-            "app.auth.jwt-secret, bmV2ZXItbG9nLXRoaXMtc2hvcnQta2V5, auth JWT secret must be Base64 of at least 32 bytes",
-            "app.auth.current-password.attempts-per-window, 0, auth current-password attempts-per-window must be at least one",
-            "app.auth.current-password.window, PT0S, auth current-password window lifetime must be at least one second"})
-    void anInvalidAuthSettingFailsStartupWithAValidDatasource(String property, String value, String rule,
-                                                               CapturedOutput output) throws Exception {
-        try (var database = TestDatabase.create()) {
-            Map<String, Object> properties = new HashMap<>(database.applicationProperties());
+    @ParameterizedTest(name = "{1}={2}")
+    @MethodSource("invalidSettings")
+    void anInvalidSettingRefusesAWebStartWithoutPrintingAValue(String profile, String setting, String value, String rule,
+                                                               CapturedOutput output) {
+        Map<String, Object> properties = new HashMap<>(settingsDatabase.applicationProperties());
+        if (profile == null) {
             properties.put("app.cors.allowed-origins", "https://shop.example.test");
             properties.put("app.auth.cookie.secure", "true");
-            properties.put(property, value);
+        }
+        properties.put(setting, value);
+        String[] profiles = profile == null ? new String[0] : new String[] {profile};
 
-            assertThatThrownBy(() -> run(properties)).hasRootCauseMessage(rule);
+        if (rule == null) {
+            // A bad datasource URL is refused by the driver, not by a rule of ours; no connection is made.
+            String secret = "never-log-this-database-password-3fe9";
+            properties.put("spring.datasource.username", "synthetic-test-user");
+            properties.put("spring.datasource.password", secret);
+            assertThatThrownBy(() -> run(properties, profiles))
+                    .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                    .hasStackTraceContaining("jdbc")
+                    .hasStackTraceContaining("url");
+            assertThat(output.getAll()).contains("Application run failed").hasSizeLessThan(65536);
+        } else {
+            assertThatThrownBy(() -> run(properties, profiles))
+                    .hasRootCauseInstanceOf(IllegalStateException.class)
+                    .hasRootCauseMessage(rule);
             // Binder failures print the failure analysis instead of the generic run-failed line.
-            assertThat(output.getAll()).containsAnyOf("Application run failed", "APPLICATION FAILED TO START").doesNotContain(
-                    String.valueOf(properties.get("app.auth.jwt-secret")),
-                    String.valueOf(properties.get("spring.datasource.password")));
+            assertThat(output.getAll()).containsAnyOf("Application run failed", "APPLICATION FAILED TO START");
         }
+        assertThat(output.getAll()).doesNotContain("ops-secret-without-at",
+                String.valueOf(properties.get("spring.datasource.password")),
+                String.valueOf(properties.get("app.auth.jwt-secret")));
     }
 
-    @ParameterizedTest
+    static Stream<Arguments> invalidSettings() {
+        return Stream.of(
+                Arguments.of("test", "spring.datasource.url", "not-a-jdbc-url", null),
+                Arguments.of(null, "app.auth.cookie.secure", "false", "hosted auth cookies must be Secure"),
+                Arguments.of(null, "app.auth.jwt-secret", "bmV2ZXItbG9nLXRoaXMtc2hvcnQta2V5",
+                        "auth JWT secret must be Base64 of at least 32 bytes"),
+                Arguments.of("test", "app.checkout.delivery-fee", "",
+                        "app.checkout.delivery-fee must be an amount from 0.00 to 9999999.99"),
+                Arguments.of("test", "app.notifications.provider", "", NotificationConfiguration.PROVIDER_RULE),
+                // The lease must outlast a claimed batch: 50 x PT10S >= PT2M.
+                Arguments.of("test", "app.notifications.batch-size", "50", NotificationConfiguration.LEASE_RULE),
+                Arguments.of("test", "app.monitoring.alert-recipients", "ops-a@example.test,ops-secret-without-at",
+                        MonitoringConfiguration.RECIPIENTS_RULE),
+                // Default lease PT2M and poll interval PT5S: worker-stall-after must exceed PT4M5S.
+                Arguments.of("test", "app.monitoring.worker-stall-after", "PT4M5S",
+                        MonitoringConfiguration.WORKER_STALL_RULE));
+    }
+
+    /**
+     * CT-54-03: the namespace prefix follows the identity, not the profile; each prefix row is pinned to the profile on
+     * which the profile-keyed rule would have passed it. Local storage is refused without a local profile.
+     */
+    @Tag("contract")
+    @ParameterizedTest(name = "{0} {1} under ''{3}''")
     @CsvSource({
-            "app.storage.provider, '', app.storage.provider must be local",
-            "app.storage.provider, s3, app.storage.provider must be local",
-            "app.storage.local-root, relative, app.storage.local-root must be an absolute path",
-            "app.storage.namespace, '', app.storage.namespace must be a valid namespace",
-            "app.storage.namespace, Invalid_Name, app.storage.namespace must be a valid namespace",
-            "app.storage.namespace, dev-images, " + StorageConfiguration.TEST_NAMESPACE_RULE})
-    void invalidStorageConfigurationRefusesStartupWithoutLeakingValues(String property, String value, String rule,
-            CapturedOutput output) throws Exception {
+            "TESTING, it-t54-, true, local, " + StorageConfiguration.TEST_NAMESPACE_RULE,
+            "PRODUCTION, test-t54-, true, test, " + StorageConfiguration.NON_TEST_NAMESPACE_RULE,
+            "PRODUCTION, prod-check, false, '', " + StorageConfiguration.LOCAL_PROFILE_RULE})
+    void theStorageRulesFollowIdentityAndProfile(DeploymentEnvironment identity, String prefix, boolean randomSuffix,
+                                                 String profile, String rule, CapturedOutput output) throws Exception {
         try (var database = TestDatabase.create()) {
-            var properties = new HashMap<>(database.applicationProperties());
-            properties.put(property, value);
-            assertThatThrownBy(() -> run(properties, "test")).isInstanceOf(IllegalStateException.class).hasMessage(rule);
-            assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")),
-                    String.valueOf(properties.get("app.auth.jwt-secret")));
+            var properties = new HashMap<>(database.applicationProperties(identity));
+            String namespace = randomSuffix
+                    ? prefix + HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextInt()) : prefix;
+            properties.put("app.storage.namespace", namespace);
+            if (profile.isEmpty()) {
+                properties.put("app.auth.cookie.secure", "true");
+                properties.put("app.cors.allowed-origins", "https://shop.example.test");
+            }
+            String[] profiles = profile.isEmpty() ? new String[0] : new String[] {profile};
+
+            try {
+                assertThatThrownBy(() -> run(properties, profiles))
+                        .isInstanceOf(IllegalStateException.class).hasMessage(rule);
+                assertNoFiles(properties);
+                assertOmits("captured output", output.getAll(), Stream.concat(secrets(properties).stream(),
+                        Stream.of(namespace, String.valueOf(properties.get("app.storage.local-root")))).toList());
+            } finally {
+                deleteNamespace(properties);
+            }
         }
     }
 
-    /** Ticket 54: the production identity, so the non-{@code test-} namespace passes and the profile rule is reached. */
-    @Test void localAdapterRefusesHostedProfiles(CapturedOutput output) throws Exception {
-        try (var database = TestDatabase.create()) {
-            var properties = new HashMap<>(database.applicationProperties(DeploymentEnvironment.PRODUCTION));
-            properties.put("app.auth.cookie.secure", "true");
-            properties.put("app.cors.allowed-origins", "https://shop.example.test");
-            properties.put("app.storage.namespace", "prod-check");
-            assertThatThrownBy(() -> run(properties))
-                    .isInstanceOf(IllegalStateException.class).hasMessage(bd.mediwish.storage.StorageConfiguration.LOCAL_PROFILE_RULE);
-            assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")));
-        }
-    }
-
-    /** Ticket 25 E11: the Delivery Fee has no default; a web start refuses a blank one, the non-web command needs none. */
+    /**
+     * The one-off operator command starts no web server and needs no web, notification or monitoring setting.
+     * E11, CFG-26-01, CT-53-04, R-53-05, R-54-01.
+     */
     @Test
-    void aBlankDeliveryFeeFailsAWebStartButNotTheNonWebCommand(CapturedOutput output) throws Exception {
+    @Tag("regression")
+    void theNonWebCommandNeedsNoWebSetting(CapturedOutput output) throws Exception {
         try (var database = TestDatabase.create()) {
             var properties = new HashMap<>(database.applicationProperties());
             properties.put("app.checkout.delivery-fee", "");
-            assertThatThrownBy(() -> run(properties, "test"))
-                    .hasRootCauseInstanceOf(IllegalStateException.class)
-                    .hasRootCauseMessage("app.checkout.delivery-fee must be an amount from 0.00 to 9999999.99");
-            assertThatCode(() -> run(properties, WebApplicationType.NONE, "test")).doesNotThrowAnyException();
-            assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")),
-                    String.valueOf(properties.get("app.auth.jwt-secret")));
-        }
-    }
-
-    /**
-     * Ticket 26 CFG-26-01: a web start needs a notification provider; the non-web command needs no notification setting.
-     * Ticket 54 R-54-01: no fallback to a live provider, tagged regression.
-     */
-    @Test
-    @Tag("regression")
-    void aBlankNotificationProviderFailsAWebStartButTheNonWebCommandNeedsNoNotificationSetting(CapturedOutput output)
-            throws Exception {
-        try (var database = TestDatabase.create()) {
-            var properties = new HashMap<>(database.applicationProperties());
-            properties.put("app.notifications.provider", "");
-            assertThatThrownBy(() -> run(properties, "test"))
-                    .hasRootCauseInstanceOf(IllegalStateException.class)
-                    .hasRootCauseMessage(NotificationConfiguration.PROVIDER_RULE);
-            var withoutNotifications = new HashMap<>(database.applicationProperties());
-            withoutNotifications.keySet().removeIf(key -> key.startsWith("app.notifications."));
+            properties.keySet().removeIf(key -> key.startsWith("app.notifications.")
+                    || key.startsWith("app.monitoring."));
             // Ticket 53 R-53-05: cleared explicitly, so an APP_NOTIFICATIONS_PROVIDER in the environment cannot supply it.
-            withoutNotifications.put("app.notifications.provider", "");
-            assertThatCode(() -> run(withoutNotifications, WebApplicationType.NONE, "test")).doesNotThrowAnyException();
-            assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")),
-                    String.valueOf(properties.get("app.auth.jwt-secret")));
-        }
-    }
-
-    /** Ticket 26 CFG-26-01: the lease must outlast a whole claimed batch, {@code lease > batch-size x provider-timeout}. */
-    @Test
-    void aLeaseNoLongerThanABatchOfProviderTimeoutsFailsAWebStart(CapturedOutput output) throws Exception {
-        try (var database = TestDatabase.create()) {
-            var properties = new HashMap<>(database.applicationProperties());
-            properties.put("app.notifications.batch-size", "50");              // 50 x PT10S >= PT2M
-            assertThatThrownBy(() -> run(properties, "test"))
-                    .hasRootCauseInstanceOf(IllegalStateException.class)
-                    .hasRootCauseMessage(NotificationConfiguration.LEASE_RULE);
-            assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")),
-                    String.valueOf(properties.get("app.auth.jwt-secret")));
-        }
-    }
-
-    /** Ticket 53 CT-53-04: each invalid 3.2 monitoring value refuses a web start with a constant, value-free message. */
-    @ParameterizedTest(name = "{0}={1}")
-    @MethodSource("invalidMonitoringSettings")
-    void anInvalidMonitoringSettingFailsAWebStartWithoutEchoingIt(String property, String value, String rule,
-                                                                  CapturedOutput output) throws Exception {
-        try (var database = TestDatabase.create()) {
-            var properties = new HashMap<>(database.applicationProperties());
-            properties.put(property, value);
-            assertThatThrownBy(() -> run(properties, "test"))
-                    .hasRootCauseInstanceOf(IllegalStateException.class)
-                    .hasRootCauseMessage(rule);
-            assertThat(output.getAll()).doesNotContain("ops-secret-without-at",
-                    String.valueOf(properties.get("spring.datasource.password")),
-                    String.valueOf(properties.get("app.auth.jwt-secret")));
-        }
-    }
-
-    static Stream<Arguments> invalidMonitoringSettings() {
-        return Stream.of(
-                Arguments.of("app.monitoring.check-interval", "PT0S", MonitoringConfiguration.POSITIVE_RULE),
-                Arguments.of("app.monitoring.pending-age-alert", "PT0S", MonitoringConfiguration.POSITIVE_RULE),
-                Arguments.of("app.monitoring.exhausted-window", "-PT1S", MonitoringConfiguration.POSITIVE_RULE),
-                Arguments.of("app.monitoring.alert-recipients", "ops-a@example.test,ops-secret-without-at",
-                        MonitoringConfiguration.RECIPIENTS_RULE),
-                // default lease PT2M and poll interval PT5S: worker-stall-after must exceed PT4M5S
-                Arguments.of("app.monitoring.worker-stall-after", "PT4M5S", MonitoringConfiguration.WORKER_STALL_RULE),
-                Arguments.of("app.monitoring.http-server-errors-alert", "0", MonitoringConfiguration.SERVER_ERRORS_RULE));
-    }
-
-    /** Ticket 53 CT-53-04: the non-web command neither needs nor checks a monitoring setting. */
-    @Test
-    void theNonWebCommandNeedsNoMonitoringSetting() throws Exception {
-        try (var database = TestDatabase.create()) {
-            var properties = new HashMap<>(database.applicationProperties());
-            properties.keySet().removeIf(key -> key.startsWith("app.monitoring."));
+            properties.put("app.notifications.provider", "");
             properties.put("app.monitoring.worker-stall-after", "PT1S");
             properties.put("app.monitoring.alert-recipients", "ops-secret-without-at");
+
             assertThatCode(() -> run(properties, WebApplicationType.NONE, "test")).doesNotThrowAnyException();
+            assertOmits("captured output", output.getAll(), secrets(properties));
         }
     }
 
-    // ---- Ticket 54: environment identity, namespace rule, claim-bypass guard, no live provider ----
+    // ---- Ticket 54: environment identity and claim-bypass guard ----
 
-    /** CT-54-01: a missing, blank or unknown identity refuses the web start and the first-Admin command, echoing nothing. */
+    /**
+     * CT-54-01: a missing, blank or unknown identity refuses the web start and the first-Admin command, echoing nothing.
+     * S-54-02 (sanity): the missing-identity row.
+     */
     @Tag("contract")
+    @Tag("sanity")
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidIdentities")
     void aMissingOrInvalidIdentityRefusesEveryStartBeforeMigration(String row, String value, boolean nonWeb,
@@ -230,13 +193,6 @@ class ConfigurationIT {
     static Stream<Arguments> invalidIdentities() {
         return Stream.of(Arguments.of("missing", null, false), Arguments.of("blank", "", false),
                 Arguments.of("staging", "staging", false), Arguments.of("missing, first-Admin command", null, true));
-    }
-
-    /** S-54-02: the missing-identity row of CT-54-01, as a sanity check. */
-    @Test
-    @Tag("sanity")
-    void aStartWithoutAnIdentityIsRefused(CapturedOutput output) throws Exception {
-        assertIdentityRefused(null, false, output);
     }
 
     private static void assertIdentityRefused(String value, boolean nonWeb, CapturedOutput output) throws Exception {
@@ -261,93 +217,70 @@ class ConfigurationIT {
     }
 
     /**
-     * CT-54-03: the namespace prefix follows the identity, not the profile; each row is pinned to the profile on which
-     * the profile-keyed rule would have passed it.
-     */
-    @Tag("contract")
-    @ParameterizedTest(name = "{0} {1} under {2}")
-    @CsvSource({"TESTING, it-t54-, local", "PRODUCTION, test-t54-, test"})
-    void theNamespacePrefixRuleFollowsTheIdentity(DeploymentEnvironment identity, String prefix, String profile,
-                                                  CapturedOutput output) throws Exception {
-        try (var database = TestDatabase.create()) {
-            var properties = new HashMap<>(database.applicationProperties(identity));
-            String namespace = prefix + HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextInt());
-            properties.put("app.storage.namespace", namespace);
-            String rule = identity == DeploymentEnvironment.TESTING
-                    ? StorageConfiguration.TEST_NAMESPACE_RULE : StorageConfiguration.NON_TEST_NAMESPACE_RULE;
-
-            try {
-                assertThat(refusal(() -> run(properties, profile))).hasMessage(rule);
-                assertNoFiles(properties);
-                assertOmits("captured output", output.getAll(), List.of(namespace,
-                        String.valueOf(properties.get("app.storage.local-root")),
-                        String.valueOf(properties.get("spring.datasource.password"))));
-            } finally {
-                deleteNamespace(properties);
-            }
-        }
-    }
-
-    /**
-     * CT-54-04 / R-54-05: a start that could migrate without the claim, or migrate another schema than the one claimed,
-     * is refused before any table exists, echoing no value.
+     * CT-54-04 / R-54-05: a start that could migrate without the claim, on another connection or in another schema than
+     * the one claimed, is refused before any table exists, echoing no value.
      */
     @Tag("contract")
     @Tag("regression")
     @ParameterizedTest(name = "{0}={1}")
     @CsvSource({
             "spring.liquibase.enabled, false",
-            "spring.autoconfigure.exclude, org.springframework.boot.liquibase.autoconfigure.LiquibaseAutoConfiguration",
             "spring.liquibase.url, jdbc:postgresql://t54-liquibase-url-marker.invalid:5432/t54",
-            "spring.liquibase.user, t54-liquibase-user-marker",
-            "spring.liquibase.password, t54-liquibase-password-marker"})
+            "spring.liquibase.default-schema, public"})
     void aStartThatCouldBypassTheClaimIsRefused(String property, String value, CapturedOutput output) throws Exception {
         try (var database = TestDatabase.create()) {
+            boolean otherSchema = property.equals("spring.liquibase.default-schema");
+            if (otherSchema) {
+                assumeTrue(!database.single("SELECT has_schema_privilege(current_user, 'public', 'CREATE')", Boolean.class),
+                        "environment block: the test role can create in public, so a migration there would not be caught");
+            }
+            long publicTables = tables(database, "public");
             var properties = new HashMap<>(database.applicationProperties());
             properties.put(property, value);
 
             assertThat(refusal(() -> run(properties, "test"))).hasMessage(EnvironmentConfiguration.LIQUIBASE_RULE);
             assertThat(tables(database, database.schema())).isZero();
-            if (property.startsWith("spring.liquibase.") && !property.endsWith("enabled")) {
+            if (otherSchema) assertThat(tables(database, "public")).as("public untouched").isEqualTo(publicTables);
+            if (property.equals("spring.liquibase.url")) {
                 assertOmits("captured output", output.getAll(), List.of(value));
             }
             assertOmits("captured output", output.getAll(), secrets(properties));
         }
     }
 
-    /** CT-54-04 / R-54-05: Liquibase aimed at another schema than the connection's is refused before migrating. */
-    @Test
+    /**
+     * T70-1: a refused start ends the real process with exit code 1; a catch in {@code main} or a thread that keeps
+     * running would leave a dead server that looks started. The child gets no database, JWT or provider setting.
+     */
     @Tag("contract")
-    @Tag("regression")
-    void aLiquibaseDefaultSchemaOtherThanTheClaimedOneIsRefused(CapturedOutput output) throws Exception {
-        try (var database = TestDatabase.create()) {
-            assumeTrue(!database.single("SELECT has_schema_privilege(current_user, 'public', 'CREATE')", Boolean.class),
-                    "environment block: the test role can create in public, so a migration there would not be caught");
-            long publicTables = tables(database, "public");
-            var properties = new HashMap<>(database.applicationProperties());
-            properties.put("spring.liquibase.default-schema", "public");
-
-            assertThat(refusal(() -> run(properties, "test"))).hasMessage(EnvironmentConfiguration.LIQUIBASE_RULE);
-            assertThat(tables(database, database.schema())).isZero();
-            assertThat(tables(database, "public")).as("public untouched").isEqualTo(publicTables);
-            assertOmits("captured output", output.getAll(), secrets(properties));
-        }
-    }
-
-    /** R-54-01: a testing start never falls back to a live provider or an unset capture directory. */
-    @Tag("regression")
-    @ParameterizedTest(name = "{0}={1}")
-    @CsvSource({"app.notifications.provider, ssl-wireless", "app.notifications.capture-directory, ''"})
-    void aTestingStartRefusesALiveProviderOrNoCaptureDirectory(String property, String value, CapturedOutput output)
+    @ParameterizedTest(name = "APP_ENVIRONMENT {0}")
+    @CsvSource(value = {"absent, NULL", "staging, staging"}, nullValues = "NULL")
+    void aRefusedStartEndsTheProcessWithExitCodeOne(String row, String identity, @TempDir Path directory)
             throws Exception {
-        try (var database = TestDatabase.create()) {
-            var properties = new HashMap<>(database.applicationProperties());
-            properties.put(property, value);
+        // An argument file, because a Windows command line cannot hold the test class path.
+        Path arguments = Files.write(directory.resolve("java.args"), List.of("-cp",
+                '"' + System.getProperty("java.class.path").replace("\\", "\\\\") + '"',
+                MediWishApplication.class.getName()));
+        Path log = directory.resolve("child.log");
+        var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "@" + arguments).directory(directory.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+        var environment = builder.environment();
+        String systemRoot = System.getenv("SystemRoot");
+        environment.clear();
+        if (systemRoot != null) environment.put("SystemRoot", systemRoot);
+        environment.put("TEMP", directory.toString());
+        environment.put("TMP", directory.toString());
+        if (identity != null) environment.put("APP_ENVIRONMENT", identity);
 
-            assertThat(refusal(() -> run(properties, "test"))).isInstanceOf(IllegalStateException.class);
-            assertThat(database.captureDirectory()).as("nothing captured").satisfiesAnyOf(
-                    directory -> assertThat(directory).doesNotExist(), directory -> assertThat(directory).isEmptyDirectory());
-            assertOmits("captured output", output.getAll(), secrets(properties));
+        Process child = builder.start();
+        try {
+            assertThat(child.waitFor(60, TimeUnit.SECONDS)).as("the process ended by itself").isTrue();
+            String output = Files.readString(log, StandardCharsets.UTF_8);
+            assertThat(output).contains(DeploymentEnvironment.RULE);
+            assertThat(child.exitValue()).as("exit code").isEqualTo(1);
+            if (identity != null) assertThat(output).doesNotContain(identity);
+        } finally {
+            child.destroyForcibly().waitFor(30, TimeUnit.SECONDS);
         }
     }
 

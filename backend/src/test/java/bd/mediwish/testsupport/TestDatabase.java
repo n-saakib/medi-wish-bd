@@ -283,7 +283,7 @@ public final class TestDatabase implements AutoCloseable {
         // Ticket 49: no scheduled Most Sold poll; ITs call MostSoldJob.runIfDue(asOf) with explicit instants.
         properties.put("app.most-sold.worker-enabled", "false");
         // Ticket 30: every request comes from 127.0.0.1, so shared-app ITs never meet the guest lookup limiter; only
-        // GuestOrderLookupLimitIT lowers these.
+        // GuestOrderLookupLimitIT and ApiLocaleIT lower these.
         properties.put("app.guest-orders.lookup-limits.per-client", "1000");
         properties.put("app.guest-orders.lookup-limits.per-tracking-number-and-client", "1000");
         return properties;

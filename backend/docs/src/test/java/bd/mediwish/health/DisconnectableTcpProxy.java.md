@@ -28,4 +28,4 @@ Synchronization protects the connection set and state transitions; the helper is
 
 ## Verification
 
-`DisconnectableTcpProxyTest` covers established sessions, new connections during outage, reconnect behavior, ordinary listener-close shutdown and deterministic reporting of an unexpected accept failure. `HealthIT` uses the proxy to prove readiness recovery without a process restart; [`AccountCartRegressionIT`](../catalog/AccountCartRegressionIT.java.md) uses it to prove bounded account cart and guest quote errors during a database outage and recovery without restart.
+`DisconnectableTcpProxyTest` covers established sessions, new connections during outage, reconnect behavior, ordinary listener-close shutdown and deterministic reporting of an unexpected accept failure. [`OperationalSignalsIT`](../catalog/OperationalSignalsIT.java.md) uses the proxy to prove readiness recovery without a process restart; [`AccountCartRegressionIT`](../catalog/AccountCartRegressionIT.java.md) uses it to prove bounded account cart and guest quote errors during a database outage and recovery without restart.

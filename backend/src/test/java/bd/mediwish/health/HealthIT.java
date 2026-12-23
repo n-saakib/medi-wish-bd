@@ -4,286 +4,258 @@ import bd.mediwish.testsupport.TestApplication;
 import bd.mediwish.testsupport.TestDatabase;
 import jakarta.persistence.EntityManagerFactory;
 import liquibase.integration.spring.SpringLiquibase;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.context.ConfigurableApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Duration;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
-import static org.assertj.core.api.Assertions.*;
+import static bd.mediwish.testsupport.ApiAssertions.json;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
+/**
+ * The public probes, the bounded answer to a refused request and the protected diagnostics over real HTTP and
+ * PostgreSQL, on one application. The monitor is off ({@code TestDatabase}), so health shows {@code operations}
+ * {@code UNKNOWN}. Callers, roles, methods and tooling paths are in {@code RouteAccessIT}.
+ */
 @Tag("integration")
-@Tag("regression")
 @ExtendWith(OutputCaptureExtension.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class HealthIT {
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-    private final JsonMapper json = JsonMapper.builder().build();
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final List<String> DIAGNOSTICS =
+            List.of("/actuator/health", "/actuator/metrics", "/actuator/metrics/http.server.requests");
+
     private TestDatabase database;
-    private DisconnectableTcpProxy proxy;
-    private ConfigurableApplicationContext application;
-    private URI base;
+    private TestApplication application;
+
+    record Actor(UUID id, String token) {}
 
     @BeforeAll
-    void startAgainstIsolatedPostgresSchema() throws Exception {
+    void start() throws Exception {
         database = TestDatabase.create();
-        proxy = new DisconnectableTcpProxy(database.host(), database.port());
-        startApplication();
-    }
-
-    private void startApplication() {
-        application = TestApplication.launch(database.applicationProperties(proxy.port()));
-        base = URI.create("http://127.0.0.1:" + application.getEnvironment().getRequiredProperty("local.server.port"));
+        application = TestApplication.start(database.applicationProperties());
     }
 
     @AfterAll
-    void closeOnlyResourcesOwnedByThisRun() throws Exception {
+    void close() throws Exception {
         try {
             if (application != null) application.close();
         } finally {
-            try {
-                if (proxy != null) proxy.close();
-            } finally {
-                if (database != null) database.close();
-                client.close();
-            }
+            if (database != null) database.close();
         }
     }
 
+    /** Every response of {@code TestApplication.send} is {@code no-store} with a new request ID, never the sent one. */
     @Test
-    @Order(1)
     @Tag("sanity")
     @Tag("contract")
-    void startedApplicationHasMinimalLiveAndReadyResponsesAndActualJpaAndLiquibase() throws Exception {
-        assertHealth("liveness", 200, "UP");
-        assertHealth("readiness", 200, "UP");
-        assertThat(application.getBean(EntityManagerFactory.class).isOpen()).isTrue();
-        assertThat(application.getBean(SpringLiquibase.class)).isNotNull();
-        assertThat(scalar("SELECT count(*) FROM " + database.schema() + ".databasechangelog")).isPositive();
+    @Tag("regression")
+    void theProbesAreMinimalAndTheDatabaseIsMigrated() throws Exception {
+        String admin = signIn("ADMIN").token();
+        for (String group : List.of("liveness", "readiness")) {
+            String path = "/actuator/health/" + group;
+            for (String token : new String[] {null, admin}) {
+                String row = group + (token == null ? " without a token" : " as an Admin");
+                var response = get("GET", path, token, null);
+                assertThat(response.statusCode()).as(row).isEqualTo(200);
+                assertThat(json(response)).as(row).isEqualTo(Map.of("status", "UP"));
+                assertThat(response.headers().firstValue("Content-Type").orElse("")).as(row)
+                        .contains("application/").contains("json");
+            }
+            var head = get("HEAD", path, null, null);
+            assertThat(head.statusCode()).as("HEAD " + group).isEqualTo(200);
+            assertThat(head.body()).as("HEAD " + group).isEmpty();
+        }
+        assertThat(application.bean(EntityManagerFactory.class).isOpen()).isTrue();
+        assertThat(application.bean(SpringLiquibase.class)).isNotNull();
+        assertThat(database.single("SELECT count(*) FROM databasechangelog", Long.class)).isPositive();
     }
 
+    /**
+     * A refused request gets a short error with a new request ID and one log line with that ID; path, query, header and
+     * body stay out of the answer and the log. CSRF is checked before authorization.
+     */
     @Test
-    @Order(2)
     @Tag("security")
-    void managementAndUnknownRoutesReturnBoundedErrorsWithoutRequestSecrets(CapturedOutput output) throws Exception {
+    @Tag("regression")
+    void errorsAndRequestIdsAreBoundedAndPrivate(CapturedOutput output) throws Exception {
         String secret = "PRIVATE_password_OTP_token_medicine_search_9f7";
-        Set<String> responseIds = new HashSet<>();
-        for (String route : new String[]{"/actuator/env", "/actuator/configprops", "/actuator/metrics",
-                "/actuator/heapdump", "/actuator/loggers", "/actuator/mappings", "/actuator/health",
-                "/actuator/health/readiness/db", "/v3/api-docs", "/dashboard", "/missing/" + secret}) {
-            var response = get(route + "?search=" + secret, "privacy-check-01");
-            assertThat(response.statusCode()).isEqualTo(401);
-            Map<?, ?> error = json.readValue(response.body(), Map.class);
-            assertThat(error.keySet().stream().map(Object::toString).toList())
-                    .containsExactlyInAnyOrder("code", "message", "requestId");
-            String responseId = response.headers().firstValue("X-Request-Id").orElseThrow();
-            assertThat(responseId)
-                    .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-                    .isNotEqualTo("privacy-check-01");
-            assertThat(error.get("requestId")).isEqualTo(responseId);
-            assertThat(responseIds.add(responseId)).isTrue();
-            assertThat(error.get("message")).isInstanceOf(String.class);
-            assertThat(response.body()).hasSizeLessThan(512).doesNotContain(secret, "Exception", "jdbc:", "password=");
-        }
-        Set<String> expectedLoggedIds = Set.copyOf(responseIds);
-        var post = client.send(HttpRequest.newBuilder(base.resolve("/actuator/health/liveness"))
-                .timeout(Duration.ofSeconds(10)).header("X-Request-Id", "post-health-01")
-                .POST(HttpRequest.BodyPublishers.ofString(secret)).build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(post.statusCode()).isEqualTo(403);
-        Map<?, ?> postError = json.readValue(post.body(), Map.class);
-        assertThat(postError.keySet().stream().map(Object::toString).toList())
-                .containsExactlyInAnyOrder("code", "message", "requestId");
-        String postRequestId = post.headers().firstValue("X-Request-Id").orElseThrow();
-        assertThat(postError.get("code")).isEqualTo("ACCESS_DENIED");
-        assertThat(postError.get("message")).isEqualTo("Access is denied.");
-        assertThat(postError.get("requestId")).isEqualTo(postRequestId);
-        assertThat(post.body()).hasSizeLessThan(512).doesNotContain(secret, "Exception", "jdbc:", "password=");
-        assertThat(postRequestId)
-                .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-                .isNotEqualTo("post-health-01");
-        assertThat(responseIds.add(postRequestId)).isTrue();
-        assertThat(responseIds).hasSize(12);
+        List<String> sentIds = new ArrayList<>(List.of("private-value!".repeat(20)));
+        for (int i = 1; i < 8; i++) sentIds.add("privacy-check-0" + i);
+        List<String> paths = List.of("/actuator/env", "/actuator/health", "/v3/api-docs", "/missing/" + secret);
 
-        var responseLogs = output.getAll().lines()
-                .filter(line -> line.contains("\"logger\":\"bd.mediwish.web.RequestCorrelationFilter\""))
-                .filter(line -> line.contains("\"message\":\"HTTP response status=401\""))
-                .filter(line -> expectedLoggedIds.stream()
-                        .anyMatch(id -> line.contains("\"requestId\":\"" + id + "\"")))
-                .toList();
-        assertThat(responseLogs).hasSize(11);
-        Set<String> loggedIds = new HashSet<>();
-        for (String line : responseLogs) {
-            Map<?, ?> log = json.readValue(line, Map.class);
-            String loggedId = String.valueOf(log.get("requestId"));
-            assertThat(loggedId)
-                    .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
-            assertThat(loggedIds.add(loggedId)).isTrue();
-            assertThat(String.valueOf(log.get("message"))).isEqualTo("HTTP response status=401");
-        }
-        assertThat(loggedIds).containsExactlyInAnyOrderElementsOf(expectedLoggedIds);
-
-        var deniedResponseLogs = output.getAll().lines()
-                .filter(line -> line.contains("\"logger\":\"bd.mediwish.web.RequestCorrelationFilter\""))
-                .filter(line -> line.contains("\"message\":\"HTTP response status=403\""))
-                .filter(line -> line.contains("\"requestId\":\"" + postRequestId + "\""))
-                .toList();
-        assertThat(deniedResponseLogs).hasSize(1);
-        Map<?, ?> deniedLog = json.readValue(deniedResponseLogs.get(0), Map.class);
-        assertThat(deniedLog.get("requestId")).isEqualTo(postRequestId);
-        assertThat(deniedLog.get("message")).isEqualTo("HTTP response status=403");
-        assertThat(output.getAll()).doesNotContain("privacy-check-01", "post-health-01");
-        assertThat(output.getAll()).doesNotContain(secret);
-    }
-
-    @Test
-    @Order(3)
-    @Tag("security")
-    void untrustedCorrelationIdIsReplacedWithoutEchoingOrLoggingIt(CapturedOutput output) throws Exception {
-        String invalidId = "private-value!".repeat(20);
-        var response = get("/actuator/health/liveness", invalidId);
-        assertThat(response.statusCode()).isEqualTo(200);
-        String returnedId = response.headers().firstValue("X-Request-Id").orElseThrow();
-        assertThat(returnedId)
-                .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-                .isNotEqualTo(invalidId);
-        assertThat(response.body()).doesNotContain(invalidId);
-        assertThat(output.getAll()).doesNotContain(invalidId);
-    }
-
-    @ParameterizedTest
-    @Order(4)
-    @Tag("contract")
-    @ValueSource(strings = {"liveness", "readiness"})
-    void headHealthChecksAnswerWithoutABody(String group) throws Exception {
-        var response = client.send(HttpRequest.newBuilder(base.resolve("/actuator/health/" + group))
-                .timeout(Duration.ofSeconds(10)).method("HEAD", HttpRequest.BodyPublishers.noBody()).build(),
-                HttpResponse.BodyHandlers.ofString());
-
-        assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).isEmpty();
-    }
-
-    /** CSRF is checked before authorization: with a valid token the anonymous POST is challenged, not denied. */
-    @Test
-    @Order(4)
-    @Tag("security")
-    void aHealthPostWithAValidCsrfTokenStillRequiresAuthentication() throws Exception {
-        var bootstrap = get("/api/auth/csrf", "csrf-bootstrap-01");
-        String token = String.valueOf(json.readValue(bootstrap.body(), Map.class).get("csrfToken"));
-
-        var response = client.send(HttpRequest.newBuilder(base.resolve("/actuator/health/liveness"))
-                .timeout(Duration.ofSeconds(10)).header("Cookie", "XSRF-TOKEN=" + token)
-                .header("X-XSRF-TOKEN", token).POST(HttpRequest.BodyPublishers.noBody()).build(),
-                HttpResponse.BodyHandlers.ofString());
-
-        assertError(response, 401, "AUTHENTICATION_REQUIRED");
-        assertThat(response.body()).doesNotContain(token);
-    }
-
-    @Test
-    @Order(4)
-    void concurrentPublicChecksKeepRequestCorrelationIndependent() throws Exception {
-        Set<String> responseIds = new HashSet<>();
+        var responses = new ArrayList<HttpResponse<String>>();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var futures = new ArrayList<java.util.concurrent.Future<HttpResponse<String>>>();
-            for (int i = 0; i < 8; i++) {
-                final String requestId = "concurrent-" + i;
-                futures.add(executor.submit(() -> get("/actuator/health/readiness", requestId)));
+            var futures = new ArrayList<Future<HttpResponse<String>>>();
+            for (int i = 0; i < sentIds.size(); i++) {
+                String path = paths.get(i / 2) + "?search=" + secret;
+                String sentId = sentIds.get(i);
+                futures.add(executor.submit(() -> application.send("GET", path, Map.of("X-Request-ID", sentId), null)));
             }
-            for (int i = 0; i < futures.size(); i++) {
-                var response = futures.get(i).get(10, java.util.concurrent.TimeUnit.SECONDS);
-                assertThat(response.statusCode()).isEqualTo(200);
-                String responseId = response.headers().firstValue("X-Request-Id").orElseThrow();
-                assertThat(responseId)
-                        .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-                        .isNotEqualTo("concurrent-" + i);
-                assertThat(responseIds.add(responseId)).isTrue();
-                assertThat(json.readValue(response.body(), Map.class)).isEqualTo(Map.of("status", "UP"));
-            }
+            for (var future : futures) responses.add(future.get(10, TimeUnit.SECONDS));
         }
-        assertThat(responseIds).hasSize(8);
+        var denied = application.send("POST", "/actuator/health/liveness",
+                Map.of("X-Request-ID", "post-health-01"), secret);
+        var bootstrap = application.send("GET", "/api/auth/csrf", Map.of(), null);
+        String csrf = String.valueOf(json(bootstrap).get("csrfToken"));
+        var challenged = application.send("POST", "/actuator/health/liveness",
+                Map.of("Cookie", "XSRF-TOKEN=" + csrf, "X-XSRF-TOKEN", csrf), null);
+
+        List<String> ids = responses.stream()
+                .map(response -> response.headers().firstValue("X-Request-ID").orElseThrow()).toList();
+        assertAll(
+                () -> {
+                    for (var response : responses) {
+                        String route = "answer to " + response.uri().getPath();
+                        assertThat(response.statusCode()).as(route).isEqualTo(401);
+                        assertThat(json(response).keySet()).as(route)
+                                .containsExactlyInAnyOrder("code", "message", "requestId");
+                        assertThat(json(response).get("message")).as(route).isInstanceOf(String.class);
+                        assertThat(response.body().getBytes(StandardCharsets.UTF_8).length).as(route).isLessThan(512);
+                        assertThat(response.body()).as(route).doesNotContain(secret, "Exception", "jdbc:", "password=");
+                    }
+                },
+                () -> {
+                    for (int i = 0; i < responses.size(); i++) {
+                        assertThat(ids.get(i)).as("request ID").matches(TestApplication.UUID_PATTERN)
+                                .isNotEqualTo(sentIds.get(i)).isEqualTo(json(responses.get(i)).get("requestId"));
+                    }
+                    assertThat(ids).as("request ID").doesNotHaveDuplicates().hasSize(8)
+                            .doesNotContain(denied.headers().firstValue("X-Request-ID").orElseThrow());
+                },
+                () -> {
+                    for (String id : ids) {
+                        assertThat(responseLog(output, 401, id)).as("log of request " + id).singleElement()
+                                .satisfies(line -> assertLogLine(line, 401, id));
+                    }
+                    assertThat(output.getAll()).as("log")
+                            .doesNotContain("privacy-check-0", "post-health-01", sentIds.getFirst(), secret);
+                },
+                () -> {
+                    assertError(denied, 403, "ACCESS_DENIED");
+                    assertThat(denied.body()).as("POST on a probe")
+                            .doesNotContain(secret, "Exception", "jdbc:", "password=");
+                    String deniedId = denied.headers().firstValue("X-Request-ID").orElseThrow();
+                    assertThat(responseLog(output, 403, deniedId)).as("POST on a probe, its log line").singleElement()
+                            .satisfies(line -> assertLogLine(line, 403, deniedId));
+                    assertError(challenged, 401, "AUTHENTICATION_REQUIRED");
+                    assertThat(challenged.body()).as("POST on a probe with a CSRF token").doesNotContain(csrf);
+                });
     }
 
     @Test
-    @Order(5)
-    @Tag("recovery")
-    void databaseLossAffectsOnlyReadinessAndServiceRecoversWithoutProcessRestart() throws Exception {
-        proxy.disconnect();
-        try {
-            long started = System.nanoTime();
-            assertHealth("readiness", 503, "DOWN");
-            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(8));
-            assertHealth("liveness", 200, "UP");
-        } finally {
-            proxy.reconnect();
+    @Tag("security")
+    @DisplayName("IT-53-11 @cross-08-53 @cross-03-53 only Admin and Moderator read the diagnostics; others are refused")
+    void aForgedExpiredRevokedOrDemotedTokenReadsNoDiagnostics() throws Exception {
+        var admin = signIn("ADMIN");
+        var revoked = signIn("ADMIN");
+        database.update("UPDATE user_sessions SET revoked_at = now(), revoked_reason = 'logout' WHERE user_id = ?",
+                revoked.id());
+        var expired = signIn("ADMIN");
+        database.update("UPDATE user_sessions SET expires_at = now() - interval '1 day' WHERE user_id = ?", expired.id());
+        // A plain Admin may change only non-Admin roles (RoleChangePolicy), so the demoted reader is a Moderator.
+        var demoted = signIn("MODERATOR");
+        assertThat(get("PUT", "/api/admin/users/" + demoted.id() + "/roles", admin.token(),
+                "{\"role\":\"CUSTOMER\",\"rolesVersion\":0}").statusCode()).as("demoted through the role API").isEqualTo(200);
+        var refused = Map.of("forged", "forged.token.value", "expired", expired.token(), "revoked", revoked.token(),
+                "demoted", demoted.token());
+        var moderator = signIn("MODERATOR").token();
+
+        for (String path : DIAGNOSTICS) {
+            for (var entry : refused.entrySet()) {
+                var response = get("GET", path, entry.getValue(), null);
+                assertThat(response.statusCode()).as("%s with a %s token", path, entry.getKey()).isEqualTo(401);
+                assertError(response, 401, "AUTHENTICATION_REQUIRED");
+            }
+            for (String reader : List.of(moderator, admin.token())) {
+                var read = get("GET", path, reader, null);
+                if (path.equals("/actuator/health")) {
+                    assertThat(read.statusCode()).as(path).isIn(200, 503);
+                    assertThat(json(read).get("components")).asInstanceOf(MAP).containsKey("operations");
+                } else {
+                    assertThat(read.statusCode()).as(path).isEqualTo(200);
+                }
+            }
         }
-        long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
-        HttpResponse<String> recovered;
-        do {
-            recovered = get("/actuator/health/readiness", "recovery-check-01");
-            if (recovered.statusCode() == 200) break;
-            Thread.sleep(100);
-        } while (System.nanoTime() < deadline);
-        assertThat(recovered.statusCode()).isEqualTo(200);
-        assertThat(json.readValue(recovered.body(), Map.class)).isEqualTo(Map.of("status", "UP"));
-        assertHealth("liveness", 200, "UP");
     }
 
     @Test
-    @Order(6)
-    @Tag("migration")
-    void restartKeepsExistingDataAndDoesNotReapplyMigration() throws Exception {
-        long changes = scalar("SELECT count(*) FROM " + database.schema() + ".databasechangelog");
-        try (var connection = database.connect(); var statement = connection.createStatement()) {
-            statement.execute("CREATE TABLE " + database.schema() + ".retention_probe (id integer PRIMARY KEY, value text NOT NULL)");
-            statement.execute("INSERT INTO " + database.schema() + ".retention_probe VALUES (1, 'preserve-through-restart')");
+    @Tag("security")
+    @DisplayName("IT-53-11 @cross-08-53 unknown metrics and malformed tags answer Actuator errors without echo")
+    void unknownMetricsAndMalformedTagsAnswerWithoutEcho() throws Exception {
+        String token = signIn("ADMIN").token();
+        String longValue = "v".repeat(1000) + "Echo7f3";
+        for (String path : List.of("/actuator/metrics/mediwish.no.such.meter",
+                "/actuator/metrics/http.server.requests?tag=unknownKey:x",
+                "/actuator/metrics/http.server.requests?tag=uri:" + longValue)) {
+            var response = get("GET", path, token, null);
+            assertThat(response.statusCode()).as(path).isEqualTo(404);
+            assertThat(response.body()).doesNotContain("Echo7f3");
         }
-        application.close();
-        application = null;
-        startApplication();
-        assertHealth("liveness", 200, "UP");
-        assertHealth("readiness", 200, "UP");
-        assertThat(scalar("SELECT count(*) FROM " + database.schema() + ".databasechangelog")).isEqualTo(changes);
-        assertThat(scalar("SELECT count(*) FROM " + database.schema()
-                + ".retention_probe WHERE id = 1 AND value = 'preserve-through-restart'")).isEqualTo(1);
-    }
-
-    private long scalar(String query) throws Exception {
-        try (var connection = database.connect(); var statement = connection.createStatement(); var result = statement.executeQuery(query)) {
-            result.next();
-            return result.getLong(1);
+        for (String tag : List.of("x", longValue)) {
+            var response = get("GET", "/actuator/metrics/http.server.requests?tag=" + tag, token, null);
+            assertThat(response.statusCode()).as("tag without a colon").isEqualTo(400);
+            assertThat(response.body().getBytes(StandardCharsets.UTF_8).length).isLessThan(512);
+            assertThat(response.body()).doesNotContain("Echo7f3");
         }
     }
 
-    private void assertHealth(String group, int expectedStatus, String expectedHealth) throws Exception {
-        var response = get("/actuator/health/" + group, "health-check-01");
-        assertThat(response.statusCode()).isEqualTo(expectedStatus);
-        assertThat(json.readValue(response.body(), Map.class)).isEqualTo(Map.of("status", expectedHealth));
-        assertThat(response.headers().firstValue("content-type").orElse("")).contains("application/").contains("json");
-        assertThat(response.headers().firstValue("cache-control").orElse("")).contains("no-store");
-        assertThat(response.headers().firstValue("X-Request-Id").orElseThrow())
-                .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-                .isNotEqualTo("health-check-01");
+    private static List<String> responseLog(CapturedOutput output, int status, String requestId) {
+        return output.getAll().lines()
+                .filter(line -> line.contains("\"logger\":\"bd.mediwish.web.RequestCorrelationFilter\""))
+                .filter(line -> line.contains("\"message\":\"HTTP response status=" + status + "\""))
+                .filter(line -> line.contains("\"requestId\":\"" + requestId + "\""))
+                .toList();
     }
 
-    private HttpResponse<String> get(String path, String requestId) throws Exception {
-        return client.send(HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(10))
-                .header("X-Request-Id", requestId).GET().build(), HttpResponse.BodyHandlers.ofString());
+    private static void assertLogLine(String line, int status, String requestId) {
+        Map<?, ?> log = JSON.readValue(line, Map.class);
+        assertThat(log.get("requestId")).isEqualTo(requestId);
+        assertThat(log.get("message")).isEqualTo("HTTP response status=" + status);
+    }
+
+    private HttpResponse<String> get(String method, String path, String token, String body) throws Exception {
+        var headers = new HashMap<String, String>();
+        if (token != null) headers.put("Authorization", "Bearer " + token);
+        if (body != null) headers.put("Content-Type", "application/json");
+        return application.send(method, path, headers, body);
+    }
+
+    /** Registers a synthetic User, gives them {@code role} by SQL and signs in. */
+    private Actor signIn(String role) throws Exception {
+        String suffix = Long.toString(ThreadLocalRandom.current().nextLong(1L << 40), 36);
+        String username = "diag_" + suffix;
+        String password = "Synthetic-" + suffix + "-1";
+        String mobile = "017" + String.format("%08d", ThreadLocalRandom.current().nextInt(100_000_000));
+        var headers = Map.of("Content-Type", "application/json");
+        assertThat(application.send("POST", "/api/auth/register", headers, JSON.writeValueAsString(Map.of(
+                "username", username, "mobile", mobile, "password", password))).statusCode()).isEqualTo(201);
+        UUID id = database.single("SELECT id FROM users WHERE username = ?", UUID.class, username);
+        assertThat(database.update("UPDATE user_roles SET role = ? WHERE user_id = ?", role, id)).isOne();
+        var login = application.send("POST", "/api/auth/login", headers,
+                JSON.writeValueAsString(Map.of("identifier", username, "password", password)));
+        assertThat(login.statusCode()).isEqualTo(200);
+        return new Actor(id, (String) json(login).get("accessToken"));
     }
 }

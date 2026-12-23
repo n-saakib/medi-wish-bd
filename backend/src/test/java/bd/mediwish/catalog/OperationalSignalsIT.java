@@ -2,15 +2,22 @@ package bd.mediwish.catalog;
 
 import bd.mediwish.health.DisconnectableTcpProxy;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,19 +33,25 @@ import static bd.mediwish.catalog.MonitoringTestApi.STALL;
 import static bd.mediwish.catalog.MonitoringTestApi.alertEmails;
 import static bd.mediwish.catalog.MonitoringTestApi.awaitUntil;
 import static bd.mediwish.catalog.MonitoringTestApi.details;
+import static bd.mediwish.catalog.NotificationTestApi.message;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
+import static bd.mediwish.catalog.NotificationTestApi.triples;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
+import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 
 /**
- * Ticket 53 I1 signals over real HTTP and PostgreSQL: IT-53-01 to IT-53-05, R-53-01, R-53-06, CT-53-02 and S-53-02.
- * Every case asserting alert mail owns a fresh application (fresh schema, fresh alert book); the monitor runs only
- * through {@code runOnce(now)} at explicit instants, except R-53-06, which enables the scheduled check.
+ * Ticket 53 I1 signals over real HTTP and PostgreSQL: IT-53-01 to IT-53-05, IT-53-12, R-53-01, R-53-06, CT-53-02,
+ * S-53-02 and, for customer-message failures against service alerts, Ticket 52 IT-52-04 {@code @cross-53-52}. Every
+ * case owns a fresh application (fresh schema, fresh alert book); the monitor runs only through {@code runOnce(now)} at
+ * explicit instants, except R-53-06, which enables the scheduled check. IT-53-12 records timings only (Ticket 59 owns
+ * acceptance).
  */
 @Tag("integration")
+@ExtendWith(OutputCaptureExtension.class)
 class OperationalSignalsIT {
     private static final String STALLED = "NOTIFICATION_WORKER_STALLED";
     private static final String OVERDUE = "NOTIFICATIONS_OVERDUE";
@@ -48,6 +61,9 @@ class OperationalSignalsIT {
     private static final Map<String, Object> ROUTED = Map.of("app.monitoring.alert-recipients", OPS_A);
     private static final Duration TWO_HOURS = Duration.ofHours(2);
     private static final String HEARTBEAT_AGE = "mediwish.notifications.worker.heartbeat.age";
+    private static final List<String> ALERT_WORDS = List.of(EXHAUSTED, OPS_A, "FIRING", "RESOLVED", "Alert",
+            "actuator", "operations");
+    private static final int SEEDED_EVENTS = 5_000;
 
     @BeforeEach
     void resetProviders() { ControlledNotificationProviders.reset(); }
@@ -130,56 +146,94 @@ class OperationalSignalsIT {
     }
 
     @Test
-    @DisplayName("IT-53-03 @cross-26-53 exhausted deliveries alert once, by class, and resolve after the window")
-    void exhaustedDeliveriesAlertOnceByClassAndResolveAfterTheWindow() throws Exception {
+    @Tag("contract")
+    @DisplayName("IT-53-03 IT-52-04 @cross-26-53 @cross-53-52 exhausted deliveries alert once, by class, stay apart from "
+            + "the staff view and resolve after the window")
+    void exhaustedDeliveriesAlertOnceAndStayApartFromTheStaffView() throws Exception {
         try (var m = MonitoringTestApi.start(with(ROUTED, Map.of("app.notifications.max-attempts", "2")))) {
+            var moderator = m.api.actor("MODERATOR");
             Instant start = t0();
-            ControlledNotificationProviders.script("SMS", UNAVAILABLE, UNAVAILABLE);
-            var a = m.notifications.guestOrder();
-            var aDeliveries = m.notifications.driveToTerminal(a.tracking(), "SMS", start);
-            assertThat(aDeliveries.getLast()).extracting(NotificationTestApi.Delivery::state,
-                    NotificationTestApi.Delivery::outcome).containsExactly("FAILED", "PROVIDER_UNAVAILABLE");
-            Instant aLast = start.plus(m.notifications.backoff(1));
 
-            m.check(aLast);
-            assertThat(details(m.operations(503)).get("recentlyExhausted")).isEqualTo(1);
-            assertThat(exhaustedGauge(m)).isEqualTo(1.0);
-            assertThat(MonitoringTestApi.alertEmails(EXHAUSTED, "FIRING")).as("one email, not one per attempt").hasSize(1);
-
+            // Refused goes first: it has to be seen before any alert has fired.
             ControlledNotificationProviders.script("SMS", REJECT);
-            var b = m.notifications.guestOrder();
-            m.notifications.driveToTerminal(b.tracking(), "SMS", aLast);
-            m.check(aLast);
-            assertThat(details(m.operations(503)).get("recentlyExhausted")).as("a rejection is not exhausted").isEqualTo(1);
+            var refused = m.notifications.guestOrder();
+            var refusedId = m.notifications.orderId(refused.tracking());
+            m.notifications.driveToTerminal(refused.tracking(), "SMS", start);
+            Instant base = start.plus(Duration.ofMinutes(5));
+            for (Instant at : List.of(start, start.plusSeconds(30), base)) m.check(at);
+            assertThat(message(m.notifications.staffMessages(moderator, refusedId), "ORDER_PLACED", "SMS"))
+                    .as("refused").containsEntry("reason", "REFUSED");
+            assertThat(m.notifications.listed(moderator, refused.tracking())).as("refused: listed").isTrue();
+            assertThat(alertEmails()).as("refused: no alert").isEmpty();
+            assertThat(details(m.operations(200)).get("recentlyExhausted")).as("refused: not counted").isEqualTo(0);
+
+            ControlledNotificationProviders.script("SMS", UNAVAILABLE, UNAVAILABLE);
+            var usedUp = m.notifications.guestOrder();
+            var id = m.notifications.orderId(usedUp.tracking());
+            var last = m.notifications.driveToTerminal(usedUp.tracking(), "SMS", base).getLast();
+            assertThat(last).as("retries used up").extracting(NotificationTestApi.Delivery::state,
+                    NotificationTestApi.Delivery::outcome).containsExactly("FAILED", "PROVIDER_UNAVAILABLE");
+            Instant usedUpAt = updatedAt(m, last);
+            var messageTexts = ControlledNotificationProviders.calls(last.dedupeKey()).stream()
+                    .map(ControlledNotificationProviders.Call::text).distinct().toList();
+
+            m.check(usedUpAt);
+            assertThat(details(m.operations(503)).get("recentlyExhausted")).as("retries used up").isEqualTo(1);
+            assertThat(exhaustedGauge(m)).as("retries used up: gauge").isEqualTo(1.0);
+            var alerts = MonitoringTestApi.alertEmails(EXHAUSTED, "FIRING");
+            assertThat(alerts).as("retries used up: one email, not one per attempt").hasSize(1);
+            var secrets = new ArrayList<String>(List.of(usedUp.tracking(), id.toString(), usedUp.mobile(),
+                    "880" + usedUp.mobile().substring(1), last.dedupeKey()));
+            secrets.addAll(messageTexts);
+            assertOmits("alert email", alerts.getFirst().text() + alerts.getFirst().subject(), secrets);
+
+            var view = m.notifications.messagesResponse(moderator, id);
+            assertThat(message(NotificationTestApi.messagesBody(view), "ORDER_PLACED", "SMS"))
+                    .as("retries used up").containsEntry("reason", "RETRIES_USED");
+            assertOmits(view, ALERT_WORDS);
+            assertOmits(m.notifications.affectedResponse(moderator, "?messages=FAILED&page=0"), ALERT_WORDS);
+            assertOmits(m.checkout.staffDetail(moderator, id), ALERT_WORDS);
+            assertThat(m.notifications.listed(moderator, usedUp.tracking())).as("retries used up: listed").isTrue();
+
+            var before = m.operations(503);
+            m.notifications.followUp(moderator, id, triples("ORDER_PLACED/SMS"));
+            m.check(usedUpAt);
+            assertThat(m.notifications.listed(moderator, usedUp.tracking())).as("follow-up: delisted").isFalse();
+            var after = m.operations(503);
+            assertThat(details(after).get("recentlyExhausted")).as("follow-up: still counted").isEqualTo(1);
+            assertThat(after.get("status")).as("follow-up: health unchanged").isEqualTo(before.get("status"));
+            assertThat(details(after).get("activeAlerts")).as("follow-up: alert state unchanged")
+                    .isEqualTo(details(before).get("activeAlerts"));
+            assertThat(alertEmails()).as("follow-up: no email").hasSize(1);
 
             ControlledNotificationProviders.script("SMS", THROW, THROW);
-            var c = m.notifications.guestOrder();
-            var cDeliveries = m.notifications.driveToTerminal(c.tracking(), "SMS", aLast);
-            assertThat(cDeliveries.getLast()).extracting(NotificationTestApi.Delivery::state,
+            var unknown = m.notifications.guestOrder();
+            var thrown = m.notifications.driveToTerminal(unknown.tracking(), "SMS", usedUpAt).getLast();
+            assertThat(thrown).as("unknown result").extracting(NotificationTestApi.Delivery::state,
                     NotificationTestApi.Delivery::outcome).containsExactly("UNKNOWN", "PROVIDER_UNKNOWN");
-            Instant cLast = m.instant("SELECT updated_at FROM notification_deliveries WHERE dedupe_key = ?",
-                    cDeliveries.getLast().dedupeKey());
-            m.check(cLast);
-            assertThat(details(m.operations(503)).get("recentlyExhausted")).isEqualTo(2);
-            assertThat(MonitoringTestApi.alertEmails(EXHAUSTED, "FIRING")).as("no new email").hasSize(1);
+            Instant unknownAt = updatedAt(m, thrown);
+            m.check(unknownAt);
+            assertThat(details(m.operations(503)).get("recentlyExhausted")).as("unknown result: counted").isEqualTo(2);
+            assertThat(alertEmails()).as("unknown result: no new email").hasSize(1);
+            assertLive(m);
 
             // Guest Orders are SMS-only, so the NO_RECIPIENT row is seeded: FAILED by the same exclusion as REJECT.
-            var at = OffsetDateTime.ofInstant(cLast, ZoneOffset.UTC);
+            var at = OffsetDateTime.ofInstant(unknownAt, ZoneOffset.UTC);
             assertThat(m.api.database().update("INSERT INTO notification_deliveries (id, outbox_event_id, channel, "
                     + "dedupe_key, state, attempts, outcome, created_at, updated_at) SELECT gen_random_uuid(), "
                     + "outbox_event_id, 'EMAIL', '0123456789ABCDEFGHJK', 'FAILED', 0, 'NO_RECIPIENT', ?, ? "
-                    + "FROM notification_deliveries WHERE dedupe_key = ?", at, at, aDeliveries.getLast().dedupeKey()))
-                    .isOne();
-            m.check(cLast);
-            assertThat(details(m.operations(503)).get("recentlyExhausted")).isEqualTo(2);
+                    + "FROM notification_deliveries WHERE dedupe_key = ?", at, at, last.dedupeKey())).isOne();
+            m.check(unknownAt);
+            assertThat(details(m.operations(503)).get("recentlyExhausted")).as("no recipient").isEqualTo(2);
 
             Duration window = m.monitoring().exhaustedWindow();
-            m.check(cLast.plus(window).minusNanos(1_000));
-            assertThat(((Number) details(m.operations(503)).get("recentlyExhausted")).longValue()).isPositive();
-            assertThat(MonitoringTestApi.alertEmails(EXHAUSTED, "RESOLVED")).isEmpty();
+            m.check(unknownAt.plus(window).minusNanos(1_000));
+            assertThat(((Number) details(m.operations(503)).get("recentlyExhausted")).longValue()).as("window")
+                    .isPositive();
+            assertThat(MonitoringTestApi.alertEmails(EXHAUSTED, "RESOLVED")).as("window: still active").isEmpty();
 
-            m.check(cLast.plus(window));
-            assertThat(details(m.operations(200)).get("recentlyExhausted")).isEqualTo(0);
+            m.check(unknownAt.plus(window));
+            assertThat(details(m.operations(200)).get("recentlyExhausted")).as("window: over").isEqualTo(0);
             assertThat(MonitoringTestApi.alertEmails(EXHAUSTED, "RESOLVED")).singleElement()
                     .satisfies(email -> assertThat(email.text()).contains("none in the last " + window));
             assertThat(m.probe("readiness").statusCode()).isEqualTo(200);
@@ -218,6 +272,7 @@ class OperationalSignalsIT {
 
     @Test
     @Tag("recovery")
+    @Tag("regression")
     @DisplayName("IT-53-05a @cross-01-53 a database outage alerts without the database and recovers without restart")
     void aDatabaseOutageAlertsWithoutTheDatabaseAndRecovers() throws Exception {
         try (var m = MonitoringTestApi.start(Map.of());
@@ -232,9 +287,15 @@ class OperationalSignalsIT {
             proxy.disconnect();
             try {
                 long started = System.nanoTime();
-                assertThat(m.probe("readiness").statusCode()).isEqualTo(503);
+                var readiness = m.probe("readiness");
                 assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(8));
-                for (int i = 0; i < 3; i++) assertThat(m.probe("liveness").statusCode()).isEqualTo(200);
+                assertThat(readiness.statusCode()).isEqualTo(503);
+                assertThat(json(readiness)).as("readiness without the database").isEqualTo(Map.of("status", "DOWN"));
+                for (int i = 0; i < 3; i++) {
+                    var liveness = m.probe("liveness");
+                    assertThat(liveness.statusCode()).isEqualTo(200);
+                    assertThat(json(liveness)).as("liveness without the database").isEqualTo(Map.of("status", "UP"));
+                }
                 assertError(m.search("outage"), 500, "INTERNAL_ERROR");
 
                 m.check(c0.plusSeconds(60));
@@ -247,6 +308,8 @@ class OperationalSignalsIT {
                 proxy.reconnect();
             }
             awaitStatus(m, "readiness", 200);
+            assertThat(json(m.probe("readiness"))).as("readiness after recovery").isEqualTo(Map.of("status", "UP"));
+            assertThat(json(m.probe("liveness"))).as("liveness after recovery").isEqualTo(Map.of("status", "UP"));
 
             m.check(c0.plusSeconds(180));
             assertThat(MonitoringTestApi.alertEmails(DATABASE, "RESOLVED")).hasSize(1);
@@ -259,31 +322,23 @@ class OperationalSignalsIT {
     }
 
     @Test
-    @DisplayName("IT-53-05b @cross-01-53 pool pressure fails fast and shows in the pool and request meters")
-    void poolPressureFailsFastAndShowsInTheMeters() throws Exception {
-        try (var m = MonitoringTestApi.start(Map.of())) {
-            long before = m.serverErrors();
-            assertThat(m.probe("liveness").statusCode()).isEqualTo(200);
-
-            m.underPoolPressure();
-
-            m.awaitServerErrors(before + 1);
-            assertThat(measurement(m, "/actuator/metrics/hikaricp.connections.timeout", "COUNT")).isGreaterThanOrEqualTo(1.0);
-            assertThat(measurement(m, "/actuator/metrics/http.server.requests?tag=outcome:SERVER_ERROR", "COUNT"))
-                    .isGreaterThan((double) before);
-            assertThat(m.probe("liveness").statusCode()).isEqualTo(200);
-        }
-    }
-
-    @Test
-    @DisplayName("IT-53-05c @cross-01-53 server errors alert per check interval; actuator reads are not counted")
+    @DisplayName("IT-53-05b IT-53-05c @cross-01-53 pool pressure fails fast and shows in the meters; server errors alert "
+            + "per check interval; actuator reads are not counted")
     void serverErrorsAlertPerCheckAndActuatorReadsAreNotCounted() throws Exception {
         try (var m = MonitoringTestApi.start(with(ROUTED, Map.of("app.monitoring.http-server-errors-alert", "1")))) {
             Instant start = t0();
             m.check(start);                                                    // baseline
+            long before = m.serverErrors();
+            assertThat(m.probe("liveness").statusCode()).isEqualTo(200);
 
             m.underPoolPressure();
-            m.awaitServerErrors(1);
+            m.awaitServerErrors(before + 1);
+            assertThat(measurement(m, "/actuator/metrics/hikaricp.connections.timeout", "COUNT")).as("pressure: pool")
+                    .isGreaterThanOrEqualTo(1.0);
+            assertThat(measurement(m, "/actuator/metrics/http.server.requests?tag=outcome:SERVER_ERROR", "COUNT"))
+                    .as("pressure: requests").isGreaterThan((double) before);
+            assertLive(m);
+
             m.check(start.plusSeconds(60));
             assertThat(MonitoringTestApi.alertEmails(SERVER_ERRORS, "FIRING")).hasSize(1);
 
@@ -292,45 +347,6 @@ class OperationalSignalsIT {
             m.check(start.plusSeconds(120));
             assertThat(MonitoringTestApi.alertEmails(SERVER_ERRORS, "RESOLVED")).hasSize(1);
             assertThat(MonitoringTestApi.alertEmails(SERVER_ERRORS, "FIRING")).hasSize(1);
-        }
-    }
-
-    @Test
-    @Tag("regression")
-    @DisplayName("R-53-01 @cross-01-53 liveness stays UP through each failure and the probes stay minimal for an Admin")
-    void livenessStaysUpThroughEachFailure() throws Exception {
-        try (var m = MonitoringTestApi.start(Map.of());
-             var proxy = new DisconnectableTcpProxy(m.api.database().host(), m.api.database().port())) {
-            m.restart(with(STALL, Map.of("spring.datasource.url", m.proxiedUrl(proxy))));
-            Instant lastPass = m.awaitLastPass();
-
-            m.check(lastPass.plus(TWO_HOURS).plusSeconds(1));                  // worker stall
-            assertThat(details(m.operations(503)).get("worker")).isEqualTo("STALLED");
-            assertLive(m);
-
-            ControlledNotificationProviders.script("SMS", THROW);             // provider failure
-            var order = m.notifications.guestOrder();
-            m.notifications.runOnce(lastPass.plus(TWO_HOURS).plusSeconds(2));
-            var thrown = m.notifications.delivery(order.tracking(), "SMS");
-            assertThat(ControlledNotificationProviders.calls(thrown.dedupeKey())).as("the provider threw").hasSize(1);
-            assertLive(m);
-
-            m.underPoolPressure();                                              // pool exhaustion
-            assertLive(m);
-
-            proxy.disconnect();                                                 // database outage
-            try {
-                assertLive(m);
-            } finally {
-                proxy.reconnect();
-            }
-            awaitStatus(m, "readiness", 200);
-
-            for (String group : List.of("liveness", "readiness")) {
-                var withToken = m.api.send("GET", MonitoringTestApi.HEALTH + "/" + group, m.admin, null);
-                assertThat(withToken.statusCode()).isEqualTo(200);
-                assertThat(json(withToken)).isEqualTo(Map.of("status", "UP"));
-            }
         }
     }
 
@@ -354,8 +370,10 @@ class OperationalSignalsIT {
 
     @Test
     @Tag("contract")
-    @DisplayName("CT-53-02 @cross-01-53 the Admin health body and the named meters keep their contract")
-    void theHealthBodyAndMetersKeepTheirContract() throws Exception {
+    @Tag("sanity")
+    @DisplayName("CT-53-02 S-53-02 R-54-01 CT-54-02 @cross-01-53 @cross-53-54 the Admin health body and the named meters "
+            + "keep their contract; without recipients an alert is logged unrouted and shown")
+    void theHealthBodyAndMetersKeepTheirContract(CapturedOutput output) throws Exception {
         try (var m = MonitoringTestApi.start(Map.of())) {
             var before = json(m.health());
             assertThat(component(before, "operations").get("status")).as("before the first check").isEqualTo("UNKNOWN");
@@ -375,6 +393,8 @@ class OperationalSignalsIT {
                     "livenessState", "ping", "readinessState");
             var operations = component(body, "operations");
             assertThat(operations).containsOnlyKeys("status", "details");
+            assertThat(operations.get("status")).isEqualTo("UP");
+            assertThat(response.body()).as("health names no environment").doesNotContain("production", "testing");
             var details = details(operations);
             assertThat(details).containsOnlyKeys("checkedAt", "worker", "lastPassAt", "oldestOverdue",
                     "recentlyExhausted", "activeAlerts");
@@ -414,21 +434,42 @@ class OperationalSignalsIT {
                     "jvm.memory.used", "process.cpu.usage", "disk.free")) {
                 assertThat(metric(m, "/actuator/metrics/" + builtIn).get("measurements")).as(builtIn).asInstanceOf(LIST).isNotEmpty();
             }
+
+            var order = m.notifications.guestOrder();
+            m.check(m.eventCreatedAt(order.tracking()).plus(m.monitoring().pendingAgeAlert()));
+            assertThat(alertEmails()).as("alert without recipients").isEmpty();
+            assertThat(output.getAll()).as("alert without recipients")
+                    .contains("monitoring.alert state=FIRING alert=" + OVERDUE + " routed=false");
+            assertThat(details(m.operations(503)).get("activeAlerts")).as("alert without recipients")
+                    .asInstanceOf(LIST).containsExactly(OVERDUE);
         }
     }
 
+    /** Counts are Hibernate statements; the {@code db} health indicator's {@code isValid()} is not one. */
     @Test
-    @Tag("sanity")
-    @DisplayName("S-53-02 @cross-01-53 one monitor check gives an UP operations component and metrics answer")
-    void oneCheckGivesAnUpOperationsComponent() throws Exception {
+    @Tag("performance")
+    @DisplayName("IT-53-12 @cross-26-53 the monitor check and diagnostics reads cost the same for 1 and 10,000 rows")
+    void theCheckAndReadsCostTheSameForOneAndTenThousandRows() throws Exception {
         try (var m = MonitoringTestApi.start(Map.of())) {
-            m.check(t0());
+            var statistics = m.api.application().bean(EntityManagerFactory.class).unwrap(SessionFactory.class)
+                    .getStatistics();
+            statistics.setStatisticsEnabled(true);
+            m.notifications.guestOrder();                                       // one queued (due) row
+            Instant now = t0().plus(Duration.ofHours(1));
+            m.check(now);                                                       // warm-up
 
-            var operations = m.operations(200);
-            assertThat(operations.get("status")).isEqualTo("UP");
-            assertThat(details(operations)).containsOnlyKeys("checkedAt", "worker", "lastPassAt", "oldestOverdue",
-                    "recentlyExhausted", "activeAlerts");
-            assertThat(m.api.send("GET", "/actuator/metrics", m.admin, null).statusCode()).isEqualTo(200);
+            long smallCheck = check(m, statistics, now, "1 row");
+            long smallHealth = read(m, statistics, MonitoringTestApi.HEALTH, "health, 1 row");
+            long smallMetrics = read(m, statistics, "/actuator/metrics/mediwish.notifications.oldest.age", "metrics, 1 row");
+
+            seedDelivered(m, now.minus(Duration.ofMinutes(30)));
+            assertThat(m.api.database().single("SELECT count(*) FROM notification_deliveries WHERE state = 'SENT'",
+                    Long.class)).isEqualTo(2L * SEEDED_EVENTS);
+
+            assertThat(check(m, statistics, now, "10,000 rows")).as("one backlog statement").isEqualTo(smallCheck).isOne();
+            assertThat(read(m, statistics, MonitoringTestApi.HEALTH, "health, 10,000 rows")).isEqualTo(smallHealth);
+            assertThat(read(m, statistics, "/actuator/metrics/mediwish.notifications.oldest.age", "metrics, 10,000 rows"))
+                    .isEqualTo(smallMetrics);
         }
     }
 
@@ -485,6 +526,10 @@ class OperationalSignalsIT {
         return json(response);
     }
 
+    private static Instant updatedAt(MonitoringTestApi m, NotificationTestApi.Delivery delivery) throws Exception {
+        return m.instant("SELECT updated_at FROM notification_deliveries WHERE dedupe_key = ?", delivery.dedupeKey());
+    }
+
     private static double measurement(MonitoringTestApi m, String path, String statistic) throws Exception {
         return ((List<?>) metric(m, path).get("measurements")).stream().map(Map.class::cast)
                 .filter(entry -> statistic.equals(entry.get("statistic")))
@@ -505,5 +550,42 @@ class OperationalSignalsIT {
 
     private static double exhaustedGauge(MonitoringTestApi m) {
         return m.api.application().bean(MeterRegistry.class).get("mediwish.notifications.exhausted.recent").gauge().value();
+    }
+
+    private static long check(MonitoringTestApi m, Statistics statistics, Instant now, String label) {
+        statistics.clear();
+        long started = System.nanoTime();
+        m.check(now);
+        long millis = (System.nanoTime() - started) / 1_000_000;
+        long count = statistics.getPrepareStatementCount();
+        System.out.printf("Ticket 53 IT-53-12 monitor runOnce, %s: %d statements, %d ms%n", label, count, millis);
+        return count;
+    }
+
+    private static long read(MonitoringTestApi m, Statistics statistics, String path, String label) throws Exception {
+        statistics.clear();
+        long started = System.nanoTime();
+        assertThat(m.api.send("GET", path, m.admin, null).statusCode()).as(path).isIn(200, 503);
+        long millis = (System.nanoTime() - started) / 1_000_000;
+        long count = statistics.getPrepareStatementCount();
+        System.out.printf("Ticket 53 IT-53-12 %s: %d statements, %d ms%n", label, count, millis);
+        return count;
+    }
+
+    /** 5,000 seeded Orders with outbox events, each with a SENT SMS and EMAIL delivery: 10,000 delivered rows. */
+    private static void seedDelivered(MonitoringTestApi m, Instant createdAt) throws Exception {
+        try (var connection = m.api.database().connect()) {
+            connection.setAutoCommit(false);
+            for (int i = 0; i < SEEDED_EVENTS; i++) NotificationTestApi.seedOrder(connection, null, createdAt);
+            try (var statement = connection.createStatement()) {
+                // md5 hex upper-cased uses only 0-9 and A-F, all inside the dedupe-key alphabet.
+                statement.executeUpdate("INSERT INTO notification_deliveries (id, outbox_event_id, channel, dedupe_key, "
+                        + "state, attempts, created_at, updated_at) SELECT gen_random_uuid(), e.id, c.channel, "
+                        + "upper(substr(md5(e.id::text || c.channel), 1, 20)), 'SENT', 1, e.created_at, e.created_at "
+                        + "FROM outbox_events e CROSS JOIN (VALUES ('SMS'), ('EMAIL')) AS c(channel) "
+                        + "JOIN orders o ON o.id = e.order_id WHERE o.recipient_name = 'Seeded Recipient'");
+            }
+            connection.commit();
+        }
     }
 }

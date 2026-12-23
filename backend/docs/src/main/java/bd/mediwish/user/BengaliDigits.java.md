@@ -24,7 +24,7 @@ Passwords (sign-in, registration, recovery, closure, profile, the guest password
 
 ## Verification
 
-`BengaliDigitsTest` (the mapper) and one test per site above, plus `BengaliDigitsIT` over HTTP and PostgreSQL.
+`BengaliDigitsTest` (the mapper) and one test per site above, plus `ApiLocaleIT` over HTTP and PostgreSQL.
 
 ## Parsers that already accept Bengali digits (recorded, deliberately unchanged)
 

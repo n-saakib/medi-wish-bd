@@ -42,10 +42,10 @@ Catalog checks cover control characters before trimming, stable persisted timest
 | Boundary | Documentation |
 | --- | --- |
 | CI workflow policy and regression tests | [`CiWorkflowPolicy.java.md`](src/test/java/bd/mediwish/build/CiWorkflowPolicy.java.md), [`CiWorkflowPolicyTest.java.md`](src/test/java/bd/mediwish/build/CiWorkflowPolicyTest.java.md) |
-| Health and restart behavior, including denied-route error bounds, HEAD checks, CSRF-before-authorization, redaction and request correlation | [`HealthIT.java.md`](src/test/java/bd/mediwish/health/HealthIT.java.md) |
+| Health probes, bounded and private refusals, request correlation, and which tokens read the diagnostics | [`HealthIT.java.md`](src/test/java/bd/mediwish/health/HealthIT.java.md) |
 | Integration harness: run-owned test schema, role safety, application launch under the `test` profile and shared response assertions | [`TestDatabase.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md), [`TestDatabaseGuardTest.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabaseGuardTest.java.md), [`TestApplication.java.md`](src/test/java/bd/mediwish/testsupport/TestApplication.java.md), [`ApiAssertions.java.md`](src/test/java/bd/mediwish/testsupport/ApiAssertions.java.md) — safe database, version, role and privilege guard failures are reported separately |
 | Connection-loss simulation | [`DisconnectableTcpProxy.java.md`](src/test/java/bd/mediwish/health/DisconnectableTcpProxy.java.md), [`DisconnectableTcpProxyTest.java.md`](src/test/java/bd/mediwish/health/DisconnectableTcpProxyTest.java.md) |
-| Configuration privacy and hosted auth startup rules | [`ConfigurationIT.java.md`](src/test/java/bd/mediwish/health/ConfigurationIT.java.md) |
+| Startup refusals (each validator, identity, storage, the Liquibase claim), the non-web command and the exit code of a refused process | [`ConfigurationIT.java.md`](src/test/java/bd/mediwish/health/ConfigurationIT.java.md) |
 | Optional dependency compatibility | [`DependencyCompatibilityIT.java.md`](src/test/java/bd/mediwish/compatibility/DependencyCompatibilityIT.java.md) |
 | Error contract | [`ApiErrorsTest.java.md`](src/test/java/bd/mediwish/web/ApiErrorsTest.java.md) — bounded API errors, a response left open for the status log, plus simulated 404/500 `DispatcherType.ERROR` requests through standalone MockMvc; [`ApiExceptionHandlerTest.java.md`](src/test/java/bd/mediwish/web/ApiExceptionHandlerTest.java.md) — domain failures and unreadable JSON |
 | Shared User registration rules | [`UserServiceTest.java.md`](src/test/java/bd/mediwish/user/UserServiceTest.java.md) — registration normalization, preserved password spaces, refusals before lookup and duplicate outcomes; [`UserIdentifierNormalizerTest.java.md`](src/test/java/bd/mediwish/user/UserIdentifierNormalizerTest.java.md); [`UserProfileTest.java.md`](src/test/java/bd/mediwish/user/UserProfileTest.java.md) — the profile record's fields |
@@ -763,8 +763,8 @@ Backend tests for Ticket 53, written test-first on 2026-12-09 (E2E plan in the T
 | IT-53-01 to IT-53-05, R-53-01, R-53-06, CT-53-02, S-53-02 | [`OperationalSignalsIT.java.md`](src/test/java/bd/mediwish/catalog/OperationalSignalsIT.java.md) |
 | IT-53-06 to IT-53-08, CT-53-03 | [`OperationalAlertIT.java.md`](src/test/java/bd/mediwish/catalog/OperationalAlertIT.java.md) |
 | IT-53-09, IT-53-10 privacy | [`DiagnosticsPrivacyIT.java.md`](src/test/java/bd/mediwish/catalog/DiagnosticsPrivacyIT.java.md) |
-| IT-53-11, R-53-02, S-53-03 access | [`DiagnosticsAccessIT.java.md`](src/test/java/bd/mediwish/health/DiagnosticsAccessIT.java.md) |
-| IT-53-12 performance | [`OperationalSignalsPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/OperationalSignalsPerformanceIT.java.md) |
+| IT-53-11, R-53-02, S-53-03 access | [`HealthIT.java.md`](src/test/java/bd/mediwish/health/HealthIT.java.md), [`RouteAccessIT.java.md`](src/test/java/bd/mediwish/catalog/RouteAccessIT.java.md) |
+| IT-53-12 performance | [`OperationalSignalsIT.java.md`](src/test/java/bd/mediwish/catalog/OperationalSignalsIT.java.md) |
 
 Changed for Ticket 53 (sections appended to the existing mirrors): [TestDatabase](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) (monitor off), [NotificationWorkerTest](src/test/java/bd/mediwish/notification/NotificationWorkerTest.java.md) (U-53-08 heartbeat and counters) and [ConfigurationIT](src/test/java/bd/mediwish/health/ConfigurationIT.java.md) (R-53-05, CT-53-04). `HealthIT` is unchanged (R-53-03, S-53-01, CT-53-01).
 
@@ -808,7 +808,7 @@ Backend tests for Ticket 54, written test-first on 2026-12-09 (E2E plan in the T
 | Area | Mirror |
 | --- | --- |
 | Shared IT helper | [`EnvironmentTestApi.java.md`](src/test/java/bd/mediwish/catalog/EnvironmentTestApi.java.md) |
-| IT-54-01 to IT-54-05, CT-54-02, R-54-02, R-54-03, S-54-01 | [`EnvironmentIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/EnvironmentIsolationIT.java.md) |
+| IT-54-01 to IT-54-04, CT-54-02, R-54-02, R-54-03, S-54-01 | [`EnvironmentIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/EnvironmentIsolationIT.java.md) |
 | CT-54-01, CT-54-03, CT-54-04, R-54-01, R-54-05, S-54-02 | [`ConfigurationIT.java.md`](src/test/java/bd/mediwish/health/ConfigurationIT.java.md) |
 | M-54-01 migration | [`ApplicationUpgradeMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/ApplicationUpgradeMigrationIT.java.md) |
 | R-54-01 packaged defaults | [`PackagedDefaultsTest.java.md`](src/test/java/bd/mediwish/environment/PackagedDefaultsTest.java.md) |
@@ -880,7 +880,7 @@ Moderator and Admin see each Order's customer messages with a staff status and r
 | Requests, service, routes | [`CustomerMessageRequests.java.md`](src/main/java/bd/mediwish/notification/CustomerMessageRequests.java.md), [`CustomerMessageService.java.md`](src/main/java/bd/mediwish/notification/CustomerMessageService.java.md), [`StaffCustomerMessagesController.java.md`](src/main/java/bd/mediwish/notification/StaffCustomerMessagesController.java.md) |
 | Unit tests (U1) | [`CustomerMessageViewsTest.java.md`](src/test/java/bd/mediwish/notification/CustomerMessageViewsTest.java.md), [`CustomerMessageRequestsTest.java.md`](src/test/java/bd/mediwish/notification/CustomerMessageRequestsTest.java.md), [`CustomerMessageServiceTest.java.md`](src/test/java/bd/mediwish/notification/CustomerMessageServiceTest.java.md), [`StaffCustomerMessagesControllerTest.java.md`](src/test/java/bd/mediwish/notification/StaffCustomerMessagesControllerTest.java.md) |
 | Contract fixture | [`customer-messages.json.md`](src/test/resources/contract/customer-messages.json.md) |
-| IT-52-01 to IT-52-09 | [`NotificationFailureViewIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationFailureViewIT.java.md), [`NotificationFailureAlertSeparationIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationFailureAlertSeparationIT.java.md), [`NotificationFailureRecoveryIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationFailureRecoveryIT.java.md), [`OrderMigrationIT.java.md`](src/test/java/bd/mediwish/order/OrderMigrationIT.java.md), [`NotificationFailureFollowUpIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationFailureFollowUpIT.java.md) |
+| IT-52-01 to IT-52-09 | [`NotificationFailureViewIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationFailureViewIT.java.md), [`OperationalSignalsIT.java.md`](src/test/java/bd/mediwish/catalog/OperationalSignalsIT.java.md), [`NotificationFailureRecoveryIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationFailureRecoveryIT.java.md), [`OrderMigrationIT.java.md`](src/test/java/bd/mediwish/order/OrderMigrationIT.java.md), [`NotificationFailureFollowUpIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationFailureFollowUpIT.java.md) |
 | Regression R-52-01 to R-52-03, R-52-05 | [`RouteAccessIT.java.md`](src/test/java/bd/mediwish/catalog/RouteAccessIT.java.md) (R-52-01), [`NotificationFailureViewIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationFailureViewIT.java.md) (R-52-02), [`NotificationFailureFollowUpIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationFailureFollowUpIT.java.md) (R-52-03, R-52-05) |
 | Test support | [`NotificationTestApi.java.md`](src/test/java/bd/mediwish/catalog/NotificationTestApi.java.md) |
 
@@ -1217,9 +1217,7 @@ Written before the implementation (test-first); **T4 has landed and these pass**
 | Extended unit pages (a "Ticket 65 (Bangla default)" section each) | `ApiErrorsTest` (U-B1, U-B2, U-B6), `OrderMessagesTest`, `GuestPasswordEmailServiceTest`, `AlertMessagesTest` (U-B5), and the digit sites `AddressRulesTest`, `UserServiceTest`, `UserIdentifierNormalizerTest`, `CheckoutRequestsTest`, `MoneyTest`, `GuestOrderSearchRequestsTest`, `GuestOrderRequestsTest`, `TrackingNumbersTest`, `StaffOrderRequestsTest`, `AccountRecoveryControllerTest`, `NotificationStatusControllerTest`, `AdminProfileRulesTest`, `PublicSearchRequestsTest` |
 | IT-65-01 error envelope per locale | [`ApiLocaleIT.java.md`](src/test/java/bd/mediwish/catalog/ApiLocaleIT.java.md) |
 | IT-65-02 notifications stay English | [`NotificationLanguageIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationLanguageIT.java.md) |
-| IT-65-03 data and exports locale independent | [`LocaleIndependenceIT.java.md`](src/test/java/bd/mediwish/catalog/LocaleIndependenceIT.java.md) |
-| IT-65-04 untrusted Accept-Language | [`AcceptLanguageHeaderIT.java.md`](src/test/java/bd/mediwish/catalog/AcceptLanguageHeaderIT.java.md) |
-| IT-65-05 Bengali digits | [`BengaliDigitsIT.java.md`](src/test/java/bd/mediwish/catalog/BengaliDigitsIT.java.md) |
+| IT-65-03 data and exports locale independent, IT-65-04 untrusted Accept-Language, IT-65-05 Bengali digits | [`ApiLocaleIT.java.md`](src/test/java/bd/mediwish/catalog/ApiLocaleIT.java.md) |
 
 ### Ticket 65 T4: production pages
 
