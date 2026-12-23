@@ -342,7 +342,7 @@ class WorkQueueAgingIT {
         }
         assertError(timedOut, 500, "INTERNAL_ERROR");
         assertThat(timedOut.body()).as("no figures and no internals").doesNotContain("asOf", "queues", "deliveryLoad",
-                "SQL", "Exception", "orders");
+                "count\"", "SQL", "Exception", "orders");
         assertThat(Duration.ofNanos(elapsed)).as("bounded by the 3 s socket timeout")
                 .isBetween(Duration.ofMillis(2_500), Duration.ofSeconds(12));
 

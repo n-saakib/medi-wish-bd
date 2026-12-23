@@ -68,8 +68,8 @@ class MostSoldIT {
     /** The units of thirteen Products, two pairs of them tied. */
     private static final int[] UNITS = {13, 12, 11, 10, 10, 8, 7, 7, 5, 4, 3, 2, 1};
     /**
-     * Orders of the volume test: at this size a per-row subquery in the report, work-queue or Most Sold statement
-     * passes the 3 s socket timeout; at 50 Orders it does not.
+     * Orders of the volume test: at this size a report, work-queue or Most Sold statement that scans all rows again
+     * for each row runs past the 3 s socket timeout; at 50 Orders it does not.
      */
     private static final int VOLUME = 20_000;
 
@@ -660,7 +660,7 @@ class MostSoldIT {
         return statements;
     }
 
-    // E2E-49-14d and 22g (real clock; restarts the application; runs last)
+    // E2E-49-14d and 22g (real clock; restarts the application)
     @Test
     @Order(10)
     @Tag("recovery")
@@ -705,7 +705,7 @@ class MostSoldIT {
     @DisplayName("Over 20,000 more Orders the dated report, the work queues and a Most Sold run answer within the "
             + "socket timeout with the seeded totals")
     void theReadsAnswerAtVolume() throws Exception {
-        int openEvery = 10;
+        int openEvery = 2;
         String product = most.plain();
         Instant from = in(9, placed(1));
         var template = most.paid(customer, in(9, placed(0)), item(product, 2));

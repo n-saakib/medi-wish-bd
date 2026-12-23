@@ -245,7 +245,10 @@ class DeliveryOutcomeIT {
         String id = order.id();
         var money = review.moneyFingerprint(id);
         var catalog = outcomes.catalogFingerprint();
-        outcomes.markFailed(d1, id, NOTE);          // the failed attempt is part of what must change no money
+        // two failed attempts and the retry between them are part of what must change no money
+        outcomes.markFailed(d1, id, NOTE);
+        outcomes.retried(moderator, id, d1);
+        outcomes.markFailed(d1, id, NOTE);
         long version = review.version(id);
         var snapshot = outcomes.dispatchedSnapshot(id);
         int statusRows = outcomes.statusEvents(id).size();
