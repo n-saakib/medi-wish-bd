@@ -182,10 +182,13 @@ describe('Product editor', () => {
     const { requests, session } = source(fixture());
     const page = await renderWithSession(createElement(ProductEditor), session);
     await submitForm(page);
-    for (const id of ['name', 'genericName', 'dosageForm', 'saleUnit', 'categoryId']) {
+    const messages = { name: 'Enter a name.', genericName: 'Enter the generic or salt name.',
+      dosageForm: 'Enter the dosage form and strength.', saleUnit: 'Enter the sale unit.',
+      categoryId: 'Choose a category.' };
+    for (const [id, message] of Object.entries(messages)) {
       expect(requiredElement(page, `#catalog-${id}`).getAttribute('aria-describedby')).toBe(`catalog-${id}-error`);
+      expect(requiredElement(page, `#catalog-${id}-error`).textContent).toBe(message);
     }
-    expect(requiredElement(page, '#catalog-name-error').textContent).toBe('Enter a name.');
     expect(document.activeElement).toBe(requiredElement(page, '#catalog-name'));
     expect(requests.filter(({ init }) => init.method === 'POST')).toEqual([]);
   });

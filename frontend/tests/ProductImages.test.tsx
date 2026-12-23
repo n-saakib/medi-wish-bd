@@ -211,6 +211,7 @@ describe('Product Images card',()=>{
  it.each([
   {refusal:'transport',status:0,code:'REQUEST_FAILED',text:'The request could not be completed.'},
   {refusal:'INVALID_REQUEST',status:400,code:'INVALID_REQUEST',text:'Check your details and try again.'},
+  {refusal:'STORAGE_UNAVAILABLE',status:503,code:'STORAGE_UNAVAILABLE',text:'Images cannot be saved right now. Try again shortly.'},
  ])('keeps typed description inside an open dialog after $refusal refusal',async({status,code,text})=>{
   const {session}=source((_path,init)=>{
    if(init.method!=='PUT')return Response.json({images:[image],maxImages:8});

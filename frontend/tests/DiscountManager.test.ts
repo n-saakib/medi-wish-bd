@@ -514,7 +514,8 @@ describe('Discount commands and recovery', () => {
   it.each([
     ['value', '', 'Enter a discount value.'], ['value', '100', 'Enter a whole percentage from 1 to 99.'],
     ['value', '0', 'Enter a whole percentage from 1 to 99.'], ['value', 'abc', 'Enter a whole percentage from 1 to 99.'],
-    ['value', '1.5', 'Enter a whole percentage from 1 to 99.'],
+    ['value', '1.5', 'Enter a whole percentage from 1 to 99.'], ['value', '-5', 'Enter a whole percentage from 1 to 99.'],
+    ['value', '01', 'Enter a whole percentage from 1 to 99.'], ['value', '1e1', 'Enter a whole percentage from 1 to 99.'],
     ['starts', '', 'Choose a start date.'], ['starts', '2020-01-01', 'Choose today or a later date.'],
     ['ends', '2020-01-01', 'The end date can’t be before the start date or today.'],
   ])('focuses the invalid %s field (%s) without a write', async (field, value, text) => {
@@ -558,7 +559,7 @@ describe('Discount commands and recovery', () => {
 });
 describe('Discount picker and projection boundaries', () => {
   it.each([
-    ['1.234', 'Enter an amount like 125.50.'], ['abc', 'Enter an amount like 125.50.'],
+    ['1.234', 'Enter an amount like 125.50.'], ['abc', 'Enter an amount like 125.50.'], ['1e2', 'Enter an amount like 125.50.'],
     ['0', 'Enter an amount from 0.01 to 9,999,999.99.'], ['10000000.00', 'Enter an amount from 0.01 to 9,999,999.99.'],
   ])(
     'validates the flat amount %s before writing', async (value, shown) => {
