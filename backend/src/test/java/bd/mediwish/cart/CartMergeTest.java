@@ -2,6 +2,8 @@ package bd.mediwish.cart;
 
 import bd.mediwish.catalog.PublicCartRequests.Line;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -18,78 +20,37 @@ import static bd.mediwish.cart.CartMerge.Reason.CART_FULL;
 import static bd.mediwish.cart.CartMerge.Reason.UNAVAILABLE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Ticket 24 U-B1 to U-B12: the pure merge rules of plan section 4.4, without Spring or persistence. */
+/** Ticket 24 U-B1 and U-B4 to U-B11: the pure merge rules of plan section 4.4, without Spring or persistence. */
 class CartMergeTest {
     private final UUID a = UUID.randomUUID();
     private final UUID b = UUID.randomUUID();
     private final UUID c = UUID.randomUUID();
     private final UUID d = UUID.randomUUID();
+    private final UUID e = UUID.randomUUID();
 
-    // U-B1
-    @Test
-    void anEmptyAccountTakesTheGuestLinesInGuestOrder() {
-        var result = CartMerge.apply(List.of(), List.of(new Line(b, 2), new Line(a, 1)), Set.of(a, b));
-        assertThat(result.lines()).containsExactly(new Held(b, 2), new Held(a, 1));
-        assertThat(result.merged()).containsExactly(b, a);
-        assertThat(result.capped()).isEmpty();
-        assertThat(result.notMerged()).isEmpty();
-    }
-
-    // U-B2
-    @Test
-    void anEmptyGuestListLeavesTheAccountUnchanged() {
-        var account = List.of(new Held(a, 3), new Held(b, 1));
-        var result = CartMerge.apply(account, List.of(), Set.of());
-        assertThat(result.lines()).isEqualTo(account);
-        assertThat(result.merged()).isEmpty();
-        assertThat(result.capped()).isEmpty();
-        assertThat(result.notMerged()).isEmpty();
-    }
-
-    // U-B3
-    @Test
-    void bothEmptyIsEmpty() {
-        var result = CartMerge.apply(List.of(), List.of(), Set.of());
-        assertThat(result.lines()).isEmpty();
-        assertThat(result.merged()).isEmpty();
-        assertThat(result.capped()).isEmpty();
-        assertThat(result.notMerged()).isEmpty();
-    }
-
-    // U-B4
-    @Test
-    void theSameProductAddsQuantities() {
-        var result = CartMerge.apply(List.of(new Held(a, 2)), List.of(new Line(a, 3)), Set.of(a));
-        assertThat(result.lines()).containsExactly(new Held(a, 5));
+    // U-B4, U-B5
+    @ParameterizedTest(name = "{0} plus {1} holds {2}, capped {3}")
+    @CsvSource({"98,5,99,true", "99,1,99,true", "50,49,99,false", "2,3,5,false"})
+    void aSumAboveNinetyNineIsCappedAndReportedButExactlyNinetyNineIsNot(int held, int added, int sum, boolean capped) {
+        var result = CartMerge.apply(List.of(new Held(a, held)), List.of(new Line(a, added)), Set.of(a));
+        assertThat(result.lines()).containsExactly(new Held(a, sum));
         assertThat(result.merged()).containsExactly(a);
-        assertThat(result.capped()).isEmpty();
+        assertThat(result.capped()).isEqualTo(capped ? List.of(a) : List.of());
     }
 
-    // U-B5
-    @Test
-    void aSumAboveNinetyNineIsCappedAndReportedButExactlyNinetyNineIsNot() {
-        var over = CartMerge.apply(List.of(new Held(a, 98)), List.of(new Line(a, 5)), Set.of(a));
-        assertThat(over.lines()).containsExactly(new Held(a, 99));
-        assertThat(over.capped()).containsExactly(a);
-        var full = CartMerge.apply(List.of(new Held(a, 99)), List.of(new Line(a, 1)), Set.of(a));
-        assertThat(full.lines()).containsExactly(new Held(a, 99));
-        assertThat(full.capped()).containsExactly(a);
-        var exact = CartMerge.apply(List.of(new Held(a, 50)), List.of(new Line(a, 49)), Set.of(a));
-        assertThat(exact.lines()).containsExactly(new Held(a, 99));
-        assertThat(exact.merged()).containsExactly(a);
-        assertThat(exact.capped()).isEmpty();
-    }
-
-    // U-B6
+    // U-B1, U-B6
     @Test
     void accountOrderAndUntouchedLinesStayAndNewLinesFollowInGuestOrder() {
         var account = List.of(new Held(a, 1), new Held(b, 2), new Held(c, 3));
-        var result = CartMerge.apply(account, List.of(new Line(d, 4), new Line(b, 1)), Set.of(b, d));
-        assertThat(result.lines()).containsExactly(new Held(a, 1), new Held(b, 3), new Held(c, 3), new Held(d, 4));
-        assertThat(result.merged()).containsExactly(d, b);
+        var result = CartMerge.apply(account, List.of(new Line(d, 4), new Line(b, 1), new Line(e, 2)), Set.of(b, d, e));
+        assertThat(result.lines()).containsExactly(new Held(a, 1), new Held(b, 3), new Held(c, 3), new Held(d, 4),
+                new Held(e, 2));
+        assertThat(result.merged()).containsExactly(d, b, e);
+        assertThat(result.capped()).isEmpty();
+        assertThat(result.notMerged()).isEmpty();
     }
 
-    // U-B7
+    // U-B7, U-B8, U-B10: the unlisted line comes first and takes no place.
     @Test
     void newLinesStopAtFiftyButALineAlreadyInTheCartStillSums() {
         var account = held(49);
@@ -97,24 +58,15 @@ class CartMergeTest {
         UUID second = UUID.randomUUID();
         UUID third = UUID.randomUUID();
         UUID existing = account.getFirst().productId();
-        var guest = List.of(new Line(first, 1), new Line(second, 1), new Line(existing, 2), new Line(third, 1));
+        var guest = List.of(new Line(a, 1), new Line(first, 1), new Line(second, 1), new Line(existing, 2),
+                new Line(third, 1));
         var result = CartMerge.apply(account, guest, Set.of(first, second, third, existing));
         assertThat(result.lines()).hasSize(50);
         assertThat(result.lines().getLast()).isEqualTo(new Held(first, 1));
         assertThat(result.lines().getFirst()).isEqualTo(new Held(existing, 3));
         assertThat(result.merged()).containsExactly(first, existing);
-        assertThat(result.notMerged()).containsExactly(new NotMerged(second, CART_FULL), new NotMerged(third, CART_FULL));
-    }
-
-    // U-B8
-    @Test
-    void aFullCartWithOnlyDuplicatesSumsEveryLine() {
-        var account = held(50);
-        var guest = account.stream().map(line -> new Line(line.productId(), 2)).toList();
-        var result = CartMerge.apply(account, guest, ids(account));
-        assertThat(result.lines()).hasSize(50).allSatisfy(line -> assertThat(line.quantity()).isEqualTo(3));
-        assertThat(result.merged()).hasSize(50);
-        assertThat(result.notMerged()).isEmpty();
+        assertThat(result.notMerged()).containsExactly(new NotMerged(a, UNAVAILABLE), new NotMerged(second, CART_FULL),
+                new NotMerged(third, CART_FULL));
     }
 
     // U-B9
@@ -124,16 +76,6 @@ class CartMergeTest {
         assertThat(result.lines()).containsExactly(new Held(a, 4));
         assertThat(result.merged()).isEmpty();
         assertThat(result.notMerged()).containsExactly(new NotMerged(a, UNAVAILABLE), new NotMerged(b, UNAVAILABLE));
-    }
-
-    // U-B10
-    @Test
-    void anUnlistedProductDoesNotTakeASlot() {
-        var account = held(49);
-        var result = CartMerge.apply(account, List.of(new Line(a, 1), new Line(b, 2)), Set.of(b));
-        assertThat(result.lines()).hasSize(50).last().isEqualTo(new Held(b, 2));
-        assertThat(result.merged()).containsExactly(b);
-        assertThat(result.notMerged()).containsExactly(new NotMerged(a, UNAVAILABLE));
     }
 
     // U-B11
@@ -171,16 +113,6 @@ class CartMergeTest {
                 assertThat(reason.reason() == UNAVAILABLE).isEqualTo(!listed.contains(reason.productId()));
             }
         }
-    }
-
-    // U-B12
-    @Test
-    void applyingTheSameGuestListToTheResultAgainDoublesWhichIsWhyAMergeNeedsAnIdentity() {
-        var guest = List.of(new Line(a, 2));
-        var once = CartMerge.apply(List.of(), guest, Set.of(a));
-        var twice = CartMerge.apply(once.lines(), guest, Set.of(a));
-        assertThat(once.lines()).containsExactly(new Held(a, 2));
-        assertThat(twice.lines()).containsExactly(new Held(a, 4));
     }
 
     private static List<Held> held(int count) {

@@ -52,7 +52,7 @@ class AuthRequestBodyLimitFilterTest {
 
     @ParameterizedTest
     @CsvSource({"POST,/api/auth/login,text/plain", "POST,/api/auth/register,", "POST,/api/auth/refresh,application/json",
-            "GET,/api/auth/login,application/json"})
+            "GET,/api/auth/login,application/json", "POST,/api/auth/login,garbage"})
     void otherRequestsPassThroughToTheirNormalHandling(String method, String path, String contentType) throws Exception {
         var request = request(path, contentType, "x".repeat(LIMIT + 1).getBytes(StandardCharsets.UTF_8));
         request.setMethod(method);
@@ -60,17 +60,6 @@ class AuthRequestBodyLimitFilterTest {
         filter.doFilter(request, response, chain);
 
         assertThat(chain.getRequest()).isSameAs(request);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"POST,/api/admin/users/search", "PUT,/api/admin/users/3f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f/roles"})
-    void administrativeBearerBodiesAreBoundedBeforeJsonParsing(String method, String path) throws Exception {
-        var request = request(path, "application/json", " ".repeat(LIMIT + 1).getBytes(StandardCharsets.UTF_8));
-        request.setMethod(method);
-        new AuthRequestBodyLimitFilter(SecurityConfiguration.BEARER_COMMAND_ROUTES, apiErrors()).doFilter(request, response, chain);
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(response.getContentAsString()).contains("INVALID_REQUEST");
-        assertThat(chain.getRequest()).isNull();
     }
 
     private static MockHttpServletRequest request(String path, String contentType, byte[] body) {

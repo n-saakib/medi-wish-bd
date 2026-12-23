@@ -4,20 +4,4 @@ Source: [`src/test/java/bd/mediwish/auth/SessionServiceTest.java`](../../../../.
 
 ## Purpose
 
-Checks generation-zero creation with 32 random bytes; a staff session with the full refresh lifetime; one rotation that consumes the old generation and creates the next; replay revocation of the entire family; revocation of the families locked for a list of refresh values (without touching refresh-token rows); no query for an empty list; revocation of every active family of one User and of every other family on an email or mobile change; and rejection when a valid active session belongs to a different User than the token identity. The persisted codes `logout`, `refresh-replay`, `user-unavailable`, `email-changed` and `mobile-changed` are asserted as literals. Real PostgreSQL locking is covered by the integration tests.
-
-## Verification
-
-Verified 2026-09-27 on the working tree over `bef3b76`: `./mvnw.cmd -o test` passed all 238 unit tests.
-
-Ticket 08 tests password creation through the User id: shared lock before session save, and a deleted User creates no session.
-
-Ticket 05 supplies the required synthetic Recovery settings to direct AuthProperties construction; existing behavior and assertions stay unchanged.
-
-## Ticket 05 recovery
-
-The email-change regression checks that another active session is revoked with email-changed while the requesting session stays active; no refresh history is deleted.
-
-## Ticket 05 integration
-
-Password-session creation supplies the verified hash.
+Checks generation-zero creation that locks the User before saving the session and stores only the hash of a 32-byte value; a deleted User, or a password proof that no longer matches the stored verifier, creates no session; one rotation that consumes the old generation and creates the next; replay revocation of the entire family, keeping the first reason of a family already ended; revocation of the families locked for a list of refresh values (without touching refresh-token rows; an empty list queries nothing); revocation of every active family of one User (`user-unavailable`, `account-closed`) and of every other family on an email or mobile change, without deleting refresh history; revocation of one family by its id, recording the time and reason, where an unknown id writes nothing; and rejection when a valid active session belongs to a different User than the token identity. The persisted reason codes are asserted as literals. Real PostgreSQL locking is covered by the integration tests.

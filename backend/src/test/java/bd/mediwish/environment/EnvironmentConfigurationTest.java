@@ -11,6 +11,7 @@ import org.springframework.core.env.StandardEnvironment;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import javax.sql.DataSource;
+import org.junit.jupiter.params.provider.NullSource;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,14 +51,12 @@ class EnvironmentConfigurationTest {
     }
 
     @ParameterizedTest
+    @NullSource
     @ValueSource(strings = {"", "staging", "Testing"})
-    void anInvalidIdentityFailsBeforeAnySingleton(String identity) {
-        refused(withLiquibase(runner).withPropertyValues("app.environment=" + identity), DeploymentEnvironment.RULE);
-    }
-
-    @Test
-    void aMissingIdentityFailsBeforeAnySingleton() {
-        refused(withLiquibase(runner), DeploymentEnvironment.RULE);
+    void anInvalidOrMissingIdentityFailsBeforeAnySingleton(String identity) {
+        var configured = identity == null ? withLiquibase(runner)
+                : withLiquibase(runner).withPropertyValues("app.environment=" + identity);
+        refused(configured, DeploymentEnvironment.RULE);
     }
 
     @Test

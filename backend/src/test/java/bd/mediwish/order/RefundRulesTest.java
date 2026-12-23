@@ -32,22 +32,38 @@ class RefundRulesTest {
         TimeZone.setDefault(previousZone);
     }
 
-    // U-B1: table 5.2 (C, open request) -> refunded, openRefund, refundable, cap
+    // U-B1: table 5.2 (C, R, open request) -> refunded, openRefund, refundable, cap. Ticket 36: R is a real sum of the
+    // recorded Refunds; an approval alone is never in it.
     @Test
     void theBalanceFollowsTheOpenRequest() {
-        assertBalance(RefundRules.balance(null, R, null, null), "0.00", "0.00", "0.00");
-        assertBalance(RefundRules.balance(d("1040.00"), R, null, null), "0.00", "1040.00", "1040.00");
+        var paid = d("1040.00");
+        assertBalance("no collection", RefundRules.balance(null, R, null, null), "0.00", "0.00", "0.00", "0.00");
+        assertBalance("nothing open", RefundRules.balance(paid, R, null, null), "0.00", "0.00", "1040.00", "1040.00");
         // A pending request counts at most C − R; an approved one counts its approved amount.
-        assertBalance(RefundRules.balance(d("1040.00"), R, RefundRules.PENDING, d("1040.00")), "1040.00", "0.00",
-                "1040.00");
-        assertBalance(RefundRules.balance(d("500.00"), R, RefundRules.PENDING, d("1040.00")), "500.00", "0.00",
-                "500.00");
-        assertBalance(RefundRules.balance(d("1040.00"), R, RefundRules.APPROVED, d("200.00")), "200.00", "840.00",
-                "1040.00");
+        assertBalance("pending", RefundRules.balance(paid, R, RefundRules.PENDING, d("1040.00")), "0.00", "1040.00",
+                "0.00", "1040.00");
+        assertBalance("pending above C", RefundRules.balance(d("500.00"), R, RefundRules.PENDING, d("1040.00")),
+                "0.00", "500.00", "0.00", "500.00");
+        assertBalance("approved, not recorded", RefundRules.balance(paid, R, RefundRules.APPROVED, d("200.00")),
+                "0.00", "200.00", "840.00", "1040.00");
         // A voided collection under a pending request: nothing outstanding, nothing open, nothing refundable.
-        assertBalance(RefundRules.balance(null, R, RefundRules.PENDING, d("1040.00")), "0.00", "0.00", "0.00");
+        assertBalance("pending, voided", RefundRules.balance(null, R, RefundRules.PENDING, d("1040.00")), "0.00",
+                "0.00", "0.00", "0.00");
+        assertBalance("recorded 200", RefundRules.balance(paid, d("200.00"), null, null), "200.00", "0.00", "840.00",
+                "840.00");
+        assertBalance("recorded 450", RefundRules.balance(paid, d("450.00"), null, null), "450.00", "0.00", "590.00",
+                "590.00");
+        assertBalance("all recorded", RefundRules.balance(paid, paid, null, null), "1040.00", "0.00", "0.00", "0.00");
+        assertBalance("pending after 1000", RefundRules.balance(paid, d("1000.00"), RefundRules.PENDING,
+                d("1040.00")), "1000.00", "40.00", "0.00", "40.00");
+
+        // After a recorded 200 the cap is 840.00.
+        var cap = RefundRules.balance(paid, d("200.00"), null, null).cap();
+        assertThat(RefundRules.approvable(d("300.00"), RefundRules.MIN_APPROVAL, cap)).as("300 of 840").isTrue();
+        assertThat(RefundRules.approvable(d("841.00"), RefundRules.MIN_APPROVAL, cap)).as("841 of 840").isFalse();
+
         assertThat(RefundRules.balance(d("1.00"), R, null, null).refunded()).isEqualTo("0.00");
-        assertThat(RefundRules.balance(d("1040.00"), R, null, null).toString()).isEqualTo("Balance[]");
+        assertThat(RefundRules.balance(paid, R, null, null).toString()).isEqualTo("Balance[]");
     }
 
     // U-B1: bounds ৳0.01 (0 refused) and the cap ± 0.01
@@ -65,7 +81,8 @@ class RefundRulesTest {
                 .isFalse();
     }
 
-    // U-B1 [OD23]: the floor per source, excess and excessOpened, and approvable at floor − 0.01 / floor
+    // U-B1 [OD23]: the floor per source, excess and excessOpened, and approvable at floor − 0.01 / floor. Ticket 36
+    // U-B1 [D12]: the excess not yet handed back and the floor with R
     @Test
     void theFloorIsTheExcessOnlyForACustomerRequestWithNoExcessRequestOpened() {
         BigDecimal excess = d("248.75");
@@ -79,6 +96,19 @@ class RefundRulesTest {
         assertThat(RefundRules.approvable(d("248.74"), floor, d("1288.75"))).isFalse();
         assertThat(RefundRules.approvable(d("248.75"), floor, d("1288.75"))).isTrue();
         assertThat(RefundRules.approvable(d("1288.75"), floor, d("1288.75"))).isTrue();
+
+        assertThat(RefundRules.unreturnedExcess(d("60.00"), d("0.00"))).isEqualTo("60.00");
+        assertThat(RefundRules.unreturnedExcess(d("60.00"), d("30.00"))).isEqualTo("30.00");
+        assertThat(RefundRules.unreturnedExcess(d("60.00"), d("60.00"))).isEqualTo("0.00");
+        assertThat(RefundRules.unreturnedExcess(d("60.00"), d("200.00"))).isEqualTo("0.00");
+        assertThat(RefundRules.unreturnedExcess(d("0.00"), d("0.00"))).isEqualTo("0.00");
+        // C 1,100 (excess 60), no excess request: R 0 -> floor 60; R 30 -> 30; R 60 -> 0.01
+        assertThat(RefundRules.floor(RefundRules.CUSTOMER, RefundRules.unreturnedExcess(d("60.00"), R), () -> false))
+                .isEqualTo("60.00");
+        assertThat(RefundRules.floor(RefundRules.CUSTOMER, RefundRules.unreturnedExcess(d("60.00"), d("30.00")),
+                () -> false)).isEqualTo("30.00");
+        assertThat(RefundRules.floor(RefundRules.CUSTOMER, RefundRules.unreturnedExcess(d("60.00"), d("60.00")),
+                () -> { throw new AssertionError("no excess is left, nothing to ask"); })).isEqualTo("0.01");
     }
 
     // U-B1: a void needs no approved open amount and no completed refund
@@ -99,61 +129,10 @@ class RefundRulesTest {
         assertThat(RefundRules.submit(false, d("0.00"), R)).isEqualTo(RefundRules.Submit.NOTHING);
         assertThat(RefundRules.outstanding(d("1040.00"), R)).isEqualTo("1040.00");
         assertThat(RefundRules.outstanding(null, R)).isEqualTo("0.00");
-    }
-
-    // Ticket 36 U-B1: R is a real sum; an approval alone is never in R (R1)
-    @Test
-    void completedRefundsReduceTheBalanceTheCapAndTheSubmit() {
-        var paid = d("1040.00");
-        // approved 200, not recorded: R stays 0
-        assertThat(RefundRules.balance(paid, R, RefundRules.APPROVED, d("200.00")).refunded()).isEqualTo("0.00");
-        // recorded 200: R 200, nothing open, refundable 840
-        var after = RefundRules.balance(paid, d("200.00"), null, null);
-        assertThat(after.refunded()).isEqualTo("200.00");
-        assertThat(after.openRefund()).isEqualTo("0.00");
-        assertThat(after.refundable()).isEqualTo("840.00");
-        assertThat(after.cap()).isEqualTo("840.00");
-        // the next request is C - R, approving 300 and then 841 against the cap of 840
-        assertThat(RefundRules.submit(false, paid, d("200.00"))).isEqualTo(RefundRules.Submit.CREATE);
-        assertThat(RefundRules.outstanding(paid, d("200.00"))).isEqualTo("840.00");
-        assertThat(RefundRules.approvable(d("300.00"), RefundRules.MIN_APPROVAL, after.cap())).isTrue();
-        assertThat(RefundRules.approvable(d("841.00"), RefundRules.MIN_APPROVAL, after.cap())).isFalse();
-        var second = RefundRules.balance(paid, d("450.00"), null, null);
-        assertThat(second.refundable()).isEqualTo("590.00");
-        // R = C: nothing outstanding, the submit is refused
-        assertThat(RefundRules.submit(false, paid, paid)).isEqualTo(RefundRules.Submit.NOTHING);
-        assertThat(RefundRules.balance(paid, paid, null, null).refundable()).isEqualTo("0.00");
-        // a pending request counts at most C - R
-        assertThat(RefundRules.balance(paid, d("1000.00"), RefundRules.PENDING, d("1040.00")).openRefund())
-                .isEqualTo("40.00");
-    }
-
-    // Ticket 36 U-B1 [D12]: the unreturned excess and the approval floor with R
-    @Test
-    void theExcessStillHeldIsWhatIsNotYetHandedBack() {
-        assertThat(RefundRules.unreturnedExcess(d("60.00"), d("0.00"))).isEqualTo("60.00");
-        assertThat(RefundRules.unreturnedExcess(d("60.00"), d("30.00"))).isEqualTo("30.00");
-        assertThat(RefundRules.unreturnedExcess(d("60.00"), d("60.00"))).isEqualTo("0.00");
-        assertThat(RefundRules.unreturnedExcess(d("60.00"), d("200.00"))).isEqualTo("0.00");
-        assertThat(RefundRules.unreturnedExcess(d("0.00"), d("0.00"))).isEqualTo("0.00");
-        // C 1,100 (excess 60), no excess request: R 0 -> floor 60; R 30 -> 30; R 60 -> 0.01
-        assertThat(RefundRules.floor(RefundRules.CUSTOMER, RefundRules.unreturnedExcess(d("60.00"), R), () -> false))
-                .isEqualTo("60.00");
-        assertThat(RefundRules.floor(RefundRules.CUSTOMER, RefundRules.unreturnedExcess(d("60.00"), d("30.00")),
-                () -> false)).isEqualTo("30.00");
-        assertThat(RefundRules.floor(RefundRules.CUSTOMER, RefundRules.unreturnedExcess(d("60.00"), d("60.00")),
-                () -> { throw new AssertionError("no excess is left, nothing to ask"); })).isEqualTo("0.01");
-    }
-
-    // Ticket 36 U-B1 [D5]: the record floor is the unreturned excess capped at the approval, never below 0.01
-    @Test
-    void theRecordFloorIsTheUnreturnedExcessCappedAtTheApproval() {
-        assertThat(RefundRules.recordFloor(d("0.00"), d("200.00"))).isEqualTo("0.01");
-        assertThat(RefundRules.recordFloor(d("60.00"), d("100.00"))).isEqualTo("60.00");
-        assertThat(RefundRules.recordFloor(d("60.00"), d("60.00"))).isEqualTo("60.00");
-        // an approval below the excess must be recorded in full
-        assertThat(RefundRules.recordFloor(d("60.00"), d("10.00"))).isEqualTo("10.00");
-        assertThat(RefundRules.recordFloor(d("60.00"), d("0.01"))).isEqualTo("0.01");
+        // Ticket 36: the next request is C - R, and R = C leaves nothing to request.
+        assertThat(RefundRules.submit(false, d("1040.00"), d("200.00"))).isEqualTo(RefundRules.Submit.CREATE);
+        assertThat(RefundRules.outstanding(d("1040.00"), d("200.00"))).isEqualTo("840.00");
+        assertThat(RefundRules.submit(false, d("1040.00"), d("1040.00"))).isEqualTo(RefundRules.Submit.NOTHING);
     }
 
     // Ticket 36 U-B1 [D5]: amount bounds 0, 0.001-ish, 0.01, approved, approved + 0.01, and the note below the approval
@@ -180,6 +159,10 @@ class RefundRulesTest {
         BigDecimal capped = RefundRules.recordFloor(d("60.00"), d("10.00"));
         assertThat(RefundRules.recordable(d("9.99"), capped, d("10.00"), "why")).isFalse();
         assertThat(RefundRules.recordable(d("10.00"), capped, d("10.00"), null)).isTrue();
+        // an approval of 0.01 below the excess: the floor is the approval itself
+        BigDecimal smallest = RefundRules.recordFloor(d("60.00"), d("0.01"));
+        assertThat(RefundRules.recordable(d("0.00"), smallest, d("0.01"), "why")).isFalse();
+        assertThat(RefundRules.recordable(d("0.01"), smallest, d("0.01"), null)).isTrue();
     }
 
     // Ticket 36 U-B1 [D7]: the money date on the Asia/Dhaka calendar, under a UTC default zone
@@ -206,11 +189,12 @@ class RefundRulesTest {
         assertThat(RefundRules.dateAllowed(LocalDate.parse("2026-12-15"), collected, justBefore)).isFalse();
     }
 
-    private static void assertBalance(RefundRules.Balance balance, String open, String refundable, String cap) {
-        assertThat(balance.refunded()).isEqualTo("0.00");
-        assertThat(balance.openRefund()).isEqualTo(open);
-        assertThat(balance.refundable()).isEqualTo(refundable);
-        assertThat(balance.cap()).isEqualTo(cap);
+    private static void assertBalance(String row, RefundRules.Balance balance, String refunded, String open,
+                                      String refundable, String cap) {
+        assertThat(balance.refunded()).as(row).isEqualTo(refunded);
+        assertThat(balance.openRefund()).as(row).isEqualTo(open);
+        assertThat(balance.refundable()).as(row).isEqualTo(refundable);
+        assertThat(balance.cap()).as(row).isEqualTo(cap);
     }
 
     private static BigDecimal d(String value) {

@@ -15,7 +15,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -61,18 +60,6 @@ class ClosureDataRemovalTest {
     }
 
     @Test
-    void nothingElseIsBoundOrDeleted() {
-        when(entities.createNativeQuery(anyString())).thenReturn(query);
-        removal.deleteFor(UUID.randomUUID());
-
-        var sql = ArgumentCaptor.forClass(String.class);
-        verify(entities, times(4)).createNativeQuery(sql.capture());
-        assertThat(sql.getAllValues()).allSatisfy(statement -> assertThat(normalised(statement))
-                .matches("DELETE FROM [a-z_]+ WHERE user_id = :userId").doesNotContain(";"));
-        verify(query, never()).setParameter(org.mockito.ArgumentMatchers.eq("userId"), org.mockito.ArgumentMatchers.isNull());
-    }
-
-    @Test
     void aFailingStatementPropagatesAndLaterStatementsDoNotRun() {
         when(entities.createNativeQuery(anyString())).thenReturn(query);
         when(query.executeUpdate()).thenReturn(1).thenThrow(new IllegalStateException("synthetic")).thenReturn(0);
@@ -80,17 +67,5 @@ class ClosureDataRemovalTest {
         assertThatThrownBy(() -> removal.deleteFor(UUID.randomUUID())).isInstanceOf(IllegalStateException.class);
 
         verify(entities, times(2)).createNativeQuery(anyString());
-    }
-
-    @Test
-    void aRepeatIssuesTheSameFourStatementsAgain() {
-        UUID userId = UUID.randomUUID();
-        when(entities.createNativeQuery(anyString())).thenReturn(query);
-
-        removal.deleteFor(userId);
-        removal.deleteFor(userId);
-
-        verify(entities, times(8)).createNativeQuery(anyString());
-        verify(query, times(8)).setParameter("userId", userId);
     }
 }

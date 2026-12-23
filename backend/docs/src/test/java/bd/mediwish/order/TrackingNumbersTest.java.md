@@ -2,10 +2,4 @@
 
 Source: [`src/test/java/bd/mediwish/order/TrackingNumbersTest.java`](../../../../../../../src/test/java/bd/mediwish/order/TrackingNumbersTest.java)
 
-Ticket 25 U-B10 for [`TrackingNumbers`](../../../../../main/java/bd/mediwish/order/TrackingNumbers.java.md): numbers match `MW-XXXX-XXXX` over the Crockford alphabet without `I`, `L`, `O` or `U`, and a fixed-seed sequence is neither ordered nor incrementing. 2 tests.
-
-Ticket 30 adds a `normalize` test: display forms are stripped and upper-cased; null, wrong shapes, `I`/`L`/`O`/`U` and non-ASCII look-alikes (written as escapes) are refused. 3 tests.
-
-## Ticket 65 (Bangla default)
-
-Ticket 65 U-B8: `TrackingNumbers.normalize` maps Bengali digits (`MW-৭K৩Q-৯২XD` gives `MW-7K3Q-92XD`) and still refuses `ſ`, a Bengali letter, Arabic-Indic digits, a short value and a trailing Bengali digit that overflows the shape. Passing since Ticket 65 T4 landed the production change.
+Ticket 25 U-B10, Ticket 30 D7 and Ticket 65 U-B8 for [`TrackingNumbers`](../../../../../main/java/bd/mediwish/order/TrackingNumbers.java.md): numbers match `MW-XXXX-XXXX` over the Crockford alphabet without `I`, `L`, `O` or `U`, and a fixed-seed sequence is neither repeated nor ordered; `normalize` strips, upper-cases and maps Bengali digits, and refuses null, wrong shapes (too short, too long, wrong prefix, inner space, missing dash), `I`/`L`/`O`/`U`, `ſ` and other non-ASCII look-alikes, Bengali letters and Arabic-Indic digits. 2 tests.

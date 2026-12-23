@@ -42,10 +42,14 @@ class TestDatabaseGuardTest {
                 "medi_wish_test", 180001, "postgres", "medi_wish_test_runner", false, false, false))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Integration tests require the configured PostgreSQL test role");
-        assertThatThrownBy(() -> TestDatabase.validateTestDatabaseConnection(
-                "medi_wish_test", 180001, "medi_wish_test_runner", "medi_wish_test_runner", true, false, false))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Integration test role must not have SUPERUSER, CREATEDB, or CREATEROLE");
+        // SUPERUSER, CREATEDB and CREATEROLE are each refused on their own.
+        for (boolean[] privileges : new boolean[][]{{true, false, false}, {false, true, false}, {false, false, true}}) {
+            assertThatThrownBy(() -> TestDatabase.validateTestDatabaseConnection("medi_wish_test", 180001,
+                    "medi_wish_test_runner", "medi_wish_test_runner", privileges[0], privileges[1], privileges[2]))
+                    .as(java.util.Arrays.toString(privileges))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Integration test role must not have SUPERUSER, CREATEDB, or CREATEROLE");
+        }
         assertThatThrownBy(() -> TestDatabase.validateTestDatabaseConnection(
                 "medi_wish_test", 180001, null, "medi_wish_test_runner", false, false, false))
                 .isInstanceOf(IllegalStateException.class)
@@ -68,22 +72,6 @@ class TestDatabaseGuardTest {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Integration tests require pg_trgm in schema public; pre-install it once as a superuser");
         }
-    }
-
-    @Test
-    void refusesRolesWithCreatedbPrivilege() {
-        assertThatThrownBy(() -> TestDatabase.validateTestDatabaseConnection(
-                "medi_wish_test", 180001, "medi_wish_test_runner", "medi_wish_test_runner", false, true, false))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Integration test role must not have SUPERUSER, CREATEDB, or CREATEROLE");
-    }
-
-    @Test
-    void refusesRolesWithCreaterolePrivilege() {
-        assertThatThrownBy(() -> TestDatabase.validateTestDatabaseConnection(
-                "medi_wish_test", 180001, "medi_wish_test_runner", "medi_wish_test_runner", false, false, true))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Integration test role must not have SUPERUSER, CREATEDB, or CREATEROLE");
     }
 
     @Test

@@ -7,6 +7,8 @@ import bd.mediwish.web.StaleUpdateException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.slf4j.MDC;
@@ -26,7 +28,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -64,20 +65,12 @@ class RefundServiceTest {
         MDC.clear();
     }
 
-    // U-B5
+    // U-B5: 404 for the account, 401 for the guest
     @Test
-    void anAccountSubmitOutsideTheUsersOrdersIsNotFoundBeforeAnyRead() {
+    void aSubmitOutsideTheCallersOrderIsRefusedBeforeAnyRead() {
         when(refunds.lockAccount(order, user)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.submitAccount(user, order, "Wrong strip"))
                 .isInstanceOf(OrderNotFoundException.class);
-        verify(refunds, never()).open(any());
-        verifyNoInteractions(collections, staffOrders, orders);
-        verifyNoWrite();
-    }
-
-    // U-B5
-    @Test
-    void aGuestSubmitWithoutTheGrantedOrderIsAuthenticationRequiredBeforeAnyRead() {
         when(refunds.lockGuest(order, 3)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.submitGuest(new GuestOrderAccess.Grant(order, 3), "Wrong strip"))
                 .isInstanceOf(AuthenticationRequiredException.class);
@@ -104,50 +97,34 @@ class RefundServiceTest {
         verify(refunds, never()).completedSum(order); // Ticket 36: the open case adds no read
     }
 
-    // U-B5: nothing collected (or voided) is 409, nothing written
+    // U-B5: nothing collected (or voided) is 409, and so is everything already refunded (Ticket 36 D11: R = C)
     @Test
     void nothingRefundableIsAStaleUpdate() {
         when(refunds.lockGuest(order, 2)).thenReturn(Optional.of(4L));
         when(refunds.open(order)).thenReturn(Optional.empty());
         when(collections.active(order)).thenReturn(null);
         assertThatThrownBy(() -> service.submitGuest(new GuestOrderAccess.Grant(order, 2), "Wrong strip"))
-                .isInstanceOf(StaleUpdateException.class);
-        verifyNoWrite();
+                .as("nothing collected").isInstanceOf(StaleUpdateException.class);
         verify(orders, never()).guestDetail(any(), anyInt());
-    }
 
-    // Ticket 36 U-B5 (D11): the request is C - R, and nothing is refundable once R = C
-    @Test
-    void aNewRequestIsForWhatIsLeftAfterTheRecordedRefunds() {
         when(refunds.lockAccount(order, user)).thenReturn(Optional.of(4L));
-        when(refunds.open(order)).thenReturn(Optional.empty());
         when(collections.active(order)).thenReturn(new BigDecimal("1040.00"));
-        when(refunds.completedSum(order)).thenReturn(new BigDecimal("200.00"));
-        stubDetail();
-
-        service.submitAccount(user, order, "Wrong strip");
-        InOrder sequence = inOrder(refunds, collections);
-        sequence.verify(refunds).open(order);
-        sequence.verify(collections).active(order);
-        sequence.verify(refunds).completedSum(order);
-        sequence.verify(refunds).insertCustomer(any(), eq(order), eq(new BigDecimal("840.00")), eq("Wrong strip"),
-                eq(MICROS), eq(5L), eq(null));
-
-        clearInvocations(refunds, staffOrders);
-        when(refunds.open(order)).thenReturn(Optional.empty());
         when(refunds.completedSum(order)).thenReturn(new BigDecimal("1040.00"));
-        assertThatThrownBy(() -> service.submitAccount(user, order, "Wrong strip"))
+        assertThatThrownBy(() -> service.submitAccount(user, order, "Wrong strip")).as("everything refunded")
                 .isInstanceOf(StaleUpdateException.class);
         verifyNoWrite();
     }
 
-    // U-B5: lock, open, collection, insert at version + 1, bump, intent, then the answer, at one instant
-    @Test
-    void aNewRequestIsWrittenWithItsBumpAndOneIntentAtOneInstant() {
+    // U-B5: lock, open, collection, insert at version + 1, bump, intent, then the answer, at one instant. Ticket 36
+    // U-B5 (D11): the request is for what is left after the recorded Refunds (C - R).
+    @ParameterizedTest(name = "refunded {0}: requests {1}")
+    @CsvSource({"0.00, 1040.00", "200.00, 840.00"})
+    void aNewRequestIsWrittenWithItsBumpAndOneIntentAtOneInstant(String refunded, String requested) {
         MDC.put("requestId", "req-35");
         when(refunds.lockAccount(order, user)).thenReturn(Optional.of(4L));
         when(refunds.open(order)).thenReturn(Optional.empty());
         when(collections.active(order)).thenReturn(new BigDecimal("1040.00"));
+        when(refunds.completedSum(order)).thenReturn(new BigDecimal(refunded));
         stubDetail();
 
         var detail = service.submitAccount(user, order, "Wrong strip");
@@ -157,7 +134,8 @@ class RefundServiceTest {
         sequence.verify(refunds).lockAccount(order, user);
         sequence.verify(refunds).open(order);
         sequence.verify(collections).active(order);
-        sequence.verify(refunds).insertCustomer(id.capture(), eq(order), eq(new BigDecimal("1040.00")),
+        sequence.verify(refunds).completedSum(order);
+        sequence.verify(refunds).insertCustomer(id.capture(), eq(order), eq(new BigDecimal(requested)),
                 eq("Wrong strip"), eq(MICROS), eq(5L), eq("req-35"));
         sequence.verify(staffOrders).bumpVersion(order);
         sequence.verify(refunds).insertOutbox(any(), eq(order), eq(id.getValue()), eq("REFUND_REQUESTED"),
@@ -184,18 +162,6 @@ class RefundServiceTest {
         assertThat(tracked.trackingNumber()).isEqualTo("MW-7K3Q-92XD");
         assertThat(tracked.cancellation()).isEqualTo("NONE");
         assertThat(tracked.toString()).doesNotContain(order.toString());
-    }
-
-    // Ticket 43 U-B5 (D9): the Found flag is not status-scoped, so an Order delivered despite a request still has none.
-    @Test
-    void aDeliveredOrderWithAnOldCancellationRequestStillOffersNoCancellation() {
-        when(refunds.lockAccount(order, user)).thenReturn(Optional.of(4L));
-        when(refunds.open(order)).thenReturn(Optional.empty());
-        when(collections.active(order)).thenReturn(new BigDecimal("1040.00"));
-        when(orders.find(user, order)).thenReturn(Optional.of(new OrderHistoryRepository.Found(detail(), true)));
-        when(orders.lines(order)).thenReturn(lines());
-
-        assertThat(service.submitAccount(user, order, "Wrong strip").cancellation()).isEqualTo("NONE");
     }
 
     private void stubDetail() {

@@ -56,3 +56,5 @@ Never use port 5432 or `medi_wish_dev`, and never run `mvnw clean` in the main c
 ### Red run
 
 2026-12-01, revision `00accb4` plus the uncommitted test-first files, cluster 55433: `backend.ps1 -Label te-red-it -MavenArgs '-o verify -Dit.test=PublicSearch*IT,SearchMigrationIT -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false'`. Result: 27 run, 27 failed, 0 errors. The 24 API cases were rejected by the security chain before any search (first failing check: the denied `POST` sets an `XSRF-TOKEN` cookie and the status is not `200`); the 3 `SearchMigrationIT` cases fail on "changeset 021 is in the changelog". The script dropped the per-run role and schema. This run preceded the review corrections of the same day (`seclu`, the near-end typo, ordered relevance lists, extra price and privacy checks); those were compiled, not re-run.
+
+Ticket 67 moved tests named above: `SearchCatalogFixtureTest` into `IntegrationHelperGuardTest`.

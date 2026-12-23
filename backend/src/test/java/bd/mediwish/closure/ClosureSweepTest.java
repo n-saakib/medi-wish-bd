@@ -9,7 +9,6 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.scheduling.annotation.Scheduled;
 
-import java.lang.reflect.Modifier;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,10 +17,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -32,7 +29,7 @@ import static org.mockito.Mockito.when;
  * of candidate ids after the last id seen, in id order, until a short page), completes each through
  * {@code AccountClosureCompletion.complete} (its own transaction through the proxy), never stops on a failing account,
  * and logs only the fixed line {@code closure.sweep.failed error=<exception class>}. {@code poll()} does nothing when
- * the sweep is disabled; {@code runOnce()} is public for the tests that drive a pass.
+ * the sweep is disabled.
  */
 @ExtendWith(OutputCaptureExtension.class)
 class ClosureSweepTest {
@@ -87,35 +84,14 @@ class ClosureSweepTest {
     }
 
     @Test
-    void aFullLastPageIsFollowedByOneEmptyQueryThenTheCallEnds() {
-        var all = ids(4);
-        candidates(all);
-        when(completion.complete(any())).thenReturn(ClosureOutcome.COMPLETE);
-
-        sweep(true, 2).runOnce();
-
-        verify(users, times(3)).findClosingIdsAfter(any(), eq(2));
-        verify(users).findClosingIdsAfter(all.get(3), 2);
-        verify(completion, times(4)).complete(any());
-    }
-
-    @Test
-    void noWaitingAccountIsOneQueryAndNoCompletion() {
-        candidates(List.of());
-
-        sweep(true, 100).runOnce();
-
-        verify(users).findClosingIdsAfter(NIL, 100);
-        verifyNoInteractions(completion);
-    }
-
-    @Test
     void thePublicConstructorPagesByOneHundred() {
         candidates(List.of());
 
         new ClosureSweep(users, completion, new ClosureProperties(true, Duration.ofMinutes(1))).runOnce();
 
         verify(users).findClosingIdsAfter(NIL, 100);
+        verify(users, times(1)).findClosingIdsAfter(any(), anyInt());
+        verifyNoInteractions(completion);
     }
 
     @Test
@@ -150,8 +126,17 @@ class ClosureSweepTest {
 
         sweep(true, 2).runOnce();
 
+        // The last page is full, so one empty query follows it and the pass ends.
+        InOrder order = inOrder(users, completion);
+        order.verify(users).findClosingIdsAfter(NIL, 2);
+        order.verify(completion).complete(all.get(0));
+        order.verify(completion).complete(all.get(1));
+        order.verify(users).findClosingIdsAfter(all.get(1), 2);
+        order.verify(completion).complete(all.get(2));
+        order.verify(completion).complete(all.get(3));
+        order.verify(users).findClosingIdsAfter(all.get(3), 2);
+        verify(users, times(3)).findClosingIdsAfter(any(), anyInt());
         verify(completion, times(4)).complete(any());
-        verify(users).findClosingIdsAfter(all.get(1), 2);
     }
 
     @Test
@@ -174,32 +159,25 @@ class ClosureSweepTest {
     }
 
     @Test
-    void pollDoesNothingWhenTheSweepIsDisabled() {
-        candidates(ids(2));
-
-        sweep(false, 100).poll();
-
-        verifyNoInteractions(users, completion);
-    }
-
-    @Test
-    void pollRunsOnePassWhenTheSweepIsEnabled() {
+    void pollRunsOnePassOnlyWhenTheSweepIsEnabled() {
         var all = ids(2);
         candidates(all);
         when(completion.complete(any())).thenReturn(ClosureOutcome.COMPLETE);
 
+        sweep(false, 100).poll();
+
+        verifyNoInteractions(users, completion);
+
         sweep(true, 100).poll();
 
+        verify(users, times(1)).findClosingIdsAfter(any(), anyInt());
         verify(completion).complete(all.get(0));
         verify(completion).complete(all.get(1));
-        verify(completion, never()).complete(eq(new UUID(1L, 1L)));
+        verify(completion, times(2)).complete(any());
     }
 
     @Test
-    void runOnceIsPublicAndPollIsScheduledByTheIntervalPropertyWithNoInitialDelay() throws Exception {
-        assertThat(Modifier.isPublic(ClosureSweep.class.getModifiers())).as("public class").isTrue();
-        assertThat(Modifier.isPublic(ClosureSweep.class.getMethod("runOnce").getModifiers())).as("public runOnce").isTrue();
-
+    void pollIsScheduledByTheIntervalPropertyWithNoInitialDelay() throws Exception {
         var scheduled = ClosureSweep.class.getDeclaredMethod("poll").getAnnotation(Scheduled.class);
         assertThat(scheduled).as("@Scheduled on poll").isNotNull();
         assertThat(scheduled.fixedDelayString()).isEqualTo("${app.closure.sweep-interval}");

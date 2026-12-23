@@ -15,4 +15,4 @@ Separators are replaced before trimming, so a leading or trailing non-breaking s
 
 Known limitation: Java `Locale.ROOT` lower-casing turns the Turkish dotted capital `İ` into `i` plus a combining dot, while PostgreSQL `lower()` under the database collation may produce a different form, so such a query can miss a substring tier and rely on fuzzy matching.
 
-Verification: `PublicSearchRequestsTest` (13 unit tests); HTTP behavior in `PublicSearchControllerTest` and `PublicSearchIT`.
+Verification: `PublicSearchRequestsTest`; HTTP behavior in `PublicSearchControllerTest` and `PublicSearchIT`.

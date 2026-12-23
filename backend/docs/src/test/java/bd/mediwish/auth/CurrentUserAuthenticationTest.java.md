@@ -4,12 +4,8 @@ Source: [`src/test/java/bd/mediwish/auth/CurrentUserAuthenticationTest.java`](..
 
 ## Purpose
 
-Unit coverage for loading the current User from an access token, with mocked codec, session service and User repository. An active session resolves the persisted profile, current roles and `ROLE_CUSTOMER`, not role claims from the token. A staff password session is granted its current role authority immediately. An invalid token is rejected before the session is read, and a revoked or expired session without granting current role authorities. A User whose stored verifier is blank or unusable is unauthenticated (`401`) without granting authorities.
+Unit coverage for loading the current User from an access token, with mocked codec, session service and User repository. For every role, an active session resolves the persisted profile, current role and exactly its own `ROLE_` authority (the hierarchy widens it at route authorization), not role claims from the token. An invalid token is rejected before the session is read, and a revoked or expired session without granting current role authorities. A User whose stored verifier is blank or unusable is unauthenticated (`401`) without granting authorities.
 
 ## Verification
 
 Deterministic promotion versus bearer authentication is covered through real HTTP and PostgreSQL by [`ConcurrentRoleChangeIT`](ConcurrentRoleChangeIT.java.md). Role denial over HTTP is covered by [`StaffRoleIT`](StaffRoleIT.java.md).
-
-Verified 2026-09-27 on the working tree over `bef3b76`: `./mvnw.cmd -o test` passed all 238 unit tests.
-
-Ticket 08 fixtures replace CUSTOMER with ADMIN; granted role authorities contain only ROLE_ADMIN, expanded by the shared hierarchy at route authorization. Existing assurance/revocation behavior remains covered.

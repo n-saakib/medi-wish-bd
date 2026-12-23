@@ -1,10 +1,10 @@
 package bd.mediwish.order;
 
 import bd.mediwish.web.WebTestFixtures;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.json.JsonMapper;
@@ -12,6 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -69,7 +70,8 @@ class WorkQueueControllerTest {
             "2026-12-19T04:41:07.123456Z"
     })
     void serializesTheExactKeysInOrderWithNullsAndTheInstant(String asOf) throws Exception {
-        when(service.read()).thenReturn(body(Instant.parse(asOf)));
+        when(service.read()).thenReturn(body(Instant.parse(asOf), List.of(
+                new WorkQueueViews.Person("rider.karim", 2, 3), new WorkQueueViews.Person("rider.anika", 1, 2)), 2));
 
         var response = mvc.perform(get(ROUTE)).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
@@ -83,7 +85,11 @@ class WorkQueueControllerTest {
                 "deliveryLoad");
         assertThat(new ArrayList<>(tree.get("queues").get(0).propertyNames())).containsExactly("queue", "count",
                 "oldestSince", "aging");
-        assertThat(new ArrayList<>(tree.get("deliveryLoad").propertyNames())).containsExactly("people", "totalPeople");
+        // The people and the boundaries, in order.
+        assertThat(tree.get("deliveryLoad").toString()).isEqualTo("{\"people\":["
+                + "{\"username\":\"rider.karim\",\"ready\":2,\"out\":3},"
+                + "{\"username\":\"rider.anika\",\"ready\":1,\"out\":2}],\"totalPeople\":2}");
+        assertThat(tree.get("agingBoundaryHours").toString()).isEqualTo("[24,72]");
         assertThat(tree.get("queues")).hasSize(10);
         // Null is serialized, never omitted (C2): an empty queue's oldestSince, and MESSAGES' oldestSince and aging.
         var confirmed = tree.get("queues").get(1);
@@ -95,73 +101,28 @@ class WorkQueueControllerTest {
         assertThat(messages.get("aging").isNull()).isTrue();
         assertThat(mapper.readTree(response.getContentAsString()).get("queues").get(0)).isEqualTo(mapper.readTree("""
                 {"queue":"PLACED","count":12,"oldestSince":"2026-12-18T22:01:44.512Z","aging":[12,0,0]}"""));
-    }
-
-    @Test
-    void serializesTheDeliveryLoadPeopleInOrder() throws Exception {
-        when(service.read()).thenReturn(body(Instant.parse("2026-12-19T04:41:07Z"), List.of(
-                new WorkQueueViews.Person("rider.karim", 2, 3), new WorkQueueViews.Person("rider.anika", 1, 2)), 2));
-
-        mvc.perform(get(ROUTE)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.deliveryLoad.totalPeople").value(2))
-                .andExpect(jsonPath("$.deliveryLoad.people[0].username").value("rider.karim"))
-                .andExpect(jsonPath("$.deliveryLoad.people[0].ready").value(2))
-                .andExpect(jsonPath("$.deliveryLoad.people[0].out").value(3))
-                .andExpect(jsonPath("$.deliveryLoad.people[1].username").value("rider.anika"))
-                .andExpect(jsonPath("$.agingBoundaryHours[0]").value(24))
-                .andExpect(jsonPath("$.agingBoundaryHours[1]").value(72));
-    }
-
-    @Test
-    void noQueryStringReadsOnce() throws Exception {
-        when(service.read()).thenReturn(body(Instant.parse("2026-12-19T04:41:07Z")));
-
-        mvc.perform(get(ROUTE)).andExpect(status().isOk());
-
         verify(service).read();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "?period=TODAY",
-            "?from=2026-12-01&to=2026-12-10",
-            "?page=0",
-            "?tab=REVIEW",
-            "?queue=PLACED",
-            "?customerId=1",
-            "?include=customers",
-            "?limit=100000",
-            "?x",
-            "?x=",
-            "?a=1&a=2",
-            "?a=1&b=2"
-    })
-    void refusesAnyQueryBeforeTheServiceIsRead(String query) throws Exception {
-        mvc.perform(get(ROUTE + query)).andExpect(status().isBadRequest())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-
-        verify(service, never()).read();
-    }
-
-    @Test
-    void refusesAnEmptyQueryStringTheBareQuestionMark() throws Exception {
+    static Stream<Named<MockHttpServletRequestBuilder>> queries() {
         // A request line ending in a bare "?" reaches the servlet with an empty, not an absent, query string.
-        MockHttpServletRequestBuilder bare = get(ROUTE).with(request -> {
+        var bare = get(ROUTE).with(request -> {
             request.setQueryString("");
             return request;
         });
-
-        mvc.perform(bare).andExpect(status().isBadRequest())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-
-        verify(service, never()).read();
+        var typed = Stream.of("?period=TODAY", "?from=2026-12-01&to=2026-12-10", "?page=0", "?tab=REVIEW",
+                        "?queue=PLACED", "?customerId=1", "?include=customers", "?limit=100000", "?x", "?x=",
+                        "?a=1&a=2", "?a=1&b=2")
+                .map(query -> Named.of(query, get(ROUTE + query)));
+        return Stream.concat(typed, Stream.of(Named.of("a bare ?", bare),
+                Named.of("a value of 10,240 characters", get(ROUTE + "?q=" + "x".repeat(10_240)))));
     }
 
-    @Test
-    void refusesALongValueWithoutEchoingIt() throws Exception {
-        var response = mvc.perform(get(ROUTE + "?q=" + "x".repeat(10_240))).andExpect(status().isBadRequest())
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("queries")
+    void refusesAnyQueryBeforeTheServiceIsRead(MockHttpServletRequestBuilder query) throws Exception {
+        var response = mvc.perform(query).andExpect(status().isBadRequest())
+                .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST")).andReturn().getResponse();
 
         assertThat(response.getContentAsString()).doesNotContain("xxxx");

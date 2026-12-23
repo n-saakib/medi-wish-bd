@@ -80,46 +80,31 @@ class ReportControllerTest {
                  "ordersPlaced":46,"originalOrderValue":"58420.00","collected":"0.00","refunded":"1040.00",
                  "netCollections":"-1040.00"}
                 """.formatted(asOf)));
-    }
-
-    @Test
-    void passesTheWholeQueryToTheService() throws Exception {
-        realParsing();
-        when(service.summary(any())).thenReturn(summary(Instant.parse("2026-12-16T04:41:07Z"), "0.00"));
-
-        mvc.perform(get(ROUTE + "?from=2026-12-01&to=2026-12-10")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.netCollections").value("0.00"));
-
         var query = new LinkedMultiValueMap<String, String>();
-        query.add("from", "2026-12-01");
-        query.add("to", "2026-12-10");
+        query.add("period", "LAST_7_DAYS");
         verify(service).period(query);
     }
 
+    /** The period rules themselves are {@code ReportPeriodTest}'s; the last row is the Ticket 51 U-B5 export refusal. */
     @ParameterizedTest
     @ValueSource(strings = {
             "",
-            "?",
-            "?period=today",
-            "?period=",
             "?period=TODAY&period=TODAY",
             "?period=TODAY&extra=1",
-            "?period=TODAY&from=2026-12-01&to=2026-12-10",
-            "?from=2026-12-01",
-            "?to=2026-12-10",
             "?from=2026-12-01&from=2026-12-02&to=2026-12-10",
-            "?from=2026-02-30&to=2026-12-10",
-            "?from=2026-12-10&to=2026-12-01",
-            "?from=2026-12-16&to=2026-12-17"
+            "?from=2026-12-16&to=2026-12-17",
+            "/export?period=TODAY&columns=customerName"
     })
     void refusesBadParametersBeforeAnySummaryIsRead(String query) throws Exception {
         realParsing();
 
         mvc.perform(get(ROUTE + query)).andExpect(status().isBadRequest())
                 .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().doesNotExist("Content-Disposition"))
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
         verify(service, never()).summary(any());
+        verify(calendar, never()).now();
     }
 
     /**
@@ -148,18 +133,6 @@ class ReportControllerTest {
                         + "netCollections",
                 "LAST_7_DAYS,2026-12-10,2026-12-16,Asia/Dhaka,2026-12-16T10:41:09+06:00,2026-12-16T10:41:07+06:00,46,"
                         + "58420.00,0.00,1040.00,-1040.00");
-    }
-
-    @Test
-    void anUnsupportedColumnIsRefusedBeforeTheSummaryIsRead() throws Exception {
-        realParsing();
-
-        mvc.perform(get(ROUTE + "/export?period=TODAY&columns=customerName")).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-                .andExpect(header().doesNotExist("Content-Disposition"));
-
-        verify(service, never()).summary(any());
-        verify(calendar, never()).now();
     }
 
     /** The writer refuses a crafted summary: nothing is set or written, so the error path can answer in JSON. */

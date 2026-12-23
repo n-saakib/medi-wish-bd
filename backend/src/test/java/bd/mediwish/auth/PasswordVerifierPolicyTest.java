@@ -1,9 +1,11 @@
 package bd.mediwish.auth;
 
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -21,19 +23,23 @@ class PasswordVerifierPolicyTest {
                 new AuthCoreConfiguration().passwordEncoder().encode("synthetic-verifier-policy-check"))).isTrue();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"", " ", "not-an-argon2-verifier", "$argon2id$v=19$m=16384,t=2,p=1$bad$bad",
-            "$argon2id$v=19$m=16384,t=2,p=1$AAAAAAAAAAA$AAAAAAAAAAA"})
-    void rejectsBlankMalformedAndWrongLengthVerifiers(String verifier) {
-        assertThat(PasswordVerifierPolicy.isUsable(verifier)).isFalse();
+    static Stream<String> rejected() {
+        String hash = "A".repeat(43);
+        var shapes = Stream.of("", " ", "not-an-argon2-verifier", "$argon2id$v=19$m=16384,t=2,p=1$bad$bad",
+                "$argon2id$v=19$m=16384,t=2,p=1$AAAAAAAAAAA$AAAAAAAAAAA",
+                // A salt of the right characters that does not decode, and a short hash after a right salt.
+                "$argon2id$v=19$m=16384,t=2,p=1$AAAAA$" + hash,
+                "$argon2id$v=19$m=16384,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAA");
+        var costs = Stream.of("argon2id>argon2i", "argon2id>argon2d", "v=19>v=16", "m=16384>m=16383", "m=16384>m=16385",
+                        "m=16384>m=2147483647", "t=2>t=3", "t=2>t=2147483647", "p=1>p=2", "p=1>p=2048")
+                .map(change -> change.split(">"))
+                .map(change -> LEGACY_VERIFIER.replace(change[0], change[1]));
+        return Stream.concat(shapes, costs);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"argon2id>argon2i", "argon2id>argon2d", "v=19>v=16", "m=16384>m=16383", "m=16384>m=16385",
-            "m=16384>m=2147483647", "t=2>t=3", "t=2>t=2147483647", "p=1>p=2", "p=1>p=2048"})
-    void rejectsOtherAlgorithmsVersionsAndCosts(String replacement) {
-        String[] change = replacement.split(">");
-
-        assertThat(PasswordVerifierPolicy.isUsable(LEGACY_VERIFIER.replace(change[0], change[1]))).isFalse();
+    @MethodSource("rejected")
+    void rejectsEveryOtherVerifier(String verifier) {
+        assertThat(PasswordVerifierPolicy.isUsable(verifier)).isFalse();
     }
 }

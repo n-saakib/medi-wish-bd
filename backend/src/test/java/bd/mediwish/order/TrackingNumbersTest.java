@@ -26,46 +26,37 @@ class TrackingNumbersTest {
             number.substring(3).replace("-", "").chars().forEach(symbol -> symbols.add((char) symbol));
         }
         assertThat(symbols).hasSize(32);
-    }
 
-    @Test
-    void aFixedSeedSequenceIsNeitherOrderedNorIncrementing() {
-        var random = new Random(7);
+        // A fixed seed's sequence is neither ordered nor incrementing.
+        var seeded = new Random(7);
         var numbers = new ArrayList<String>();
-        for (int i = 0; i < 20; i++) numbers.add(TrackingNumbers.next(random));
+        for (int i = 0; i < 20; i++) numbers.add(TrackingNumbers.next(seeded));
         assertThat(numbers).doesNotHaveDuplicates();
         assertThat(numbers).isNotEqualTo(numbers.stream().sorted().toList());
         assertThat(numbers).isNotEqualTo(numbers.stream().sorted(java.util.Comparator.reverseOrder()).toList());
     }
 
-    // Ticket 30 D7
-    @Test
-    void normalizeStripsAndUpperCasesAndRefusesEverythingElse() {
-        for (String typed : new String[] {"MW-7K3Q-92XD", " mw-7k3q-92xd ", "\tMw-7K3q-92xD\n"}) {
-            assertThat(TrackingNumbers.normalize(typed)).isEqualTo("MW-7K3Q-92XD");
-        }
-        for (String bad : new String[] {"", " ", "MW-7K3Q-92X", "MW7K3Q92XD", "MW-7K3I-92XD", "MW-7K3O-92XD",
-                "MW-7K3Q-92XU", "mw-7k3l-92xd", "mw-7k3q-92x\u017f", "MW-7K3Q-92XD\u00a0", "\uff2dW-7K3Q-92XD",
-                "MW-7K3Q-92XD-"}) {
-            assertThatThrownBy(() -> TrackingNumbers.normalize(bad)).isInstanceOf(InvalidRequestException.class);
-        }
-        assertThatThrownBy(() -> TrackingNumbers.normalize(null)).isInstanceOf(InvalidRequestException.class);
-    }
-
     /**
-     * Ticket 65 U-B8: Bengali digits map to 0-9 before the non-ASCII refusal, so a Tracking Number typed on a Bangla
-     * keyboard normalizes to the stored form; every other non-ASCII character (the 'ſ'-to-'S' defence, Bengali
-     * letters, Arabic-Indic digits) is still refused.
+     * Ticket 30 D7; Ticket 65 U-B8: Bengali digits map to 0-9 before the non-ASCII refusal, so a Tracking Number typed
+     * on a Bangla keyboard normalizes to the stored form; every other non-ASCII character (the 'ſ'-to-'S' defence,
+     * Bengali letters, Arabic-Indic digits) is still refused.
      */
     @Test
-    void normalizeMapsBengaliDigitsButStillRefusesEveryOtherNonAsciiCharacter() {
-        // MW-7K3Q-92XD with 7, 3, 9 and 2 written in Bengali digits.
-        for (String typed : new String[] {"MW-\u09EDK\u09E9Q-\u09EF\u09E8XD", " mw-\u09EDk\u09E9q-\u09EF\u09E8xd "}) {
-            assertThat(TrackingNumbers.normalize(typed)).isEqualTo("MW-7K3Q-92XD");
+    void normalizeStripsAndUpperCasesAndRefusesEverythingElse() {
+        // The last two: MW-7K3Q-92XD with 7, 3, 9 and 2 written in Bengali digits.
+        for (String typed : new String[] {"MW-7K3Q-92XD", " mw-7k3q-92xd ", "\tMw-7K3q-92xD\n",
+                "MW-\u09EDK\u09E9Q-\u09EF\u09E8XD", " mw-\u09EDk\u09E9q-\u09EF\u09E8xd "}) {
+            assertThat(TrackingNumbers.normalize(typed)).as(typed).isEqualTo("MW-7K3Q-92XD");
         }
-        for (String bad : new String[] {"MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u017f", "MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u0985",
-                "MW-\u09EDK\u09E9Q-\u0669\u0662XD", "MW-\u09EDK\u09E9Q-\u09EF\u09E8X", "MW-\u09EDK\u09E9Q-\u09EF\u09E8XD\u09E6"}) {
-            assertThatThrownBy(() -> TrackingNumbers.normalize(bad)).isInstanceOf(InvalidRequestException.class);
+        for (String bad : new String[] {"", " ", "MW-7K3Q-92X", "MW-7K3Q-92XDA", "MW7K3Q92XD", "MW-7K3Q92XD",
+                "XX-7K3Q-92XD", "7K3Q-92XD", "MW-7K3Q -92XD", "MW-7K3I-92XD", "MW-7K3L-92XD", "MW-7K3O-92XD",
+                "MW-7K3U-92XD", "MW-7K3Q-92XU", "mw-7k3l-92xd", "mw-7k3q-92x\u017f", "MW-7K3Q-92XD\u00a0",
+                "\uff2dW-7K3Q-92XD", "MW-7K3Q-92XD-", "MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u017f",
+                "MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u0985", "MW-\u09EDK\u09E9Q-\u0669\u0662XD",
+                "MW-\u09EDK\u09E9Q-\u09EF\u09E8X", "MW-\u09EDK\u09E9Q-\u09EF\u09E8XD\u09E6"}) {
+            assertThatThrownBy(() -> TrackingNumbers.normalize(bad)).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
         }
+        assertThatThrownBy(() -> TrackingNumbers.normalize(null)).isInstanceOf(InvalidRequestException.class);
     }
 }

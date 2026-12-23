@@ -12,4 +12,4 @@ Every write runs in one `READ_COMMITTED` transaction and starts with `lock`: `Us
 - `markPricesSeen(userId)`: sets each listed line's `seen_price` to its current price from `CurrentPrices.forProducts(listed)`; unlisted lines keep theirs. No body is read; client prices are never used.
 - `read(userId, merge)`: its own `@Transactional(readOnly = true, isolation = REPEATABLE_READ)`; it first reads the owner with `UserRepository.findById` (no lock; a missing User is `AuthenticationRequiredException`), then the lines in position order are quoted through `PublicCartService.quote`, with the seen prices, the owner's `accountState` and the given merge outcome. No lock, so a closing account can still read, and the answer tells it that its cart is read-only (accepted 2026-12-06). The controller calls it after the write has committed (V3), never from inside a write.
 
-Nothing is logged. Verification: `AccountCartServiceTest` (U-B15 to U-B24 and extras, 17 tests), `AccountCartIT`, `ConcurrentAccountCartIT`.
+Nothing is logged. Verification: `AccountCartServiceTest` (U-B15 to U-B24 and extras, 11 tests), `AccountCartIT`, `ConcurrentAccountCartIT`.

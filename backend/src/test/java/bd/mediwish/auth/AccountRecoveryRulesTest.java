@@ -19,6 +19,7 @@ class AccountRecoveryRulesTest {
 
     @Test
     void onlyAnAdminDecidesAndOnlyAnotherCustomerIsEligible() {
+        // The Super Admin holds the ADMIN role, so the ADMIN target row refuses them without an owner id (T07 U1-01).
         for (UserRole actorRole : UserRole.values()) {
             for (UserRole targetRole : UserRole.values()) {
                 Decision other = AccountRecoveryRules.decide(actorRole, ACTOR, TARGET, targetRole);
@@ -35,12 +36,6 @@ class AccountRecoveryRulesTest {
     }
 
     @Test
-    void theSuperAdminTargetIsNotACustomer() {
-        // The Super Admin holds the ADMIN role; no owner id is needed to refuse it.
-        assertThat(AccountRecoveryRules.decide(UserRole.ADMIN, ACTOR, TARGET, UserRole.ADMIN)).isEqualTo(Decision.NOT_CUSTOMER);
-    }
-
-    @Test
     void aNewCodeUsesTwelveCrockfordSymbolsAndRoundTripsThroughItsDisplayForm() {
         var random = new SecureRandom();
         for (int index = 0; index < 200; index++) {
@@ -53,17 +48,13 @@ class AccountRecoveryRulesTest {
     }
 
     @Test
-    void inputIgnoresCaseSpacesAndDashesAndMapsLookalikes() {
-        assertThat(AccountRecoveryRules.normalize(" 7kq2-m9xd 4htr ")).isEqualTo("7KQ2M9XD4HTR");
-        assertThat(AccountRecoveryRules.normalize("oOiI-lL00-1111")).isEqualTo("001111001111");
-        assertThat(AccountRecoveryRules.normalize("7KQ2M9XD4HTR")).isEqualTo("7KQ2M9XD4HTR");
-    }
-
-    @Test
-    void wrongLengthsUnknownSymbolsAndBlankInputAreRejected() {
-        for (String input : new String[]{null, "", "   ", "7KQ2-M9XD-4HT", "7KQ2-M9XD-4HTRA", "UKQ2-M9XD-4HTR",
-                "7KQ2-M9XD-4HT!", "7KQ2_M9XD_4HTR", "７KQ2M9XD4HTR"}) {
-            assertThat(AccountRecoveryRules.normalize(input)).as(String.valueOf(input)).isNull();
+    void typedCodesAreNormalizedOrRejected() {
+        // Input and the code it stands for; null means refused.
+        for (String[] row : new String[][]{
+                {" 7kq2-m9xd 4htr ", "7KQ2M9XD4HTR"}, {"oOiI-lL00-1111", "001111001111"}, {"7KQ2M9XD4HTR", "7KQ2M9XD4HTR"},
+                {null, null}, {"", null}, {"   ", null}, {"7KQ2-M9XD-4HT", null}, {"7KQ2-M9XD-4HTRA", null},
+                {"UKQ2-M9XD-4HTR", null}, {"7KQ2-M9XD-4HT!", null}, {"7KQ2_M9XD_4HTR", null}, {"\uFF17KQ2M9XD4HTR", null}}) {
+            assertThat(AccountRecoveryRules.normalize(row[0])).as(String.valueOf(row[0])).isEqualTo(row[1]);
         }
     }
 

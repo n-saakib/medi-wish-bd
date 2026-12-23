@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [`PublicDiscountedProductsIT`](src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java.md) | `integration`; R1 cases add `regression`, R1-09 adds `security` | I1-01…I1-11 and R1-01…R1-10 (no R1-05) |
 | [`PublicCatalogServiceTest`](src/test/java/bd/mediwish/catalog/PublicCatalogServiceTest.java.md) | unit | U1-01…U1-08, U1-14: selection, exact saving-share order, ties, cap of 5, one calendar read |
-| [`PublicCatalogControllerTest`](src/test/java/bd/mediwish/catalog/PublicCatalogControllerTest.java.md), [`SecurityConfigurationTest`](src/test/java/bd/mediwish/web/SecurityConfigurationTest.java.md), [`CatalogSecurityTest`](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md) | unit | U1-09…U1-13: envelope, ignored parameters and Bearer headers, GET-only public matcher |
+| [`PublicCatalogControllerTest`](src/test/java/bd/mediwish/catalog/PublicCatalogControllerTest.java.md), [`SecurityConfigurationTest`](src/test/java/bd/mediwish/web/SecurityConfigurationTest.java.md), [`RouteSecurityTest`](src/test/java/bd/mediwish/web/RouteSecurityTest.java.md) | unit | U1-09…U1-13: envelope, ignored parameters and Bearer headers, GET-only public matcher |
 
 - **Integration (I1).** The tests cover:
   - the empty list;

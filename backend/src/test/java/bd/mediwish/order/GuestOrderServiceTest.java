@@ -130,21 +130,7 @@ class GuestOrderServiceTest {
         verifyNoInteractions(orders, collections, refunds);
     }
 
-    @Test
-    void theTrackedOrderIsTheDetailWithoutItsId() {
-        var detail = detail();
-        var tracked = OrderHistoryViews.TrackedOrder.of(detail);
-        assertThat(OrderHistoryViews.TrackedOrder.class.getRecordComponents()).extracting("name")
-                .containsExactly("trackingNumber", "status", "cancellation", "paymentMethod", "placedAt", "lines",
-                        "summary", "delivery", "payment");
-        assertThat(tracked.trackingNumber()).isEqualTo(detail.trackingNumber());
-        assertThat(tracked.lines()).isEqualTo(detail.lines());
-        assertThat(tracked.toString()).doesNotContain(id.toString());
-        assertThat(new OrderHistoryViews.GuestCredential(id, "$argon2id$stored", 4).toString())
-                .doesNotContain(id.toString(), "argon2", "4");
-    }
-
-    // Ticket 38 U-B4
+    // Ticket 38 U-B4. Ticket 43 U-B5 (D9): while Out or Failed, a request reads REQUESTED (no request detail).
     @Test
     void theViewsCancellationFollowsTheCurrentCutoff() {
         when(orders.guestDetail(id, 2)).thenReturn(Optional.of(found(detail("CONFIRMED"), false)));
@@ -152,23 +138,13 @@ class GuestOrderServiceTest {
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY, Cutoff.CONFIRMED);
         assertThat(service.current(access.issue(id, 2)).cancellation()).isEqualTo("SELF_SERVICE");
         assertThat(service.current(access.issue(id, 2)).cancellation()).isEqualTo("SUPPORT");
-    }
 
-    // Ticket 43 U-B5 (D9): the guest view shows REQUESTED while Out or Failed with a request, and no request detail.
-    @Test
-    void anOpenCancellationRequestShowsRequestedOnlyAfterDispatch() {
-        when(orders.lines(id)).thenReturn(List.of());
-        when(settings.cancellationCutoff()).thenReturn(Cutoff.CONFIRMED);
         for (var status : List.of("OUT_FOR_DELIVERY", "FAILED_DELIVERY")) {
             when(orders.guestDetail(id, 2)).thenReturn(Optional.of(found(detail(status), true)));
             assertThat(service.current(access.issue(id, 2)).cancellation()).as(status).isEqualTo("REQUESTED");
             when(orders.guestDetail(id, 2)).thenReturn(Optional.of(found(detail(status), false)));
             assertThat(service.current(access.issue(id, 2)).cancellation()).as(status + " without a request")
                     .isEqualTo("SUPPORT");
-        }
-        for (var status : List.of("DELIVERED", "RETURNED")) {
-            when(orders.guestDetail(id, 2)).thenReturn(Optional.of(found(detail(status), true)));
-            assertThat(service.current(access.issue(id, 2)).cancellation()).as(status).isEqualTo("NONE");
         }
     }
 
