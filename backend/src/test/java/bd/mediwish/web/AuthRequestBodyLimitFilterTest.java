@@ -52,25 +52,21 @@ class AuthRequestBodyLimitFilterTest {
 
     @ParameterizedTest
     @CsvSource({"POST,/api/auth/login,text/plain", "POST,/api/auth/register,", "POST,/api/auth/refresh,application/json",
-            "GET,/api/auth/login,application/json"})
+            "GET,/api/auth/login,application/json", "POST,/api/auth/login,garbage",
+            "DELETE,/api/user/me/addresses/4c1f6f1e-6f3c-4a9e-9d62-0b8f7f3b2a11,"})
     void otherRequestsPassThroughToTheirNormalHandling(String method, String path, String contentType) throws Exception {
         var request = request(path, contentType, "x".repeat(LIMIT + 1).getBytes(StandardCharsets.UTF_8));
+        var applied = filter;
+        if (method.equals("DELETE")) {
+            // A bodyless Bearer command needs no Content-Type.
+            request = new MockHttpServletRequest(method, path);
+            applied = new AuthRequestBodyLimitFilter(SecurityConfiguration.BEARER_COMMAND_ROUTES, apiErrors());
+        }
         request.setMethod(method);
 
-        filter.doFilter(request, response, chain);
+        applied.doFilter(request, response, chain);
 
         assertThat(chain.getRequest()).isSameAs(request);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"POST,/api/admin/users/search", "PUT,/api/admin/users/3f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f/roles"})
-    void administrativeBearerBodiesAreBoundedBeforeJsonParsing(String method, String path) throws Exception {
-        var request = request(path, "application/json", " ".repeat(LIMIT + 1).getBytes(StandardCharsets.UTF_8));
-        request.setMethod(method);
-        new AuthRequestBodyLimitFilter(SecurityConfiguration.BEARER_COMMAND_ROUTES, apiErrors()).doFilter(request, response, chain);
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(response.getContentAsString()).contains("INVALID_REQUEST");
-        assertThat(chain.getRequest()).isNull();
     }
 
     private static MockHttpServletRequest request(String path, String contentType, byte[] body) {

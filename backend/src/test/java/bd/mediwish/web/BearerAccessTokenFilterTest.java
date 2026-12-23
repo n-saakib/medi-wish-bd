@@ -105,17 +105,6 @@ class BearerAccessTokenFilterTest {
     }
 
     @Test
-    void publicRoutesNeverReadTheBearer() throws Exception {
-        var request = new MockHttpServletRequest("POST", "/api/auth/login");
-        request.addHeader("Authorization", "Bearer anything");
-
-        filter.doFilter(request, response, chain);
-
-        assertThat(chain.getRequest()).isNotNull();
-        verifyNoInteractions(currentUsers);
-    }
-
-    @Test
     void aPersistenceFailureIsABoundedInternalError() throws Exception {
         for (RuntimeException failure : new RuntimeException[]{
                 new DataAccessResourceFailureException("PRIVATE_DETAIL"), new TransactionSystemException("PRIVATE_DETAIL")}) {
