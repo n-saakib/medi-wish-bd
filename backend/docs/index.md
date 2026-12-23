@@ -1213,17 +1213,11 @@ Unit run 2026-12-19 on the ticket branch (production classes in place, no databa
 | Changed files | [`PublicCatalogService.java.md`](src/main/java/bd/mediwish/catalog/PublicCatalogService.java.md), [`PublicCatalogController.java.md`](src/main/java/bd/mediwish/catalog/PublicCatalogController.java.md), [`PublicCatalogViews.java.md`](src/main/java/bd/mediwish/catalog/PublicCatalogViews.java.md), [`SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md), [`db.changelog-master.yaml.md`](src/main/resources/db/changelog/db.changelog-master.yaml.md) (`049-most-sold`), [`PublicCatalogServiceTest.java.md`](src/test/java/bd/mediwish/catalog/PublicCatalogServiceTest.java.md) (constructor argument) |
 | Unit tests | [`MostSoldWindowTest.java.md`](src/test/java/bd/mediwish/order/MostSoldWindowTest.java.md), [`MostSoldPropertiesTest.java.md`](src/test/java/bd/mediwish/order/MostSoldPropertiesTest.java.md), [`MostSoldJobTest.java.md`](src/test/java/bd/mediwish/order/MostSoldJobTest.java.md), [`StaffMostSoldControllerTest.java.md`](src/test/java/bd/mediwish/catalog/StaffMostSoldControllerTest.java.md), [`RouteSecurityTest.java.md`](src/test/java/bd/mediwish/web/RouteSecurityTest.java.md) |
 | IT helpers | [`MostSoldTestApi.java.md`](src/test/java/bd/mediwish/catalog/MostSoldTestApi.java.md), [`MostSoldSeed.java.md`](src/test/java/bd/mediwish/catalog/MostSoldSeed.java.md), [`ReportTestApi.java.md`](src/test/java/bd/mediwish/catalog/ReportTestApi.java.md) (`bulkSales`), [`TestDatabase.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) (worker off) |
-| E2E-49-10, E2E-49-11 contract | [`MostSoldIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldIT.java.md) |
-| E2E-49-12 window | [`MostSoldWindowIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldWindowIT.java.md) |
-| E2E-49-13, E2E-49-14 regression | [`MostSoldRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldRegressionIT.java.md) |
-| E2E-49-15 top ten | [`MostSoldTopNIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldTopNIT.java.md) |
-| E2E-49-16 security | [`MostSoldSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldSecurityIT.java.md) |
+| E2E-49-10 to E2E-49-16, E2E-49-20 and E2E-49-22: ranking, window, money events, cut at ten, privacy, cost, schedule | [`MostSoldIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldIT.java.md) |
 | E2E-49-17 concurrency | [`MostSoldConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldConcurrencyIT.java.md) |
 | E2E-49-18 recovery | [`MostSoldRecoveryIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldRecoveryIT.java.md) |
 | E2E-49-19 environment isolation | [`MostSoldIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldIsolationIT.java.md) |
-| E2E-49-20 performance | [`MostSoldPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldPerformanceIT.java.md) |
 | E2E-49-21 migration | [`ApplicationUpgradeMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/ApplicationUpgradeMigrationIT.java.md) |
-| E2E-49-22 schedule | [`MostSoldScheduleIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldScheduleIT.java.md) |
 | Widened existing tests | [`SecurityConfigurationTest.java.md`](src/test/java/bd/mediwish/web/SecurityConfigurationTest.java.md), [`RouteSecurityTest.java.md`](src/test/java/bd/mediwish/web/RouteSecurityTest.java.md), the changelog-tail pins [`RefundMigrationIT.java.md`](src/test/java/bd/mediwish/order/RefundMigrationIT.java.md), and the new-table inventories [`GuestPasswordRegenerationIT.java.md`](src/test/java/bd/mediwish/catalog/GuestPasswordRegenerationIT.java.md), `AccountClosureMigrationIT` |
 
 ## Ticket 65: Bangla default (test-first backend tests)

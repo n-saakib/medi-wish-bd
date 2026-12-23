@@ -2,4 +2,17 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/MostSoldIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/MostSoldIT.java)
 
-Ticket 49 E2E-49-10 and E2E-49-11 (tags `integration`, `contract`, `regression`), written test-first on real PostgreSQL 18, one schema with Seed M and a fixed method order: the empty contract before any run (`200`, empty lists, all-null staff dates), a run over non-qualifying Orders only, the exact ranking on both reads after a run at `T0`, a rerun that does not accumulate, the privacy of the public body (card keys only, no units, no Order data), reads that write nothing and run no job, public/staff parity, and the two window moves (`T0 + 1 d`, `T0 + 31 d`) last; the staff window is asserted as the inclusive Dhaka dates (`2026-11-13` … `2026-12-12` after the run at `T0`, `2026-12-14` … `2027-01-12` after the run a month later).
+Ticket 49 Most Sold on one application and schema (tags `integration`, `contract`). Each test takes its own window (a business date `31 x slot` days before `D`), so no test reads another's Orders. Methods run in order.
+
+| Method | What it proves |
+| --- | --- |
+| `aStoreNeverCalculatedAnswersEmptyLists` | before the first run both reads are empty and the dates null |
+| `nonQualifyingOrdersLeaveAnEmptyRanking` | Placed, cancelled, rejected, Out, Failed, Returned and unpaid Orders count nothing; an Out, an Out-with-request and an unpaid Order count once delivered and collected |
+| `seedMProducesTheHandComputedRanking` | the hand-computed ranking on both reads, guest and closing-account Orders, no customer, Order or money value in the public body or the logs, reads write no table, a rerun does not add up |
+| `theEdgesOfThePlacedWindow` | the window is by placed time over 30 Dhaka days: both edges, a day later and a month later |
+| `moneyEventsNeverChangeKeptUnits` | Refund requests and Refunds, a reduction, repeated commands and a corrected collection keep the units; a voided collection removes them |
+| `thirteenProductsAreCutAtTen` | ten items, ties in Product id order, stable across a rerun |
+| `theListedFilterAtReadTime` | deactivation and reactivation act on the read without a run; unpriced and inactive-Category Products |
+| `beforeRunAtNothingAtRunAtARun` | nothing before `run-at`, once per business date, the same window later that day, a moved window next day, a later stored date skips (tag `recovery`) |
+| `aRunCostsFourStatements` | run cost over 1 and 1,000 lines, read cost for 1 and 10 listed Products, bodies under 8 KB, no read runs the job (tag `performance`) |
+| `thePollRunsOncePerBusinessDate` | report, work-queue, collection and Refund paths never run the job; the poll runs once per business date on the real clock; restarts (tag `recovery`) |

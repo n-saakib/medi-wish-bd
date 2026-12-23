@@ -6,4 +6,4 @@ Shared helper of the Ticket 50 ITs. `stack(api)` builds the order, delivery, col
 
 ## Ticket 49 volume with lines
 
-`bulkSales(count, from)` clones the oldest Order (which the caller made Delivered and collected) `count` times in one SQL statement, each clone with a copy of its lines and a collection of its original total at its placement, one second apart from `from`; `bulkOrders` and `seedVolume` still clone Orders only, so Ticket 50's counts are unchanged. Used by `MostSoldPerformanceIT` for 1,000 and 50,000 Order lines.
+`bulkSales(count, from)` clones the oldest Order (which the caller made Delivered and collected) `count` times in one SQL statement, each clone with a copy of its lines and a collection of its original total at its placement, one second apart from `from`; `bulkSales(count, from, templateOrderId)` does the same from the given Order; `bulkOrders` and `seedVolume` still clone Orders only, so Ticket 50's counts are unchanged. Used by `MostSoldIT` for 1,000 Order lines.
