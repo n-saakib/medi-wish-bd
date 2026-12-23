@@ -1506,3 +1506,15 @@ Tests written before the implementation. T2 (locale, switch, digits, formatters,
 | `tests/browser/banglaA11y.spec.ts` | [tests/browser/banglaA11y.spec.ts](tests/browser/banglaA11y.spec.ts.md) — A-65-01..03, P-65-01, 02 |
 | `tests/dateTime.test.ts`, `tests/catalog.test.ts`, `tests/reports.test.ts`, `tests/testApi.test.ts`, `tests/renderWithSession.ts`, `tests/HomeOffers.test.tsx`, `tests/HomeMostSold.test.tsx`, `tests/StorefrontComponents.test.tsx` | Ticket 65 sections of their pages: `bn` formatting cases, the API locale knob, the optional `{ locale }` render option, `getLocale`/`getFormatter` mock stubs |
 | `tests/browser/checkoutPages.spec.ts`, `addresses.spec.ts`, `addressesApi.spec.ts`, `profileApi.spec.ts`, `catalogApi.spec.ts` | Ticket 65 sections of their pages: the six cases that expected Bengali digits to be refused now expect them accepted and stored Latin |
+
+## Ticket 56 — launch verification
+
+Launch journeys, the release-baseline list and one accessibility check; the plan and the verification record are in [ticket-56-e2e.md](ticket-56-e2e.md).
+
+| Source | Page |
+| --- | --- |
+| `docs/ticket-56-e2e.md` | [ticket-56-e2e.md](ticket-56-e2e.md) — cases, commands, deviations and the verification record |
+| `tests/releaseBaseline.test.ts` | [tests/releaseBaseline.test.ts](tests/releaseBaseline.test.ts.md) — U-56-01, the frozen spec-story baseline |
+| `tests/fixtures/releaseBaseline.json` | [tests/fixtures/releaseBaseline.json](tests/fixtures/releaseBaseline.json.md) — the baseline rows |
+| `tests/browser/launchJourney.spec.ts` | [tests/browser/launchJourney.spec.ts](tests/browser/launchJourney.spec.ts.md) — E2E-56-01, 56-02 and 56-04 with the X-56-01 secret and log gate (`@t56-T2`) |
+| `tests/browser/launchA11y.spec.ts` | [tests/browser/launchA11y.spec.ts](tests/browser/launchA11y.spec.ts.md) — A-56-01, launched Order pages at 360 and 1280 px in `en` and `bn` (`@t56-T7`) |
