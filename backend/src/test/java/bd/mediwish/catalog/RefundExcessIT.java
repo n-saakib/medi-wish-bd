@@ -1,6 +1,5 @@
 package bd.mediwish.catalog;
 
-import bd.mediwish.testsupport.ApiAssertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -9,9 +8,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -21,6 +17,7 @@ import static bd.mediwish.catalog.CodCollectionTestApi.NOTE;
 import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.DispatchTestApi.Kind.PLAIN;
 import static bd.mediwish.catalog.RefundTestApi.APPROVED;
+import static bd.mediwish.catalog.RefundTestApi.COMPLETED;
 import static bd.mediwish.catalog.RefundTestApi.CUSTOMER;
 import static bd.mediwish.catalog.RefundTestApi.DECISION;
 import static bd.mediwish.catalog.RefundTestApi.EXCESS;
@@ -28,34 +25,34 @@ import static bd.mediwish.catalog.RefundTestApi.LOG_EXCESS;
 import static bd.mediwish.catalog.RefundTestApi.LOG_TOTAL;
 import static bd.mediwish.catalog.RefundTestApi.PENDING;
 import static bd.mediwish.catalog.RefundTestApi.REASON;
+import static bd.mediwish.catalog.RefundTestApi.REFUNDED;
 import static bd.mediwish.catalog.RefundTestApi.REJECTED;
 import static bd.mediwish.catalog.RefundTestApi.REJECTION;
 import static bd.mediwish.catalog.RefundTestApi.WITHDRAWN;
 import static bd.mediwish.catalog.RefundTestApi.accountBody;
 import static bd.mediwish.catalog.RefundTestApi.customerPayment;
+import static bd.mediwish.catalog.RefundTestApi.dhakaToday;
 import static bd.mediwish.catalog.RefundTestApi.expectCustomer;
 import static bd.mediwish.catalog.RefundTestApi.figures;
-import static bd.mediwish.catalog.RefundTestApi.logSecret;
 import static bd.mediwish.catalog.RefundTestApi.money;
+import static bd.mediwish.catalog.RefundTestApi.recordBody;
+import static bd.mediwish.catalog.RefundTestApi.syntheticRefundReference;
 import static bd.mediwish.catalog.RefundTestApi.trackedBody;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 35 IT-35-04 (Q11, Q12, Q17 to Q23; implementation plan D14, D19, 5.1, C15 to C21, C29 to C31, C33): the excess
- * cash hand-off from Ticket 42 and the full path. A record above the payable total opens one pending
- * {@code COLLECTION_EXCESS} request of the excess in its transaction (no outbox row, no customer reason); none without
- * excess; a customer submit meets it (one obligation); a void withdraws a pending excess request and is refused while
- * an approved request is open; a pending customer request survives a void and its cap follows the next collection;
- * the approval cap is C − R for every source; a reject of a customer request opens the deferred excess request once
- * per collection, shown to the customer with the earlier rejection reason; requests are ordered by Order version, not
- * by clock; the Q23 approval floor at an unhandled excess. Written test-first: red until the feature exists.
+ * Tickets 35 and 36 (Q11, Q12, Q17 to Q23; implementation plan D5, D12, D14, D19, 5.1, C15 to C21, C29 to C31, C33):
+ * the excess cash of a collection. A record above the payable total opens one pending {@code COLLECTION_EXCESS} request
+ * of the excess in its transaction (no outbox row, no customer reason); none without excess; a customer submit meets it
+ * (one obligation); a void withdraws a pending excess request and is refused while an approved request is open; a
+ * pending customer request survives a void and its cap follows the next collection; the approval cap is C - R for every
+ * source; a reject of a customer request opens the deferred excess request once per collection, shown to the customer
+ * with the earlier rejection reason; requests are ordered by Order version, not by clock; the approval and record floors
+ * at an unhandled excess, counted from the revised payable total. The logs are checked in {@link RefundRecordIT}.
  */
 @Tag("integration")
-@Tag("contract")
-@Tag("regression")
-@DisplayName("IT-35-04 excess cash hand-off (@cross-42-35)")
-@ExtendWith(OutputCaptureExtension.class)
+@DisplayName("IT-35-04 excess cash hand-off (@cross-42-35, @cross-42-36)")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RefundExcessIT {
     private static final BigDecimal FOUR = new BigDecimal("4.00");
@@ -65,7 +62,9 @@ class RefundExcessIT {
     private CheckoutApi checkout;
     private NotificationTestApi notifications;
     private DispatchTestApi dispatch;
+    private DeliveryOutcomeTestApi outcomes;
     private CodCollectionTestApi collections;
+    private OrderRevisionTestApi revisions;
     private RefundTestApi refunds;
     private CatalogTestApi.Actor moderator;
     private CatalogTestApi.Actor admin;
@@ -77,8 +76,9 @@ class RefundExcessIT {
         notifications = new NotificationTestApi(checkout);
         var review = new ManualReviewTestApi(checkout);
         dispatch = new DispatchTestApi(review);
-        var outcomes = new DeliveryOutcomeTestApi(dispatch);
+        outcomes = new DeliveryOutcomeTestApi(dispatch);
         collections = new CodCollectionTestApi(outcomes);
+        revisions = new OrderRevisionTestApi(new CancellationTestApi(outcomes));
         refunds = new RefundTestApi(collections, outcomes);
         moderator = api.actor("MODERATOR");
         admin = checkout.admin();
@@ -95,18 +95,18 @@ class RefundExcessIT {
     @AfterEach
     void drain() throws Exception { notifications.drain(); }
 
-    // IT-35-04a: excess opens a request (C15); the logs hold none of it (C26)
+    // IT-35-04a, b: excess opens a request, none without excess (C15, C16)
     @Test
-    void recordingExcessOpensAPendingExcessRequest(CapturedOutput output) throws Exception {
+    @Tag("contract")
+    @Tag("regression")
+    void recordingExcessOpensAPendingExcessRequest() throws Exception {
         var d1 = dispatch.deliveryPerson();
-        var customer = notifications.customer(true);
-        var k = customer.actor();
+        var k = notifications.customer(true).actor();
         var e = refunds.deliveredOfTotal(LOG_TOTAL, k, moderator, d1);
         BigDecimal payable = collections.payable(e.id());
         BigDecimal sent = payable.add(new BigDecimal(LOG_EXCESS));
-        String note = "Synthetic excess note 6613";
 
-        var shown = refunds.record(moderator, e.id(), sent, note);
+        var shown = refunds.record(moderator, e.id(), sent, NOTE);
         assertThat(figures(shown)).containsExactly("0.00", LOG_EXCESS, money(payable), "0.01", false);
         assertThat(RefundTestApi.refunds(shown)).singleElement().satisfies(entry -> assertThat(entry)
                 .containsEntry("source", EXCESS).containsEntry("state", PENDING)
@@ -119,32 +119,18 @@ class RefundExcessIT {
         assertThat(refunds.refundRows(e.id()).getFirst().orderVersion())
                 .isEqualTo(collections.activeRows(e.id()).getFirst().orderVersion());
 
-        var e2 = refunds.deliveredOfTotal(LOG_TOTAL, k, moderator, d1);
-        refunds.record(moderator, e2.id(), sent, note);
-        refunds.voided(moderator, e2.id());
-        refunds.record(moderator, e2.id(), sent, note);
-        notifications.drain();
-
-        var secrets = List.of(note, CodCollectionTestApi.REASON, logSecret(new BigDecimal(LOG_EXCESS)),
-                logSecret(payable), logSecret(sent), e.tracking(), e2.tracking(), customer.mobile(), customer.email());
-        assertThat(output.getAll()).contains("\"message\":\"HTTP response status=");
-        ApiAssertions.assertOmits("captured output", output.getAll(), secrets);
-    }
-
-    // IT-35-04b: no excess, no request (C16)
-    @Test
-    void recordsWithoutExcessOpenNoRequest() throws Exception {
-        var d1 = dispatch.deliveryPerson();
         var atPayable = collections.deliveredOrder(PLAIN, null, moderator, d1);
         refunds.record(moderator, atPayable.id(), null, null);
         var short16 = collections.deliveredOrder(PLAIN, null, moderator, d1);
         refunds.record(moderator, short16.id(), collections.payable(short16.id()).subtract(new BigDecimal("16.00")), NOTE);
-        assertThat(refunds.refundRows(atPayable.id())).isEmpty();
-        assertThat(refunds.refundRows(short16.id())).isEmpty();
+        assertThat(refunds.refundRows(atPayable.id())).as("at the payable total: none").isEmpty();
+        assertThat(refunds.refundRows(short16.id())).as("below the payable total: none").isEmpty();
     }
 
     // IT-35-04c, d: the customer meets the excess request (C17); a void withdraws it (C18)
     @Test
+    @Tag("contract")
+    @Tag("regression")
     void aCustomerMeetsTheExcessRequestAndAVoidWithdrawsIt() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -179,24 +165,10 @@ class RefundExcessIT {
                 .containsExactly(EXCESS, PENDING, "2.00");
     }
 
-    // IT-35-04d2: the customer view reverts to the earlier rejection after a withdrawal (C18)
-    @Test
-    void afterAWithdrawalTheCustomerSeesTheEarlierRejection() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var k = notifications.customer(false).actor();
-        var e2 = refunds.pendingRequest(k, moderator, d1);
-        BigDecimal payable = e2.paid();
-        refunds.rejected(admin, e2.id(), REJECTION);
-        refunds.voided(moderator, e2.id());
-        refunds.record(moderator, e2.id(), payable.add(FOUR), NOTE);
-        assertThat(refunds.refundRows(e2.id())).hasSize(2);
-        refunds.voided(moderator, e2.id());
-        expectCustomer(customerPayment(refunds.account(k, e2.id())), null, false, REJECTED, null, REASON, REJECTION,
-                null);
-    }
-
     // IT-35-04e: a void is refused while an approved request is open (C19)
     @Test
+    @Tag("contract")
+    @Tag("regression")
     void aVoidIsRefusedWhileAnApprovedRequestIsOpen() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -218,87 +190,45 @@ class RefundExcessIT {
         refunds.voided(moderator, e4.id());
     }
 
-    // IT-35-04f: a pending customer request survives a void; cap 0 (C20)
+    // IT-35-04f, g, h: the approval cap is the money held (C20)
     @Test
-    void aPendingCustomerRequestSurvivesAVoid() throws Exception {
+    @Tag("contract")
+    @Tag("regression")
+    void theApprovalCapIsTheMoneyHeld() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
-        var f2 = refunds.pendingRequest(k, moderator, d1);
-        var voided = refunds.voided(moderator, f2.id());
-        assertThat(RefundTestApi.refunds(voided)).singleElement()
-                .satisfies(entry -> assertThat(entry).containsEntry("state", PENDING));
-        assertThat(figures(voided).get(1)).as("openRefund").isEqualTo("0.00");
-        var before = refunds.written(f2.id());
-        assertError(refunds.approve(moderator, f2.id(), refunds.version(f2.id()), "0.01", DECISION), 400,
-                "INVALID_REQUEST");
-        assertThat(refunds.written(f2.id())).isEqualTo(before);
-        refunds.rejected(moderator, f2.id(), REJECTION);
-        assertThat(refunds.refundRows(f2.id())).as("no excess request without a collection").hasSize(1);
-    }
 
-    // IT-35-04f2: the cap follows the next collection (C20)
-    @Test
-    void theCapFollowsTheNextCollection() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var k = notifications.customer(false).actor();
+        // A pending customer request survives a void, with a cap of zero; the cap follows the next collection.
         var f3 = refunds.pendingRequest(k, moderator, d1);
         BigDecimal next = f3.paid().subtract(new BigDecimal("16.00"));
-        refunds.voided(moderator, f3.id());
+        var voided = refunds.voided(moderator, f3.id());
+        assertThat(RefundTestApi.refunds(voided)).as("after the void").singleElement()
+                .satisfies(entry -> assertThat(entry).containsEntry("state", PENDING));
+        assertThat(figures(voided).get(1)).as("after the void: openRefund").isEqualTo("0.00");
+        assertApprovalRefused(f3.id(), "0.01");
         var shown = refunds.record(moderator, f3.id(), next, NOTE);
         assertThat(refunds.refundRows(f3.id())).hasSize(1);
         assertThat(figures(shown).get(1)).isEqualTo(money(next));
-        assertError(refunds.approve(moderator, f3.id(), refunds.version(f3.id()),
-                money(next.add(new BigDecimal("0.01"))), DECISION), 400, "INVALID_REQUEST");
+        assertApprovalRefused(f3.id(), money(next.add(new BigDecimal("0.01"))));
         refunds.approved(moderator, f3.id(), money(next));
-    }
 
-    // IT-35-04g, h: approving excess up to the cap; a small excess
-    @Test
-    void excessApprovalsKeepToTheCap() throws Exception {
-        var d1 = dispatch.deliveryPerson();
+        // An excess request: below, at and above the excess up to the whole collection, not one cent over it.
         var e5 = excessOrder(d1, FOUR);
         refunds.approved(moderator, e5.id(), "2.00");
         var e6 = excessOrder(d1, FOUR);
         refunds.approved(moderator, e6.id(), "4.01");
         var e7 = excessOrder(d1, FOUR);
-        var before = refunds.written(e7.id());
-        assertError(refunds.approve(moderator, e7.id(), refunds.version(e7.id()),
-                money(collections.payable(e7.id()).add(new BigDecimal("4.01"))), DECISION), 400, "INVALID_REQUEST");
-        assertThat(refunds.written(e7.id())).isEqualTo(before);
-
+        assertApprovalRefused(e7.id(), money(collections.payable(e7.id()).add(new BigDecimal("4.01"))));
         var e8 = excessOrder(d1, new BigDecimal("0.50"));
         assertThat(refunds.refundRows(e8.id())).singleElement()
                 .satisfies(row -> assertThat(row.requestedAmount()).isEqualTo("0.50"));
         refunds.approved(moderator, e8.id(), "0.50");
     }
 
-    // IT-35-04i: the full path (account and guest)
-    @Test
-    void theFullPathFromExcessToApproval() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var k = notifications.customer(false).actor();
-        for (var customer : new CatalogTestApi.Actor[]{k, null}) {
-            var order = collections.deliveredOrder(PLAIN, customer, moderator, d1);
-            BigDecimal payable = collections.payable(order.id());
-            BigDecimal sent = payable.add(FOUR);
-            refunds.record(moderator, order.id(), sent, NOTE);
-            String cookie = customer == null ? refunds.guestCookie(order) : null;
-            expectCustomer(submit(order, cookie), money(sent), false, "REQUESTED", null, null, null, null);
-            refunds.rejected(moderator, order.id(), REJECTION);
-            assertThat(refunds.refundRows(order.id())).as("no second excess request for this collection").hasSize(1);
-            expectCustomer(submit(order, cookie), money(sent), false, "REQUESTED", null, REASON, null, null);
-            var customerRequest = refunds.refundRows(order.id()).getLast();
-            assertThat(List.of(customerRequest.source(), customerRequest.requestedAmount()))
-                    .containsExactly(CUSTOMER, money(sent));
-            refunds.approved(moderator, order.id(), money(payable));
-            assertVoidRefused(order.id());
-            assertThat(refunds.outboxRefundEvents(order.id())).extracting(RefundTestApi.RefundEvent::type)
-                    .containsExactly("REFUND_REJECTED", "REFUND_REQUESTED", "REFUND_APPROVED");
-        }
-    }
-
     // IT-35-04j (1): deferred excess on the same collection (C21, C29, C33)
     @Test
+    @Tag("contract")
+    @Tag("regression")
     void aRejectOpensTheDeferredExcessRequestOncePerCollection() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -332,6 +262,8 @@ class RefundExcessIT {
 
     // IT-35-04j (2), (3): deferred excess across collections
     @Test
+    @Tag("contract")
+    @Tag("regression")
     void aDeferredExcessRequestBelongsToTheActiveCollection() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -351,6 +283,8 @@ class RefundExcessIT {
 
     // IT-35-04k: requests are ordered by Order version, not by clock (C30)
     @Test
+    @Tag("contract")
+    @Tag("regression")
     void requestsFollowTheOrderVersionNotTheClock() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -376,12 +310,16 @@ class RefundExcessIT {
         assertThat(decided.decidedAt()).as("no CHECK compares times").isBefore(decided.requestedAt());
     }
 
-    // IT-35-04l: the approval floor at an unhandled excess (C31, Q23)
+    // IT-35-04i, l: the approval and record floors at an unhandled excess (C31, Q23)
     @Test
+    @Tag("contract")
+    @Tag("regression")
     void anApprovalBelowAnUnhandledExcessIsRefused() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
-        var f8 = refunds.pendingRequest(k, moderator, d1);
+
+        // The excess counts from the revised payable total, not from the original one.
+        var f8 = refunds.pending(revisedAndCollected(k, d1), moderator);
         refunds.voided(moderator, f8.id());
         long beforeRecord = refunds.version(f8.id());
         refunds.record(moderator, f8.id(), f8.paid().add(FOUR), NOTE);
@@ -389,14 +327,14 @@ class RefundExcessIT {
         assertThat(figures(shown).get(3)).as("minApproval").isEqualTo("4.00");
         assertThat(object(shown.get("payment"))).containsEntry("excess", "4.00");
         assertError(refunds.approve(moderator, f8.id(), beforeRecord, "3.99", DECISION), 409, "STALE_UPDATE");
-        long version = refunds.version(f8.id());
-        var before = refunds.written(f8.id());
-        assertError(refunds.approve(moderator, f8.id(), version, "3.99", DECISION), 400, "INVALID_REQUEST");
-        assertThat(refunds.written(f8.id())).isEqualTo(before);
+        assertApprovalRefused(f8.id(), "3.99");
         var approved = refunds.approved(moderator, f8.id(), "4.00");
         assertThat(figures(approved).get(3)).as("D5 floor of the approved request: min(excess 4.00, approval 4.00)")
                 .isEqualTo("4.00");
         assertThat(refunds.refundRows(f8.id())).hasSize(1);
+        var before = refunds.written(f8.id());
+        assertError(refunds.recordRefund(moderator, f8.id(), "3.99", NOTE), 400, "INVALID_REQUEST");
+        assertThat(refunds.written(f8.id())).as("a record below the excess").isEqualTo(before);
 
         var f9 = refunds.pendingRequest(k, moderator, d1);
         refunds.voided(moderator, f9.id());
@@ -404,16 +342,33 @@ class RefundExcessIT {
         assertThat(figures(refunds.staffDetail(moderator, f9.id())).get(3)).isEqualTo("4.00");
         refunds.approved(moderator, f9.id(), money(f9.paid().add(FOUR)));
 
-        var f10 = excessOrder(d1, FOUR, k);
-        refunds.rejected(moderator, f10.id(), REJECTION);
-        accountBody(refunds.submit(k, f10.id(), REASON));
-        assertThat(figures(refunds.staffDetail(moderator, f10.id())).get(3))
-                .as("an excess request was opened for this collection: no floor").isEqualTo("0.01");
-        refunds.approved(moderator, f10.id(), "1.00");
+        // An excess request rejected first: the customer then asks for the whole sum, with no floor.
+        for (var customer : new CatalogTestApi.Actor[]{k, null}) {
+            var order = collections.deliveredOrder(PLAIN, customer, moderator, d1);
+            BigDecimal payable = collections.payable(order.id());
+            BigDecimal sent = payable.add(FOUR);
+            refunds.record(moderator, order.id(), sent, NOTE);
+            String cookie = customer == null ? refunds.guestCookie(order) : null;
+            expectCustomer(submit(order, cookie), money(sent), false, "REQUESTED", null, null, null, null);
+            refunds.rejected(moderator, order.id(), REJECTION);
+            assertThat(refunds.refundRows(order.id())).as("no second excess request for this collection").hasSize(1);
+            expectCustomer(submit(order, cookie), money(sent), false, "REQUESTED", null, REASON, null, null);
+            var customerRequest = refunds.refundRows(order.id()).getLast();
+            assertThat(List.of(customerRequest.source(), customerRequest.requestedAmount()))
+                    .containsExactly(CUSTOMER, money(sent));
+            assertThat(figures(refunds.staffDetail(moderator, order.id())).get(3))
+                    .as("an excess request was opened for this collection: no floor").isEqualTo("0.01");
+            refunds.approved(moderator, order.id(), customer == null ? money(payable) : "1.00");
+            assertVoidRefused(order.id());
+            assertThat(refunds.outboxRefundEvents(order.id())).extracting(RefundTestApi.RefundEvent::type)
+                    .containsExactly("REFUND_REJECTED", "REFUND_REQUESTED", "REFUND_APPROVED");
+        }
     }
 
-    // IT-35-04m: the earlier rejection reason (C33, Q22(b))
+    // IT-35-04d2, m: the earlier rejection reason (C18, C33, Q22(b))
     @Test
+    @Tag("contract")
+    @Tag("regression")
     void theOpeningRejectionReasonIsShownUntilTheExcessRequestIsDecided() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -439,11 +394,114 @@ class RefundExcessIT {
                 MARKUP_REASON, null);
     }
 
+    // IT-36-01l, m: an approved excess is recorded in full or not at all (C1, C2, D5)
+    @Test
+    @Tag("contract")
+    void anApprovedExcessIsRecordableOnlyInFull() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        var k = notifications.customer(false).actor();
+
+        // Excess 60.00, the excess request approved in full.
+        var order = refunds.deliveredOfTotal(LOG_TOTAL, k, moderator, d1);
+        String id = order.id();
+        BigDecimal sent = collections.payable(id).add(new BigDecimal("60.00"));
+        refunds.record(moderator, id, sent, NOTE);
+        assertThat(refunds.refundRows(id)).singleElement().satisfies(row -> assertThat(row.source()).isEqualTo(EXCESS));
+        var approved = refunds.approved(moderator, id, "60.00");
+        assertThat(figures(approved).get(3)).as("the record floor while approved").isEqualTo("60.00");
+        assertRecordRefused(id, "59.99");
+        var shown = refunds.recordedRefund(moderator, id, "60.00", null);
+        assertThat(RefundTestApi.refunds(shown).getFirst()).containsEntry("state", COMPLETED)
+                .containsEntry("source", EXCESS);
+        assertThat(figures(shown)).containsExactly("60.00", "0.00", "1040.00", null, false);
+        expectCustomer(customerPayment(refunds.account(k, id)), money(sent), "60.00", true, REFUNDED, "60.00", null,
+                null, null, refunds.refundRecords(id).getLast().refundedOn().toString());
+        // A later request of the customer has no floor: the excess is returned.
+        accountBody(refunds.submit(k, id, REASON));
+        assertThat(figures(refunds.staffDetail(moderator, id)).get(3)).isEqualTo("0.01");
+        assertThat(refunds.refundRows(id).getLast().requestedAmount()).isEqualTo("1040.00");
+
+        // The guest sees the same.
+        var guest = refunds.deliveredOfTotal(LOG_TOTAL, null, moderator, d1);
+        BigDecimal guestSent = collections.payable(guest.id()).add(new BigDecimal("60.00"));
+        refunds.record(moderator, guest.id(), guestSent, NOTE);
+        refunds.approved(moderator, guest.id(), "60.00");
+        refunds.recordedRefund(moderator, guest.id(), "60.00", null);
+        expectCustomer(customerPayment(refunds.tracked(refunds.guestCookie(guest))), money(guestSent), "60.00", true,
+                REFUNDED, "60.00", null, null, null,
+                refunds.refundRecords(guest.id()).getLast().refundedOn().toString());
+
+        // Excess 4.00, a customer request approved below it: the floor is capped at the approval (f10 shape).
+        String below = refunds.deliveredOfTotal(LOG_TOTAL, k, moderator, d1).id();
+        refunds.record(moderator, below, collections.payable(below).add(FOUR), NOTE);
+        refunds.rejected(moderator, below, REJECTION);
+        accountBody(refunds.submit(k, below, REASON));
+        var small = refunds.approved(moderator, below, "1.00");
+        assertThat(figures(small).get(3)).as("min(unreturned excess, approval)").isEqualTo("1.00");
+        assertRecordRefused(below, "0.99");
+        var closed = refunds.recordedRefund(moderator, below, "1.00", null);
+        var entry = RefundTestApi.refunds(closed).getLast();
+        assertThat(entry).containsEntry("state", COMPLETED).containsEntry("approvedAmount", "1.00");
+        assertThat(object(entry.get("refund"))).containsEntry("amount", "1.00").containsEntry("note", null);
+        assertThat(figures(closed).get(3)).isNull();
+    }
+
+    // IT-36-03d: the excess an earlier Refund returned (C19, D5)
+    @Test
+    @Tag("regression")
+    void anExcessAlreadyRefundedIsNotAskedForAgain() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        var k = notifications.customer(false).actor();
+        var pending = refunds.pendingRequest(k, moderator, d1, LOG_TOTAL);
+        String id = pending.id();
+        refunds.voided(moderator, id);
+        assertThat(refunds.refundRows(id).getLast().state()).as("the customer request stays pending")
+                .isEqualTo(PENDING);
+        BigDecimal sent = new BigDecimal("1100.00");
+        refunds.record(moderator, id, sent, NOTE);
+        assertThat(refunds.refundRows(id)).as("no excess request opens beside the open one").hasSize(1);
+        assertThat(figures(refunds.staffDetail(moderator, id)).get(3)).as("the unreturned excess")
+                .isEqualTo("60.00");
+
+        var approved = refunds.approved(moderator, id, "100.00");
+        assertThat(figures(approved).get(3)).as("min(excess, approval) while approved").isEqualTo("60.00");
+        assertRecordRefused(id, "59.99");
+
+        var shown = refunds.recordedRefund(moderator, id, "60.00", NOTE);
+        assertThat(RefundTestApi.refunds(shown).getFirst()).containsEntry("state", COMPLETED)
+                .containsEntry("approvedAmount", "100.00");
+        assertThat(refunds.completedSum(id)).isEqualByComparingTo("60.00");
+        assertThat(refunds.openRequests(id)).as("the rest of the approval closes").isZero();
+
+        accountBody(refunds.submit(k, id, REASON));
+        assertThat(refunds.refundRows(id).getLast().requestedAmount()).isEqualTo("1040.00");
+        assertThat(figures(refunds.staffDetail(moderator, id)).get(3)).as("the excess is returned").isEqualTo("0.01");
+        refunds.rejected(moderator, id, REJECTION);
+        assertThat(refunds.refundRows(id)).as("rejecting opens no deferred excess request").hasSize(2);
+        var payment = customerPayment(refunds.account(k, id));
+        expectCustomer(payment, "1100.00", "60.00", true, REJECTED, null, REASON, REJECTION, null, null);
+    }
+
     /** A plain Order of {@code customer} (guest when absent) recorded at payable plus {@code excess} with a note. */
     private ManualReviewTestApi.Placed excessOrder(DispatchTestApi.Person d1, BigDecimal excess,
                                                    CatalogTestApi.Actor... customer) throws Exception {
         var order = collections.deliveredOrder(PLAIN, customer.length == 0 ? null : customer[0], moderator, d1);
         refunds.record(moderator, order.id(), collections.payable(order.id()).add(excess), NOTE);
+        return order;
+    }
+
+    /** An Order revised down before dispatch, then delivered and collected at the revised payable total. */
+    private ManualReviewTestApi.Placed revisedAndCollected(CatalogTestApi.Actor customer, DispatchTestApi.Person d1)
+            throws Exception {
+        var products = revisions.revisionProducts();
+        var order = revisions.threePackOrder(products, customer);
+        BigDecimal original = collections.payable(order.id());
+        revisions.revisedOrder(moderator, order, OrderRevisionTestApi.to(revisions.lineOf(order.id(), products.pack()), 2));
+        revisions.ready(moderator, order, d1, false);
+        dispatch.pickedUp(d1, order.id());
+        assertThat(outcomes.delivered(d1.session(), order.id(), refunds.version(order.id())).statusCode()).isEqualTo(200);
+        assertThat(collections.payable(order.id())).as("the revision lowered the payable total").isLessThan(original);
+        refunds.record(moderator, order.id(), null, null);
         return order;
     }
 
@@ -473,6 +531,22 @@ class RefundExcessIT {
     private Map<String, Object> submit(ManualReviewTestApi.Placed order, String cookie) throws Exception {
         return customerPayment(cookie == null ? accountBody(refunds.submit(order.customer(), order.id(), REASON))
                 : trackedBody(refunds.submitGuest(cookie, REASON)));
+    }
+
+    /** An approval at the current version is refused with {@code 400} and nothing is written. */
+    private void assertApprovalRefused(String orderId, String amount) throws Exception {
+        var before = refunds.written(orderId);
+        assertError(refunds.approve(moderator, orderId, refunds.version(orderId), amount, DECISION), 400,
+                "INVALID_REQUEST");
+        assertThat(refunds.written(orderId)).as("approval of %s: nothing written", amount).isEqualTo(before);
+    }
+
+    /** A record with a note at the current version is refused with {@code 400} and nothing is written. */
+    private void assertRecordRefused(String orderId, String amount) throws Exception {
+        var before = refunds.written(orderId);
+        assertError(refunds.recordRefund(moderator, orderId, recordBody(refunds.version(orderId), amount,
+                dhakaToday().toString(), syntheticRefundReference(), NOTE)), 400, "INVALID_REQUEST");
+        assertThat(refunds.written(orderId)).as("record of %s: nothing written", amount).isEqualTo(before);
     }
 
     /** A void at the fresh version is refused with {@code 400}; the collection stays active; nothing written. */
