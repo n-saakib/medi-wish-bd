@@ -1,20 +1,22 @@
 # `tests/reports.integration.test.ts`
 
-Source: [`tests/reports.integration.test.ts`](../../tests/reports.integration.test.ts)
+Source: [`../../tests/reports.integration.test.ts`](../../tests/reports.integration.test.ts)
 
 ## Purpose
 
-Ticket 50 at the real API in plain Node (Vitest `integration`). Staff cases need the `startTestApi` harness; without it they are skipped.
+Checks the report, CSV export, work-queue and Most Sold clients against the running backend. The refusals of a Customer and of a call without a session are rows of [`refusals.integration.test.ts`](refusals.integration.test.ts.md); the other roles, query shapes and figures are the backend's tests.
 
-- N-50-01 (Sanity failure path): anonymous `401` and Customer `403`; under the harness a Moderator reads `period=TODAY`, `from` after `to` is `400` and a DeliveryPerson is `403`.
-- N-50-02: `loadReportSummary` accepts every preset and a custom range, Admin and Moderator agree and the table fingerprints are unchanged.
-- N-50-03: the refusal matrix (single-cause `400`s, the 366/367-day and tomorrow pairs, roles, write methods and other path shapes).
+## Cases covered
 
-Summary: [`ticket-50-e2e.md`](../ticket-50-e2e.md). Written test-first on 2026-12-16; 6 passed under the harness on 2026-12-16 (`ef139c4f`).
+All need the `startTestApi` harness (`MEDI_WISH_TEST_SCHEMA`) and are skipped without it.
 
-Ticket 51 adds the export route `GET /api/staff/reports/summary/export`, read as bytes with a local `exportCsv` fetch (headers, no-token and raw-method legs) and through the client `downloadReportCsv` of `src/lib/reports.ts` (the same file name and figures; a refusal is the bounded `ApiError`):
+- `N-50-01, N-50-02 and N-50-03` (180 s): `loadReportSummary` reads Today, 7 days, 30 days and a past week; each raw answer is `no-store` with a request id, has the fixture's keys and passes the strict projection, and the dates are exact. A reversed range is `ApiError('INVALID_REQUEST', 400)`.
+- `N-51-01 and N-51-02` (240 s): `downloadReportCsv` of the same four periods: the export headers, the file name of the resolved dates, BOM, the header row and line count of the fixture's `export.csv`, every figure equal to the summary and `generatedAt` inside the call. A reversed range is the same `ApiError`.
+- `N-48-01 and N-48-02` (120 s): `loadWorkQueues` accepts the packaged answer: `no-store`, request id, the fixture's shape and the packaged aging boundaries.
+- `E2E-49-30 and E2E-49-31` (120 s): the public `mostSoldProducts` and the staff `loadStaffMostSold` accept the packaged answers, with the exact keys of both fixtures, `no-store` and a request id.
 
-- N-51-01 (Sanity failure path): no Bearer is `401` and a fresh Customer `403`, both bounded JSON envelopes; under the harness a fresh Moderator downloads `period=TODAY` (a CSV equal to the JSON summary read in the same phase), `from` after `to` and `include=customers` are `400`.
-- N-51-02 (`@cross-34-51`, harness): Moderator and Admin export the three presets and a custom past week, each equal to the summary, with the header row and line count of the `export.csv` fixture string; refusals (`from` after `to`, `format=xlsx`, `columns=`), write methods (`403` without CSRF, `401` with it), a DeliveryPerson `403`, and the table fingerprints unchanged. The DeliveryPerson is created before the baseline fingerprint, so creating the user is not mistaken for an export write.
+The first two cases read one Asia/Dhaka day and fail, asking for a rerun, if the date changes while they run. The shared steps are in [`integrationSupport.ts`](integrationSupport.ts.md); the CSV reader and the shape checks come from `tests/browser/`.
 
-Summary: [`ticket-51-e2e.md`](../ticket-51-e2e.md). Written test-first on 2026-12-20; not yet run (needs the finished route).
+## Verification
+
+Run it with `npm run test:integration` against the test API, as described on the [test API page](browser/testApi.ts.md). All four cases passed there on 2026-12-24.

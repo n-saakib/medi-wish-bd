@@ -25,7 +25,7 @@ As for [Ticket 25](ticket-25-e2e.md#environment): native Windows, PostgreSQL 18 
 - **Notification settings.** `apiEnvironment` drops every inherited `APP_*` variable, so `testApi.ts` sets `APP_NOTIFICATIONS_PROVIDER=capture`, `APP_NOTIFICATIONS_POLL_INTERVAL=PT0.5S` and `APP_NOTIFICATIONS_CAPTURE_DIRECTORY` itself. The directory is run-owned and absolute: `backend/target/test-notification-capture/test-browser-<12 hex>`. It is created before the spawn, published to workers as `MEDI_WISH_TEST_NOTIFICATION_CAPTURE_DIR`, and removed at teardown. The worker uses the backend's default (on). These edits and their `tests/testApi.test.ts` expectations must land **in the same commit as the backend setting**: a jar that refuses unknown or missing notification settings would fail global setup for every ticket.
 - **`tableFingerprints`** always leaves out `notification_deliveries`, because the worker updates it after any earlier Order of the serial run. No other spec needs an edit.
 - Access tokens last 10 s, so every poll signs in again inside the loop.
-- An API started by hand for `npm run test:integration` needs the same three `APP_NOTIFICATIONS_*` settings, or N-26-01's deliveries never reach `SENT`.
+- An API started by hand for `npm run test:integration` needs the same three `APP_NOTIFICATIONS_*` settings, or the SMS that N-52-01 waits for never reaches `SENT`.
 
 ## Fixtures and helpers
 
@@ -33,13 +33,13 @@ As for [Ticket 25](ticket-25-e2e.md#environment): native Windows, PostgreSQL 18 
 
 ## Tags
 
-Playwright: `@t26`, `@t26-T5`, `@security`, `@cross-25-26`. Vitest has no tags; each test name starts with its case id, so `-t N-26-01` selects both N-26-01 tests.
+Playwright: `@t26`, `@t26-T5`, `@security`, `@cross-25-26`. Vitest has no tags; each test name starts with its case id, so `-t N-26-01` selected both tests of the earlier N-26-01 file.
 
 ## Cases
 
 | Case | File | Checks |
 | --- | --- | --- |
-| N-26-01 | [`tests/orderNotifications.integration.test.ts`](tests/orderNotifications.integration.test.ts.md) (Vitest `integration`) | Two tests. The account journey (`it.skipIf` without `MEDI_WISH_TEST_SCHEMA`, 60 s): an Order with an email reaches SMS and email `SENT`, `attempts` 1, exact key sets, and its owning Customer gets `403 ACCESS_DENIED`. The denied path always runs, against any API: a fresh Customer reading an unknown Tracking Number gets the same bounded `403`. |
+| N-26-01 | none since Ticket 70: no `src/lib` client reads the notification status | The account journey is `OrderNotificationIT#anAccountOrderWithAnEmailSendsSmsAndEmail` and the Customer refusal is `RouteAccessIT`. The results below were recorded with the earlier `orderNotifications` integration file. |
 | E2E-26-01 | [`tests/browser/orderNotificationsApi.spec.ts`](tests/browser/orderNotificationsApi.spec.ts.md) (`chrome` only) | Guest Order; the Moderator, on its own request context, sees the SMS `SENT`. Exactly one capture file holds the Tracking Number, the recipient mobile and the total. No capture file of any kind (`.json.tmp` included), raw or normalized to upper-case letters and digits, and no table or API log line holds a password form; the log also holds no mobile or Tracking Number. A replay keeps one outbox row and one delivery. |
 | Harness | [`tests/testApi.test.ts`](tests/testApi.test.ts.md) | The three spawn settings; the capture directory is created before the spawn (a failure creating it cleans up without a spawn), published only to workers, and removed even when storage removal fails; `notification_deliveries` is always left out of `tableFingerprints`. |
 
@@ -57,7 +57,7 @@ $env:TEST_DB_HOST='127.0.0.1'; $env:TEST_DB_PORT='55433'; $env:PSQL='C:\Program 
 npx vitest run --project unit tests/notificationStatus.test.ts tests/testApi.test.ts
 npx playwright test --project=chrome --grep "@t26"
 npx playwright test --project=chrome checkout privacy
-node --input-type=module -e "import { execSync } from 'node:child_process'; const { default: startTestApi, apiUrl } = await import('./tests/browser/testApi.ts'); const stop = await startTestApi(); try { execSync('npx vitest run --project integration tests/orderNotifications.integration.test.ts -t N-26-01 && npx vitest run --project integration tests/checkout.integration.test.ts && npm run probe', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); } finally { await stop(); }"
+node --input-type=module -e "import { execSync } from 'node:child_process'; const { default: startTestApi, apiUrl } = await import('./tests/browser/testApi.ts'); const stop = await startTestApi(); try { execSync('npx vitest run --project integration tests/checkout.integration.test.ts && npm run probe', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); } finally { await stop(); }"
 npx tsc --noEmit; npm run lint
 ```
 
@@ -87,7 +87,7 @@ Environment blocks: the shared cluster 55433 was found stopped once between runs
 
 Post-merge sanity run, 2026-12-08, `dev` at `91f4653` (run in this worktree at `239f428`, whose tree is identical), jar rebuilt with `.\mvnw.cmd -o -q -DskipTests package`, `MEDI_WISH_TEST_PORT_SHIFT=300` (another session held 18115 and 3115):
 
-- The `startTestApi` command with `tests/orderNotifications.integration.test.ts -t N-26-01` and `npm run probe`: 1 file, 2 passed, 0 skipped; liveness and readiness `up`.
+- The `startTestApi` command with the then `orderNotifications` integration file (`-t N-26-01`) and `npm run probe`: 1 file, 2 passed, 0 skipped; liveness and readiness `up`.
 
 Partial cumulative results from the same day and revision, gathered before the scope changed to the sanity set only:
 

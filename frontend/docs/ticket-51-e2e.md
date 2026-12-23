@@ -22,7 +22,7 @@ Existing Ticket 50 test edits (tag `@cross-50-51`): E2E-50-04 in [`reportsPages.
 
 - Route `GET /api/staff/reports/summary/export` with the summary's query; `text/csv; charset=UTF-8`, an `attachment` named `medi-wish-report-YYYYMMDD-YYYYMMDD.csv`, `no-store`, `nosniff`, a request id, under 1 KB; a UTF-8 BOM, CRLF records, the 11-column header and exactly one data row; errors are the bounded JSON envelope.
 - **Download CSV** in the Reports page head, right of Refresh, disabled until totals are shown and while a download runs (`aria-busy`); it exports the applied range; a failure shows a danger `role="alert"` with the copy "Couldn't download the CSV. Try again." and moves focus to it.
-- `downloadReportCsv` in `src/lib/reports.ts` (implemented). N-51 in `tests/reports.integration.test.ts` now reads the file through it (same file name and figures as the raw fetch); the local `exportCsv` fetch stays only for headers, the unauthenticated leg and raw methods. The acceptance run against the real API is recorded by the test runner.
+- `downloadReportCsv` in `src/lib/reports.ts` (implemented). N-51 in `tests/reports.integration.test.ts` reads the file through it and checks the headers on the answer the client received. The acceptance run against the real API is recorded by the test runner.
 
 ## Isolation and rules
 
@@ -30,7 +30,7 @@ One schema is shared by every run, so cases assert deltas of the API figures. A 
 
 ## Running
 
-Run on 2026-12-20, revisions `257d08aa` then `fb0d66b1` (four test baselines fixed). Results: `reports.integration.test.ts` 9 of 9 under the harness; `@t51` on chrome and msedge 18 passed, 2 skipped (E2E-51-30 demo, needs `MEDI_WISH_DEMO_DIR`); the `@t50 @t22 @t44 @t49` guards passed in full; the `@t47` and `@t48` guards had failures recorded in `51-deferred-work.md`. Commands:
+Run on 2026-12-20, revisions `257d08aa` then `fb0d66b1` (four test baselines fixed). Results: the then `reports` integration file 9 of 9 under the harness; `@t51` on chrome and msedge 18 passed, 2 skipped (E2E-51-30 demo, needs `MEDI_WISH_DEMO_DIR`); the `@t50 @t22 @t44 @t49` guards passed in full; the `@t47` and `@t48` guards had failures recorded in `51-deferred-work.md`. Commands:
 
 ```powershell
 npx vitest run --project unit tests/reportsSupport.test.ts tests/reports.test.ts

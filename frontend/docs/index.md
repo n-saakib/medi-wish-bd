@@ -576,7 +576,6 @@ Frontend tests for durable Order notifications, written test-first on 2026-12-07
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/notificationStatus.ts` | [tests/browser/notificationStatus.ts](tests/browser/notificationStatus.ts.md) — status route client and projection check, delivery poll, capture-file reader, per-Order row counts; leaf-only, not a spec |
-| `tests/orderNotifications.integration.test.ts` | [tests/orderNotifications.integration.test.ts](tests/orderNotifications.integration.test.ts.md) — N-26-01 account SMS and email `SENT` (skipped without the harness's `MEDI_WISH_TEST_SCHEMA`); always-run Customer `403` |
 | `tests/browser/orderNotificationsApi.spec.ts` | [tests/browser/orderNotificationsApi.spec.ts](tests/browser/orderNotificationsApi.spec.ts.md) — E2E-26-01 guest SMS through the capture provider, no password anywhere (Chrome only) |
 | `docs/ticket-26-e2e.md` | [ticket-26-e2e.md](ticket-26-e2e.md) — contract, coverage map, commands and open points |
 
@@ -1125,7 +1124,7 @@ Test-first browser, API and Node tests for staff seeing failed customer notifica
 | `tests/browser/notificationFailuresSmoke.spec.ts` | [tests/browser/notificationFailuresSmoke.spec.ts](tests/browser/notificationFailuresSmoke.spec.ts.md) — E2E-52-20 smoke |
 | `tests/browser/notificationFailuresA11y.spec.ts` | [tests/browser/notificationFailuresA11y.spec.ts](tests/browser/notificationFailuresA11y.spec.ts.md) — E2E-52-21 accessibility and layout |
 | `tests/browser/notificationFailuresDemo.spec.ts` | [tests/browser/notificationFailuresDemo.spec.ts](tests/browser/notificationFailuresDemo.spec.ts.md) — E2E-52-30 opt-in demonstration |
-| `tests/notificationFailures.integration.test.ts` | [tests/notificationFailures.integration.test.ts](tests/notificationFailures.integration.test.ts.md) — N-52-01 failure path (sanity) |
+| `tests/customerMessages.integration.test.ts` | [tests/customerMessages.integration.test.ts](tests/customerMessages.integration.test.ts.md) — N-52-01 failed customer message read, listed and followed up (sanity) |
 | `docs/ticket-52-e2e.md` | [ticket-52-e2e.md](ticket-52-e2e.md) — cases, commands, environment notes and the verification record |
 
 ## Ticket 52 frontend implementation
@@ -1361,7 +1360,7 @@ Test-first cases for the staff `/staff/dashboard` page and `GET /api/staff/work-
 | `tests/workQueues.test.ts` | [tests/workQueues.test.ts](tests/workQueues.test.ts.md) — U-F1 client |
 | `tests/fixtures/workQueuesContract.json` | [tests/fixtures/workQueuesContract.json](tests/fixtures/workQueuesContract.json.md) — contract examples |
 | `tests/DashboardView.test.tsx` | [tests/DashboardView.test.tsx](tests/DashboardView.test.tsx.md) — U-F2 view |
-| `tests/workQueues.integration.test.ts` | [tests/workQueues.integration.test.ts](tests/workQueues.integration.test.ts.md) — N-48-01 to 03 against the real API |
+| `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-48-01 and N-48-02, the work-queue client against the real API |
 | `tests/browser/diagnostics.ts` | [tests/browser/diagnostics.ts](tests/browser/diagnostics.ts.md) — safe one-line CI diagnostics for specs and helpers, not a spec |
 | `tests/browser/dhakaMidnight.ts` | [tests/browser/dhakaMidnight.ts](tests/browser/dhakaMidnight.ts.md) — the 17:55–18:05 UTC Dhaka-midnight window and the wait that clears it, not a spec |
 | `tests/browser/dashboardSupport.ts` | [tests/browser/dashboardSupport.ts](tests/browser/dashboardSupport.ts.md) — browser helpers, not a spec |
@@ -1399,7 +1398,7 @@ The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports
 | `tests/mostSold.test.ts` | [tests/mostSold.test.ts](tests/mostSold.test.ts.md) — U-F2 staff client |
 | `tests/fixtures/mostSoldContract.json` | [tests/fixtures/mostSoldContract.json](tests/fixtures/mostSoldContract.json.md) — contract examples |
 | `tests/MostSoldCard.test.tsx` | [tests/MostSoldCard.test.tsx](tests/MostSoldCard.test.tsx.md) — Reports card |
-| `tests/mostSold.integration.test.ts` | [tests/mostSold.integration.test.ts](tests/mostSold.integration.test.ts.md) — E2E-49-30, 31 |
+| `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — E2E-49-30, 31 |
 | `tests/mostSoldSupport.test.ts` | [tests/mostSoldSupport.test.ts](tests/mostSoldSupport.test.ts.md) — helper checks |
 | `tests/browser/mostSoldSupport.ts` | [tests/browser/mostSoldSupport.ts](tests/browser/mostSoldSupport.ts.md) — helpers, run control, sales desk, page objects, adapter |
 | `tests/browser/mostSoldPages.spec.ts` | [tests/browser/mostSoldPages.spec.ts](tests/browser/mostSoldPages.spec.ts.md) — E2E-49-40, 41, 44, 49, 50 |

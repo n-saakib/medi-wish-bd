@@ -65,7 +65,7 @@ Every helper throws when no User matches. Unit tests for the new helpers' guards
 node --input-type=module -e "import { execSync } from 'node:child_process'; const { default: startTestApi, apiUrl } = await import('./tests/browser/testApi.ts'); const stop = await startTestApi(); try { execSync('npm run test:integration && npm run probe', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); } finally { await stop(); }"
 ```
 
-This route also gives the API the capture provider and capture directory, which Ticket 26's `tests/orderNotifications.integration.test.ts` needs to see its deliveries sent. An API started by hand for those commands needs the same three `APP_NOTIFICATIONS_*` settings.
+This route also gives the API the capture provider and capture directory, which `tests/customerMessages.integration.test.ts` needs to see its SMS sent. An API started by hand for those commands needs the same three `APP_NOTIFICATIONS_*` settings.
 
 Production defaults are unchanged: the lifetime, cookie, CORS and notification overrides exist only in this process's environment.
 
