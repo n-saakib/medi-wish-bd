@@ -6,7 +6,7 @@ The Ticket 55 workflow `.github/workflows/ci.yml` defines five checks on pull re
 
 | Job | Commands | Boundary |
 | --- | --- | --- |
-| backend | `./mvnw -B -ntp verify`; `./mvnw -B -ntp -Pcompatibility verify`; `./mvnw -B -ntp -DskipTests package` | Every unit and PostgreSQL integration suite; the compatibility profile reruns them with the alternate dependencies. Windows uses `.\mvnw.cmd`. |
+| backend | `./mvnw -B -ntp verify`; `./mvnw -B -ntp -Pcompatibility verify -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=DependencyCompatibilityIT,OperationalSignalsIT`; `./mvnw -B -ntp -DskipTests package` | Every unit and PostgreSQL integration suite; then [two integration classes](#compatibility-step) with JobRunr and springdoc on the class path. Windows uses `.\mvnw.cmd`. |
 | frontend | `npm ci`; `npm run verify` | Locked install, lint, types, units and production build. Job env sets `TEST_DB_HOST` and `TEST_DB_PORT` (validated by some units, never connected to). |
 | api-smoke | The test-API harness line from [`frontend/docs/tests/browser/testApi.ts.md`](../../frontend/docs/tests/browser/testApi.ts.md), whose inner command is `node tools/health-probe.ts --wait 90 && npm run test:integration -- --reporter=json --outputFile=test-results/smoke.json && npm run probe`; then a skipped-test guard | The harness starts the downloaded jar itself on a run-owned role and schema with every required setting (environment, storage, delivery fee, capture notifications, ports), so the workflow sets none of them. Real HTTP health, the authenticated journey and denied paths. |
 | browser | `npx playwright install --with-deps chrome msedge`; `node tools/browser-test.ts`; a copy of its log; the same command with `MEDI_WISH_TEST_CLOSURE_SWEEP=PT1S` | The same harness-created role and jar, stable Chrome and Edge. The first run is the default selection, the second the `@t47-sweep` selection. Protected source-location/status reporter, no screenshots, video or traces. |
@@ -23,6 +23,19 @@ CI runs the same commands as a local Windows run, with these differences:
 | backend, migration-upgrade | `./mvnw` | `.\mvnw.cmd` (offline `-o` allowed; never `clean`, which deletes the test clusters) | The wrapper script versus the Windows launcher. The base build keeps `sh ./mvnw` because a pull request base can store `mvnw` without the executable bit. |
 | api-smoke | The harness line, `test:integration` with `--reporter=json --outputFile=test-results/smoke.json` added | The same line, with or without the JSON arguments | The JSON file feeds the CI-only guard. |
 | browser | `node tools/browser-test.ts`, twice | `npm run test:browser` (plain Playwright, list reporter) | The wrapper's private output keeps raw failure text, locators and attachments out of the job log and the uploaded artifact. A policy rule rejects a `browser` step that calls Playwright or the plain script, so CI cannot fall back to raw output. |
+
+### Compatibility step
+
+The `compatibility` profile adds two libraries that the shipped jar does not contain: JobRunr and springdoc. The step runs only the two test classes that depend on them, and no unit tests; it does not repeat the suite.
+
+| | |
+| --- | --- |
+| Proves with the libraries present | `DependencyCompatibilityIT`: the application starts and restarts on real PostgreSQL, migrations run once, no worker or dashboard starts and `/v3/api-docs` stays closed. `OperationalSignalsIT`: the health body and the operational signals keep their contract (the one product defect the former full repeat found). |
+| No longer proves with them | Everything else: sign-in, cart, Orders, stock, roles and notifications, the closed `/jobrunr` and `/dashboard` routes, and the other recovery and concurrency tests. The `verify` step still runs all of these on the class path that ships. |
+
+An effect that only another test would see is therefore found when the libraries are adopted: before that, or after changing how they start, run the whole suite with `.\mvnw.cmd -Pcompatibility verify`. Accepted by the owner on 2026-12-23.
+
+Failsafe fails only when none of the named classes exists, so `CiWorkflowPolicyTest` pins the command and requires each file to be at its path and to declare its class; rename or move one only together with the policy. It does not check the tests inside, and `DependencyCompatibilityIT` skips itself when a library class it looks for is missing, so read the skip count after a version change. In PowerShell, quote each `-D` argument.
 
 ## Inputs and fixture isolation
 
@@ -50,7 +63,7 @@ The jar is a successful job handoff with a retention of one day; its absence fai
 
 ## Suite sizes and timeouts
 
-The suites no longer fit 30 minutes: the backend job runs its suite twice (`verify`, then `-Pcompatibility verify`), and the browser job runs the whole spec suite on one worker in two invocations. The per-job `job-minutes:` are recorded in the Ticket 55 evidence; the `timeout-minutes` values in `ci.yml` follow that measurement.
+The suites no longer fit 30 minutes: the backend job runs its whole suite and then the two compatibility classes (it has not been measured on GitHub since the compatibility step was shortened), and the browser job runs the whole spec suite on one worker in two invocations. The per-job `job-minutes:` are recorded in the Ticket 55 evidence; the `timeout-minutes` values in `ci.yml` follow that measurement.
 
 ## Owner setup and deferred work
 
@@ -64,7 +77,7 @@ Production releases/deployment, providers/hosting and the manual production migr
 
 - one workflow file, `ci.yml`, with exactly the three triggers and no filters; no job permissions, job `container` or local action other than `test-db`;
 - the five jobs, with `needs` of `backend` on `api-smoke` and `browser` only;
-- the Maven and `verify` commands of `backend` and `frontend` in order, with the jar uploaded after the package build; the `package.json` scripts CI runs; the two `.npmrc` lines; vitest and Playwright test selection, retries and browser recording;
+- the Maven and `verify` commands of `backend` and `frontend` in order, with the jar uploaded after the package build; the two classes the compatibility command names; the `package.json` scripts CI runs; the two `.npmrc` lines; vitest and Playwright test selection, retries and browser recording;
 - no `continue-on-error`, `||` outside the skipped-test guard or custom shell; `env` keys and names written to `GITHUB_ENV` with `echo` from allow-lists; no `${{` in a run script and no `secrets` expression;
 - exact Java, Node, npm and dependency versions; the failsafe plugin and the compatibility libraries in `pom.xml`; the failure uploads; the three migration start lines, the harness line and the skipped-test guard line.
 

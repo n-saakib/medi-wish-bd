@@ -23,6 +23,6 @@ The test uses `TestDatabase` and a unique schema in real PostgreSQL 18. Restart 
 
 ## Verification
 
-Run with `.\backend\mvnw.cmd -f backend/pom.xml -Pcompatibility verify` after loading test database settings. The class is tagged `integration` and `compatibility`.
+Run with `.\backend\mvnw.cmd -f backend/pom.xml -Pcompatibility verify` after loading test database settings; that runs the whole suite. CI runs only this class and `OperationalSignalsIT` under the profile ([command](../../../../../../ci.md#compatibility-step)) and pins both paths. The class is tagged `integration` and `compatibility`.
 
 Verified 2026-09-27 on `ed1e006`: `./mvnw.cmd -o verify` passed 171 unit and 109 integration tests (1 expected compatibility skip); `./mvnw.cmd -o -Pcompatibility verify` passed 171 and 109 with no skip.
