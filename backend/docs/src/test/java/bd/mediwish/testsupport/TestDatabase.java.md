@@ -43,7 +43,7 @@ Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functio
 
 ## Ticket 30 lookup limits
 
-`applicationProperties()` sets `app.guest-orders.lookup-limits.per-client` and `per-tracking-number-and-client` to `1000`, so suites that open many guest Orders from one address are not throttled; `GuestOrderLookupLimitIT` restarts with lowered limits.
+`applicationProperties()` sets `app.guest-orders.lookup-limits.per-client` and `per-tracking-number-and-client` to `1000`, so suites that open many guest Orders from one address are not throttled; `GuestOrderLookupLimitIT` and `ApiLocaleIT` restart with lowered limits.
 
 ## Ticket 53 monitoring off
 
@@ -63,4 +63,4 @@ Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functio
 
 ## Ticket 65 English API text pin
 
-`applicationProperties()` also sets `app.i18n.default-locale=en`, so the ~81 integration classes that read the English `message` keep passing under the packaged Bangla default. `ApiLocaleIT`, `AcceptLanguageHeaderIT` and `NotificationLanguageIT` restart the application with `bn` explicitly.
+`applicationProperties()` also sets `app.i18n.default-locale=en`, so the ~81 integration classes that read the English `message` keep passing under the packaged Bangla default. `ApiLocaleIT` and `NotificationLanguageIT` restart the application with `bn` explicitly.

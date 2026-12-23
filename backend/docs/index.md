@@ -1236,9 +1236,7 @@ Written before the implementation (test-first); **T4 has landed and these pass**
 | Extended unit pages (a "Ticket 65 (Bangla default)" section each) | `ApiErrorsTest` (U-B1, U-B2, U-B6), `OrderMessagesTest`, `GuestPasswordEmailServiceTest`, `AlertMessagesTest` (U-B5), and the digit sites `AddressRulesTest`, `UserServiceTest`, `UserIdentifierNormalizerTest`, `CheckoutRequestsTest`, `MoneyTest`, `GuestOrderSearchRequestsTest`, `GuestOrderRequestsTest`, `TrackingNumbersTest`, `StaffOrderRequestsTest`, `AccountRecoveryControllerTest`, `NotificationStatusControllerTest`, `AdminProfileRulesTest`, `PublicSearchRequestsTest` |
 | IT-65-01 error envelope per locale | [`ApiLocaleIT.java.md`](src/test/java/bd/mediwish/catalog/ApiLocaleIT.java.md) |
 | IT-65-02 notifications stay English | [`NotificationLanguageIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationLanguageIT.java.md) |
-| IT-65-03 data and exports locale independent | [`LocaleIndependenceIT.java.md`](src/test/java/bd/mediwish/catalog/LocaleIndependenceIT.java.md) |
-| IT-65-04 untrusted Accept-Language | [`AcceptLanguageHeaderIT.java.md`](src/test/java/bd/mediwish/catalog/AcceptLanguageHeaderIT.java.md) |
-| IT-65-05 Bengali digits | [`BengaliDigitsIT.java.md`](src/test/java/bd/mediwish/catalog/BengaliDigitsIT.java.md) |
+| IT-65-03 data and exports locale independent, IT-65-04 untrusted Accept-Language, IT-65-05 Bengali digits | [`ApiLocaleIT.java.md`](src/test/java/bd/mediwish/catalog/ApiLocaleIT.java.md) |
 
 ### Ticket 65 T4: production pages
 

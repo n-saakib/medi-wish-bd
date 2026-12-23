@@ -17,4 +17,4 @@ Source: [`src/test/java/bd/mediwish/catalog/CatalogExportIT.java`](../../../../.
 | R-4, R-D6 | `exportsLogNeitherTheSearchTheTokenNorCatalogData` | Logs hold both request outcomes and no search text, token, Product name, price or Discount value. |
 | R-8 | `exportsLeaveNoTemporaryFiles` | Ten downloads leave no `medi-wish-catalog-*` temporary file. |
 
-Shared with `CatalogImportDerivedIT`, `StaffCatalogImportIT` and `LocaleIndependenceIT`: `EXPORT`, `HEADER_NAMES`, `DERIVED`, `parse`, `ids`, `derivedOf`, `discount` (a staff-API Discount starting on a given date with no end) and fixture F4 (`F4`, `f4`, `F4_KEYS`, `F4_EXPECTED`): Categories P and Q, Products A to G and Discounts on A (10 %), P (flat 5.00) and E (13 %).
+Shared with `CatalogImportDerivedIT`, `StaffCatalogImportIT` and `ApiLocaleIT`: `EXPORT`, `HEADER_NAMES`, `DERIVED`, `parse`, `ids`, `derivedOf`, `discount` (a staff-API Discount starting on a given date with no end) and fixture F4 (`F4`, `f4`, `F4_KEYS`, `F4_EXPECTED`): Categories P and Q, Products A to G and Discounts on A (10 %), P (flat 5.00) and E (13 %).
