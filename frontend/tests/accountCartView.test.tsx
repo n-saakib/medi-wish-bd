@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act, createElement, Fragment, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSession } from '../src/auth/SessionProvider';
 import { AccountCartSync } from '../src/cart/AccountCartSync';
 import { AddToCartButton } from '../src/cart/AddToCartButton';
 import { AddToCartForm } from '../src/cart/AddToCartForm';
-import { readAccountCart, reloadAccountCart, resetAccountCart } from '../src/cart/accountCartStore';
+import { readAccountCart, resetAccountCart } from '../src/cart/accountCartStore';
 import { CartLink } from '../src/cart/CartLink';
 import { CartView } from '../src/cart/CartView';
 import type { ApiFetch } from '../src/lib/api';
@@ -37,15 +38,19 @@ function serve(lines: FakeAccountLine[]) {
   });
 }
 
-async function mount(element: ReactElement) {
+async function mount(element: ReactElement, overrides: Parameters<typeof createSessionSource>[0] = {}) {
   const source = createSessionSource({
-    restoreSession: vi.fn().mockResolvedValue(restoredCustomer), authenticatedFetch: server.authenticatedFetch,
+    restoreSession: vi.fn().mockResolvedValue(restoredCustomer), authenticatedFetch: server.authenticatedFetch, ...overrides,
   });
   container = await renderWithSession(createElement(Fragment, null, createElement(AccountCartSync), element), source);
   await settle();
 }
 const cartView = () => createElement(CartView, { api: { baseUrl: 'https://api.example.test', fetch: quoteFetch } });
 const button = (label: string) => requiredElement<HTMLButtonElement>(container, `button[aria-label="${label}"]`);
+function SignOut() {
+  const { signOut } = useSession();
+  return createElement('button', { id: 'test-sign-out', onClick: () => void signOut() });
+}
 const click = async (target: HTMLElement) => {
   await act(async () => { target.click(); });
   await settle();
@@ -104,6 +109,17 @@ describe('signed-in cards, form and header (T24 U-F29–U-F31)', () => {
     expect(add.hasAttribute('aria-busy')).toBe(false);
   });
 
+  it('T24 U-F31 the header counts the account cart, 0 until it has loaded', async () => {
+    const held = deferred<Response>();
+    server.intercept = () => held.promise;
+    await mount(createElement(CartLink));
+    const link = requiredElement(container, 'a.cart-link');
+    expect(link.getAttribute('aria-label')).toBe('Cart, 0 Products');
+    held.resolve(server.answer('GET', '/api/user/me/cart', undefined));
+    await settle();
+    expect(link.getAttribute('aria-label')).toBe('Cart, 1 Product');
+  });
+
   it('T24 U-F30 the Product page form waits while loading and caps an add at 99', async () => {
     serve([{ productId: idB, quantity: 98, seenPrice: '12.00' }]);
     const held = deferred<Response>();
@@ -121,48 +137,27 @@ describe('signed-in cards, form and header (T24 U-F29–U-F31)', () => {
     expect(requiredElement(container, '.cart-message').textContent).toBe('You can add up to 99 of Strip of 10 tablets.');
     expect(container.querySelector('a[href="/cart"]')).not.toBeNull();
   });
-
-  it('T24 U-F31 the header counts the account cart, 0 until it has loaded', async () => {
-    const held = deferred<Response>();
-    server.intercept = () => held.promise;
-    await mount(createElement(CartLink));
-    const link = requiredElement(container, 'a.cart-link');
-    expect(link.getAttribute('aria-label')).toBe('Cart, 0 Products');
-    held.resolve(server.answer('GET', '/api/user/me/cart', undefined));
-    await settle();
-    expect(link.getAttribute('aria-label')).toBe('Cart, 1 Product');
-  });
 });
 
 describe('signed-in /cart (T24 U-F32–U-F40)', () => {
   it('T24 U-F32 shows the server copy without a quote request or the sign-in prompt', async () => {
-    await mount(cartView());
+    const logout = deferred<void>();
+    await mount(createElement(Fragment, null, createElement(SignOut), cartView()), { signOut: () => logout.promise });
     expect(text()).toContain('Cetrizol 10');
     expect(requiredElement(container, '.totals').getAttribute('aria-busy')).toBeNull();
     expect(container.querySelector('.cart-prompt')).toBeNull();
     expect(quoteFetch.mock.calls.map(([url]) => url.pathname)).toEqual(['/api/checkout/delivery-fee']);
     expect(routes()).toEqual(['GET ']);
-  });
-
-  it('T25 U-F13 shows Delivery, Total and Checkout; none while an edit is pending; no Checkout while closing', async () => {
-    await mount(cartView());
     expect(requiredElement(container, '.totals').textContent).toMatch(/Delivery\s*৳17\.25/);
     expect(requiredElement(container, '.totals .grand').textContent).toMatch(/Total\s*৳44\.25/);
     expect(requiredElement(container, 'a[href="/checkout"]').textContent).toBe('Checkout');
-    const held = deferred<Response>();
-    server.intercept = (method) => (method === 'PUT' ? held.promise : undefined);
-    await click(button('Increase quantity of Cetrizol 10'));
-    expect(container.querySelector('.totals .grand')).toBeNull();
-    expect(container.querySelector('a[href="/checkout"]')).toBeNull();
-    server.intercept = undefined;
-    held.resolve(server.answer('PUT', `/api/user/me/cart/lines/${idA}`, { quantity: 2 }));
-    await settle();
-    expect(container.querySelector('a[href="/checkout"]')).not.toBeNull();
-    server.closing = true;
-    await act(async () => { reloadAccountCart(); });
-    await settle();
-    expect(text()).toContain('Your account is closing');
-    expect(container.querySelector('a[href="/checkout"]')).toBeNull();
+
+    // While the logout is in flight the account lines are already gone: the cleared guest cart shows.
+    await click(requiredElement(container, '#test-sign-out'));
+    expect(text()).toContain('Your cart is empty');
+    expect(text()).not.toContain('Cetrizol 10');
+    expect(text()).not.toContain('Updating prices…');
+    await act(async () => logout.resolve());
   });
 
   it('T25 U-F13 a staff session is offered Checkout too', async () => {
@@ -189,10 +184,14 @@ describe('signed-in /cart (T24 U-F32–U-F40)', () => {
     expect(requiredElement(container, '.stepper span').textContent).toBe('2');
     expect(requiredElement(container, '.totals').getAttribute('aria-busy')).toBe('true');
     expect(container.querySelector('.line-item .right > strong')).toBeNull();
+    expect(container.querySelector('.totals .grand')).toBeNull();
+    expect(container.querySelector('a[href="/checkout"]')).toBeNull();
     server.intercept = undefined;
     held.resolve(server.answer('PUT', `/api/user/me/cart/lines/${idA}`, { quantity: 2 }));
     await settle();
     expect(requiredElement(container, '.totals').getAttribute('aria-busy')).toBeNull();
+    expect(container.querySelector('.totals .grand')).not.toBeNull();
+    expect(container.querySelector('a[href="/checkout"]')).not.toBeNull();
     expect(container.querySelector('.line-item .right > strong')?.textContent).toMatch(/54/);
   });
 
@@ -225,9 +224,11 @@ describe('signed-in /cart (T24 U-F32–U-F40)', () => {
   it('T24 U-F37 a closing account keeps the controls focusable but inert, and says why', async () => {
     serve([{ productId: idA, quantity: 2, seenPrice: '27.00' }]);
     await mount(cartView());
+    expect(container.querySelector('a[href="/checkout"]')).not.toBeNull();
     server.closing = true;
     await click(button('Increase quantity of Cetrizol 10'));
     expect(requiredElement(container, '.cart-notices').textContent).toContain("Your account is closing, so your cart can't be changed.");
+    expect(container.querySelector('a[href="/checkout"]')).toBeNull();
     const increase = button('Increase quantity of Cetrizol 10');
     expect(increase.getAttribute('aria-disabled')).toBe('true');
     expect(increase.disabled).toBe(false);
@@ -252,8 +253,14 @@ describe('signed-in /cart (T24 U-F32–U-F40)', () => {
     serve([{ productId: idA, quantity: 98, seenPrice: '27.00' }]);
     addToCart(idA, 5, { name: 'Cetrizol 10', saleUnit: 'Strip of 10 tablets', price: '27.00' });
     addToCart(idB, 1, { ...napa, price: '10.00' });
+    // A Product that is no longer sold, stored under a name that holds markup.
+    const markup = '<b>Old</b> <img src=x onerror="alert(1)">';
+    delete server.catalog[idC];
+    addToCart(idC, 1, { ...napa, name: markup });
     await mount(cartView());
     const notices = requiredElement(container, '.cart-notices');
+    expect(notices.textContent).toContain(`${markup} is no longer available and was not added.`);
+    expect(notices.querySelector('b, img')).toBeNull();
     expect(notices.textContent).toContain('You can have up to 99 of Strip of 10 tablets, so Cetrizol 10 is now 99.');
     expect(notices.textContent?.match(/Napa is now/g)).toHaveLength(1);
     expect(server.calls('PUT').map((request) => request.path)).toEqual(['/api/user/me/cart/seen-prices']);
@@ -269,6 +276,17 @@ describe('signed-in /cart (T24 U-F32–U-F40)', () => {
     expect(text()).not.toContain('Your cart is empty');
     restored.resolve(restoredCustomer);
     await settle();
+    await settle();
+    expect(text()).toContain('Cetrizol 10');
+  });
+
+  it('while the account cart loads, shows loading, never "Your cart is empty"', async () => {
+    const held = deferred<Response>();
+    server.intercept = () => held.promise;
+    await mount(cartView());
+    expect(text()).toContain('Updating prices…');
+    expect(text()).not.toContain('Your cart is empty');
+    held.resolve(server.answer('GET', '/api/user/me/cart', undefined));
     await settle();
     expect(text()).toContain('Cetrizol 10');
   });

@@ -21,12 +21,21 @@ function SignInAgain() {
   return createElement('button', { id: 'test-sign-in', onClick: () => void session.signIn('sana', 'synthetic-password') }, 'Test sign in');
 }
 
+/** Signs out; the mounted list stays, as it does until the sign-out redirect. */
+function SignOut() {
+  const session = useSession();
+  return createElement('button', { id: 'test-sign-out', onClick: () => void session.signOut() }, 'Test sign out');
+}
+
+const guestPrompt = (view: HTMLElement) => [...view.querySelectorAll('p')].find((line) => line.textContent === 'Ordered as a guest? Track it here');
 const orders = (count: number) => Array.from({ length: count }, (_, index) => orderDetailBody(index + 1));
 const fromRoutes = (routes: ReturnType<typeof orderRoutes>): Answer => (url) => routes[url.pathname](new Request(url));
 
-async function mount(answer: Answer, restoreSession = vi.fn().mockResolvedValue(restoredCustomer)) {
+async function mount(answer: Answer, restoreSession = vi.fn().mockResolvedValue(restoredCustomer),
+  overrides: Parameters<typeof createSessionSource>[0] = {}) {
   const urls: URL[] = [];
   const source = createSessionSource({
+    ...overrides,
     restoreSession,
     authenticatedFetch: async (path, _init, read) => {
       const url = new URL(path, 'https://api.example.test');
@@ -34,7 +43,8 @@ async function mount(answer: Answer, restoreSession = vi.fn().mockResolvedValue(
       return read(await answer(url));
     },
   });
-  const view = await renderWithSession(createElement(Fragment, null, createElement(SignInAgain), createElement(OrderHistory)), source);
+  const view = await renderWithSession(createElement(Fragment, null, createElement(SignInAgain), createElement(SignOut),
+    createElement(OrderHistory)), source);
   await settle();
   return { view, requested: () => urls.map((url) => `${url.pathname}${url.search}`) };
 }
@@ -53,6 +63,7 @@ describe('Order history (U-F2)', () => {
     const list = orders(2);
     const { view, requested } = await mount(fromRoutes(orderRoutes(list)), vi.fn(() => restore.promise));
     expect(requiredElement(view, '[role="status"]').textContent).toBe('Loading your orders…');
+    expect(guestPrompt(view)).toBeUndefined();
     await act(async () => restore.resolve(restoredCustomer));
     await settle();
 
@@ -70,6 +81,7 @@ describe('Order history (U-F2)', () => {
     expect(requiredElement(rows[0], '.chip').textContent).toBe('Placed');
     expect(requiredElement(rows[0], 'td.num').textContent).toBe('৳71.25');
     expect(view.querySelector('.pager')).toBeNull();
+    expect(guestPrompt(view)?.querySelector('a')?.getAttribute('href')).toBe('/track');
     expect(router.replace).not.toHaveBeenCalled();
   });
 
@@ -81,17 +93,7 @@ describe('Order history (U-F2)', () => {
     expect(start.textContent).toBe('Start shopping');
     expect(view.querySelectorAll('.btn-primary')).toHaveLength(1);
     expect(view.querySelector('table')).toBeNull();
-  });
-
-  it('links guests to /track below the list and the empty state, not while loading or failed (Ticket 30 U-F4)', async () => {
-    const prompt = (view: HTMLElement) => [...view.querySelectorAll('p')].find((line) => line.textContent === 'Ordered as a guest? Track it here');
-    for (const list of [orders(1), []]) {
-      const { view } = await mount(fromRoutes(orderRoutes(list)));
-      expect(prompt(view)?.querySelector('a')?.getAttribute('href')).toBe('/track');
-      await unmountAll();
-    }
-    const { view } = await mount(() => apiErrorResponse(500, 'INTERNAL_ERROR'));
-    expect(prompt(view)).toBeUndefined();
+    expect(guestPrompt(view)?.querySelector('a')?.getAttribute('href')).toBe('/track');
   });
 
   it('pages by Previous and Next, keeps the rows while loading, and keeps focus in the pager', async () => {
@@ -140,6 +142,7 @@ describe('Order history (U-F2)', () => {
     expect(alert.textContent).toContain('The request could not be completed.');
     expect(alert.querySelector('button')).toBeNull();
     expect(view.querySelector('table')).toBeNull();
+    expect(guestPrompt(view)).toBeUndefined();
     await press(button(view, 'Try again'));
     expect(requested()).toEqual(['/api/user/me/orders?page=0', '/api/user/me/orders?page=0']);
     expect(view.querySelector('[role="alert"]')).toBeNull();
@@ -163,10 +166,11 @@ describe('Order history (U-F2)', () => {
 
   it('discards an answer for an earlier session', async () => {
     const earlier = deferred<Response>();
+    const logout = deferred<void>();
     let reads = 0;
     const later = orders(2).slice(1);
     const { view } = await mount(() => ++reads === 1 ? earlier.promise : fromRoutes(orderRoutes(later))(
-      new URL('https://api.example.test/api/user/me/orders?page=0')));
+      new URL('https://api.example.test/api/user/me/orders?page=0')), undefined, { signOut: () => logout.promise });
     await act(async () => { requiredElement<HTMLButtonElement>(view, '#test-sign-in').click(); });
     await settle();
     expect(trackingNumbers(view)).toEqual([later[0].trackingNumber]);
@@ -174,6 +178,10 @@ describe('Order history (U-F2)', () => {
     await settle();
     expect(trackingNumbers(view)).toEqual([later[0].trackingNumber]);
     expect(view.textContent).not.toContain('No orders yet');
+    await act(async () => { requiredElement<HTMLButtonElement>(view, '#test-sign-out').click(); });
+    await settle();
+    // Nothing of the list shows while the sign-out is still held: only the test's own buttons are left.
+    expect(view.textContent).toBe('Test sign inTest sign out');
   });
 
   it('sends a signed-out visitor to sign-in without a request', async () => {
@@ -183,24 +191,15 @@ describe('Order history (U-F2)', () => {
   });
 });
 
-it('shows a Confirmed Order as Confirmed (Ticket 34, U-F4)', async () => {
-  const { view } = await mount(fromRoutes(orderRoutes([{ ...orderDetailBody(1), status: 'CONFIRMED' }])));
-  expect(requiredElement(view, 'tbody .chip').textContent).toBe('Confirmed');
-});
-
-it('shows a rejected Order only as Cancelled, with no reason or approval wording (Ticket 37 U-F4, OQ4)', async () => {
-  const { view } = await mount(fromRoutes(orderRoutes([{ ...orderDetailBody(1), status: 'CANCELLED' }])));
-  const chip = requiredElement(view, 'tbody .chip');
-  expect([chip.textContent, chip.className]).toEqual(['Cancelled', 'chip chip-danger']);
-  expect(view.textContent).not.toMatch(/approv|reject|reason|refund/i);
-});
-
 it('shows the three delivery outcomes as status text with no tracker in the list (Ticket 41 U-F2)', async () => {
   const { view } = await mount(fromRoutes(orderRoutes([
-    { ...orderDetailBody(3), status: 'RETURNED' }, { ...orderDetailBody(2), status: 'FAILED_DELIVERY' },
-    { ...orderDetailBody(1), status: 'DELIVERED' },
+    { ...orderDetailBody(4), status: 'CANCELLED' }, { ...orderDetailBody(3), status: 'RETURNED' },
+    { ...orderDetailBody(2), status: 'FAILED_DELIVERY' }, { ...orderDetailBody(1), status: 'DELIVERED' },
   ])));
   expect([...view.querySelectorAll('tbody .chip')].map((chip) => [chip.textContent, chip.className])).toEqual([
-    ['Returned', 'chip chip-danger'], ['Delivery attempt failed', 'chip chip-warn'], ['Delivered', 'chip chip-success']]);
+    ['Cancelled', 'chip chip-danger'], ['Returned', 'chip chip-danger'], ['Delivery attempt failed', 'chip chip-warn'],
+    ['Delivered', 'chip chip-success']]);
   expect(view.querySelector('.progress')).toBeNull();
+  // A rejected Order shows only as Cancelled.
+  expect(view.textContent).not.toMatch(/approv|reject|reason|refund/i);
 });

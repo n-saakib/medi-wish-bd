@@ -2,7 +2,7 @@
 
 Source: [`../../../tests/browser/catalogImportFixtures.ts`](../../../tests/browser/catalogImportFixtures.ts)
 
-Ticket 21's synthetic import files, built in code with no new dependency and no Playwright import, so the builders are unit-tested in [`tests/catalogImportFixtures.test.ts`](../catalogImportFixtures.test.ts.md).
+Ticket 21's synthetic import files, built in code with no new dependency and no Playwright import, so the builders are unit-tested in [`tests/catalogHelpers.test.ts`](../catalogHelpers.test.ts.md).
 
 - `importHeader` is the 15 template columns of plan §4.0.1 in template order; `ImportColumn` is their union. `ImportRow` holds cells by column name (string values), with extra keys allowed for custom headers such as `effectivePrice`. `row(values)` fills all 15 cells, blank when not given. `manyRows(n, makeRow)` builds `n` rows.
 - `csv(rows, { header?, bom?, lineEnd? })` writes UTF-8 CSV with RFC 4180 quoting (fields with a comma, quote or line break are quoted, quotes doubled), CRLF by default, an optional BOM and an optional custom header for shuffled, mixed-case, missing, duplicate or extra columns. Cells map by the header used; a header name matches its template column without case or surrounding space. `bigCsv(bytes)` returns a valid CSV of at least that size (the header size is computed once; each padded row adds its own bytes).

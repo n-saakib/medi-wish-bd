@@ -11,4 +11,4 @@ Ticket 18 (homepage Offers) end-to-end helpers. Not a spec. It reuses the catalo
 - **Page.** `homeOffers(page)` locates `main section#offers`, its labelled region, its `Offers` h2, cards, a card by name, name links and image links. `cardFacts` reads name, link, generic name, Sale Unit, price, struck price (without the sr-only prefix), badge and MRP label from one card on any page; `expectOffers` asserts the exact list of card facts in order.
 - **Failure harness.** `startOffersAdapter` is a loopback stand-in for the API that forwards every request to the run's API, except that its mode can fail only the offers read (`500`, correlated `404`, malformed JSON, wrong shape) or drop every connection (`down`); it counts offers reads. `mode(next)` only sets the mode and runs no SQL; [`homeOffersOutage.spec.ts`](homeOffersOutage.spec.ts.md) bumps the catalog version itself after each switch. The second `next start` that reads through it comes from the shared [`storefrontServer.ts`](storefrontServer.ts.md).
 
-Unit-tested by [`tests/homeOffersSupport.test.ts`](../homeOffersSupport.test.ts.md).
+Unit-tested by [`tests/catalogHelpers.test.ts`](../catalogHelpers.test.ts.md).

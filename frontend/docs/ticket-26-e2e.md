@@ -29,7 +29,7 @@ As for [Ticket 25](ticket-25-e2e.md#environment): native Windows, PostgreSQL 18 
 
 ## Fixtures and helpers
 
-[`tests/browser/notificationStatus.ts`](tests/browser/notificationStatus.ts.md) is leaf-only: it imports only `testApi.ts` and Node modules. It provides the contract constants, `notificationStatusBody`, `notificationStatus`, `awaitDeliveryState`, `capturedMessages`, `captureDirectoryFiles`, `parseCapturedMessage` and `notificationRowCounts`. Its unit test is [`tests/notificationStatus.test.ts`](tests/notificationStatus.test.ts.md). The spec reuses `seedCartProduct` and `cartApi` (`cartSupport.ts`), `expectPlacementResponse`, `secretForms`, `tablesContaining` and `syntheticRecipient` (`checkoutSupport.ts`), `registerThroughApi`, `grantRole` and `apiLogPath`. All data is synthetic and per test.
+[`tests/browser/notificationStatus.ts`](tests/browser/notificationStatus.ts.md) is leaf-only: it imports only `testApi.ts` and Node modules. It provides the contract constants, `notificationStatusBody`, `notificationStatus`, `awaitDeliveryState`, `capturedMessages`, `captureDirectoryFiles`, `parseCapturedMessage` and `notificationRowCounts`. Its unit test is [`tests/notificationHelpers.test.ts`](tests/notificationHelpers.test.ts.md). The spec reuses `seedCartProduct` and `cartApi` (`cartSupport.ts`), `expectPlacementResponse`, `secretForms`, `tablesContaining` and `syntheticRecipient` (`checkoutSupport.ts`), `registerThroughApi`, `grantRole` and `apiLogPath`. All data is synthetic and per test.
 
 ## Tags
 

@@ -26,7 +26,7 @@ Record actual cash-on-delivery collections separately from delivery. Worktree `w
 | E2E-42-30 | [`codCollectionDemo.spec.ts`](tests/browser/codCollectionDemo.spec.ts.md) | `@t42-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
 | N-42-01 | [`codCollection.integration.test.ts`](tests/codCollection.integration.test.ts.md) | Vitest `integration` | anonymous `401`, Customer `403`; under the harness the staff-only record, the assignee's `403` and the replay `409` |
 
-Helpers: [`codCollectionSupport.ts`](tests/browser/codCollectionSupport.ts.md), unit-checked by [`codCollectionSupport.test.ts`](tests/codCollectionSupport.test.ts.md). Edited for Ticket 42 (plan section 12): [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (the Cash to record tab, `?collection=DUE`, the widened `payment` and `expectPayment`) and [`staffOrdersSupport.test.ts`](tests/staffOrdersSupport.test.ts.md).
+Helpers: [`codCollectionSupport.ts`](tests/browser/codCollectionSupport.ts.md), unit-checked by [`deliveryHelpers.test.ts`](tests/deliveryHelpers.test.ts.md). Edited for Ticket 42 (plan section 12): [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (the Cash to record tab, `?collection=DUE`, the widened `payment` and `expectPayment`) and [`staffOrdersSupport.test.ts`](tests/staffOrdersSupport.test.ts.md).
 
 ## Isolation rules
 

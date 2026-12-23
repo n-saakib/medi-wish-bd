@@ -18,4 +18,4 @@ Shared helpers of the Ticket 25 COD checkout browser specs; not a spec. It build
 - **Ticket 33 additions (2026-12-07):** `moneyPattern` is exported for `orderHistorySupport.ts`; `placeGuestOrderThroughApi(playwright, lines, recipient)` places a guest Order on its own request context (CSRF token, quote for `expectedTotal`, guest binding, placement checked as a guest `201`, context disposed in `finally`) and returns the Tracking Number and password, which stays in test memory; `orderIdOf(trackingNumber)` reads an Order UUID with SQL after checking the Tracking Number and the run's schema, the only way a spec names a guest Order's id.
 - **Ticket 30 additions (2026-12-08):** `csrfToken(http)` is exported for `guestTrackingSupport.ts`; `placeGuestOrderThroughApi` also returns the placement answer's `placedAt`.
 
-Unit checks: [`tests/checkoutSupport.test.ts`](../checkoutSupport.test.ts.md). Written test-first on 2026-12-06.
+Unit checks: [`tests/cartCheckoutHelpers.test.ts`](../cartCheckoutHelpers.test.ts.md). Written test-first on 2026-12-06.

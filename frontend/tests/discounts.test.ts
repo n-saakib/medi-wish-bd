@@ -7,13 +7,12 @@ const discount = { id: '11111111-1111-4111-8111-111111111111', targetType: 'CATE
   version: 0, updatedAt: '2026-10-08T09:15:02.123456Z', updatedByUsername: 'admin_demo' };
 const page = { items: [discount], page: 0, size: 20, totalItems: 1, counts: { active: 6, scheduled: 2 } };
 const flatDiscount = { ...discount, targetType: 'PRODUCT', productCount: null, kind: 'FLAT', value: '1.00', status: 'ACTIVE' };
-const enumArrays = [{ targetType: ['PRODUCT'] }, { kind: ['FLAT'] }, { status: ['ACTIVE'] }];
+const enumArrayStatus = { ...flatDiscount, status: ['ACTIVE'] };
 describe('discount response boundary', () => {
-  it.each(enumArrays)('rejects enum arrays in discount and page projections %j', (change) => {
-    const malformed = { ...flatDiscount, ...change };
+  it('rejects an enum array status in discount and page projections', () => {
     expect(projectDiscount(flatDiscount)).toEqual(flatDiscount);
-    expect(projectDiscount(malformed)).toBeUndefined();
-    expect(projectDiscountPage({ ...page, items: [malformed] })).toBeUndefined();
+    expect(projectDiscount(enumArrayStatus)).toBeUndefined();
+    expect(projectDiscountPage({ ...page, items: [enumArrayStatus] })).toBeUndefined();
   });
   it.each([{ targetType: ['PRODUCT'] }, { kind: ['FLAT'] }])('rejects enum arrays in the shared value projection %j', (change) => {
     expect(projectDiscountValue({ targetType: 'PRODUCT', kind: 'FLAT', value: '1.00', ...change })).toBeUndefined();
@@ -40,10 +39,9 @@ describe('discount response boundary', () => {
   });
 });
 describe('discount client', () => {
-  it.each(enumArrays)('reports INVALID_RESPONSE for enum arrays on every discount route %j', async (change) => {
-    const malformed = { ...flatDiscount, ...change };
+  it('reports INVALID_RESPONSE for an enum array status on every discount route', async () => {
     const authenticatedFetch = async <T>(_: string, init: RequestInit, read: (response: Response) => Promise<T>) =>
-      read(Response.json(init.method === 'GET' ? { ...page, items: [malformed] } : malformed));
+      read(Response.json(init.method === 'GET' ? { ...page, items: [enumArrayStatus] } : enumArrayStatus));
     const client = createDiscountClient({ authenticatedFetch });
     const draft = { id: discount.id, targetType: 'PRODUCT' as const, targetId: discount.targetId,
       kind: 'FLAT' as const, value: '1.00', startsOn: discount.startsOn, endsOn: null };

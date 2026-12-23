@@ -4,4 +4,12 @@ Source: [source](<../../tests/CancellationRequestAction.test.tsx>).
 
 ## Purpose
 
-Ticket 43 jsdom units (U-F2, U-F3) of [`CancellationRequestAction`](../src/staffOrders/CancellationRequestAction.tsx.md) through the staff Order detail, built on the C1 fixture: the header button on Out and Failed Orders without a request only; the dialog (intro, unselected "Who asked?" group, disabled Save, Back and Escape returning focus without a request); the note error after blur only (empty, 501 units, control character), none for a missing reason; one `POST {version, reason, note}` with the stripped note, busy state and double submit; `400`, `404` (Order not found, both commands) and other refusals (the page alert, not the dialog); `409` and lost answers (went through only for the same actor, reason and note); the card for open, Delivered and Returned requests (hint, outcome line, by-line, "Staff" for a former user, 20-note cap); the note dialog (its `400` shows the note-only "Check the note and try again."), the note and return buttons hidden while a **Try again** reload is in flight, and the note dialog's lost-answer and `409` cases judged only on notes added since the card was shown (an identical earlier note is stale; a later note by another user does not hide this user's); and the header row with an open request (**Record return** alone, no History entry for the request, return recorded; **Arrange retry** and **Record return** only on a Failed Order with an open request).
+Ticket 43 jsdom units (U-F2, U-F3) of [`CancellationRequestAction`](../src/staffOrders/CancellationRequestAction.tsx.md) through the staff Order detail, built on the C1 fixture:
+
+- the header button on a Failed Order without a request and not on a Delivered one;
+- the dialog (intro, unselected "Who asked?" group, disabled Save, Back and Escape returning focus without a request) and the note error after blur only;
+- one `POST {version, reason, note}` with the stripped note, the busy state, double submit, Escape and a browser close while it is held;
+- a `400` on each command with its own message, Order not found on a `404`, and another refusal on the page;
+- `409` and lost answers to both commands, judged on the actor, reason and note (a note command counts only notes added since the card was shown);
+- the card while open and after delivery, the 20-note cap, the note dialog, and the hidden buttons during a **Try again** reload;
+- the header row with an open request: **Record return** alone on Out for delivery (recorded from there), **Arrange retry** and **Record return** on a Failed Order, with a former actor shown as Staff.

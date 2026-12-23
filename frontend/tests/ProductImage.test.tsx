@@ -15,12 +15,9 @@ it('renders dimensions, accessible alt and responsive sizes',async()=>{
  expect(requiredElement(view,'[role="img"]').getAttribute('aria-label')).toBe('Synthetic front');
 });
 it('refuses an unsafe source before rendering an image',async()=>{
- const view=await renderWithSession(createElement(ProductImage,{image:{...image,url:'//evil.test/a.png'},alt:'Synthetic front',sizes:'25vw'}));
- expect(view.querySelector('img')).toBeNull();
- expect(requiredElement(view,'.image-placeholder').getAttribute('aria-label')).toBe('Synthetic front');
-});
-it('renders the shared accessible placeholder when no image is available',async()=>{
- const view=await renderWithSession(createElement(ProductImage,{image:null,alt:'Product name',sizes:'50vw'}));
- expect(view.querySelector('img')).toBeNull();
- expect(requiredElement(view,'[role="img"]').getAttribute('aria-label')).toBe('Product name');
+ for(const source of [{...image,url:'//evil.test/a.png'},null]){
+  const view=await renderWithSession(createElement(ProductImage,{image:source,alt:'Synthetic front',sizes:'25vw'}));
+  expect(view.querySelector('img')).toBeNull();
+  expect(requiredElement(view,'[role="img"].image-placeholder').getAttribute('aria-label')).toBe('Synthetic front');
+ }
 });

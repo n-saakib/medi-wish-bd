@@ -12,4 +12,4 @@ Shared Ticket 19 browser-test contract, built on the Ticket 17 storefront and ca
 - **Page helpers:** `searchUi(page)` gives role-based locators for the header form, combobox, listbox, options, results region, cards, selects, pager and states. `openSearch` asserts the header box is visible before the document status. `typeQuery` retypes the input key by key. `searchResponse` and `searchResponseWhere` wait for a search response by body, `recordSearches` records POSTs, `holdSearch` holds one query's request until released, `failSearch` fails the next POSTs (optionally only for one query), `storedSearch` reads the session entry, and `settle` waits two animation frames.
 - **Assertions:** `expectTallTargets` (44 px), `hasFocusRing`, `suggestionPattern` (name, then generic · Sale Unit), `expectExactPath` and `selectedLabel`.
 
-Written test-first on 2026-12-01; the [unit test](../searchSupport.test.ts.md) covers only `word()` and `typo()`. See the [Ticket 19 E2E report](../../ticket-19-e2e.md).
+Written test-first on 2026-12-01; the [unit test](../catalogHelpers.test.ts.md) covers only `typo()`. See the [Ticket 19 E2E report](../../ticket-19-e2e.md).

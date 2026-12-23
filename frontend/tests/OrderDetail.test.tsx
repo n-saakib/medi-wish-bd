@@ -33,19 +33,30 @@ function NavigateWithin() {
     createElement(OrderDetail));
 }
 
-async function mount(orderId: string, answer: (path: string) => Response | Promise<Response>, restoreSession = vi.fn().mockResolvedValue(restoredCustomer)) {
+/** Signs out; the mounted details stay, as they do until the sign-out redirect. */
+function SignOut() {
+  const session = useSession();
+  return createElement('button', { id: 'test-sign-out', onClick: () => void session.signOut() }, 'Test sign out');
+}
+
+async function mount(orderId: string, answer: (path: string) => Response | Promise<Response>, restoreSession = vi.fn().mockResolvedValue(restoredCustomer),
+  overrides: Parameters<typeof createSessionSource>[0] = {}) {
   params.orderId = orderId;
   const paths: string[] = [];
   const source = createSessionSource({
+    ...overrides,
     restoreSession,
     authenticatedFetch: async (path, _init, read) => { paths.push(path); return read(await answer(path)); },
   });
-  const view = await renderWithSession(createElement(Fragment, null, createElement(SignInAgain), createElement(NavigateWithin)), source);
+  const view = await renderWithSession(createElement(Fragment, null, createElement(SignInAgain), createElement(SignOut),
+    createElement(NavigateWithin)), source);
   await settle();
   return { view, paths };
 }
 
 const buttons = (view: HTMLElement) => [...view.querySelectorAll('button:not([id^="test-"])')].map((button) => button.textContent);
+const states = (view: HTMLElement) => [...view.querySelectorAll('ol.progress > li')].map((step) =>
+  step.classList.contains('is-current') ? 'current' : step.classList.contains('is-done') ? 'done' : 'todo');
 
 describe('Order details (U-F3)', () => {
   it('shows the stored Order with the delivery snapshot behind a closed disclosure and only the Cancel order action', async () => {
@@ -72,6 +83,8 @@ describe('Order details (U-F3)', () => {
     expect(requiredElement(more, 'time').getAttribute('datetime')).toBe(order.placedAt);
     expect(requiredElement(more, 'li').textContent).toBe('Placed6 Dec 2026, 3:15 pm');
     expect(buttons(view)).toEqual(['Cancel order']);
+    expect(states(view)).toEqual(['current', 'todo', 'todo', 'todo', 'todo']);
+    expect(view.querySelector('.is-removed')).toBeNull();
   });
 
   it.each([
@@ -105,20 +118,12 @@ describe('Order details (U-F3)', () => {
     expect(document.activeElement).toBe(requiredElement(view, 'a.orders-link'));
   });
 
-  it('shows the details heading while loading', async () => {
-    const held = deferred<Response>();
-    const { view } = await mount(order.id, () => held.promise);
-    expect(requiredElement(view, 'h1').textContent).toBe('Order details');
-    expect(requiredElement(view, '[role="status"]').textContent).toBe('Loading your order…');
-    await act(async () => held.resolve(Response.json(order)));
-    await settle();
-    expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
-  });
-
   it('discards an answer for an earlier session', async () => {
     const earlier = deferred<Response>();
+    const logout = deferred<void>();
     let reads = 0;
-    const { view } = await mount(order.id, () => ++reads === 1 ? earlier.promise : Response.json(order));
+    const { view } = await mount(order.id, () => ++reads === 1 ? earlier.promise : Response.json(order), undefined,
+      { signOut: () => logout.promise });
     await act(async () => { requiredElement<HTMLButtonElement>(view, '#test-sign-in').click(); });
     await settle();
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
@@ -126,6 +131,10 @@ describe('Order details (U-F3)', () => {
     await settle();
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
     expect(view.textContent).not.toContain('Order not found');
+    await act(async () => { requiredElement<HTMLButtonElement>(view, '#test-sign-out').click(); });
+    await settle();
+    // Nothing of the details shows while the sign-out is still held: only the test's own buttons are left.
+    expect(view.textContent).toBe('Test sign inTest sign outTest navigate');
   });
 
   it('drops the earlier Order when the id changes without a remount', async () => {
@@ -138,6 +147,7 @@ describe('Order details (U-F3)', () => {
     await settle();
     expect(paths).toEqual([`/api/user/me/orders/${order.id}`, `/api/user/me/orders/${other.id}`]);
     expect(view.textContent).not.toContain(order.trackingNumber);
+    expect(requiredElement(view, 'h1').textContent).toBe('Order details');
     expect(requiredElement(view, '[role="status"]').textContent).toBe('Loading your order…');
     await act(async () => held.resolve(Response.json(other)));
     await settle();
@@ -151,37 +161,7 @@ describe('Order details (U-F3)', () => {
   });
 });
 
-it('shows a Confirmed Order as Confirmed with only the Cancel order action (Ticket 34, U-F4)', async () => {
-  const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CONFIRMED', cancellation: optionFor('CONFIRMED') }));
-  expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
-  expect(buttons(view)).toEqual(['Cancel order']);
-});
-
-it('shows a rejected Order only as Cancelled with no action, reason or approval wording (Ticket 37 U-F4, OQ4)', async () => {
-  const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CANCELLED', cancellation: optionFor('CANCELLED') }));
-  const chip = requiredElement(view, '.chip');
-  expect([chip.textContent, chip.className]).toEqual(['Cancelled', 'chip chip-danger']);
-  expect(buttons(view)).toEqual([]);
-  expect(view.textContent).not.toMatch(/approv|reject|reason|refund/i);
-});
-
 describe('Progress tracker (Ticket 41 U-F2, D21, OD7)', () => {
-  const states = (view: HTMLElement) => [...view.querySelectorAll('ol.progress > li')].map((step) =>
-    step.classList.contains('is-current') ? 'current' : step.classList.contains('is-done') ? 'done' : 'todo');
-
-  it.each([
-    ['PLACED', ['current', 'todo', 'todo', 'todo', 'todo'], 'Placed'],
-    ['CONFIRMED', ['done', 'current', 'todo', 'todo', 'todo'], 'Confirmed'],
-    ['READY_FOR_DELIVERY', ['done', 'done', 'current', 'todo', 'todo'], 'Ready for delivery'],
-    ['OUT_FOR_DELIVERY', ['done', 'done', 'done', 'current', 'todo'], 'Out for delivery'],
-    ['FAILED_DELIVERY', ['done', 'done', 'done', 'current', 'todo'], 'Delivery attempt failed'],
-    ['DELIVERED', ['done', 'done', 'done', 'done', 'done'], 'Delivered'],
-  ])('shows a %s Order with the tracker states %j and the status text', async (status, expected, text) => {
-    const { view } = await mount(order.id, () => Response.json({ ...order, status, cancellation: optionFor(status) }));
-    expect(states(view)).toEqual(expected);
-    expect(requiredElement(view, '.chip').textContent).toBe(text);
-  });
-
   it('names the tracker "Progress", lists the five labelled steps and marks only the current one aria-current', async () => {
     const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CONFIRMED', cancellation: optionFor('CONFIRMED') }));
     const section = requiredElement(view, 'section[aria-label="Progress"]');
@@ -192,6 +172,9 @@ describe('Progress tracker (Ticket 41 U-F2, D21, OD7)', () => {
       .toEqual(['Placed', 'Confirmed', 'Ready', 'On the way', 'Delivered']);
     expect(section.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
     expect(steps[1].getAttribute('aria-current')).toBe('step');
+    expect(states(view)).toEqual(['done', 'current', 'todo', 'todo', 'todo']);
+    expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
+    expect(buttons(view)).toEqual(['Cancel order']);
     // The tracker sits above the products card.
     expect(section.compareDocumentPosition(requiredElement(view, 'section[aria-label="Products"]')))
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -201,25 +184,30 @@ describe('Progress tracker (Ticket 41 U-F2, D21, OD7)', () => {
     const { view } = await mount(order.id, () => Response.json({ ...order, status: 'OUT_FOR_DELIVERY', cancellation: optionFor('OUT_FOR_DELIVERY') }));
     const words = [...view.querySelectorAll('ol.progress > li')].map((step) => step.querySelector('.sr-only')?.textContent ?? null);
     expect(words).toEqual(['done', 'done', 'done', 'current', null]);
+    expect(states(view)).toEqual(['done', 'done', 'done', 'current', 'todo']);
+    expect(requiredElement(view, '.chip').textContent).toBe('Out for delivery');
   });
 
   it('marks no step current once Delivered', async () => {
     const { view } = await mount(order.id, () => Response.json({ ...order, status: 'DELIVERED', cancellation: optionFor('DELIVERED') }));
     expect(view.querySelectorAll('[aria-current="step"]')).toHaveLength(0);
     expect([...view.querySelectorAll('.sr-only')].map((word) => word.textContent)).toEqual(Array(5).fill('done'));
+    expect(states(view)).toEqual(['done', 'done', 'done', 'done', 'done']);
+    expect(requiredElement(view, '.chip').textContent).toBe('Delivered');
   });
 
-  it.each(['CANCELLED', 'RETURNED'])('shows no tracker for a %s Order', async (status) => {
+  // A customer never sees who rejected an Order or why, and a Returned Order promises no refund.
+  it.each([
+    ['CANCELLED', 'Cancelled', /approv|reject|reason|refund/i],
+    ['RETURNED', 'Returned', /refund/i],
+  ])('shows no tracker for a %s Order', async (status, chipText, unspoken) => {
     const { view } = await mount(order.id, () => Response.json({ ...order, status, cancellation: optionFor(status) }));
     expect(view.querySelector('ol.progress')).toBeNull();
     expect(view.querySelector('[aria-label="Progress"]')).toBeNull();
-  });
-
-  it('shows a Returned Order as a danger chip with no refund wording', async () => {
-    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'RETURNED', cancellation: optionFor('RETURNED') }));
     const chip = requiredElement(view, '.chip');
-    expect([chip.textContent, chip.className]).toEqual(['Returned', 'chip chip-danger']);
-    expect(view.textContent).not.toMatch(/refund/i);
+    expect([chip.textContent, chip.className]).toEqual([chipText, 'chip chip-danger']);
+    expect(buttons(view)).toEqual([]);
+    expect(view.textContent).not.toMatch(unspoken);
   });
 });
 
@@ -237,11 +225,5 @@ describe('Revised Order details (Ticket 39 U-F3)', () => {
     expect(requiredElement(lines[1], '.meta').textContent).toBe('Removed with your agreement');
     expect(requiredElement(view, '.totals').textContent).toBe('Delivery৳17.25Total to pay৳44.25Originally ৳98.25');
     expect(view.textContent).not.toContain('Refund');
-  });
-
-  it('keeps Total and no Originally line for an Order that was never revised', async () => {
-    const { view } = await mount(order.id, () => Response.json(order));
-    expect(requiredElement(view, '.totals').textContent).toBe('Delivery৳17.25Total৳71.25');
-    expect(view.querySelector('.is-removed')).toBeNull();
   });
 });

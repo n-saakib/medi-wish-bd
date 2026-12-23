@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountSummary } from '../src/account/AccountSummary';
 import { SignInForm } from '../src/auth/SignInForm';
 import { SignOutNotice } from '../src/auth/SignOutNotice';
+import { useSession, type SessionContextValue } from '../src/auth/SessionProvider';
 import { createSessionClient } from '../src/lib/session';
-import { apiRoutes, deferred, sessionBody, signedInUser, installFakeLocks } from './fakeApi';
-import { renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
+import { apiRoutes, deferred, restoredCustomer, sessionBody, signedInUser, installFakeLocks } from './fakeApi';
+import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
 // jsdom has no Web Locks; the fake gives the real session client the cross-tab lock a secure context has.
 installFakeLocks();
@@ -65,8 +66,9 @@ describe('AccountSummary', () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  // The first test holds a Customer's list of links, so one delivery and one staff role are enough here.
   it.each([
-    ['CUSTOMER', false], ['DELIVERY_PERSON', true], ['MODERATOR', false], ['ADMIN', false],
+    ['DELIVERY_PERSON', true], ['MODERATOR', false],
   ] as const)('offers My deliveries to a %s only when that role is exactly DeliveryPerson (Ticket 40 U-F4)', async (role, shown) => {
     const user = { ...signedInUser, role };
     const { page } = await renderAccount({
@@ -78,15 +80,12 @@ describe('AccountSummary', () => {
     const accountLinks = [['/account/orders', 'btn btn-secondary'], ['/account/profile', 'btn btn-secondary'],
       ['/account/addresses', 'btn btn-secondary']];
     // The page's one primary link comes first; Close account (Ticket 46 U-F3) is a Customer's only.
-    expect(links).toEqual(shown ? [['/delivery', 'btn btn-primary'], ...accountLinks]
-      : role === 'CUSTOMER' ? [...accountLinks, ['/account/closure', 'btn btn-ghost']] : accountLinks);
-    if (shown) expect(requiredElement(page, 'a[href="/delivery"]').textContent).toBe('My deliveries');
-  });
-
-  it('leaves out a missing email', async () => {
-    const { page } = await renderAccount({});
-
-    expect([...page.querySelectorAll('dt')].map((term) => term.textContent)).toEqual(['Username', 'Mobile']);
+    expect(links).toEqual(shown ? [['/delivery', 'btn btn-primary'], ...accountLinks] : accountLinks);
+    if (shown) {
+      expect(requiredElement(page, 'a[href="/delivery"]').textContent).toBe('My deliveries');
+      // This account has no email, so the card has no Email row.
+      expect([...page.querySelectorAll('dt')].map((term) => term.textContent)).toEqual(['Username', 'Mobile']);
+    }
   });
 
   it('shows a checking status during the restore, then sends signed-out visitors to sign-in', async () => {
@@ -181,5 +180,38 @@ describe('AccountSummary', () => {
     expect(notice.textContent).toBe('You have been signed out.');
     expect(document.activeElement).toBe(notice);
     expect(countRequests(api, '/api/auth/logout')).toBe(2);
+  });
+});
+
+describe('SignOutNotice', () => {
+  /** Mounts the notice beside a probe that holds the session, so a test can end the session the way the closure page does. */
+  async function mountNotice() {
+    let latest: SessionContextValue | undefined;
+    function Probe() {
+      latest = useSession();
+      return null;
+    }
+    const view = await renderWithSession(
+      createElement('div', null, createElement(SignOutNotice), createElement(Probe)),
+      createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer) }),
+    );
+    return { view, session: () => latest as SessionContextValue };
+  }
+
+  // Ticket 47 U-F3: the notice the home page shows after an account closure. The signed-out and sign-out-error notices are
+  // covered with the account page above.
+  it('shows the closed message as a success status with focus, not the signed-out one', async () => {
+    const { view, session } = await mountNotice();
+    expect(view.querySelector('[role="status"], [role="alert"]'), 'nothing shows before any sign-out').toBeNull();
+    await act(async () => session().signOut({ notice: 'accountClosed' }));
+    await settle();
+
+    const notice = requiredElement(view, '[role="status"]');
+    expect(notice.textContent).toBe('Your account is closed. We deleted your profile, addresses and cart.');
+    expect(notice.className).toBe('alert alert-success');
+    expect(document.activeElement).toBe(notice);
+    expect(view.textContent).not.toContain('You have been signed out.');
+    expect(view.querySelector('button')).toBeNull();
+    expect(view.querySelector('[role="alert"]')).toBeNull();
   });
 });

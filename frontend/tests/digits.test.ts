@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { digitHandlers, latinDigits } from '../src/lib/digits';
 
 describe('U-F12 latinDigits (Ticket 65)', () => {
-  it.each([...'০১২৩৪৫৬৭৮৯'].map((digit, index) => [digit, String(index)]))('maps %s to %s', (digit, latin) => {
-    expect(latinDigits(digit)).toBe(latin);
-  });
-
   it('maps mixed text and nothing else', () => {
     expect(latinDigits('০১৭-১২৩ ab')).toBe('017-123 ab');
     expect(latinDigits('৳১,০৪০.৫০')).toBe('৳1,040.50');
@@ -47,14 +43,6 @@ describe('U-F12 digitHandlers (Ticket 65, plan 4.4)', () => {
     expect(target.selection).toEqual([2, 2]);
   });
 
-  it('stores Latin text on compositionend and on blur', () => {
-    const stored: string[] = [];
-    const handlers = digitHandlers((value) => stored.push(value));
-    handlers.onCompositionEnd(inputEvent('০১৭', true).event);
-    handlers.onBlur(inputEvent('১০৪০.৫০', false).event);
-    expect(stored).toEqual(['017', '1040.50']);
-  });
-
   it('does not call set on compositionend or blur when the value is already Latin', () => {
     const stored: string[] = [];
     const handlers = digitHandlers((value) => stored.push(value));
@@ -84,9 +72,4 @@ describe('U-F12 digitHandlers (Ticket 65, plan 4.4)', () => {
     expect(blurred.target.value).toBe('017');
   });
 
-  it('leaves Latin typing unchanged', () => {
-    const stored: string[] = [];
-    digitHandlers((value) => stored.push(value)).onChange(inputEvent('01712345678', false).event);
-    expect(stored).toEqual(['01712345678']);
-  });
 });

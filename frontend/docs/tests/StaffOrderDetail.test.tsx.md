@@ -4,38 +4,16 @@ Source: [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.ts
 
 ## Purpose
 
-Ticket 34 U-F3: [`StaffOrderDetail`](../src/staffOrders/StaffOrderDetail.tsx.md) through the session provider with a restored Admin session. jsdom has no modal dialogs, so `showModal`/`close` are polyfilled (keeping `open` and firing `close`).
+Tickets 34, 37, 38, 39, 45 and 52: [`StaffOrderDetail`](../src/staffOrders/StaffOrderDetail.tsx.md) through the session provider with a restored Admin session. jsdom has no modal dialogs, so `showModal`/`close` are polyfilled (keeping `open` and firing `close`). `mount` keeps the customer-messages reads out of `requests` (they are in `messageRequests`).
 
-Covers: the found view (chips, meta line, breadcrumb, line, totals, three closed disclosures, only Confirm order); a Confirmed Order's history with actor and "Staff" and no Confirm order; one confirm with the loaded version despite a double press, disabled dialog buttons while pending, "Order confirmed." and heading focus; Cancel without a request and focus back on Confirm order; a `409` reload with the stale alert; a lost answer reloading once into "went through" (same user), stale (another user) or the failure with **Try again** (still Placed); **Try again** only reloading, with Confirm order hidden until a held reload settles; a `403` keeping the Order with no reload; not found for a malformed id (no request) and a `404` with the one Orders link; and a failed load with **Try again**.
+## Covers
 
-Ticket 45: the fixtures carry `guestAccess` (`null` for an account Order, `{credentialVersion: 3}` for a guest Order), so the found view of a guest Order lists **Regenerate password** among its buttons. The Ticket 45 block checks that an account Order has no **Guest password** section, a guest Order shows it, and a `409` from the dialog closes it, reloads the detail once and shows "The password changed meanwhile. Review the order before regenerating." A fresh verified answer keeps the dialog and the shown password open with no reload; **Done** closes it, reloads the detail once, removes the password from the page, and the next command sends the reloaded `credentialVersion` (4 after 3).
+- **Details.** The found view (chips, meta line, breadcrumb, line, totals, closed disclosures, the button list, no tabs) and nothing rendered as soon as a sign-out starts; a Confirmed Order's History with its actor or "Staff" and Mark ready.
+- **Confirm.** One command with the loaded version despite a double press, disabled buttons while pending, the notice and heading focus; Cancel without a request and focus return; a `409` reload; a lost or unreadable answer reloading into "went through" or "changed"; a failed confirm (still Placed) with its alert and buttons, and **Try again** only reloading; a `403` with no reload, and Confirm order hidden during a held reload; Order not found on a `404`; a failed load.
+- **Manual review.** The card on a pending Confirmed Order; Cancelled and Rejected chips with the History merge; the Approved chip, and no card without a pending review.
+- **Guest password.** A `409` from the dialog reloads once with the warning; a fresh password stays until **Done**, then the next command sends the reloaded version.
+- **Customer messages.** The reads after the detail, the alert and section placement, the repeated failure count, the re-read on a version change and a failed read with **Try again**.
+- **Cancel order.** The action on Ready and not on Out for delivery; the dialog, counter, Keep order and Escape; blank and too-long reasons without a request; one `{version, reason}` command that stays open through a browser close; the History lines; lost and `409` answers (this user's own cancellation "went through" after either); a `400` kept in the dialog.
+- **Revised contents.** Current and Original tabs with keyboard movement, the revised totals and the History line with its agreement note.
 
-**Ticket 37 (U-F5).** The card appears for pending Placed and Confirmed Orders only; Cancelled and Rejected chips, no actions, and the History merge with the decision before its cancellation; the Approved chip and no chip when no review is needed. The first test's button list now includes Approve and Reject order.
-
-## Ticket 40
-
-A Confirmed Order now shows **Mark ready for delivery** in place of Confirm order, including after a confirm and its went-through or stale reload.
-
-## Ticket 41
-
-History entries carry `note: null`; the Failed delivery, Delivered and Returned cases are covered through [`DispatchSection.test.tsx`](DispatchSection.test.tsx.md).
-
-## Ticket 52
-
-`mount` keeps the customer-messages reads out of `requests` (they are in `messageRequests`) and answers them with an Order without messages unless a test supplies its own answer, so the earlier request lists are unchanged. The disclosure list now includes **Customer messages**. A new block checks the alert with the delivery mobile, the section before History, the re-read on a version change and the failed read with **Try again** while the Order stays usable.
-
-**After Ticket 41 (2026-12-10).** Message fixtures carry `occurrence`; the expected alert is built from `messages/en.json`; a new case shows two failed Out-for-delivery SMS occurrences as the plural "2 customer messages…" alert.
-
-## Ticket 42
-
-The Payment disclosure summary now carries the chip (`Payment COD · not collected`, `chip chip-warn`) and the figures `Order total৳71.25Collected৳0.00`. Collection behaviour is covered by [`tests/CollectionSection.test.tsx`](CollectionSection.test.tsx.md).
-
-After merging Tickets 42 and 52, the disclosure lists in both blocks read Delivery details, `Payment COD · not collected`, Customer messages, History.
-## Ticket 38
-
-Adds the Cancel order units (U-F6): the action only on Placed, Confirmed and Ready Orders, the dialog with its counter, Keep order and Escape sending nothing, the reason checks (empty, blank, 501 characters, control character) without a request, the single `{version, reason}` request with the stripped reason, the notices, reloads after a 409 or a lost answer, a 400 kept inside the dialog, and the History lines. Button expectations now include **Cancel order**.
-
-
-## Ticket 39
-
-The header button lists include **Reduce or remove** before **Cancel order**. U-F3 adds: no tabs and the placed totals on an unrevised Order; on a revised Order the Current tab's lines (Removed chip and struck line, "{from} → {to}"), the Original tab's original quantities and amounts, Arrow, Home and End keys between the tabs, the revised totals, and the History line "Revision vN: … · time · Staff" for a deleted actor with its "Agreement: …" line.
+The Failed delivery, Delivered and Returned cases are covered through [`DispatchSection.test.tsx`](DispatchSection.test.tsx.md), collection through [`CollectionSection.test.tsx`](CollectionSection.test.tsx.md).

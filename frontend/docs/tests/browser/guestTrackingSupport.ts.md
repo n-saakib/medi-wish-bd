@@ -11,7 +11,7 @@ Shared helpers of the Ticket 30 guest Order tracking specs; not a spec. It is in
 - **Requests and pages:** `isLookupRequest`, `isCurrentRequest`, `isEndRequest`, `trackingResponseWhere`; `browserStoreText`, `trackingUi` (the Order h1 is the generic `heading`, never a locator named by the Tracking Number), `mainTrackingLinks`, `guestPromptLink`, `trackOrder` (`TrackAnswer`; waits for **Track** to be idle before filling and again after a refusal, so a mismatch's password clear cannot race the next fill), `expectTracked`, `expectRefusedTrack`, `expectTrackedView`, `expectEmptyForm`, `expectAccessNotice`, `endTracking` and `placeGuestOrderInBrowser` (`BrowserPlacement`, a guest checkout through the UI returning the Tracking Number, password, placement request and its required non-empty `X-Request-ID`).
 - **Boolean waits:** `expectEmptyValue(field, what)`, `expectTextHolds(locator, text, what, holds)` and `expectTrackingHeading(page, trackingNumber)` poll a boolean, so a failure prints only the step, never a password, Tracking Number or recipient value.
 
-Assertion messages name the step or key, never the value; comparisons of passwords, cookies and bodies are booleans. Unit checks: [`tests/guestTrackingSupport.test.ts`](../guestTrackingSupport.test.ts.md). Written test-first on 2026-12-08.
+Assertion messages name the step or key, never the value; comparisons of passwords, cookies and bodies are booleans. Unit checks: [`tests/guestHelpers.test.ts`](../guestHelpers.test.ts.md). Written test-first on 2026-12-08.
 
 Ticket 37 (written test-first on 2026-12-09): `expectTrackedView` checks the status chip with `customerStatusText(stored.status)` instead of a fixed "Placed", so a rejected guest Order is shown as "Cancelled".
 
