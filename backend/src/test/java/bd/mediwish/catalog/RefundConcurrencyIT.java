@@ -53,7 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Tickets 35 and 36, IT-35-02, IT-35-07, IT-36-02 and IT-36-06 on real PostgreSQL with the 4-connection application
  * pool: submits, reviews, records and the Ticket 42 void serialize on the Order row lock with the stale loser answered
- * {@code 409}; a failure at commit (the Order update or the outbox row) rolls each refund command back and the retry
+ * {@code 409}, and a guest password replaced while a submit waits ends it with {@code 401}; a failure at commit (the Order update or the outbox row) rolls each refund command back and the retry
  * succeeds once; a database connection lost while a record waits for the lock writes nothing; requests, Refunds and
  * waiting notices survive a restart. Races are ordered with an Order-row blocker on a direct connection and
  * {@code ConcurrentDiscountIT.awaitBlocked}; nothing sleeps. After every race: at most one open request per Order, the
@@ -147,6 +147,36 @@ class RefundConcurrencyIT {
         assertThat(refunds.events(id, "REFUND_APPROVED") + refunds.events(id, "REFUND_REJECTED")).isOne();
         assertThat(refunds.refundRecords(id)).isEmpty();
         assertInvariants(id, money);
+    }
+
+    // IT-35-05: a password replaced after the access check and before the lock ends the waiting guest submit
+    @Test
+    @Tag("concurrency")
+    @Tag("security")
+    void aGuestPasswordReplacedWhileTheSubmitWaitsWritesNothing() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        var guest = refunds.collected(null, moderator, d1);
+        String cookie = refunds.guestCookie(guest);
+        long version = refunds.version(guest.id());
+        try (Connection blocker = api.database().connect(); var executor = Executors.newSingleThreadExecutor()) {
+            blocker.setAutoCommit(false);
+            CodCollectionTestApi.lockOrder(blocker, guest.id());
+            int blockerPid = CodCollectionTestApi.pid(blocker);
+            var pending = executor.submit(() -> refunds.submitGuest(cookie, REASON));
+            try (var replace = blocker.prepareStatement("UPDATE orders "
+                    + "SET guest_credential_version = guest_credential_version + 1 WHERE id = ?::uuid")) {
+                ConcurrentDiscountIT.awaitBlocked(api.database(), blockerPid, 1);
+                replace.setString(1, guest.id());
+                assertThat(replace.executeUpdate()).isOne();
+                blocker.commit();
+                assertError(pending.get(30, TimeUnit.SECONDS), 401, "AUTHENTICATION_REQUIRED");
+            } finally {
+                blocker.rollback();
+            }
+        }
+        assertThat(refunds.refundRows(guest.id())).isEmpty();
+        assertThat(refunds.events(guest.id(), "REFUND_REQUESTED")).isZero();
+        assertThat(refunds.version(guest.id())).isEqualTo(version);
     }
 
     // IT-35-02e: submit and void, both queue orders
