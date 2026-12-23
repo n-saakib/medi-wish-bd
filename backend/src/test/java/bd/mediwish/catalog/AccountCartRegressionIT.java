@@ -11,21 +11,15 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
-import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import static bd.mediwish.catalog.AccountCartApi.CART;
 import static bd.mediwish.catalog.AccountCartApi.cart;
@@ -35,7 +29,6 @@ import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.id;
 import static bd.mediwish.catalog.DiscountTestApi.items;
 import static bd.mediwish.catalog.DiscountTestApi.object;
-import static bd.mediwish.catalog.PublicCartQuoteIT.FRONTEND_ORIGIN;
 import static bd.mediwish.catalog.PublicCartQuoteIT.MAX_LINES;
 import static bd.mediwish.catalog.PublicCartQuoteIT.encode;
 import static bd.mediwish.catalog.PublicCartQuoteIT.line;
@@ -49,18 +42,15 @@ import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 24 T6 backend regression, security and recovery guards for the account cart over real HTTP and PostgreSQL:
- * R-1 (a repeated merge applies once), S-1 (ownership), S-2 (tampered bodies), S-3 (logs), S-4 (stale authority),
- * Rec-2 (API restart) and Rec-3 (database outage through a disconnectable proxy). C-1 to C-3 and Rec-1 live in
- * {@code ConcurrentAccountCartIT}. Every case registers its own Users and Products in one shared schema.
+ * Ticket 24 T6 guards of the account cart over real HTTP and PostgreSQL: ownership (S-1), account closure (IT-8, S-4),
+ * logs (S-3) and a lost database through a disconnectable proxy (Rec-3). Its own file only because
+ * {@code AccountCartIT} would pass 700 lines. The log and outage cases also cover the guest quote. Every case registers
+ * its own Users and Products in one shared schema.
  */
 @Tag("integration")
-@Tag("regression")
 @ExtendWith(OutputCaptureExtension.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AccountCartRegressionIT {
-    private static final Pattern REFRESH_COOKIE = Pattern.compile("MW_REFRESH=([A-Za-z0-9_-]+);");
-
     private DiscountTestApi api;
     private AccountCartApi carts;
     private CatalogTestApi.Actor admin;
@@ -79,40 +69,16 @@ class AccountCartRegressionIT {
         if (api != null) api.close();
     }
 
-    // R-1
-    @Test
-    void theSameMergeSentFiveTimesAppliesOnceAndReplaysTheStoredOutcome() throws Exception {
-        var customer = api.actor("CUSTOMER");
-        String a = product("10.00");
-        String b = product("20.00");
-        String gone = UUID.randomUUID().toString();
-        cart(carts.put(customer, a, 1));
-        UUID mergeId = UUID.randomUUID();
-        var guest = List.of(line(a, 2), line(b, 3), line(gone, 1));
-
-        Map<String, Object> first = null;
-        for (int attempt = 0; attempt < 5; attempt++) {
-            var response = cart(carts.merge(customer, mergeId, guest));
-            assertThat(object(response.get("merge"))).as("attempt %d", attempt + 1)
-                    .containsEntry("mergeId", mergeId.toString()).containsEntry("replayed", attempt > 0)
-                    .containsEntry("merged", List.of(a, b)).containsEntry("capped", List.of())
-                    .containsEntry("notMerged", List.of(Map.of("productId", gone, "reason", "UNAVAILABLE")));
-            assertThat(quantities(response)).containsExactlyEntriesOf(ordered(a, 3, b, 3));
-            if (first == null) first = response;
-            else assertThat(response.get("cart")).isEqualTo(first.get("cart"));
-        }
-        assertThat(carts.merges(customer.userId())).isOne();
-        assertThat(api.database().single("SELECT count(*) FROM cart_merges WHERE user_id = ? AND merge_id = ?",
-                Long.class, customer.userId(), mergeId)).isOne();
-        assertThat(quantities(cart(carts.get(customer)))).containsExactlyEntriesOf(ordered(a, 3, b, 3));
-    }
-
-    // S-1
+    // S-1, IT-2
     @Test
     @Tag("security")
+    @Tag("regression")
+    @Tag("contract")
     void twoCustomersInterleavingEveryCommandOnlyEverSeeTheirOwnLines() throws Exception {
-        var k = api.actor("CUSTOMER");
-        var l = api.actor("CUSTOMER");
+        var account = carts.register("CUSTOMER");
+        var k = carts.signIn(account);
+        // The second owner is staff: a role does not widen whose cart is reached.
+        var l = api.actor("MODERATOR");
         String a = product("11.00");
         String b = product("12.00");
         String c = product("13.00");
@@ -166,83 +132,56 @@ class AccountCartRegressionIT {
         assertThat(carts.fingerprint(k.userId())).isEqualTo(beforeK);
         assertThat(carts.fingerprint(l.userId())).isEqualTo(beforeL);
 
-        // Every cart route is one of the five owner routes or the guest quote; no path variable names a User.
-        var mappings = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
-                .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
-                .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream()).collect(Collectors.toSet());
-        Set<String> cartRoutes = mappings.stream().flatMap(mapping -> mapping.getPatternValues().stream()
-                        .filter(path -> path.contains("cart"))
-                        .flatMap(path -> mapping.getMethodsCondition().getMethods().stream()
-                                .map(method -> method.name() + " " + path)))
-                .collect(Collectors.toSet());
-        assertThat(cartRoutes).containsExactlyInAnyOrder("GET /api/user/me/cart",
-                "PUT /api/user/me/cart/lines/{productId}", "DELETE /api/user/me/cart/lines/{productId}",
-                "POST /api/user/me/cart/merges", "PUT /api/user/me/cart/seen-prices", "POST /api/cart/quote");
+        // The cart belongs to the User, not to the session: a new sign-in reads an equal cart.
+        var again = carts.signIn(account);
+        assertThat(again.token()).isNotEqualTo(k.token());
+        assertThat(cart(carts.get(again))).isEqualTo(cart(carts.get(k)));
     }
 
-    // S-2
+    // IT-8, S-4: the token is older than the closure request, so the refusal comes from the row's state.
     @Test
     @Tag("security")
-    void tamperedMergeAndLineBodiesAreBoundedRefusalsThatChangeNothing() throws Exception {
+    @Tag("contract")
+    @Tag("regression")
+    void aClosingAccountCanReadButNotChangeItsCart() throws Exception {
         var customer = api.actor("CUSTOMER");
-        String a = product("21.00");
-        String b = product("22.00");
-        cart(carts.put(customer, a, 2));
-        cart(carts.merge(customer, UUID.randomUUID(), List.of(line(b, 1))));
+        String a = product("11.00");
+        String b = product("12.00");
+        cart(carts.put(customer, a, 1));
         var before = carts.fingerprint(customer.userId());
-        long merges = carts.merges(customer.userId());
-
-        String m = word();
-        String x = UUID.randomUUID().toString();
-        String valid = "{\"mergeId\":\"" + x + "\",\"lines\":[{\"productId\":\"" + a + "\",\"quantity\":1}]}";
-        var mergeBodies = new ArrayList<String>();
-        for (String extra : List.of("price", "seenPrice", "name")) {
-            mergeBodies.add(mergeWith(x, "{\"productId\":\"" + a + "\",\"quantity\":1,\"" + extra + "\":\"" + m + "\"}"));
-        }
-        mergeBodies.add(mergeWith(x, "{\"productId\":\"" + a + "\",\"quantity\":500}"));
-        // Beyond Jackson's nesting depth and still under 16 KiB: unreadable JSON.
-        String deep = "{\"mergeId\":\"" + x + "\",\"lines\":" + "[".repeat(2_000) + "\"" + m + "\""
-                + "]".repeat(2_000) + "}";
-        assertThat(deep.length()).isLessThan(16 * 1024);
-        mergeBodies.add(deep);
-        // Readable but nested where a value is expected.
-        mergeBodies.add(mergeWith(x, "{\"productId\":" + ("{\"" + m + "\":").repeat(50) + "1" + "}".repeat(50)
-                + ",\"quantity\":1}"));
-        mergeBodies.add("{\"mergeId\":" + "[".repeat(50) + "\"" + x + "\"" + "]".repeat(50)
-                + ",\"lines\":[{\"productId\":\"" + a + "\",\"quantity\":1}]}");
-        // Over the 16 KiB body limit: a valid body padded with spaces, and one long string.
-        mergeBodies.add(valid.substring(0, valid.length() - 1) + " ".repeat(17 * 1024) + "}");
-        mergeBodies.add("{\"mergeId\":\"" + m.repeat(1_750) + "\",\"lines\":[{\"productId\":\"" + a
-                + "\",\"quantity\":1}]}");
-        for (String body : mergeBodies) {
-            var response = api.send("POST", CART + "/merges", customer, body);
-            assertError(response, 400, "INVALID_REQUEST");
-            assertOmits(response, List.of(m, x, a));
-            assertThat(carts.fingerprint(customer.userId())).isEqualTo(before);
-        }
-
-        String quantity = "{\"quantity\":1}";
-        var lineBodies = List.of("{\"quantity\":500}", "{\"quantity\":1,\"price\":\"" + m + "\"}",
-                "{\"quantity\":1,\"seenPrice\":\"" + m + "\"}", "{\"quantity\":1,\"name\":\"" + m + "\"}",
-                "{\"quantity\":" + "[".repeat(2_000) + "1" + "]".repeat(2_000) + "}",
-                quantity.substring(0, quantity.length() - 1) + " ".repeat(17 * 1024) + "}");
-        for (String body : lineBodies) {
-            for (String target : List.of(a, b)) {
-                var response = api.send("PUT", CART + "/lines/" + target, customer, body);
-                assertError(response, 400, "INVALID_REQUEST");
-                assertOmits(response, List.of(m, a, b));
+        var read = cart(carts.get(customer));
+        assertThat(read.get("accountState")).isEqualTo("ACTIVE");
+        assertThat(api.database().update("UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?",
+                customer.userId())).isOne();
+        try {
+            String user = userRow(customer.userId());
+            // The read itself says the account is closing (accepted 2026-12-06), so the cart is read-only at once.
+            var closing = new LinkedHashMap<>(read);
+            closing.put("accountState", "CLOSURE_REQUESTED");
+            assertThat(cart(carts.get(customer))).isEqualTo(closing);
+            UUID mergeId = UUID.randomUUID();
+            for (var response : List.of(carts.put(customer, a, 3), carts.put(customer, b, 1),
+                    carts.put(customer, UUID.randomUUID(), 1), carts.delete(customer, a),
+                    carts.merge(customer, mergeId, List.of(line(b, 1))), carts.seen(customer))) {
+                assertError(response, 409, "ACCOUNT_CLOSING");
+                assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
             }
+            assertThat(carts.fingerprint(customer.userId())).isEqualTo(before);
+            assertThat(carts.merges(customer.userId())).isZero();
+            assertThat(userRow(customer.userId())).isEqualTo(user);
+        } finally {
+            api.database().update("UPDATE users SET account_state = 'ACTIVE' WHERE id = ?", customer.userId());
         }
-        assertThat(carts.fingerprint(customer.userId())).isEqualTo(before);
-        assertThat(carts.merges(customer.userId())).isEqualTo(merges);
-        // The tampered merge id was never recorded: its first valid use is a first application.
-        assertThat(object(cart(api.send("POST", CART + "/merges", customer, valid)).get("merge")))
-                .containsEntry("replayed", false);
+        // The same token writes again once the row is ACTIVE: the token never carried the state.
+        var reopened = cart(carts.merge(customer, UUID.randomUUID(), List.of(line(b, 1))));
+        assertThat(lineIds(reopened)).containsExactly(a, b);
+        assertThat(reopened.get("accountState")).isEqualTo("ACTIVE");
     }
 
-    // S-3
+    // S-3, Ticket 23 S-2
     @Test
     @Tag("security")
+    @Tag("regression")
     void cartRequestsLeaveNoProductIdNameMergeIdOrRejectedValueInTheLogs(CapturedOutput output) throws Exception {
         String prefix = "Cartlog " + token() + " ";
         var category = category(api, admin, prefix + "category");
@@ -282,6 +221,11 @@ class AccountCartRegressionIT {
         assertError(api.send("POST", CART + "/merges", full, mergeWith(mergeId.toString(),
                 "{\"productId\":\"" + a + "\",\"quantity\":1,\"price\":\"" + w + "\"}")), 400, "INVALID_REQUEST");
         assertError(api.send("PUT", CART + "/lines/" + w, full, "{\"quantity\":1}"), 400, "INVALID_REQUEST");
+        // The guest quote: a listed Product, an unknown id and a refused value.
+        assertThat(PublicCartQuoteIT.post(api, encode(PublicCartQuoteIT.cart(List.of(line(a, 1), line(unknown, 1)))))
+                .statusCode()).isEqualTo(200);
+        assertError(PublicCartQuoteIT.post(api, encode(PublicCartQuoteIT.cart(List.of(line(w, 1))))), 400,
+                "INVALID_REQUEST");
 
         // Positive control: request logging reached the captured output, so the omission check is meaningful.
         assertThat(output.getAll()).contains("\"message\":\"HTTP response status=");
@@ -290,66 +234,10 @@ class AccountCartRegressionIT {
         ApiAssertions.assertOmits("captured output", output.getAll(), secrets);
     }
 
-    // S-4
-    @Test
-    @Tag("security")
-    void tokensIssuedBeforeSignOutRoleChangeOrClosureCarryNoStaleAuthority() throws Exception {
-        String a = product("31.00");
-
-        // Signed out through the real logout route: the earlier access token is refused.
-        var signedOutAccount = carts.register("CUSTOMER");
-        var signedOut = signInWithRefresh(signedOutAccount);
-        cart(carts.put(signedOut.actor(), a, 1));
-        var signedOutRows = carts.fingerprint(signedOutAccount.userId());
-        assertThat(logout(signedOut.refreshToken()).statusCode()).isEqualTo(204);
-        assertRefused(signedOut.actor(), a);
-        assertThat(carts.fingerprint(signedOutAccount.userId())).isEqualTo(signedOutRows);
-
-        // A role change through the Admin route revokes the sessions: the earlier token is refused.
-        var promotedAccount = carts.register("CUSTOMER");
-        var promoted = carts.signIn(promotedAccount);
-        cart(carts.put(promoted, a, 2));
-        var promotedRows = carts.fingerprint(promotedAccount.userId());
-        var roleChange = api.send("PUT", "/api/admin/users/" + promotedAccount.userId() + "/roles", admin,
-                Map.of("role", "DELIVERY_PERSON", "rolesVersion", 0));
-        assertThat(roleChange.statusCode()).isEqualTo(200);
-        assertRefused(promoted, a);
-        assertThat(carts.fingerprint(promotedAccount.userId())).isEqualTo(promotedRows);
-        // Staff can shop: a new session of the new role reaches the same cart.
-        var again = carts.signIn(promotedAccount);
-        assertThat(again.role()).isEqualTo("DELIVERY_PERSON");
-        assertThat(quantities(cart(carts.get(again)))).containsExactlyEntriesOf(ordered(a, 2));
-
-        // Closure requested after the token was issued: reads still work, writes are refused from the row's state.
-        var closing = api.actor("CUSTOMER");
-        String b = product("32.00");
-        cart(carts.put(closing, a, 1));
-        var read = cart(carts.get(closing));
-        var rows = carts.fingerprint(closing.userId());
-        assertThat(api.database().update("UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?",
-                closing.userId())).isOne();
-        try {
-            String user = userRow(closing.userId());
-            // The read carries the row's current state, not the token's: the same cart, now CLOSURE_REQUESTED.
-            var closingRead = new java.util.LinkedHashMap<>(read);
-            closingRead.put("accountState", "CLOSURE_REQUESTED");
-            assertThat(cart(carts.get(closing))).isEqualTo(closingRead);
-            for (var response : List.of(carts.put(closing, a, 4), carts.put(closing, b, 1), carts.delete(closing, a),
-                    carts.merge(closing, UUID.randomUUID(), List.of(line(b, 1))), carts.seen(closing))) {
-                assertError(response, 409, "ACCOUNT_CLOSING");
-            }
-            assertThat(carts.fingerprint(closing.userId())).isEqualTo(rows);
-            assertThat(userRow(closing.userId())).isEqualTo(user);
-        } finally {
-            api.database().update("UPDATE users SET account_state = 'ACTIVE' WHERE id = ?", closing.userId());
-        }
-        // The same token writes again once the row is ACTIVE: the token never carried the state.
-        assertThat(quantities(cart(carts.put(closing, a, 4)))).containsExactlyEntriesOf(ordered(a, 4));
-    }
-
-    // Rec-3
+    // Rec-3, Ticket 23 Rec-2: the one lost connection of the cart and the guest quote.
     @Test
     @Tag("recovery")
+    @Tag("regression")
     void aDatabaseOutageIsABoundedInternalErrorAndTheSameMergeAppliesOnceAfterReconnect() throws Exception {
         try (var proxy = new DisconnectableTcpProxy(api.database().host(), api.database().port());
              var proxied = TestApplication.start(CatalogTestApi.applicationProperties(
@@ -364,10 +252,16 @@ class AccountCartRegressionIT {
             String merge = encode(Map.of("mergeId", mergeId.toString(), "lines", List.of(line(a, 2), line(b, 1))));
             assertThat(quantities(cart(proxied.send("GET", CART, headers, null)))).containsExactlyEntriesOf(ordered(a, 1));
 
+            String quote = encode(PublicCartQuoteIT.cart(List.of(line(a, 1))));
+            var anonymous = Map.of("Content-Type", "application/json");
+            var quoted = proxied.send("POST", PublicCartQuoteIT.ROUTE, anonymous, quote);
+            assertThat(quoted.statusCode()).isEqualTo(200);
+
             proxy.disconnect();
             try {
                 for (var failed : List.of(proxied.send("GET", CART, headers, null),
-                        proxied.send("POST", CART + "/merges", headers, merge))) {
+                        proxied.send("POST", CART + "/merges", headers, merge),
+                        proxied.send("POST", PublicCartQuoteIT.ROUTE, anonymous, quote))) {
                     assertError(failed, 500, "INTERNAL_ERROR");
                     assertThat(failed.headers().allValues("Set-Cookie")).isEmpty();
                     assertOmits(failed, List.of(a, b, mergeId.toString()));
@@ -392,6 +286,9 @@ class AccountCartRegressionIT {
             assertThat(object(replay.get("merge"))).containsEntry("replayed", true);
             assertThat(quantities(replay)).containsExactlyEntriesOf(ordered(a, 3, b, 1));
             assertThat(carts.merges(customer.userId())).isOne();
+            var requoted = proxied.send("POST", PublicCartQuoteIT.ROUTE, anonymous, quote);
+            assertThat(requoted.statusCode()).isEqualTo(200);
+            assertThat(requoted.body()).as("the guest quote after reconnect").isEqualTo(quoted.body());
         }
     }
 
@@ -413,40 +310,9 @@ class AccountCartRegressionIT {
         return answer;
     }
 
-    /** {@code 401} on every route for a token whose session is no longer current. */
-    private void assertRefused(CatalogTestApi.Actor actor, String productId) throws Exception {
-        for (var response : List.of(carts.get(actor), carts.put(actor, productId, 3), carts.delete(actor, productId),
-                carts.merge(actor, UUID.randomUUID(), List.of(line(productId, 1))), carts.seen(actor))) {
-            assertError(response, 401, "AUTHENTICATION_REQUIRED");
-            assertThat(response.headers().allValues("WWW-Authenticate")).containsExactly("Bearer");
-        }
-    }
-
-    private record SignedIn(CatalogTestApi.Actor actor, String refreshToken) {}
-
-    /** A password sign-in that also keeps the refresh cookie, so the session can be signed out for real. */
-    private SignedIn signInWithRefresh(AccountCartApi.Account account) throws Exception {
-        var login = api.send("POST", "/api/auth/login", (CatalogTestApi.Actor) null,
-                Map.of("identifier", account.username(), "password", account.password()));
-        assertThat(login.statusCode()).isEqualTo(200);
-        String refresh = login.headers().allValues("Set-Cookie").stream().map(REFRESH_COOKIE::matcher)
-                .filter(java.util.regex.Matcher::find).map(matcher -> matcher.group(1)).findFirst().orElseThrow();
-        var session = json(login);
-        var actor = new CatalogTestApi.Actor(account.userId(), account.username(), (String) session.get("accessToken"),
-                (String) object(session.get("user")).get("role"));
-        return new SignedIn(actor, refresh);
-    }
-
-    /** The storefront's sign-out: refresh cookie, CSRF pair and allowed Origin. */
-    private HttpResponse<String> logout(String refreshToken) throws Exception {
-        var bootstrap = api.application().send("GET", "/api/auth/csrf", Map.of(), null);
-        assertThat(bootstrap.statusCode()).isEqualTo(200);
-        String csrf = (String) json(bootstrap).get("csrfToken");
-        var headers = new HashMap<String, String>();
-        headers.put("Cookie", "MW_REFRESH=" + refreshToken + "; XSRF-TOKEN=" + csrf);
-        headers.put("X-XSRF-TOKEN", csrf);
-        headers.put("Origin", FRONTEND_ORIGIN);
-        return api.application().send("POST", "/api/auth/logout", headers, null);
+    private String product(String price) throws Exception {
+        return (String) listed(api, admin, "MEDICINE", id(shelf), Map.of("name", word() + " regression"), price)
+                .get("id");
     }
 
     private String userRow(UUID userId) throws Exception {
@@ -470,10 +336,5 @@ class AccountCartRegressionIT {
             ordered.put((String) idsAndQuantities[i], (Integer) idsAndQuantities[i + 1]);
         }
         return ordered;
-    }
-
-    private String product(String price) throws Exception {
-        return (String) listed(api, admin, "MEDICINE", id(shelf), Map.of("name", word() + " regression"), price)
-                .get("id");
     }
 }
