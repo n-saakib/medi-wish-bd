@@ -243,7 +243,9 @@ class CiWorkflowPolicyTest {
                     "      - name: Compatibility profile\n        shell: 'true {0}'\n",
                     "custom step shell"),
             arguments("job waits for the pull-request job", JOBS, WORKFLOW,
-                    "  frontend:\n", "  frontend:\n    needs: [migration-upgrade]\n", "frontend job dependency"));
+                    "  frontend:\n", "  frontend:\n    needs: [migration-upgrade]\n", "frontend job dependency"),
+            arguments("upload from outside the checkout", PATHS, WORKFLOW,
+                    "path: frontend/playwright-output*.log", "path: ~/.m2/settings.xml", "cache/artifact target path"));
     }
 
     @Test

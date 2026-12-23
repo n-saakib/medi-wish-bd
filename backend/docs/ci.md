@@ -1,6 +1,6 @@
 # Continuous integration
 
-The Ticket 55 workflow `.github/workflows/ci.yml` defines five checks on pull requests, pushes to `dev`, `test` and `main`, and manual dispatch. Current candidates and actual verification are recorded in Ticket 55. Hosted execution remains pending push authorization. Policy tests parse YAML and enforce the contract; they do not prove GitHub accepted or executed it.
+The Ticket 55 workflow `.github/workflows/ci.yml` defines five checks on pull requests, pushes to `dev`, `test` and `main`, and manual dispatch. Current candidates and actual verification are recorded in Ticket 55. A hosted GitHub Actions run passed at `c7d1ad53`; it does not cover later changes. Policy tests parse YAML and enforce the contract; they do not prove GitHub accepted or executed it.
 
 ## Jobs and local commands
 

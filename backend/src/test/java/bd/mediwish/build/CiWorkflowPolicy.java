@@ -159,6 +159,7 @@ final class CiWorkflowPolicy {
                         if (path.contains(".next") || path.contains(".env") || path.contains("node_modules")
                                 || path.contains("test-results") || path.contains("playwright-report")
                                 || path.matches("(?i).*(?:trace|\\.zip|\\.webm|\\.png|\\.sql|dump).*")
+                                || path.matches("(?:[/~]|[A-Za-z]:|(?:.*/)?\\.\\.(?:/|$)).*") // leaves the checkout
                                 || path.contains("target") && !jar && !reports) problems.add("cache/artifact target path");
                         if (uses.startsWith("actions/upload-artifact@") && !jar
                                 && !text(step.get("if")).contains("failure()")) problems.add("artifact must be failure only");

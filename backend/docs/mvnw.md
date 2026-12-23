@@ -10,4 +10,4 @@ Ticket55 changes only the Git executable mode to `100755`, allowing CI to invoke
 
 ## Verification boundary
 
-The CI policy requires a SHA-256 checksum in the wrapper properties, and Linux CI runs `./mvnw`. Native Windows backend commands use `mvnw.cmd`; Linux execution of the shell wrapper remains a hosted-CI verification item. No wrapper source logic was changed.
+The CI policy requires a SHA-256 checksum in the wrapper properties, and Linux CI runs `./mvnw`. Native Windows backend commands use `mvnw.cmd`. The hosted run at `c7d1ad53` ran the backend suites on Linux through `./mvnw`. No wrapper source logic was changed.

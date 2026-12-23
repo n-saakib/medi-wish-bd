@@ -9,6 +9,9 @@ const read = (path: string) => readFileSync(join(repository, path), 'utf8').repl
 
 const pomSwitches = /<skip|skipTests|skipITs|maven\.test\.skip|testFailureIgnore|maven\.test\.failure\.ignore|rerunFailingTestsCount|excludedGroups|excludesFile|includesFile|<(?:excludes?|includes?|groups|test|it\.test|testExcludes?|testIncludes?)>/g;
 const jobSwitches = /^ {4}(?:defaults:|continue-on-error:|if: (?!github\.event_name == 'pull_request'$)).*/gm;
+// A skipped backend job skips the policy test too, so that job may not have any `if` or `needs`.
+const backendJob = /^ {2}backend:\n(?:(?! {2}[^ #]).*\n)*/m;
+const backendGates = /^ {4}(?:if|needs):.*/gm;
 const firstTestStep = `      - name: Unit and integration tests
         working-directory: backend
         run: ./mvnw -B -ntp verify
@@ -21,5 +24,6 @@ it('keeps the backend tests switched on', () => {
   const options = (workflow + read('.github/actions/test-db/action.yml')).match(/MAVEN_|_JAVA_OPTIONS|JAVA_TOOL_OPTIONS/g);
   expect(options, 'Maven or Java options in CI').toBeNull();
   expect(workflow.match(jobSwitches), 'a job is switched off').toBeNull();
+  expect(workflow.match(backendJob)?.[0].match(backendGates), 'the backend job is gated or missing').toBeNull();
   expect(workflow, 'the first backend test step changed').toContain(firstTestStep);
 });
