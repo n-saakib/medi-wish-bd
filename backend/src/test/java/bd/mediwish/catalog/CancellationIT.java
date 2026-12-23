@@ -182,7 +182,8 @@ class CancellationIT {
             assertThat(refusals).as("same answer").extracting(CancellationIT::withoutRequestId)
                     .containsOnly(withoutRequestId(refusals.getFirst()));
         });
-        cells.add(() -> assertThat(moneyRowCounts()).as("no money row").isEqualTo(money));
+        cells.add(() -> assertThat(moneyRowCounts()).as("no money row").isEqualTo(money)
+                .allSatisfy((table, rows) -> assertThat(rows).as(table).isZero()));
         assertAll(cells);
     }
 
