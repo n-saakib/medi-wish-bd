@@ -219,7 +219,10 @@ class RefundNotificationIT {
         var shown = refunds.recordedRefund(moderator, completed.id(), logSecret(RECORDED), dhakaToday(), reference, NOTE);
         var requests = refunds.refundRows(completed.id());
         var records = refunds.refundRecords(completed.id());
+        var seen = RefundTestApi.customerPayment(refunds.account(customer.actor(), completed.id()));
         sendRefused();
+        assertThat(RefundTestApi.customerPayment(refunds.account(customer.actor(), completed.id())))
+                .as("REFUND_COMPLETED: the customer view is unchanged").isEqualTo(seen);
         assertThat(refunds.refundRows(completed.id())).as("the request stands completed").isEqualTo(requests);
         assertThat(refunds.refundRecords(completed.id())).as("the Refund stands").isEqualTo(records);
         assertThat(RefundTestApi.figures(refunds.staffDetail(moderator, completed.id())))

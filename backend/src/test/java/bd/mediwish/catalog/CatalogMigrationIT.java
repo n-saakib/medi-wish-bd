@@ -88,6 +88,9 @@ class CatalogMigrationIT {
                         + "WHERE table_schema = ? AND table_name IN ('product_categories', 'products', "
                         + "'product_changes') AND data_type IN ('real', 'double precision')", row -> row.getString(1),
                 db.schema())).as("no floating-point column in the catalog").isEmpty();
+        softly.assertThat(db.query("SELECT table_name FROM information_schema.tables WHERE table_schema = ?",
+                        row -> row.getString(1), db.schema())).as("no stock or inventory table")
+                .contains("products").noneMatch(table -> table.matches(".*(stock|inventory).*"));
         softly.assertAll();
     }
 
@@ -178,6 +181,10 @@ class CatalogMigrationIT {
                         + "FROM information_schema.columns WHERE table_schema = ? AND table_name = 'discounts' "
                         + "AND column_name = 'version'", row -> row.getString(1), db.schema()))
                 .containsExactly("version bigint NO");
+        softly.assertThat(db.query("SELECT column_name || ' ' || data_type FROM information_schema.columns "
+                        + "WHERE table_schema = ? AND table_name = 'discounts' "
+                        + "AND column_name IN ('starts_on', 'ended_at') ORDER BY 1", row -> row.getString(1), db.schema()))
+                .containsExactly("ended_at timestamp with time zone", "starts_on date");
         softly.assertThat(db.query("SELECT column_name FROM information_schema.columns WHERE table_schema = ? "
                         + "AND table_name = 'discounts' ORDER BY column_name COLLATE \"C\"", row -> row.getString(1),
                 db.schema())).as("the columns of discounts").containsExactly("amount", "category_id", "created_at",

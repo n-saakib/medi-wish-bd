@@ -204,6 +204,17 @@ describe('Delivery person card (Ticket 40 U-F3)', () => {
       `Delivery person changed to rider.two · 6 Dec 2026, 4:45 pm · ${adminUser.username}`]);
   });
 
+  it("reloads once after a 409 to a change and shows the other user's assignee", async () => {
+    const { view, requests } = await mount(server(readyBy('mod.one'), () => apiErrorResponse(409, 'STALE_UPDATE'),
+      () => changedBy('mod.one')));
+    await click(button(card(view)!, 'Change delivery person'));
+    await choose(view, 'rider.two');
+    await click(button(openDialog(view)!, 'Change'));
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'GET', 'POST', 'GET']);
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
+    expect(card(view)!.textContent).toContain('rider.two');
+  });
+
   it('announces and focuses a repeated change again: the status clears when the next command starts', async () => {
     const second = deferred<Response>();
     const first = changedBy(adminUser.username);

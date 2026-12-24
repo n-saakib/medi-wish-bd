@@ -1,6 +1,6 @@
 # Ticket 36 E2E record
 
-Record a manually completed Refund with auditable evidence. Worktree `worktrees\ticket-36-manual-refund-record`, branch `ticket-36-manual-refund-record`. The cases and commands for the specs are owned by the ticket's `36-e2e-test-plan.md`; this page holds the manual in-app browser record.
+Record a manually completed Refund with auditable evidence. Worktree `worktrees\ticket-36-manual-refund-record`, branch `ticket-36-manual-refund-record`. The cases and commands for the specs are owned by the ticket's `36-e2e-test-plan.md`; this page holds the manual in-app browser record. The present browser cases are in [`refundRecord.spec.ts`](tests/browser/refundRecord.spec.ts.md), with E2E-35-11 and E2E-35-15 in [`refunds.spec.ts`](tests/browser/refunds.spec.ts.md).
 
 ### In-app browser walk-through, 2026-12-14, `f043f98d`
 

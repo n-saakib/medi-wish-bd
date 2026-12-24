@@ -36,7 +36,7 @@ After the merge of Tickets 38 and 42, the Ticket 42 block's `entryAt` history en
 
 ## Ticket 39
 
-Revisions (U-F1): `reviseStaffOrder` sends only `{version, changes, note}`; revision 1 reads with no entries; reduced and removed lines read; refused shapes (counts that disagree, quantities above the original, duplicate line numbers, bad entries, a payable that is not the total, 21 revisions above the cap); 20 revisions (revision 21) read; the timeline merges revisions. The 50-line size test numbers its lines.
+Revisions (U-F1): `reviseStaffOrder` sends only `{version, changes, note}`; revision 1 reads with no entries; reduced and removed lines read; refused shapes (counts that disagree, quantities above the original, duplicate line numbers, bad entries, a payable that is not the total, 21 revisions above the cap); 20 revisions (revision 21) read; the timeline merges revisions by time, also before a later cancellation. The 50-line size test numbers its lines.
 
 ## Ticket 35
 

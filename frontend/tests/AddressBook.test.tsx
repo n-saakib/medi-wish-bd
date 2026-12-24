@@ -10,8 +10,8 @@ afterEach(unmountAll);
 const saved = { id: '4c1f6f1e-6f3c-4a9e-9d62-0b8f7f3b2a11', label: 'Home', recipientName: 'Rahim Uddin', mobile: '01711000000', addressLine: 'House 12, Road 5', city: 'Dhaka', isDefault: true, version: 0 };
 const emptyBook = { accountState: 'ACTIVE', limit: 3, changeAllowance: { perWeek: 7, perMonth: 12, remainingThisWeek: 2, remainingThisMonth: 6 }, items: [] as typeof saved[] };
 async function mount(answer: (method: string, body: string) => Response | Promise<Response>) {
-  const calls: { method: string; body: string }[] = [];
-  const source = createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer), authenticatedFetch: async (_path, init, read) => { const call = { method: String(init.method), body: String(init.body ?? '') }; calls.push(call); return read(await answer(call.method, call.body)); } });
+  const calls: { path: string; method: string; body: string }[] = [];
+  const source = createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer), authenticatedFetch: async (path, init, read) => { const call = { path, method: String(init.method), body: String(init.body ?? '') }; calls.push(call); return read(await answer(call.method, call.body)); } });
   return { view: await renderWithSession(createElement(AddressBook), source), calls };
 }
 async function click(view: HTMLElement, text: string) { const { act } = await import('react'); await act(async () => { const button = [...view.querySelectorAll('button')].find((element) => element.textContent === text); if (!button) throw new Error(`Missing ${text}`); button.click(); }); }
@@ -64,16 +64,46 @@ for (const code of ['ADDRESS_BOOK_FULL', 'ADDRESS_CHANGE_LIMIT_REACHED', 'ID_CON
   });
 }
 it.each([
-  ['a network error', () => Promise.reject(new Error('network')), 'The request could not be completed.'],
-  ['a 500', () => Response.json({ code: 'INTERNAL_ERROR' }, { status: 500 }), 'The request could not be completed.'],
-  ['a malformed success answer', () => Response.json({ items: 'none' }, { status: 201 }), 'The service returned an invalid response.'],
-])('unknown create outcome after %s keeps the draft, reloads on Cancel and blocks another Add until the reload settles', async (_, answer, text) => {
+  ['a network error', () => Promise.reject(new Error('network')), 'The request could not be completed.', 'Cancel'],
+  ['a 500', () => Response.json({ code: 'INTERNAL_ERROR' }, { status: 500 }), 'The request could not be completed.', 'Cancel'],
+  ['a malformed success answer', () => Response.json({ items: 'none' }, { status: 201 }), 'The service returned an invalid response.', 'Cancel'],
+  ['a network error, closed with Escape', () => Promise.reject(new Error('network')), 'The request could not be completed.', 'Escape'],
+])('unknown create outcome after %s keeps the draft, reloads on close and blocks another Add until the reload settles', async (_, answer, text, close) => {
   const { deferred } = await import('./fakeApi'); const held = deferred<Response>(); let reads = 0;
-  const { view } = await mount((method) => method === 'GET' ? (++reads === 1 ? Response.json(emptyBook) : held.promise) : answer());
+  const { view, calls } = await mount((method) => method === 'GET' ? (++reads === 1 ? Response.json(emptyBook) : held.promise) : answer());
   await click(view, 'Add address'); await fill(view); await save(view);
   expect(view.querySelector('dialog [role=alert]')?.textContent).toBe(text); expect(view.querySelector<HTMLInputElement>('#address-city')?.value).toBe('Dhaka');
-  await click(view, 'Cancel'); expect(view.querySelector('button.empty-slot')).toBeNull();
-  const { act } = await import('react'); await act(async () => held.resolve(Response.json({ ...emptyBook, items: [saved] }))); expect(view.textContent).toContain('Home');
+  const { act } = await import('react');
+  if (close === 'Escape') await act(async () => view.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }))); else await click(view, close);
+  expect(view.querySelector('dialog')).toBeNull(); expect(view.querySelector('button.empty-slot')).toBeNull(); expect(calls.filter((call) => call.method === 'GET')).toHaveLength(2);
+  await act(async () => held.resolve(Response.json({ ...emptyBook, items: [saved] }))); expect(view.textContent).toContain('Home');
+});
+it('reports ID_CONFLICT on a retried create with an edited draft as the earlier save and rereads once', async () => {
+  let posts = 0; let reads = 0;
+  const { view, calls } = await mount((method) => {
+    if (method === 'GET') return Response.json({ ...emptyBook, items: ++reads === 1 ? [] : [saved] });
+    return ++posts === 1 ? Promise.reject(new Error('network')) : Response.json({ code: 'ID_CONFLICT' }, { status: 409 });
+  });
+  const { setInputValue } = await import('./renderWithSession');
+  await click(view, 'Add address'); await fill(view); await save(view); setInputValue(view, '#address-city', 'Unstored Draft'); await save(view);
+  expect(calls.map((call) => call.method)).toEqual(['GET', 'POST', 'POST', 'GET']);
+  expect(JSON.parse(calls[2].body)).toMatchObject({ id: JSON.parse(calls[1].body).id, city: 'Unstored Draft' });
+  expect(view.querySelector('dialog')).toBeNull(); expect(view.querySelector('[role=status]')?.textContent).toBe('Your earlier save went through. Check the address below.');
+  expect(view.querySelector('article')?.textContent).toContain('Dhaka'); expect(view.textContent).not.toContain('Unstored Draft');
+});
+it.each([
+  ['403', () => Response.json({ code: 'ACCESS_DENIED', message: 'private' }, { status: 403 }), 'You don’t have permission to do that.'],
+  ['a network error', () => Promise.reject(new Error('network')), 'The request could not be completed.'],
+  ['a non-JSON 500', () => new Response('private', { status: 500 }), 'The request could not be completed.'],
+])('keeps an edit draft after %s and retries the same body on the same address', async (_, answer, text) => {
+  let puts = 0;
+  const { view, calls } = await mount((method) => method === 'PUT' && ++puts === 1 ? answer() : Response.json({ ...emptyBook, items: [saved] }));
+  const { setInputValue } = await import('./renderWithSession');
+  await click(view, 'Edit'); setInputValue(view, '#address-city', 'Khulna'); await save(view);
+  expect(view.querySelector('dialog [role=alert]')?.textContent).toBe(text); expect(view.textContent).not.toContain('private');
+  expect(view.querySelector<HTMLInputElement>('#address-city')?.value).toBe('Khulna');
+  await save(view);
+  expect(calls[1]).toMatchObject({ method: 'PUT', path: `/api/user/me/addresses/${saved.id}` }); expect(calls[2]).toEqual(calls[1]); expect(view.querySelector('dialog')).toBeNull();
 });
 it('stale update retains a draft and Reload refreshes its values and version', async () => {
   let reads = 0;
@@ -101,6 +131,8 @@ it('shows load failures with Reload and bounded dialog failures without losing t
     ['403', () => Response.json({ code: 'ACCESS_DENIED' }, { status: 403 }), 'You don’t have permission to do that.'],
     ['500', () => Response.json({ code: 'INTERNAL_ERROR', message: 'private' }, { status: 500 }), 'The request could not be completed.'],
     ['a malformed book', () => Response.json({ ...emptyBook, items: [{ ...saved, isDefault: 'yes' }] }), 'The service returned an invalid response.'],
+    ['a network error', () => Promise.reject(new Error('network')), 'The request could not be completed.'],
+    ['a non-JSON 500', () => new Response('private', { status: 500 }), 'The request could not be completed.'],
   ] as const;
   let read = 0;
   const { view } = await mount((method) => method === 'GET' ? failures[read++]?.[1]() ?? Response.json(emptyBook) : Response.json({ code: 'INTERNAL_ERROR', message: 'private' }, { status: 500 }));
@@ -118,14 +150,17 @@ it('successful replies replace allowance without a reread and zero allowance sti
   await click(view, 'Add address'); await fill(view); await save(view); await click(view, 'Add address');
   expect(view.querySelector('#address-change-notice')?.textContent).toContain('Left: 0 this week, 0 this month.'); expect([...view.querySelectorAll('button')].find((button) => button.textContent === 'Save')?.disabled).toBe(false); expect(calls.filter((call) => call.method === 'GET')).toHaveLength(1);
 });
-it('holds one command and prevents Escape, Cancel and repeated form submits until completion', async () => {
+it.each(['POST', 'PUT', 'DELETE'])('holds one %s command and prevents Escape, Cancel and repeated presses until completion', async (method) => {
   const { deferred } = await import('./fakeApi'); const held = deferred<Response>();
-  const { view, calls } = await mount((method) => method === 'GET' ? Response.json(emptyBook) : held.promise);
-  await click(view, 'Add address'); await fill(view); const { act } = await import('react');
-  await act(async () => { view.querySelector('dialog form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
-  await save(view); await click(view, 'Cancel'); await act(async () => view.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })));
-  expect(calls).toHaveLength(2); expect(view.querySelector('dialog')).not.toBeNull(); expect([...view.querySelectorAll('dialog button')].every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
-  await act(async () => held.resolve(Response.json({ ...emptyBook, items: [saved] }, { status: 201 }))); expect(view.querySelector('dialog')).toBeNull();
+  const { view, calls } = await mount((sent) => sent === 'GET' ? Response.json(method === 'POST' ? emptyBook : { ...emptyBook, items: [saved] }) : held.promise);
+  await click(view, method === 'POST' ? 'Add address' : 'Edit'); const { act } = await import('react');
+  // The first Remove opens the confirmation, the second sends and the third is a repeated press.
+  if (method === 'DELETE') { await click(view, 'Remove'); await click(view, 'Remove'); await click(view, 'Remove'); }
+  else { if (method === 'POST') await fill(view); await save(view); }
+  // The confirmation offers Keep in the place of Cancel.
+  await save(view); await click(view, method === 'DELETE' ? 'Keep' : 'Cancel'); await act(async () => view.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })));
+  expect(calls.map((call) => call.method)).toEqual(['GET', method]); expect(view.querySelector('dialog')).not.toBeNull(); expect([...view.querySelectorAll('dialog button')].every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+  await act(async () => held.resolve(Response.json({ ...emptyBook, items: [saved] }, { status: method === 'POST' ? 201 : 200 }))); expect(view.querySelector('dialog')).toBeNull();
 });
 it('reopens the dialog when the browser closes it during a save, shows the failure, and still closes when idle', async () => {
   const { act } = await import('react'); const { deferred } = await import('./fakeApi'); const held = deferred<Response>();
@@ -180,11 +215,15 @@ it('preserves accepted NBSP and FEFF boundaries while measuring only Java-trimme
 
 it('stale Reload holds the command guard through a failed read and allows another Reload', async () => {
   const { deferred } = await import('./fakeApi'); const held = deferred<Response>(); let reads = 0;
-  const { view, calls } = await mount((method) => method === 'GET' ? (++reads === 2 ? held.promise : Response.json({ ...emptyBook, items: [saved] })) : Response.json({ code: 'STALE_UPDATE' }, { status: 409 }));
+  const current = { ...saved, city: 'Current City', version: 4 };
+  const { view, calls } = await mount((method) => method === 'GET' ? (++reads === 2 ? held.promise : Response.json({ ...emptyBook, items: [reads === 1 ? saved : current] })) : Response.json({ code: 'STALE_UPDATE' }, { status: 409 }));
   await click(view, 'Edit'); await save(view); await click(view, 'Reload'); await save(view);
   expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
-  const { act } = await import('react'); await act(async () => held.resolve(Response.json({ code: 'INTERNAL_ERROR' }, { status: 500 })));
+  const { act } = await import('react'); await act(async () => held.resolve(Response.json({ code: 'INTERNAL_ERROR', message: 'private' }, { status: 500 })));
+  expect(view.querySelector('dialog [role=alert]')?.textContent).toBe('The request could not be completed.'); expect(view.textContent).not.toContain('private');
   await click(view, 'Reload'); expect(view.querySelector('dialog')).not.toBeNull(); expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
+  expect(view.querySelector<HTMLInputElement>('#address-city')?.value).toBe('Current City');
+  await save(view); expect(JSON.parse(calls.at(-1)!.body).version).toBe(4);
 });
 
 it('refuses control characters and line separators, marking each field and focusing the name', async () => {

@@ -42,6 +42,19 @@ it.each([
   ['a missing item key', { ...book, items: [Object.fromEntries(Object.entries(book.items[0]).filter(([key]) => key !== 'city'))] }],
   ['a text field that is not a string', { ...book, items: [{ ...book.items[0], city: 5 }] }],
   ['a default flag that is not a boolean', { ...book, items: [{ ...book.items[0], isDefault: 'true' }] }],
+  ['account state UNKNOWN', { ...book, accountState: 'UNKNOWN' }],
+  ['a fractional limit', { ...book, limit: 3.5 }],
+  ['a missing allowance key', { ...book, changeAllowance: Object.fromEntries(Object.entries(book.changeAllowance).filter(([key]) => key !== 'perWeek')) }],
+  ['a string weekly allowance', { ...book, changeAllowance: { ...book.changeAllowance, perWeek: '5' } }],
+  ['a fractional monthly allowance', { ...book, changeAllowance: { ...book.changeAllowance, perMonth: 10.5 } }],
+  ['a string remaining allowance', { ...book, changeAllowance: { ...book.changeAllowance, remainingThisWeek: '4' } }],
+  ['a numeric label', { ...book, items: [{ ...book.items[0], label: 5 }] }],
+  ['a numeric recipient name', { ...book, items: [{ ...book.items[0], recipientName: 5 }] }],
+  ['a numeric mobile', { ...book, items: [{ ...book.items[0], mobile: 1711000000 }] }],
+  ['an address line that is an array', { ...book, items: [{ ...book.items[0], addressLine: ['House 12'] }] }],
+  ['a null city', { ...book, items: [{ ...book.items[0], city: null }] }],
+  ['a fractional version', { ...book, items: [{ ...book.items[0], version: 0.5 }] }],
+  ['an id without dashes', { ...book, items: [{ ...book.items[0], id: book.items[0].id.replaceAll('-', '') }] }],
 ])('rejects an untrusted book: %s', (_label, invalid) => { expect(projectAddressBook(invalid)).toBeUndefined(); });
 it('accepts zero remaining allowance without disabling valid projection', () => {
   expect(projectAddressBook({ ...book, changeAllowance: { perWeek: 7, perMonth: 12, remainingThisWeek: 0, remainingThisMonth: 0 } })?.changeAllowance).toEqual({ perWeek: 7, perMonth: 12, remainingThisWeek: 0, remainingThisMonth: 0 });

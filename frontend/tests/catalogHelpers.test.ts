@@ -1,16 +1,14 @@
 import { once } from 'node:events';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
-import { crc32, deflateRawSync, inflateRawSync, inflateSync } from 'node:zlib';
+import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 import type { APIRequestContext, APIResponse } from '@playwright/test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   adapterRequestId, classifyApiPath, expectNoCatalogLeak, expectSiteLog, isPrivateCacheControl, parseCv, startCatalogAdapter,
-  summarize, versionPath, type CatalogAdapter,
+  versionPath, type CatalogAdapter,
 } from './browser/catalogCacheSupport';
 import { parseCsv, parseXlsx } from './browser/catalogExportSupport';
-import {
-  csv, doctypeWorkbook, duplicateEntry, legacyXls, macroWorkbook, manyEntries, notSpreadsheet, row, xlsx, zipBomb,
-} from './browser/catalogImportFixtures';
+import { csv, row, xlsx } from './browser/catalogImportFixtures';
 import type { ApiActor } from './browser/catalogSupport';
 import { msUntilAwayFromDhakaMidnight } from './browser/dhakaMidnight';
 import {
@@ -19,14 +17,9 @@ import {
 } from './browser/discountSupport';
 import { inOffersOrder, savingCompare } from './browser/homeOffersSupport';
 import {
-  corruptPixelsJpeg, corruptPixelsPng, invalidUploads, jpegWithExif, maxImageBytes, outputOversizedPng,
-  oversizedDimensionsPng, oversizedPng, pngSignature, pngWithMetadata, textAsPng, validGif, validJpeg, validPng, validWebp,
-} from './browser/imageFixtures';
-import { typo, word } from './browser/searchSupport';
-import {
   completeLogLines, copyPattern, expectPublicCard, expectPublicCategoryPage, expectPublicJson, expectPublicNotFound,
-  expectPublicPrice, expectPublicProduct, hasStatusLog, malformedIds, normalizedMain, orderedNames, paisa, publicDetailsKeys,
-  publicOrder, publicProductKeys, showsMrp, type PublicCard, type PublicPriceView, type PublicProduct,
+  expectPublicPrice, expectPublicProduct, hasStatusLog, malformedIds, normalizedMain, orderedNames, paisa,
+  publicOrder, showsMrp, type PublicCard, type PublicPriceView, type PublicProduct,
 } from './browser/storefrontSupport';
 
 // Unit tests of the catalog browser helpers: a lenient reader, oracle or recorder, or a fixture that is wrong for another
@@ -78,15 +71,6 @@ describe('catalogCacheSupport', () => {
       expect(parseCv('?cv=42.2026-12-04')).toBeNull();
       expect(parseCv(`?cv=${generation}.${'1'.repeat(20)}.2026-12-04`)).toBeNull();
       expect(parseCv(`?cv=${generation}.42.2026-12-04x`)).toBeNull();
-    });
-  });
-
-  describe('summarize', () => {
-    it('reports lower medians and the max, and throws on no samples', () => {
-      expect(summarize([7])).toEqual({ p50: 7, max: 7, n: 1 });
-      expect(summarize([3, 1, 2])).toEqual({ p50: 2, max: 3, n: 3 });
-      expect(summarize([40, 10, 30, 20])).toEqual({ p50: 20, max: 40, n: 4 });
-      expect(() => summarize([])).toThrow();
     });
   });
 
@@ -405,47 +389,6 @@ describe('catalogImportFixtures', () => {
       .toContain('<cols><col min="14" max="14" width="0" hidden="1"/><col min="15" max="15" width="0" hidden="1"/></cols>');
     expect(formula).not.toContain('9.00');
   });
-
-  describe('catalog import hazard builders', () => {
-    /** Which of the refusal reasons an archive carries. */
-    function hazards(bytes: Buffer) {
-      const parts = unzip(bytes);
-      const names = parts.map(({ name }) => name);
-      return {
-        macro: names.includes('xl/vbaProject.bin'), duplicate: new Set(names).size !== names.length,
-        doctype: parts.some(({ data }) => data.includes('<!DOCTYPE')),
-        bomb: parts.some(({ data }) => data.length >= 40 * 1024 * 1024),
-      };
-    }
-    const none = { macro: false, duplicate: false, doctype: false, bomb: false };
-
-    it('hazard workbooks are readable archives that carry only their own hazard', () => {
-      const macro = macroWorkbook();
-      expect(hazards(macro)).toEqual({ ...none, macro: true });
-      expect(entry(macro, '[Content_Types].xml')).toContain('application/vnd.ms-excel.sheet.macroEnabled.main+xml');
-
-      const bomb = zipBomb();
-      expect(bomb.length).toBeLessThan(1024 * 1024);
-      expect(hazards(bomb)).toEqual({ ...none, bomb: true });
-
-      expect(unzip(manyEntries(300))).toHaveLength(300);
-      expect(hazards(manyEntries(300))).toEqual(none);
-      const duplicate = duplicateEntry();
-      expect(unzip(duplicate).filter(({ name }) => name === 'xl/worksheets/sheet1.xml')).toHaveLength(2);
-      expect(hazards(duplicate)).toEqual({ ...none, duplicate: true });
-
-      const doctype = doctypeWorkbook();
-      expect(hazards(doctype)).toEqual({ ...none, doctype: true });
-      const sheet = entry(doctype, 'xl/worksheets/sheet1.xml');
-      expect(sheet).toMatch(/<!DOCTYPE worksheet \[<!ENTITY marker "[^"]+">\]>/);
-      expect(sheet).toContain('&marker;');
-
-      const legacy = legacyXls();
-      expect(legacy).toHaveLength(512);
-      expect([...legacy.subarray(0, 8)]).toEqual([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
-      expect([...notSpreadsheet().subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
-    });
-  });
 });
 
 describe('discountSupport', () => {
@@ -677,165 +620,6 @@ describe('homeOffersSupport', () => {
   });
 });
 
-describe('imageFixtures', () => {
-  /** Parse the emitted RGB PNG independently; Node's native CRC checks every chunk's integrity. */
-  function inspect(bytes: Buffer) {
-    expect(bytes.subarray(0, 8)).toEqual(pngSignature);
-    const chunks: { type: string; data: Buffer }[] = [];
-    let offset = 8;
-    while (offset < bytes.length) {
-      const size = bytes.readUInt32BE(offset);
-      const end = offset + 8 + size;
-      expect(end + 4).toBeLessThanOrEqual(bytes.length);
-      expect(bytes.readUInt32BE(end)).toBe(crc32(bytes.subarray(offset + 4, end)));
-      chunks.push({ type: bytes.toString('ascii', offset + 4, offset + 8), data: bytes.subarray(offset + 8, end) });
-      offset = end + 4;
-    }
-    expect(offset).toBe(bytes.length);
-    expect(chunks.map(({ type }) => type)).toEqual(['IHDR', 'IDAT', 'IEND']);
-    const header = chunks[0].data;
-    expect(header.subarray(8)).toEqual(Buffer.from([8, 2, 0, 0, 0]));
-    const width = header.readUInt32BE(0);
-    const height = header.readUInt32BE(4);
-    const rows = inflateSync(chunks[1].data);
-    const stride = width * 3 + 1;
-    expect(rows).toHaveLength(stride * height);
-    for (let y = 0; y < height; y += 1) expect(rows[y * stride]).toBe(0);
-    return { width, height };
-  }
-
-  describe('synthetic image fixtures', () => {
-    it('corrupt pixels differ from truncation: complete framing and CRC reach an invalid DEFLATE stream', () => {
-      const bytes = corruptPixelsPng();
-      let offset = 8;
-      const types: string[] = [];
-      while (offset < bytes.length) {
-        const size = bytes.readUInt32BE(offset);
-        const end = offset + 8 + size;
-        expect(end + 4).toBeLessThanOrEqual(bytes.length);
-        const type = bytes.toString('ascii', offset + 4, offset + 8);
-        types.push(type);
-        expect(bytes.readUInt32BE(end)).toBe(crc32(bytes.subarray(offset + 4, end)));
-        if (type === 'IDAT') expect(() => inflateSync(bytes.subarray(offset + 8, end))).toThrow();
-        offset = end + 4;
-      }
-      expect(offset).toBe(bytes.length);
-      expect(types).toEqual(['IHDR', 'IDAT', 'IEND']);
-    });
-
-    it('unsupported fixtures are complete 2 × 2 GIF/WebP images rather than undecodable headers', () => {
-      const gif = validGif();
-      expect(gif.subarray(0, 6).toString()).toBe('GIF89a');
-      expect([gif.readUInt16LE(6), gif.readUInt16LE(8)]).toEqual([2, 2]);
-      expect(gif.subarray(-1)).toEqual(Buffer.from([0x3b]));
-      const webp = validWebp();
-      expect(webp.subarray(0, 4).toString()).toBe('RIFF');
-      expect(webp.readUInt32LE(4) + 8).toBe(webp.length);
-      expect(webp.subarray(8, 16).toString()).toBe('WEBPVP8 ');
-      expect(webp.readUInt32LE(16) + 20).toBe(webp.length);
-      expect(webp.subarray(23, 26)).toEqual(Buffer.from([0x9d, 1, 0x2a]));
-      expect([webp.readUInt16LE(26) & 0x3fff, webp.readUInt16LE(28) & 0x3fff]).toEqual([2, 2]);
-    });
-
-    // The API answers 400 for an undecodable file too, so each refused fixture must be wrong for its own reason only.
-    it('oversize and dimensions fixtures cross the accepted boundary by exactly one', () => {
-      expect(maxImageBytes).toBe(3_145_728);
-      expect(oversizedPng()).toHaveLength(3_145_729);
-      expect(oversizedPng().subarray(0, validPng().length)).toEqual(validPng());
-      expect(inspect(oversizedDimensionsPng()).width).toBe(4097);
-      // Over the output cap (the JDK re-encodes it to more than 3 MiB), yet a complete decodable input below the input cap.
-      const output = outputOversizedPng();
-      expect(output.length).toBeLessThanOrEqual(maxImageBytes);
-      expect(output.length).toBeGreaterThan(maxImageBytes * 0.99);
-      expect(inspect(output)).toEqual({ width: 1024, height: 1023 });
-
-      const cases = invalidUploads();
-      expect(new Set(cases.map(({ label }) => label)).size).toBe(cases.length);
-      expect(cases.map(({ label }) => label)).toEqual(expect.arrayContaining([
-        'empty file', '3 MiB plus one byte', 'PNG declared JPEG', 'PNG with JPEG extension',
-        'PNG with only declared MIME mismatch', 'JPEG with only declared MIME mismatch',
-        'truncated PNG', 'JPEG declared PNG', 'JPEG with PNG extension', 'truncated JPEG',
-        'corrupt JPEG pixel scan', 'width above 4096', 'height above 4096', 'GIF', 'SVG', 'WebP',
-      ]));
-      expect(textAsPng().subarray(0, 8)).not.toEqual(pngSignature);
-      expect(inspect(cases.find(({ label }) => label === 'height above 4096')!.bytes)).toEqual({ width: 1, height: 4097 });
-    });
-
-    it('corrupt JPEG retains complete header segments, frame dimensions and EOI with an invalid pixel scan', () => {
-      const source = validJpeg();
-      const bytes = corruptPixelsJpeg();
-      expect(bytes).toHaveLength(source.length);
-      expect(bytes.subarray(0, 2)).toEqual(Buffer.from([255, 216]));
-      expect(bytes.subarray(-2)).toEqual(Buffer.from([255, 217]));
-      let offset = 2;
-      const markers: number[] = [];
-      while (bytes[offset + 1] !== 0xda) {
-        expect(bytes[offset]).toBe(0xff);
-        const marker = bytes[offset + 1];
-        markers.push(marker);
-        const size = bytes.readUInt16BE(offset + 2);
-        expect(size).toBeGreaterThanOrEqual(2);
-        expect(offset + 2 + size).toBeLessThan(bytes.length);
-        if (marker === 0xc0) {
-          expect(bytes.readUInt16BE(offset + 5)).toBe(6);
-          expect(bytes.readUInt16BE(offset + 7)).toBe(8);
-        }
-        offset += 2 + size;
-      }
-      expect(markers).toContain(0xc0);
-      expect(markers).toContain(0xc4);
-      const pixels = offset + 2 + bytes.readUInt16BE(offset + 2);
-      expect(bytes.subarray(pixels, pixels + 2)).toEqual(Buffer.from([255, 216]));
-      expect(bytes.subarray(0, pixels)).toEqual(source.subarray(0, pixels));
-      expect(bytes.subarray(pixels + 2)).toEqual(source.subarray(pixels + 2));
-    });
-
-    it('metadata fixtures stay valid images that carry the marker', () => {
-      const marker = 'synthetic-polyglot-marker';
-      const png = pngWithMetadata(marker);
-      const end = 33 + 8 + png.readUInt32BE(33);
-      expect(png.toString('ascii', 37, 41)).toBe('tEXt');
-      expect(png.readUInt32BE(end)).toBe(crc32(png.subarray(37, end)));
-      expect(png.subarray(41, end).toString()).toBe(`Synthetic\0${marker}`);
-      expect(png.subarray(-marker.length).toString()).toBe(marker);
-      // Removing just the added chunk and suffix recovers the original complete valid PNG.
-      expect(Buffer.concat([png.subarray(0, 33), png.subarray(end + 4, -marker.length)])).toEqual(validPng());
-
-      const exifMarker = 'synthetic-exif-marker';
-      const jpeg = jpegWithExif(exifMarker);
-      expect(jpeg.subarray(2, 4)).toEqual(Buffer.from([255, 225]));
-      const size = jpeg.readUInt16BE(4);
-      expect(jpeg.toString('ascii', 6, 12)).toBe('Exif\0\0');
-      expect(jpeg.subarray(12, 16)).toEqual(Buffer.from([73, 73, 42, 0]));
-      expect(jpeg.subarray(6, size + 4).includes(Buffer.from(exifMarker))).toBe(true);
-      expect(Buffer.concat([jpeg.subarray(0, 2), jpeg.subarray(size + 4)])).toEqual(validJpeg());
-    });
-
-    it('isolates declared MIME mismatch for PNG with only declared MIME mismatch with complete correctly named bytes', () => {
-      const fixture = invalidUploads().find((candidate) => candidate.label === 'PNG with only declared MIME mismatch');
-      expect(fixture).toBeDefined();
-      const { bytes, name, mimeType } = fixture!;
-      // `inspect` reads the actual type from the bytes, independently of the supplied MIME type and filename.
-      expect(inspect(bytes)).toEqual({ width: 32, height: 24 });
-      expect(name?.split('.').at(-1)).toBe('png');
-      expect(mimeType).toBe('image/jpeg');
-    });
-  });
-});
-
-describe('searchSupport', () => {
-  describe('Ticket 19 search words', () => {
-    it('changes exactly one letter and never returns its input', () => {
-      for (const value of [...Array.from({ length: 20 }, word), 'abcdxfghij']) {
-        const changed = typo(value);
-        expect(changed).not.toBe(value);
-        expect(changed).toHaveLength(value.length);
-        expect([...changed].filter((letter, index) => letter !== value[index])).toHaveLength(1);
-      }
-    });
-  });
-});
-
 describe('storefrontSupport', () => {
   const productId = '0000000a-0000-4000-8000-00000000ab17';
   const categoryId = '00000000-0000-4000-8000-000000000171';
@@ -877,7 +661,6 @@ describe('storefrontSupport', () => {
       expect(pattern.test('Oh. We couldn’t find that page.')).toBe(false);
       expect(copyPattern('a (b) [c] $d').test('a (b) [c] $d')).toBe(true);
       expect(normalizedMain).toBeTypeOf('function');
-      expect(publicDetailsKeys).toBe(publicProductKeys);
     });
   });
 

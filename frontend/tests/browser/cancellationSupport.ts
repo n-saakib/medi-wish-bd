@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, type APIRequest, type APIRequestContext, type APIResponse, type Locator, type Page, type Response } from '@playwright/test';
+import {
+  expect, type APIRequestContext, type APIResponse, type Locator, type Page, type Response,
+} from '@playwright/test';
 import { createTranslator } from 'next-intl';
 import { formatDateTime, type RequestMatch } from './accountRecoverySupport';
 import type { ApiSession } from './apiSession';
 import { csrfToken, trackingNumberPattern } from './checkoutSupport';
 import { answeredWhere } from './dispatchSupport';
 import type { FixtureOrder } from './manualReviewSupport';
-import { expectTrackedOrder, isCurrentRequest, trackingApi, type TrackedOrder } from './guestTrackingSupport';
+import { expectTrackedOrder, isCurrentRequest, type TrackedOrder } from './guestTrackingSupport';
 import {
   customerStatusText, detailResponseWhere, detailUi, expectOrderDetail, orderHistoryRoutes, type CancellationOption,
   type CustomerOrderStatus, type OrderDetail,
@@ -21,7 +23,7 @@ import { apiUrl, checkedTarget, psql } from './testApi';
 import type { noteProblem } from '../../src/lib/noteText';
 
 // Ticket 38: cancel an eligible Order under the current Admin cutoff. Test-owned contract of implementation plan §4
-// (routes, bodies, keys), the §5 matrix, the copy of §10 read from `messages/en.json`, API clients, builders, SQL
+// (routes, bodies, keys), the copy of §10 read from `messages/en.json`, API clients, builders, SQL
 // readers, request matchers and the page objects of the customer, guest, staff and Admin pages (e2e plan §5).
 
 // ───────────────────────────────────────────── Contract ─────────────────────────────────────────────
@@ -36,38 +38,17 @@ export const cancellationRoutes = {
 } as const;
 
 /** The cutoff values (D1), in rank order; the default is `READY_FOR_DELIVERY`. */
-export const cutoffValues = ['CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'] as const;
-export type Cutoff = typeof cutoffValues[number];
+const cutoffValues = ['CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'] as const;
+type Cutoff = typeof cutoffValues[number];
 export const defaultCutoff: Cutoff = 'READY_FOR_DELIVERY';
 
 /** The setting answer (§4.2) and one `changes` entry: exactly these keys, sorted. */
 export const settingKeys = ['changes', 'cutoff'];
 export const changeKeys = ['actor', 'at', 'newCutoff', 'oldCutoff'];
 /** `changes` holds at most the newest 20 (D20). */
-export const changesLimit = 20;
-export type CutoffChange = { at: string; oldCutoff: Cutoff; newCutoff: Cutoff; actor: string | null };
-export type CutoffSetting = { cutoff: Cutoff; changes: CutoffChange[] };
-
-/** The staff reason rule (D10, as Ticket 41's note): 1–500 UTF-16 units after strip. */
-export const reasonMaxLength = 500;
-
-/** The lifecycle rank the cutoff compares against (§5). */
-const rank: Record<StaffOrderStatus, number> = {
-  PLACED: 0, CONFIRMED: 1, READY_FOR_DELIVERY: 2, OUT_FOR_DELIVERY: 3, FAILED_DELIVERY: 4, DELIVERED: 5, RETURNED: 5,
-  CANCELLED: 5,
-};
-
-/** The exact §5 cell: what the customer and guest views must carry for `status` under `cutoff`. Pure. */
-export function expectedOption(status: CustomerOrderStatus, cutoff: Cutoff): CancellationOption {
-  if (status === 'DELIVERED' || status === 'RETURNED' || status === 'CANCELLED') return 'NONE';
-  if (status === 'OUT_FOR_DELIVERY' || status === 'FAILED_DELIVERY') return 'SUPPORT';
-  return rank[status] < rank[cutoff] ? 'SELF_SERVICE' : 'SUPPORT';
-}
-
-/** Whether staff may cancel an Order in `status` (D4): Placed, Confirmed or Ready, whatever the cutoff. Pure. */
-export function staffMayCancel(status: StaffOrderStatus): boolean {
-  return status === 'PLACED' || status === 'CONFIRMED' || status === 'READY_FOR_DELIVERY';
-}
+const changesLimit = 20;
+type CutoffChange = { at: string; oldCutoff: Cutoff; newCutoff: Cutoff; actor: string | null };
+type CutoffSetting = { cutoff: Cutoff; changes: CutoffChange[] };
 
 // ───────────────────────────────────────────── Copy ─────────────────────────────────────────────
 
@@ -84,55 +65,6 @@ function translator(namespace: string): Translate {
     locale: 'en', messages: englishMessages as never, namespace: namespace as never,
     onError: (error) => { throw error; },
   }) as unknown as Translate;
-}
-
-/**
- * The `messages/en.json` keys these helpers read: the T3 copy contract of implementation plan C20, which lists these
- * leaf keys. `staffOrders.cancel` is already the dialog's "Cancel" string, so the staff namespace is
- * `staffOrders.cancelOrder`. `cancel.support` is owner-pending (OQ2). `staffOrders.formerStaff` exists already and is
- * reused for a cutoff change whose Admin was deleted.
- */
-export const cancellationCopyKeys = {
-  storeSettings: [
-    'cutoff.title', 'cutoff.current', 'cutoff.option.CONFIRMED', 'cutoff.option.READY_FOR_DELIVERY',
-    'cutoff.option.OUT_FOR_DELIVERY', 'cutoff.default', 'cutoff.hint', 'cutoff.save', 'cutoff.saved', 'cutoff.history',
-    'cutoff.colWhen', 'cutoff.colOld', 'cutoff.colNew', 'cutoff.colAdmin', 'cutoff.noChanges',
-  ],
-  orders: [
-    'cancel.action', 'cancel.dialogTitle', 'cancel.dialogBody', 'cancel.keep', 'cancel.close', 'cancel.confirm', 'cancel.support',
-    'cancel.cancelled', 'cancel.changed',
-  ],
-  staffOrders: [
-    'cancelOrder.action', 'cancelOrder.dialogTitle', 'cancelOrder.dialogBody', 'cancelOrder.reasonLabel',
-    'cancelOrder.counter', 'cancelOrder.keep', 'cancelOrder.confirm', 'cancelOrder.cancelled', 'cancelOrder.wentThrough',
-    'cancelOrder.invalidReason', 'cancelOrder.reasonInvalid.required', 'cancelOrder.reasonInvalid.tooLong',
-    'cancelOrder.reasonInvalid.control', 'historyEntry.CANCELLED_BY_CUSTOMER', 'historyEntry.CANCELLED_NOTE', 'formerStaff',
-  ],
-  customerMessages: ['events.ORDER_CANCELLED'],
-} as const;
-
-/** Values for the keys that take arguments, so `missingCopyKeys` can format every key. */
-const sampleValues: Record<string, Record<string, string | number>> = {
-  'cutoff.current': { label: 'x' },
-  'cancelOrder.counter': { count: 0 },
-  'historyEntry.CANCELLED_BY_CUSTOMER': { time: 'x' },
-  'historyEntry.CANCELLED_NOTE': { time: 'x', actor: 'x', note: 'x' },
-};
-
-/** The keys of `cancellationCopyKeys` that `messages/en.json` lacks, as `namespace.key` (U-T1). */
-export function missingCopyKeys(): string[] {
-  const missing: string[] = [];
-  for (const [namespace, keys] of Object.entries(cancellationCopyKeys)) {
-    const t = translator(namespace);
-    for (const key of keys) {
-      try {
-        t(key, sampleValues[key]);
-      } catch {
-        missing.push(`${namespace}.${key}`);
-      }
-    }
-  }
-  return missing;
 }
 
 const settingsText = () => translator('storeSettings');
@@ -196,11 +128,6 @@ export const staffCancelCopy = {
   get stale() { return staffText()('stale'); },
 };
 
-/** The Ticket 52 label of the new event type. */
-export function cancelledEventLabel(): string {
-  return translator('customerMessages')('events.ORDER_CANCELLED');
-}
-
 /** No refund wording anywhere a customer looks (COD; AC3/AC5 refund parts N/A in release 1). */
 export const refundWording = /refund/i;
 
@@ -235,7 +162,7 @@ export function expectSetting(body: unknown): CutoffSetting {
 }
 
 /** A `200` setting answer (`no-store`, request id, no cookie) that passes `expectSetting`. */
-export async function expectSettingResponse(response: APIResponse | Response): Promise<CutoffSetting> {
+async function expectSettingResponse(response: APIResponse | Response): Promise<CutoffSetting> {
   return expectSetting(await expectStaffJson(response, 200));
 }
 
@@ -270,7 +197,7 @@ export async function expectRefusal(response: APIResponse | Response): Promise<R
 const json = { 'Content-Type': 'application/json' };
 
 /** The cutoff routes over an Admin `session`: `read`, `set` (exactly `{cutoff}`) and `send` any body and type. */
-export function cutoffApi(session: ApiSession) {
+function cutoffApi(session: ApiSession) {
   return {
     read: (token?: string | null) => session.call('GET', cancellationRoutes.cutoff, token === undefined ? {} : { token }),
     set: (cutoff: unknown, token?: string | null) => session.call('PUT', cancellationRoutes.cutoff, {
@@ -287,7 +214,7 @@ export async function readCutoff(session: ApiSession): Promise<CutoffSetting> {
 }
 
 /** Sets the cutoff as an Admin `session`; the answer must echo it. */
-export async function setCutoff(session: ApiSession, cutoff: Cutoff): Promise<CutoffSetting> {
+async function setCutoff(session: ApiSession, cutoff: Cutoff): Promise<CutoffSetting> {
   const setting = await expectSettingResponse(await cutoffApi(session).set(cutoff));
   expect(setting.cutoff, 'the saved cutoff').toBe(cutoff);
   return setting;
@@ -346,7 +273,7 @@ export function syntheticCancelReason(): string {
 }
 
 /** An Order a builder left in a known state: its version is `orders.version`. */
-export type CancelledOrder = FixtureOrder & { version: number };
+type CancelledOrder = FixtureOrder & { version: number };
 
 /**
  * Cancels `order` and asserts the end state (positive control): as a Customer through `ProfileApi` (the owner's
@@ -374,7 +301,7 @@ export async function cancelledOrder(actor: ProfileApi | ApiSession, order: Fixt
 // ───────────────────────────────────────────── Database ─────────────────────────────────────────────
 
 /** The `CANCELLED` status row of one Order (e2e plan §4). `actor` is a username; the note is returned for staff checks. */
-export type CancellationRow = {
+type CancellationRow = {
   fromStatus: StaffOrderStatus; actor: string | null; byCustomer: boolean; note: string | null; hasRequestId: boolean;
   orderVersion: number;
 };
@@ -393,7 +320,7 @@ export function cancellationRow(trackingNumber: string): CancellationRow | null 
 }
 
 /** One `cancellation_cutoff_changes` row; `actor` is a username (null after the Admin is deleted). */
-export type CutoffAuditRow = {
+type CutoffAuditRow = {
   oldCutoff: Cutoff; newCutoff: Cutoff; actor: string | null; occurredAt: string; hasRequestId: boolean;
 };
 
@@ -446,7 +373,7 @@ export function countCalls(recorded: { calls: { method: string; path: string; qu
 }
 
 /** The next response of the page that `match` accepts, a `401` included (a guest `401` is an outcome). */
-export function anyResponseWhere(page: Page, match: RequestMatch): Promise<Response> {
+function anyResponseWhere(page: Page, match: RequestMatch): Promise<Response> {
   return page.waitForResponse((response) => match(new URL(response.url()), response.request().method()), { timeout: 30_000 });
 }
 
@@ -548,7 +475,6 @@ export function staffCancelUi(page: Page) {
       detail.history.getByText(exactly(staffCancelCopy.withNote(formatDateTime(at), actor, note))),
   };
 }
-export type StaffCancelUi = ReturnType<typeof staffCancelUi>;
 
 /**
  * Opens the staff cancel dialog, types `reason` and confirms; returns the cancel answer (not `401`), unchecked. When
@@ -601,7 +527,7 @@ export function cutoffUi(page: Page) {
     accessDenied: main.getByRole('alert').filter({ hasText: exactly(cutoffCopy.accessDenied) }),
   };
 }
-export type CutoffUi = ReturnType<typeof cutoffUi>;
+type CutoffUi = ReturnType<typeof cutoffUi>;
 
 /** Opens `/admin/settings` once the network is idle and returns the checked cutoff read the page made. */
 export async function openSettings(page: Page): Promise<CutoffSetting> {
@@ -694,23 +620,6 @@ export async function reloadGuestView(page: Page): Promise<Response> {
   const read = anyResponseWhere(page, isCurrentRequest);
   await page.reload();
   return read;
-}
-
-/**
- * A guest's own request context holding the `MW_GUEST_ORDER` grant of `order` (a `204` lookup with its password) and
- * the CSRF cookie. The caller disposes it.
- */
-export async function guestSession(playwright: { request: APIRequest }, order: { trackingNumber: string; password: string }):
-  Promise<APIRequestContext> {
-  const http = await playwright.request.newContext({ baseURL: apiUrl });
-  try {
-    const looked = await trackingApi(http).lookup({ trackingNumber: order.trackingNumber, password: order.password });
-    expect(looked.status(), 'the guest lookup').toBe(204);
-    return http;
-  } catch (error) {
-    await http.dispose();
-    throw error;
-  }
 }
 
 /** A `200` guest cancel answer: a `TrackedOrder` of the stored Order, `CANCELLED`, option `NONE`. */

@@ -159,6 +159,7 @@ describe('UserRoleForm permissions and failures', () => {
   it.each([
     ['NOT_FOUND', 404, 'This user could not be found.'],
     ['ACCESS_DENIED', 403, 'Only Admins can manage users.'],
+    ['INTERNAL_ERROR', 500, 'The request could not be completed.'],
   ])('shows a focused %s detail error without a role form', async (code, status, copy) => {
     const api = roleApi({ [`/api/admin/users/${detail.id}`]: () => Response.json({ code, message: 'private' }, { status }) });
     const page = await renderWithSession(createElement(UserRoleForm, { userId: detail.id }, createElement('p', null, 'Profile slot')),

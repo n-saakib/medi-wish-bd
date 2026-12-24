@@ -4,7 +4,7 @@ Source: [`tests/browser/reportsSupport.ts`](../../../tests/browser/reportsSuppor
 
 ## Purpose
 
-Ticket 50 browser helpers, not a spec: the report contract and shape check, figure deltas, preset dates, a report API client, `emptyReportDays` for absolute figures on the shared schema, past-dating SQL (`shiftOrderTo`, `moveDeliveredTo`, `collectedOn`, whose `revised` option (Ticket 49) continues an Order readied and revised while Ready and collects the revised total), the English copy, page locators and flows, read capture and settling under a controlled clock, a request counter that also sees aborted calls, tab visibility, injected failures and stubbed bodies that echo the request.
+Ticket 50 browser helpers, not a spec: the report contract and shape check, figure deltas, preset dates, a report API client, `emptyReportDays` for absolute figures on the shared schema, past-dating SQL (`shiftOrderTo`, `moveDeliveredTo`, `collectedOn`, whose `revised` option (Ticket 49) continues an Order readied and revised while Ready and collects the revised total), the English copy, page locators and flows, read capture and settling under a controlled clock, a request counter that also sees aborted calls, injected failures and stubbed bodies that echo the request.
 
 The SQL helpers run only against the run's own test schema and refuse anything else. Unit checks: [`reportHelpers.test.ts`](../reportHelpers.test.ts.md).
 

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { expect, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
-import { apiMessages, expectJson, openProduct, type ApiActor } from './catalogSupport';
+import { expect, type APIRequestContext, type APIResponse } from '@playwright/test';
+import { apiMessages, expectJson, type ApiActor } from './catalogSupport';
 import { apiUrl, checkedTarget, frontendUrl } from './testApi';
 import { maxImageBytes } from './imageFixtures';
 
@@ -10,15 +10,15 @@ export type ImageView = {
   id: string; url: string; contentType: 'image/png' | 'image/jpeg'; width: number; height: number;
   byteSize: number; altText: string | null; position: number; version: number; createdAt: string;
 };
-export type ImageList = { images: ImageView[]; maxImages: number };
-export const imageKeys = ['altText', 'byteSize', 'contentType', 'createdAt', 'height', 'id', 'position', 'url', 'version', 'width'];
-export const imageMessages = {
+type ImageList = { images: ImageView[]; maxImages: number };
+const imageKeys = ['altText', 'byteSize', 'contentType', 'createdAt', 'height', 'id', 'position', 'url', 'version', 'width'];
+const imageMessages = {
   ...apiMessages,
   IMAGE_INVALID: 'The file is not a valid JPG or PNG image within the size limits.',
   IMAGE_LIMIT_REACHED: 'This Product already has the maximum number of images.',
   STORAGE_UNAVAILABLE: 'Images cannot be saved right now. Try again shortly.',
 } as const;
-export type ImageErrorCode = keyof typeof imageMessages;
+type ImageErrorCode = keyof typeof imageMessages;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Exact public projection; storage keys, original filenames, hashes and actor ids are never permitted. */
@@ -170,8 +170,4 @@ export function imagePath(productId: string, image: Pick<ImageView, 'id' | 'cont
     }
   }
   return object;
-}
-export async function openImages(page: Page, product: { id: string; name: string }): Promise<void> {
-  await openProduct(page, product);
-  await expect(page.getByRole('heading', { name: 'Images', exact: true })).toBeVisible();
 }

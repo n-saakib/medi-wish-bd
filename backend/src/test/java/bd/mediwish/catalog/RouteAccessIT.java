@@ -258,6 +258,7 @@ class RouteAccessIT {
     private String guestCookie;
     private Session ended;
     private Session live;
+    private String demoted;
     private Map<String, String> before;
 
     @BeforeAll
@@ -274,6 +275,12 @@ class RouteAccessIT {
         guestCookie = GuestOrderTrackingIT.open(checkout, order.trackingNumber(), order.password());
         assertThat(checkout.trackedOrder(guestCookie).statusCode()).as("the guest cookie is live").isEqualTo(200);
 
+        // Ticket 71: an Admin token that has been used and whose User is then demoted.
+        var former = api.actor("ADMIN");
+        demoted = former.token();
+        assertThat(send("GET", "/api/staff/me", bearer(demoted), null).statusCode()).isEqualTo(200);
+        assertThat(api.database().update("UPDATE user_roles SET role = 'CUSTOMER' WHERE user_id = ?", former.userId()))
+                .isOne();
         live = signIn(Role.ADMIN);
         ended = signIn(Role.MODERATOR);
         assertThat(send("GET", "/api/staff/me", bearer(ended.token()), null).statusCode()).isEqualTo(200);
@@ -364,6 +371,11 @@ class RouteAccessIT {
                 answers(softly, route + " as " + role, valid(route, bearer(role)), 403);
                 answers(softly, route + " as " + role + ", invalid input", invalid(route, bearer(role)), 403);
             }
+        }
+        // The role is read on every request: the demoted Admin's live token is refused, and nothing is written.
+        for (String key : List.of("PUT /api/staff/products/{id}/pricing", "POST /api/staff/catalog-imports",
+                "GET /api/staff/products/export", "PUT /api/admin/settings/guest-password-email")) {
+            answers(softly, key + " with a demoted token", valid(row(key), bearer(demoted)), 403);
         }
         softly.assertAll();
     }

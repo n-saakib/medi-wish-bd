@@ -182,10 +182,13 @@ describe('Product editor', () => {
     const { requests, session } = source(fixture());
     const page = await renderWithSession(createElement(ProductEditor), session);
     await submitForm(page);
-    for (const id of ['name', 'genericName', 'dosageForm', 'saleUnit', 'categoryId']) {
+    const messages = { name: 'Enter a name.', genericName: 'Enter the generic or salt name.',
+      dosageForm: 'Enter the dosage form and strength.', saleUnit: 'Enter the sale unit.',
+      categoryId: 'Choose a category.' };
+    for (const [id, message] of Object.entries(messages)) {
       expect(requiredElement(page, `#catalog-${id}`).getAttribute('aria-describedby')).toBe(`catalog-${id}-error`);
+      expect(requiredElement(page, `#catalog-${id}-error`).textContent).toBe(message);
     }
-    expect(requiredElement(page, '#catalog-name-error').textContent).toBe('Enter a name.');
     expect(document.activeElement).toBe(requiredElement(page, '#catalog-name'));
     expect(requests.filter(({ init }) => init.method === 'POST')).toEqual([]);
   });
@@ -665,12 +668,13 @@ describe('catalog lists', () => {
     afterEach(() => { vi.restoreAllMocks(); });
 
     /** A Products page listing `total` Products whose export requests are answered by `answer` and recorded. */
-    function exporting(answer: (path: string) => Response | Promise<Response> = exportFile, total = 3) {
+    function exporting(answer: (path: string) => Response | Promise<Response> = exportFile, total = 3,
+      role: 'ADMIN' | 'MODERATOR' = 'ADMIN') {
       const exports: string[] = [];
       const { session } = source((path, init) => {
         if (path.startsWith('/api/staff/products/export?')) { exports.push(path); return answer(path); }
         if (path.startsWith('/api/staff/products?')) return Response.json({ items: total ? [product] : [], page: 0, size: 20, totalItems: total });
-        return fixture()(path, init);
+        return fixture(role)(path, init);
       });
       return { exports, session };
     }
@@ -740,6 +744,15 @@ describe('catalog lists', () => {
       expect(exports).toEqual(['/api/staff/products/export?format=xlsx&q=Napa&status=NEEDS_PRICE']);
       expect(saved).toEqual(['medi-wish-catalog-20200115.xlsx']);
       expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it('F-10 also exports for a Moderator', async () => {
+      const { exports, session } = exporting(exportFile, 3, 'MODERATOR');
+      const page = await renderWithSession(createElement(ProductList), session);
+      await openExport(page);
+      await download(page);
+      expect(exports).toEqual(['/api/staff/products/export?format=csv']);
+      expect(saved).toEqual(['medi-wish-catalog-20200115.csv']);
     });
 
     it('F-11 shows the busy state while pending and sends nothing more', async () => {

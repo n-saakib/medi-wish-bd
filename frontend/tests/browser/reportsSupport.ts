@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
 import type { RequestMatch } from './accountRecoverySupport';
 import type { ApiSession } from './apiSession';
+import { bodyReads } from './bodyReads';
 import { downloadFrom, parseCsv } from './catalogExportSupport';
 import { formatDate, formatDateTime } from '../../src/lib/dateTime';
 import {
@@ -20,8 +21,7 @@ import { apiUrl, checkedTarget, psql } from './testApi';
 /**
  * Ticket 50 (Report dated Orders, collections, Refunds and Net Collections) helpers for the browser and Node tests (e2e
  * plan section 5): the route, an API client, the exact-shape check of a report body, delta and empty-day helpers, the
- * past-dating SQL, the page object of Reports, request matchers, the settle wait, the response capture, the request
- * counter and the tab-visibility switches. The expected strings come from `messages/en.json` through `reportCopy`.
+ * past-dating SQL, the page object of Reports, request matchers, the settle wait, the response capture, and the request counter. The expected strings come from `messages/en.json` through `reportCopy`.
  *
  * Ticket 51 (Export authorized aggregate reports to CSV) adds the export route, the strict one-row CSV reader and its
  * figure check against the JSON summary, an export API client, the export capture and counter, the download helpers
@@ -36,8 +36,7 @@ export const reportRoutes = {
   page: '/staff/reports',
 };
 
-export type ReportPeriodName = 'TODAY' | 'LAST_7_DAYS' | 'LAST_30_DAYS';
-export const reportPeriods: ReportPeriodName[] = ['TODAY', 'LAST_7_DAYS', 'LAST_30_DAYS'];
+type ReportPeriodName = 'TODAY' | 'LAST_7_DAYS' | 'LAST_30_DAYS';
 export type ReportQuery = { period: ReportPeriodName } | { from: string; to: string };
 
 /** The `200` body (Impl C3), in the server's key order. */
@@ -49,7 +48,7 @@ export const reportKeyOrder = ['period', 'from', 'to', 'timezone', 'asOf', 'orde
   'collected', 'refunded', 'netCollections'];
 
 /** The query string (no `?`) of `query`: `period=…` or `from=…&to=…`. */
-export function reportQueryString(query: ReportQuery): string {
+function reportQueryString(query: ReportQuery): string {
   return 'period' in query ? `period=${query.period}` : `from=${query.from}&to=${query.to}`;
 }
 
@@ -133,7 +132,7 @@ export function figuresOf(body: ReportBody): ReportFigures {
   return { ordersPlaced, originalOrderValue, collected, refunded, netCollections };
 }
 
-export function isZeroReport(body: ReportFigures): boolean {
+function isZeroReport(body: ReportFigures): boolean {
   return body.ordersPlaced === 0 && body.originalOrderValue === '0.00' && body.collected === '0.00'
     && body.refunded === '0.00' && body.netCollections === '0.00';
 }
@@ -158,10 +157,10 @@ export function reportApi(session: ApiSession) {
     },
   };
 }
-export type ReportApi = ReturnType<typeof reportApi>;
+type ReportApi = ReturnType<typeof reportApi>;
 type ReportReader = Pick<ReportApi, 'read'>;
 
-export type EmptyDaysOptions = { random?: () => number; today?: string; attempts?: number };
+type EmptyDaysOptions = { random?: () => number; today?: string; attempts?: number };
 
 /**
  * `count` adjacent Dhaka days 120 to 360 days back whose whole span reads all-zero through the API, so a case can assert
@@ -409,11 +408,8 @@ export async function openReports(page: Page): Promise<Response> {
 
 // ───────────────────────────────────────────── Page flows ─────────────────────────────────────────────
 
-/** The tables a sign-in or the notification worker writes at any time; a report read must leave every other table unchanged. */
-export const readOnlyExclusions = ['user_sessions', 'user_session_refresh_tokens', 'outbox_events', 'notification_deliveries'] as const;
-
 /** One answered (not `401`) report read the page made, with its request query and the checked body. */
-export type ShownReport = { status: number; query: string; body: ReportBody };
+type ShownReport = { status: number; query: string; body: ReportBody };
 
 async function shown(response: Response, expected: { period: string; from?: string; to?: string }): Promise<ShownReport> {
   expect(response.status(), 'the report read is accepted').toBe(200);
@@ -439,13 +435,6 @@ export async function answeredPreset(page: Page, act: () => Promise<unknown>): P
   const answered = answeredWhere(page, isReportRead);
   await act();
   expect((await answered).status(), 'the report read is accepted').toBe(200);
-}
-
-/** Presses **Refresh** and returns the answered read; `period` is the echo the shown range has. */
-export async function pressRefresh(page: Page, expected: { period: string; from?: string; to?: string }): Promise<ShownReport> {
-  const answered = answeredWhere(page, isReportRead);
-  await reportUi(page).refresh.click();
-  return shown(await answered, expected);
 }
 
 /** Reloads the page after the network is idle and returns the first answered report read of the new document. */
@@ -526,7 +515,7 @@ export const isReportRead: RequestMatch = (url, method) => method === 'GET' && u
   && url.pathname === reportRoutes.summary;
 
 /** One report answer (or routed failure) the page received. */
-export type CapturedReport = {
+type CapturedReport = {
   status: number; query: string; requestId: string; cacheControl: string; body: ReportBody | null; response: Response;
 };
 
@@ -536,7 +525,7 @@ export type CapturedReport = {
  */
 export function captureReports(page: Page) {
   const entries: CapturedReport[] = [];
-  const reads: Promise<void>[] = [];
+  const reads = bodyReads(page);
   page.on('response', (response) => {
     if (!isReportRead(new URL(response.url()), response.request().method())) return;
     const entry: CapturedReport = {
@@ -544,7 +533,7 @@ export function captureReports(page: Page) {
       cacheControl: response.headers()['cache-control'] ?? '', body: null, response,
     };
     entries.push(entry);
-    reads.push(response.json().then((body) => { entry.body = body as ReportBody; }, () => undefined));
+    reads.add(entry, 'body', response.json() as Promise<ReportBody>, { method: 'GET', path: reportRoutes.summary });
   });
   return {
     entries,
@@ -552,15 +541,10 @@ export function captureReports(page: Page) {
     answered: () => entries.filter((entry) => entry.status !== 401),
     /** The last answer that is not `401`. */
     last: () => entries.filter((entry) => entry.status !== 401).at(-1),
-    async settled(): Promise<void> { await Promise.all(reads); },
+    settled: reads.settled,
   };
 }
-export type ReportCapture = ReturnType<typeof captureReports>;
-
-/** The number of logical reads in `entries`: report answers with a status other than `401`. Pure. */
-export function countReportReads(entries: Pick<CapturedReport, 'status'>[], since = 0): number {
-  return entries.slice(since).filter((entry) => entry.status !== 401).length;
-}
+type ReportCapture = ReturnType<typeof captureReports>;
 
 /**
  * Waits in real time until a read the test triggered has been answered and the page is idle: with `capture`, first an
@@ -604,26 +588,8 @@ export function reportRequestCount(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as { __reportRequests?: number }).__reportRequests ?? 0);
 }
 
-/** Makes the tab hidden (`visibilityState`, `hidden`) and fires `visibilitychange`. */
-export function hideTab(page: Page): Promise<void> {
-  return setVisibility(page, 'hidden');
-}
-
-/** Makes the tab visible again and fires `visibilitychange`. */
-export function showTab(page: Page): Promise<void> {
-  return setVisibility(page, 'visible');
-}
-
-function setVisibility(page: Page, state: 'hidden' | 'visible'): Promise<void> {
-  return page.evaluate((next) => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => next });
-    Object.defineProperty(document, 'hidden', { configurable: true, get: () => next === 'hidden' });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, state);
-}
-
 /** `locator`'s text, trimmed. */
-export async function textOf(locator: Locator): Promise<string> {
+async function textOf(locator: Locator): Promise<string> {
   return (await locator.innerText()).trim();
 }
 
@@ -642,7 +608,7 @@ export function reportExportFileName(from: string, to: string): string {
 }
 
 /** Whole-second Asia/Dhaka offset date-time (`2026-12-16T10:41:07+06:00`), the form of `generatedAt` and `dataAsOf`. */
-export const reportCsvTimePattern = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+06:00$/;
+const reportCsvTimePattern = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+06:00$/;
 const csvContentType = /^text\/csv; ?charset=UTF-8$/i;
 const csvDisposition = /^attachment; filename="(medi-wish-report-\d{8}-\d{8}\.csv)"$/;
 
@@ -661,13 +627,13 @@ export function parseReportCsv(bytes: Buffer): ReportCsvRow {
 }
 
 /** The instant of a `generatedAt` or `dataAsOf` cell, in epoch milliseconds. */
-export function reportCsvInstant(text: string): number {
+function reportCsvInstant(text: string): number {
   expect(reportCsvTimePattern.test(text), 'a whole-second Asia/Dhaka time with +06:00').toBe(true);
   return Date.parse(text);
 }
 
 /** The request window (epoch ms) a file's `generatedAt` must lie in, and the last change (epoch ms) `dataAsOf` must follow. */
-export type ReportCsvTiming = { window?: { from: number; to: number }; changedAt?: number };
+type ReportCsvTiming = { window?: { from: number; to: number }; changedAt?: number };
 
 /**
  * Asserts a parsed export equals the JSON summary of the same query, figure by figure: the period and date echo,
@@ -740,14 +706,13 @@ export function exportApi(session: ApiSession) {
     },
   };
 }
-export type ExportApi = ReturnType<typeof exportApi>;
 
 /** A report export GET on the API origin (never the CORS preflight `OPTIONS`). */
 export const isReportExport: RequestMatch = (url, method) => method === 'GET' && url.origin === apiUrl
   && url.pathname === reportRoutes.export;
 
 /** One export answer the page received. */
-export type CapturedExport = { status: number; query: string; requestId: string; contentType: string; response: Response };
+type CapturedExport = { status: number; query: string; requestId: string; contentType: string; response: Response };
 
 /** Records every export GET the page gets an answer to (a `401` leg included, aborted and unanswered calls excluded). */
 export function captureExports(page: Page) {
@@ -767,7 +732,6 @@ export function captureExports(page: Page) {
     last: () => entries.filter((entry) => entry.status !== 401).at(-1),
   };
 }
-export type ExportCapture = ReturnType<typeof captureExports>;
 
 /** The number of logical exports in `entries`: answers with a status other than `401` (a refresh leg is not one). Pure. */
 export function countReportExports(entries: Pick<CapturedExport, 'status'>[], since = 0): number {

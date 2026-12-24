@@ -52,11 +52,12 @@ async function expectAccessibleLayout(page: Page): Promise<void> {
   }
 }
 
-for (const width of [320, 375, 768, 1280]) {
+// No style sheet breakpoint lies between 320 and 375 px, so the narrowest row is 320 px.
+for (const width of [320, 768, 1280]) {
   test.describe(`${width} px`, () => {
     test.use({ viewport: { width, height: 800 } });
 
-    test('pages keep their layout, keyboard order, labels, live regions and busy states', async ({ page }) => {
+    test('pages keep their layout, keyboard order, labels, live regions and busy states at 320, 768 and 1280 px', async ({ page }) => {
       const customer = syntheticCustomer();
 
       await page.goto('/');
@@ -134,7 +135,7 @@ for (const width of [320, 375, 768, 1280]) {
     });
 
     // Ticket 32: the Admin's Store settings page (one card; Save stays disabled, so the walk skips it).
-    test('the Admin settings page keeps its layout, labels and keyboard order', async ({ page }) => {
+    test('the Admin settings page keeps its layout, labels and keyboard order at 320, 768 and 1280 px', async ({ page }) => {
       await signedInAdmin(page);
       await page.goto(guestEmailRoutes.settingsPage);
       await expect(page.getByRole('heading', { level: 1, name: guestEmailCopy.settingsHeading, exact: true })).toBeVisible();
@@ -145,7 +146,9 @@ for (const width of [320, 375, 768, 1280]) {
   });
 }
 
-test('the API answers an allowed preflight and rejects a disallowed origin, seen through DevTools', async ({ page, browser }) => {
+test('the API answers an allowed preflight and rejects a disallowed origin, seen through DevTools', {
+  tag: ['@chrome-only'],
+}, async ({ page, browser }) => {
   const cdp = await page.context().newCDPSession(page);
   const requests = new Map<string, { method: string; path: string; pageOrigin: string; status?: number; bytes?: number }>();
   // The page's origin, because Chromium adds the Origin header after this event.

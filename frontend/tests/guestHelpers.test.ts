@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -11,18 +10,16 @@ import {
   expectGuestPage, expectGuestResponse, expectSearchRequestBody, forbiddenGuestKeys, isGuestSearchRequest,
 } from './browser/guestOrdersSupport';
 import {
-  emailsToOthers, expectPasswordEmail, expectSendResult, expectSentBody, guestEmailRoutes, isCheckoutOptionsRequest,
-  isPasswordEmailRequest, passwordEmailsTo, readGuestEmailOption, recordOptionsReads, sendOutcomeRows,
-  withGuestEmailOption,
+  expectPasswordEmail, expectSendResult, expectSentBody, guestEmailRoutes, isCheckoutOptionsRequest,
+  isPasswordEmailRequest, passwordEmailsTo, readGuestEmailOption, sendOutcomeRows, withGuestEmailOption,
 } from './browser/guestPasswordEmailSupport';
 import {
-  auditRowsOfCommand, expectGuestAccess, expectRegenerated, expectRegenerationError, expectSentCommand, isRegenerateRequest,
-  regenerateBody, regenerationAudit, regenerationErrors, userCredentialFingerprint, withoutKey,
+  expectGuestAccess, expectRegenerated, expectRegenerationError, expectSentCommand, isRegenerateRequest,
+  regenerateBody, regenerationAudit, regenerationErrors,
 } from './browser/guestPasswordSupport';
 import {
-  accessCookie, browserStoreText, bumpCredentialVersion, credentialVersion, expectOpened, expectSameRefusal,
-  expectTrackedOrder, guestAccessCookieName, isCurrentRequest, isEndRequest, isLookupRequest, rotateGuestCredential,
-  setCookies, tokenPayload, userCount,
+  accessCookie, browserStoreText, credentialVersion, expectOpened, expectTrackedOrder, guestAccessCookieName,
+  isCurrentRequest, isEndRequest, isLookupRequest, setCookies, userCount,
 } from './browser/guestTrackingSupport';
 import { apiUrl, testSchemaVariable } from './browser/testApi';
 
@@ -147,19 +144,8 @@ describe('guestPasswordEmailSupport', () => {
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
 
-  describe('options read waits', () => {
-    type FakePage = Parameters<typeof recordOptionsReads>[0];
-    const request = (path: string, method = 'GET') => ({ url: () => `${apiUrl}${path}`, method: () => method });
-    const fakePage = () => new EventEmitter() as EventEmitter & FakePage;
-
-    it('counts only options reads', () => {
-      const page = fakePage();
-      const reads = recordOptionsReads(page);
-      page.emit('request', request(guestEmailRoutes.send, 'POST'));
-      expect(reads.count()).toBe(0);
-      page.emit('request', request(guestEmailRoutes.options));
-      expect(reads.count()).toBe(1);
-
+  describe('request matchers', () => {
+    it('matches only the password email send and the options read', () => {
       const send = new URL(`${apiUrl}${guestEmailRoutes.send}`);
       expect(isPasswordEmailRequest(send, 'POST')).toBe(true);
       expect(isPasswordEmailRequest(send, 'GET')).toBe(false);
@@ -243,8 +229,6 @@ describe('guestPasswordEmailSupport', () => {
       expect(files).toHaveLength(1);
       expectPasswordEmail(files[0], { recipient: email, password, trackingNumber });
       expect(() => expectPasswordEmail(files[0], { recipient: email, password: 'ABCD-EFGH-JKMN', trackingNumber })).toThrow();
-      expect(emailsToOthers(directory, new Set(), [email])).toEqual([`EMAIL-${key}-${uuid.replace('3f', '5f')}.json`]);
-      expect(emailsToOthers(directory, new Set([`EMAIL-${key}-${uuid.replace('3f', '5f')}.json`]), [email])).toEqual([]);
       // The same email with the password in its subject is refused.
       write(`EMAIL-${key}-${uuid}.json`, {
         channel: 'EMAIL', dedupeKey: key, recipient: email, subject: password, text: `${trackingNumber} ${password}`,
@@ -390,7 +374,7 @@ describe('guestPasswordSupport', () => {
       expect(() => expectSentCommand(null)).toThrow();
       expect(() => expectSentCommand(JSON.stringify({ ...body, commandId: commandId.toUpperCase() }))).toThrow();
       expect(() => expectSentCommand(JSON.stringify({ ...body, mobile: '01711111111' }))).toThrow();
-      expect(() => expectSentCommand(JSON.stringify(withoutKey(body, 'note')))).toThrow();
+      expect(() => expectSentCommand(JSON.stringify({ ...body, note: undefined }))).toThrow();
     });
   });
 
@@ -420,20 +404,12 @@ describe('guestPasswordSupport', () => {
       expect(sql).not.toContain('r.note,');
     });
 
-    it('refuses anything but an Order id, a command id or a mobile before any SQL', () => {
+    it('refuses anything but an Order id or token-like values before any SQL', () => {
       for (const value of [`${orderId}' OR '1'='1`, orderId.toUpperCase(), 'not-a-uuid', '']) {
         expect(() => regenerationAudit(value)).toThrow('accepts only a lower-case Order id');
-        expect(() => auditRowsOfCommand(value)).toThrow('accepts only a lower-case command id');
-      }
-      for (const value of ['0171111111', `01711111111' OR '1'='1`, '']) {
-        expect(() => userCredentialFingerprint(value)).toThrow('accepts only a mobile');
       }
       expect(() => regenerationAudit(orderId, ['bad value with spaces'])).toThrow('accepts only token-like values');
       expect(execFileSync).not.toHaveBeenCalled();
-      vi.mocked(execFileSync).mockReturnValueOnce('0123456789abcdef0123456789abcdef').mockReturnValueOnce('');
-      expect(userCredentialFingerprint('01711111111')).toBe('0123456789abcdef0123456789abcdef');
-      expect(sqlSent()).toEqual([`SELECT md5(string_agg(u::text, '|' ORDER BY u.id)) FROM ${schema}.users u WHERE u.mobile = '01711111111';`]);
-      expect(() => userCredentialFingerprint('01711111111')).toThrow('found no User');
     });
   });
 });
@@ -441,7 +417,6 @@ describe('guestPasswordSupport', () => {
 describe('guestTrackingSupport', () => {
   const schema = 'mw_browser_0123456789ab';
   const tn = 'MW-7K3Q-92XD';
-  const donor = 'MW-8M4R-03YE';
   const sqlSent = () => vi.mocked(execFileSync).mock.calls.map((call) => (call[2] as { input: string }).input);
 
   const stored: StoredOrder = {
@@ -518,22 +493,6 @@ describe('guestTrackingSupport', () => {
     });
   });
 
-  describe('expectSameRefusal', () => {
-    const failed = (requestId: string, message = 'The identifier or password is invalid.', cookies: string[] = []) =>
-      fakeResponse(401, { code: 'AUTHENTICATION_FAILED', message, requestId }, { 'x-request-id': requestId }, cookies);
-    const expected = { status: 401, code: 'AUTHENTICATION_FAILED' };
-
-    it('refuses a differing message, a leaked value, a missing no-store and a cookie set on a refusal', async () => {
-      await expect(expectSameRefusal([failed('r1'), failed('r2')], expected, [tn])).resolves.toBeUndefined();
-      await expect(expectSameRefusal([failed('r1'), failed('r2', 'Wrong password.')], expected, [])).rejects.toThrow();
-      await expect(expectSameRefusal([failed('r1', `No ${tn}.`)], expected, [tn])).rejects.toThrow();
-      const cached = fakeResponse(401, { code: 'AUTHENTICATION_FAILED', message: 'm', requestId: 'r3' },
-        { 'x-request-id': 'r3', 'cache-control': 'private' });
-      await expect(expectSameRefusal([cached], expected, [])).rejects.toThrow();
-      await expect(expectSameRefusal([failed('r4', undefined, [accessSetCookie])], expected, [])).rejects.toThrow();
-    });
-  });
-
   describe('accessCookie', () => {
     const cookie = (name: string) => ({ name, value: 'v', domain: '127.0.0.1', path: '/', expires: -1, httpOnly: true,
       secure: false, sameSite: 'Strict' as const });
@@ -547,13 +506,6 @@ describe('guestTrackingSupport', () => {
       const withAccess = { storageState: async () => ({ cookies: [cookie(guestAccessCookieName)], origins: [] }) } as unknown as
         APIRequestContext;
       expect((await accessCookie(withAccess))?.name).toBe(guestAccessCookieName);
-      const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-      const token = `${part({ alg: 'HS256' })}.${part({ aud: ['medi-wish-guest-order'], ver: 1 })}.c2ln`;
-      expect(tokenPayload(token)).toEqual({ aud: ['medi-wish-guest-order'], ver: 1 });
-      expect(() => tokenPayload('opaque')).toThrow('does not hold a signed token');
-      expect(() => tokenPayload(`a.${Buffer.from('[1]').toString('base64url')}.c`)).toThrow('not a JSON object');
-      expect(() => tokenPayload(`${part({ alg: 'HS256' })}.${part({ ver: 1 })}`), 'no signature part')
-        .toThrow('does not hold a signed token');
     });
   });
 
@@ -575,14 +527,10 @@ describe('guestTrackingSupport', () => {
   });
 
   describe('database helpers', () => {
-    it('refuses a non-Tracking-Number argument and target === donor before any SQL', () => {
+    it('refuses a non-Tracking-Number argument before any SQL', () => {
       for (const value of [`${tn}' OR '1'='1`, 'MW-7K3Q-92XI', '']) {
         expect(() => credentialVersion(value)).toThrow('accepts only a Tracking Number');
-        expect(() => bumpCredentialVersion(value)).toThrow('accepts only a Tracking Number');
-        expect(() => rotateGuestCredential(value, donor)).toThrow('accepts only a Tracking Number');
-        expect(() => rotateGuestCredential(tn, value)).toThrow('accepts only a Tracking Number');
       }
-      expect(() => rotateGuestCredential(tn, tn)).toThrow('two different Orders');
       expect(execFileSync).not.toHaveBeenCalled();
     });
 

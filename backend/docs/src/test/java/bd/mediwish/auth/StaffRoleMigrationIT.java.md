@@ -8,7 +8,7 @@ Users across the changelog, on run-owned schemas with synthetic rows. Tags: `int
 
 - **Upgrade of real old rows:** `003` Customers, a signed-in session, every legacy role combination (including none), a bootstrap owner and an audit row are seeded at their own points of the changelog, then the application is started. Each User keeps identity, verifier and highest role with `roles_version` 0 and no role audit; bootstrap, sessions, tokens and audit rows are unchanged; the one case-insensitive email index exists. The old passwords sign in, both preserved refresh cookies rotate, and the owner still reaches the staff profile with exactly ADMIN after a restart. An unknown legacy role halts `011` with nothing changed.
 - **One role at commit:** a User without a role, or losing the only one, is refused, also from a session whose search path is only `pg_catalog` (`014`); a second or unknown role is refused.
-- **Constraints:** profile, closure, recovery-check, address, attempt-limit, admin-access and audit rows, each refused by SQLState and constraint name.
+- **Constraints:** profile, closure, recovery-check, address, address-change (also a repeated id and an unknown User), attempt-limit, admin-access and audit rows, each refused by SQLState and constraint name. A saved address without an id is refused, the maximum lengths and versions are accepted, and only one default per User holds; a second role is refused by `pk_user_roles`.
 - **Deleting a User** keeps access events, recovery checks and audit rows without the User, and removes what belongs to the User.
 
 All tests but the first and third share one migrated schema and create their own Users.

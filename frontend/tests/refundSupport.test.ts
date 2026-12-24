@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectPayment } from './browser/codCollectionSupport';
 import {
-  afterRecord, approvalFloorUnits, approvedEntry, collectedPaymentExpectation, completedEntry, expectCustomerPayment,
+  afterRecord, approvalFloorUnits, approvedEntry, collectedPaymentExpectation, expectCustomerPayment,
   expectStaffRefunds, isRefundRecordRequest, isRefundReviewRequest, isRefundSubmitRequest, moveCollectionBack, recordedRows,
-  recordedTotal, refundCheck, refundedPaymentExpectation, refundRoutes, refundRows, refundRowTotal,
+  refundCheck, refundedPaymentExpectation, refundRoutes, refundRows,
 } from './browser/refundSupport';
 import { apiUrl, testSchemaVariable } from './browser/testApi';
 
@@ -444,10 +444,6 @@ describe('expectStaffRefunds and expectPayment', () => {
     expect(approvedEntry('4.00', '4.00', 'moderator.m', 'COLLECTION_EXCESS', null)).toMatchObject({
       source: 'COLLECTION_EXCESS', customerReason: null,
     });
-    expect(completedEntry('1040.00', '200.00', 'moderator.m', { amount: '200.00', refundedOn: '2026-12-13' })).toEqual({
-      source: 'CUSTOMER', state: 'COMPLETED', requestedAmount: '1040.00', approvedAmount: '200.00', decidedBy: 'moderator.m',
-      refund: { amount: '200.00', refundedOn: '2026-12-13' },
-    });
     const expectation = refundedPaymentExpectation('1040.00', '1040.00', oneDone, 'moderator.m');
     expect(expectation).toMatchObject({ state: 'COLLECTED', collected: '1040.00', excess: '0.00', entries: 1, voided: 0,
       active: { amount: '1040.00', actor: 'moderator.m' } });
@@ -500,19 +496,6 @@ describe('SQL readers', () => {
     expect(recordedSql).toContain('char_length(f.reference)');
     expect(recordedSql).not.toMatch(/'reference', f\.reference\b|'note', f\.note\b/);
     expect(recordedSql, 'not the requests table').not.toContain('refund_requests');
-  });
-
-  it('counts the refund rows of the schema', () => {
-    vi.mocked(execFileSync).mockReturnValueOnce('7');
-    expect(refundRowTotal()).toBe(7);
-    expect(sqlOf()).toContain(`${schema}.refund_requests`);
-    expect(sqlOf()).not.toContain('tracking_number');
-    // The Refunds themselves are counted the same way.
-    vi.mocked(execFileSync).mockReset().mockReturnValueOnce('3');
-    expect(recordedTotal()).toBe(3);
-    expect(sqlOf()).toContain(`${schema}.refunds`);
-    expect(sqlOf()).not.toContain('refund_requests');
-    expect(sqlOf()).not.toContain('tracking_number');
   });
 
   it('moves only the active collection back, both instants, and returns its new Dhaka date', () => {

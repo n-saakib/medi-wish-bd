@@ -29,7 +29,7 @@ No "Forgot password?" link and no "or reset your password" in the limit copy (Ti
 
 ## Verification
 
-`tests/GuestTracking.test.tsx` (U-F3); browser specs `guestTracking*.spec.ts` ([ticket-30-e2e.md](../../ticket-30-e2e.md)).
+`tests/GuestTracking.test.tsx` (U-F3); browser spec `guestOrderAccess.spec.ts` ([ticket-30-e2e.md](../../ticket-30-e2e.md)).
 
 ## Ticket 37
 

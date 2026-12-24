@@ -29,18 +29,18 @@ As for [Ticket 25](ticket-25-e2e.md#environment): native Windows, PostgreSQL 18 
 
 ## Fixtures and helpers
 
-[`tests/browser/notificationStatus.ts`](tests/browser/notificationStatus.ts.md) is leaf-only: it imports only `testApi.ts` and Node modules. It provides the contract constants, `notificationStatusBody`, `notificationStatus`, `awaitDeliveryState`, `capturedMessages`, `captureDirectoryFiles`, `parseCapturedMessage` and `notificationRowCounts`. Its unit test is [`tests/notificationHelpers.test.ts`](tests/notificationHelpers.test.ts.md). The spec reuses `seedCartProduct` and `cartApi` (`cartSupport.ts`), `expectPlacementResponse`, `secretForms`, `tablesContaining` and `syntheticRecipient` (`checkoutSupport.ts`), `registerThroughApi`, `grantRole` and `apiLogPath`. All data is synthetic and per test.
+[`tests/browser/notificationStatus.ts`](tests/browser/notificationStatus.ts.md) is leaf-only: it imports only `testApi.ts` and Node modules. It provides the contract constants, `notificationStatusBody`, `notificationStatus`, `awaitDeliveryState`, `capturedMessages`, `captureDirectoryFiles`, `parseCapturedMessage` and `notificationRowCounts`. Its unit test is [`tests/notificationHelpers.test.ts`](tests/notificationHelpers.test.ts.md). Other ticket specs use these helpers. All data is synthetic and per test.
 
 ## Tags
 
-Playwright: `@t26`, `@t26-T5`, `@security`, `@cross-25-26`. Vitest has no tags; each test name starts with its case id, so `-t N-26-01` selected both tests of the earlier N-26-01 file.
+No Playwright case carries `@t26` since Ticket 71; `@cross-26-*` tags mark notification checks in other specs. Vitest has no tags; each test name starts with its case id, so `-t N-26-01` selected both tests of the earlier N-26-01 file.
 
 ## Cases
 
 | Case | File | Checks |
 | --- | --- | --- |
 | N-26-01 | none since Ticket 70: no `src/lib` client reads the notification status | The account journey is `OrderNotificationIT#anAccountOrderWithAnEmailSendsSmsAndEmail` and the Customer refusal is `RouteAccessIT`. The results below were recorded with the earlier `orderNotifications` integration file. |
-| E2E-26-01 | [`tests/browser/orderNotificationsApi.spec.ts`](tests/browser/orderNotificationsApi.spec.ts.md) (`chrome` only) | Guest Order; the Moderator, on its own request context, sees the SMS `SENT`. Exactly one capture file holds the Tracking Number, the recipient mobile and the total. No capture file of any kind (`.json.tmp` included), raw or normalized to upper-case letters and digits, and no table or API log line holds a password form; the log also holds no mobile or Tracking Number. A replay keeps one outbox row and one delivery. |
+| E2E-26-01 | none since Ticket 71: the API-only case was removed | `OrderNotificationIT#aGuestOrderSendsOneEnglishSmsToItsDeliveryMobile`, `#theCaptureAdapterWritesOneFilePerSend` and `#noSecretReachesLogsTablesOrStatusBodies` check the recipient, the text, one row, the capture file and that no secret leaks. |
 | Harness | [`tests/testApi.test.ts`](tests/testApi.test.ts.md) | The three spawn settings; the capture directory is created before the spawn (a failure creating it cleans up without a spawn), published only to workers, and removed even when storage removal fails; `notification_deliveries` is always left out of `tableFingerprints`. |
 
 ## Owned elsewhere
@@ -54,14 +54,13 @@ From `frontend/`, after the backend jar is built (test plan §11):
 ```powershell
 # $env:MEDI_WISH_TEST_PORT_SHIFT='100'
 $env:TEST_DB_HOST='127.0.0.1'; $env:TEST_DB_PORT='55433'; $env:PSQL='C:\Program Files\PostgreSQL\18\bin\psql.exe'
-npx vitest run --project unit tests/notificationStatus.test.ts tests/testApi.test.ts
-npx playwright test --project=chrome --grep "@t26"
+npx vitest run --project unit tests/notificationHelpers.test.ts tests/testApi.test.ts
 npx playwright test --project=chrome checkout privacy
 node --input-type=module -e "import { execSync } from 'node:child_process'; const { default: startTestApi, apiUrl } = await import('./tests/browser/testApi.ts'); const stop = await startTestApi(); try { execSync('npx vitest run --project integration tests/checkout.integration.test.ts && npm run probe', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); } finally { await stop(); }"
 npx tsc --noEmit; npm run lint
 ```
 
-Before the story closes, on Chrome and Edge: `npx playwright test checkout orderNotifications cart accountCart addresses staffRoles accountRecovery privacy journey matrix`.
+Before the story closes, on Chrome and Edge: `npx playwright test checkout cart accountCart addresses staffRoles accountRecovery privacy journey matrix`.
 
 ## Verification
 
@@ -105,5 +104,4 @@ Record later runs here, with revision, date, commands and counts, and keep envir
 
 ## Open items
 
-- The SMS text is assumed to hold the total exactly as `summary.total` (for example `58.25`). If the template formats money differently (`৳`, separators), step 3 of E2E-26-01 must follow the backend's documented template.
-- The SMS `recipient` is assumed to be the delivery mobile as entered (`01…`, 11 digits). If the adapter normalizes it to `880…`, the comparison changes; the log scan already refuses both forms.
+None for the browser: `OrderNotificationIT` checks the SMS text and recipient that E2E-26-01 assumed.

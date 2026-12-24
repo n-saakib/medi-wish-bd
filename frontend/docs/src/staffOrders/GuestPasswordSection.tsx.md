@@ -21,4 +21,4 @@ Regeneration is irreversible and secret-bearing, so the dialog has one primary a
 
 ## Verification
 
-[`tests/GuestPasswordSection.test.tsx`](../../tests/GuestPasswordSection.test.tsx.md); browser specs `guestPassword*.spec.ts` ([ticket-45-e2e.md](../../ticket-45-e2e.md)).
+[`tests/GuestPasswordSection.test.tsx`](../../tests/GuestPasswordSection.test.tsx.md); browser spec `guestOrders.spec.ts` ([ticket-45-e2e.md](../../ticket-45-e2e.md)).

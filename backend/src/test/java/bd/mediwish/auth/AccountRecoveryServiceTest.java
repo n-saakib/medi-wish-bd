@@ -86,6 +86,7 @@ class AccountRecoveryServiceTest {
         assertThat(result.codeExpiresAt()).isNull();
         assertThat(result.replayed()).isFalse();
         assertThat(result.username()).isEqualTo("customer.test");
+        verify(currentPassword).confirm(admin, "admin-secret");
         verify(checks, never()).endLiveCodes(any());
         verify(sessions, never()).revokeAllForUser(any(), any());
     }
@@ -163,8 +164,10 @@ class AccountRecoveryServiceTest {
         for (var refusal : List.<Class<? extends RuntimeException>>of(CurrentPasswordInvalidException.class,
                 TooManyAttemptsException.class)) {
             doThrow(refusal).when(currentPassword).confirm(admin, "admin-secret");
-            assertThatThrownBy(() -> service.recordCheck(principal, customer.id(), command(Outcome.VERIFIED)))
-                    .isInstanceOf(refusal);
+            for (var outcome : Outcome.values()) {
+                assertThatThrownBy(() -> service.recordCheck(principal, customer.id(), command(outcome)))
+                        .as("%s", outcome).isInstanceOf(refusal);
+            }
         }
         verify(checks, never()).findByCommandId(any());
         verify(checks, never()).save(any());

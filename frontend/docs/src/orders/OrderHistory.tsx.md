@@ -17,7 +17,7 @@ Source: [`src/orders/OrderHistory.tsx`](../../../src/orders/OrderHistory.tsx)
 
 ## Verification
 
-[`tests/OrderHistory.test.tsx`](../../tests/OrderHistory.test.tsx.md) (U-F2); browser specs `accountOrders*.spec.ts` ([ticket-33-e2e.md](../../ticket-33-e2e.md)).
+[`tests/OrderHistory.test.tsx`](../../tests/OrderHistory.test.tsx.md) (U-F2); browser spec `accountOrders.spec.ts` ([ticket-33-e2e.md](../../ticket-33-e2e.md)).
 
 ## Ticket 37
 

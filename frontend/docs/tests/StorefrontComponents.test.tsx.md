@@ -8,6 +8,8 @@ Ticket 23 changes one assertion: the Product card's only button is now "Add {nam
 
 Ticket 49 (Most Sold): see [`ticket-49-e2e.md`](../ticket-49-e2e.md). A `ProductCard` without a `rank` shows no `.rank` badge; the badge that reads "Rank #n" (the word "Rank" is `.sr-only`) is covered by [`homeSections.test.tsx`](homeSections.test.tsx.md).
 
+Ticket 71: the category route case also loads a page past the end with a `null` loader: the route answers not-found before any mark, and the not-found view inside the bar marks nothing.
+
 ## Ticket 65
 
 The `next-intl/server` mock gains `getLocale` (`en`) and `getFormatter` (a plain number formatter), since the server components now ask for the locale and a number formatter. Test-first, 2026-12-20; no assertion changed.

@@ -280,6 +280,11 @@ class StaffCatalogIT {
             assertThat(changed).containsEntry("categoryId", category.get("id"))
                     .containsEntry("categoryName", name + " and fever");
             assertThat(api.get(admin, product.get("id"))).isEqualTo(changed);
+
+            var reactivated = api.send("PUT", CATEGORIES + "/" + category.get("id"), admin,
+                    Map.of("name", name + " and fever", "active", true, "version", 2));
+            assertThat(reactivated.statusCode()).isEqualTo(200);
+            assertThat(json(reactivated)).containsEntry("active", true).containsEntry("version", 3);
         }
     }
 

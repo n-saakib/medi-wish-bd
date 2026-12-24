@@ -139,7 +139,18 @@ class DiscountServiceTest {
         discount.end(null, now);
         when(calendar.today()).thenReturn(today);
         when(discounts.findByIdForUpdate(id)).thenReturn(Optional.of(discount));
-        assertThat(service.end(id, 99, actor(UserRole.ADMIN)).status()).isEqualTo(DiscountStatus.ENDED);
+        var admin = actor(UserRole.ADMIN);
+        assertThat(service.end(id, 99, admin).status()).isEqualTo(DiscountStatus.ENDED);
+        // An update of it: the stored terms replay at any version; other terms are refused, a stale version first.
+        var same = new DiscountRequests.DiscountUpdate(DiscountKind.PERCENTAGE, BigDecimal.TEN, today, null, 99);
+        assertThat(service.update(id, same, admin).status()).isEqualTo(DiscountStatus.ENDED);
+        var changed = new BigDecimal("11");
+        assertThatThrownBy(() -> service.update(id,
+                new DiscountRequests.DiscountUpdate(DiscountKind.PERCENTAGE, changed, today, null, 0), admin))
+                .isInstanceOf(StaleUpdateException.class);
+        assertThatThrownBy(() -> service.update(id,
+                new DiscountRequests.DiscountUpdate(DiscountKind.PERCENTAGE, changed, today, null, 1), admin))
+                .isInstanceOf(DiscountEndedException.class);
         verifyNoInteractions(changes, catalogVersion);
         verify(discounts, never()).flush();
     }

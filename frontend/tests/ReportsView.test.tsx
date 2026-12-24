@@ -13,7 +13,7 @@ import { createSessionSource, requiredElement, SignOutProbe } from './renderWith
 
 // Ticket 50 U-50-F3 and U-50-F4: the Reports page against a fake authenticated session, with fake timers and a stubbed
 // document.visibilityState (as CartView.test.tsx does). The client rules are in reports.test.ts; the browser journeys
-// are in reportsPages.spec.ts and reportsRegression.spec.ts. Ticket 51 U-51-F2 adds the Download CSV button (its own
+// are in reports.spec.ts. Ticket 51 U-51-F2 adds the Download CSV button (its own
 // state, the applied query, one download at a time, failure, 403 and 401 paths); `saveFile` is replaced, so no file is saved.
 // Ticket 49 (E2E-49-04) adds the Most Sold card: the fake session routes by pathname, so the summary reads stay in `calls`,
 // the CSV reads in `exports` and the one card read is counted in `mostSoldCalls`. The card's own states are in
@@ -203,6 +203,7 @@ describe('U-50-F3 Reports page', () => {
     expect(text()).toContain('17 Nov 2026 – 16 Dec 2026 · Asia/Dhaka · both dates included');
     expect(text()).toContain('Data as of 16 Dec 2026, 10:41 am');
     expect(text()).not.toContain('Loading reports');
+    expect(container.querySelectorAll('a[href]'), 'no link to an Order, customer or export').toHaveLength(0);
 
     // Nothing of the page shows from the moment sign-out starts.
     await click(requiredElement<HTMLButtonElement>(document.body, '#test-sign-out'));
@@ -268,6 +269,23 @@ describe('U-50-F3 Reports page', () => {
     answer = ok;
     await click(button('Retry'));
     expect(container.textContent).not.toMatch(/Couldn.t refresh/);
+  });
+
+  it('keeps the figures and shows the alerts when a read and an export end without an answer', async () => {
+    await mount();
+    const before = values();
+    answer = () => Promise.reject(new TypeError('offline'));
+    await click(button('Refresh'));
+    expect(refreshAlert()?.getAttribute('role')).toBe('status');
+    expect(values()).toEqual(before);
+    expect(text()).toContain('Data as of 16 Dec 2026, 10:41 am');
+    exportAnswer = () => Promise.reject(new TypeError('offline'));
+    await click(button('Download CSV'));
+    const alert = [...container.querySelectorAll('[role="alert"]')]
+      .find((candidate) => candidate.textContent?.includes(messages.staffReports.downloadFailed));
+    expect(alert).toBeDefined();
+    expect(document.activeElement).toBe(alert);
+    expect(files.saveFile).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -457,6 +475,23 @@ describe('E2E-49-04 Most Sold card on the Reports page', () => {
     expect(mostSoldCalls).toBe(2);
     expect(card()!.querySelectorAll('tbody tr')).toHaveLength(3);
     expect(card()!.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('a 401 on the Most Sold read sends the visitor to sign-in', async () => {
+    mostSoldAnswer = () => { throw new ApiError('AUTHENTICATION_REQUIRED', 401); };
+    await mount();
+    expect(router.replace).toHaveBeenCalledWith('/sign-in');
+  });
+
+  it('with both reads failing the card keeps its own alert', async () => {
+    answer = failure(500);
+    mostSoldAnswer = failure(500);
+    await mount();
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(2);
+    const alerts = card()!.querySelectorAll('[role="alert"]');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].textContent).toContain("Couldn't load Most Sold.");
+    expect([...card()!.querySelectorAll('button')].map((retry) => retry.textContent)).toEqual(['Retry']);
   });
 });
 
@@ -768,6 +803,16 @@ describe('U-51-F2 Download CSV', () => {
     expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
     expect(downloadAlert()).toBeUndefined();
     expect(files.saveFile).not.toHaveBeenCalled();
+  });
+
+  it('a 401 on Refresh clears the totals and sends the visitor to sign-in without an alert', async () => {
+    await mount();
+    answer = () => { throw new ApiError('AUTHENTICATION_REQUIRED', 401); };
+    await click(button('Refresh'));
+    expect(calls, 'the read ran once more').toHaveLength(2);
+    expect(router.replace).toHaveBeenCalledWith('/sign-in');
+    expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('an answer after a period change is saved under its own file name and leaves the screen alone', async () => {

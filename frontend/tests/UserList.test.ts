@@ -84,6 +84,14 @@ describe('UserList states and filters', () => {
     expect(await api.requests.at(-1)?.clone().json()).toEqual({ username: 'other', role: 'MODERATOR', page: 0 });
     expect(api.requests.every((request) => !request.url.includes('demo'))).toBe(true);
   });
+  it('marks only the Super Admin with a chip in the list', async () => {
+    const items = [{ ...user, username: 'owner.admin', role: 'ADMIN', superAdmin: true }, user];
+    const api = listApi(() => Response.json({ ...firstPage, items, totalItems: 2 }));
+    const page = await renderWithSession(createElement(UserList), createSessionClient({ fetch: api.fetch }));
+    await settle();
+    expect([...page.querySelectorAll('tbody tr')].map((row) => row.querySelector('td:first-child .chip')?.textContent ?? null))
+      .toEqual(['Super Admin', null]);
+  });
   it('keeps the page and keyboard focus in the pager while Next loads the last page', async () => {
     const next = deferred<Response>();
     const api = listApi(async (request) => {

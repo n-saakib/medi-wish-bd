@@ -108,19 +108,42 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/dateTime.test.ts`](../tests/dateTime.test.ts) | [`tests/dateTime.test.ts.md`](tests/dateTime.test.ts.md) |
 | [`tests/renderWithSession.ts`](../tests/renderWithSession.ts) | [`tests/renderWithSession.ts.md`](tests/renderWithSession.ts.md) — shared mounted-test helper, not a test file |
 | [`tests/fakeApi.ts`](../tests/fakeApi.ts) | [`tests/fakeApi.ts.md`](tests/fakeApi.ts.md) — shared API, lock and promise fakes, not a test file |
-| [`tests/browser/catalogDatabase.spec.ts`](../tests/browser/catalogDatabase.spec.ts) | [`tests/browser/catalogDatabase.spec.ts.md`](tests/browser/catalogDatabase.spec.ts.md) |
-| [`tests/browser/catalogApi.spec.ts`](../tests/browser/catalogApi.spec.ts) | [`tests/browser/catalogApi.spec.ts.md`](tests/browser/catalogApi.spec.ts.md) |
-| [`tests/browser/catalogUi.spec.ts`](../tests/browser/catalogUi.spec.ts) | [`tests/browser/catalogUi.spec.ts.md`](tests/browser/catalogUi.spec.ts.md) — catalog journeys support empty and populated lists |
 | [`tests/browser/catalogSupport.ts`](../tests/browser/catalogSupport.ts) | [`tests/browser/catalogSupport.ts.md`](tests/browser/catalogSupport.ts.md) — shared catalog-spec helpers and contract strings, not a spec |
 | [`tests/browser/journey.spec.ts`](../tests/browser/journey.spec.ts) | [`tests/browser/journey.spec.ts.md`](tests/browser/journey.spec.ts.md) |
-| [`tests/browser/privacy.spec.ts`](../tests/browser/privacy.spec.ts) | [`tests/browser/privacy.spec.ts.md`](tests/browser/privacy.spec.ts.md) — credential privacy and restored-session navigation |
-| [`tests/browser/profileApi.spec.ts`](../tests/browser/profileApi.spec.ts) | [`tests/browser/profileApi.spec.ts.md`](tests/browser/profileApi.spec.ts.md) — Ticket 11 API acceptance tests, including all-role route permissions and proof that the removed mobile-change, verification, reset and authenticator routes run no handler (`@t11-T4`; E2E-11-50 `@t11-T2`) |
-| [`tests/browser/profile.spec.ts`](../tests/browser/profile.spec.ts) | [`tests/browser/profile.spec.ts.md`](tests/browser/profile.spec.ts.md) — Ticket 11 browser acceptance tests (`@t11-T5`), including native successful-stage focus, modal focus confinement and filled-field privacy |
+| [`tests/browser/refundRecord.spec.ts`](../tests/browser/refundRecord.spec.ts) | [`tests/browser/refundRecord.spec.ts.md`](tests/browser/refundRecord.spec.ts.md) — Recording a Refund, corrections and what each viewer sees |
+| [`tests/browser/refunds.spec.ts`](../tests/browser/refunds.spec.ts) | [`tests/browser/refunds.spec.ts.md`](tests/browser/refunds.spec.ts.md) — Refund requests and their review |
+| [`tests/browser/codCollection.spec.ts`](../tests/browser/codCollection.spec.ts) | [`tests/browser/codCollection.spec.ts.md`](tests/browser/codCollection.spec.ts.md) — Cash collected on delivery and what each viewer sees |
+| [`tests/browser/revision.spec.ts`](../tests/browser/revision.spec.ts) | [`tests/browser/revision.spec.ts.md`](tests/browser/revision.spec.ts.md) — Staff revise a placed Order, and the Customer or guest sees it |
+| [`tests/browser/cancellationRequest.spec.ts`](../tests/browser/cancellationRequest.spec.ts) | [`tests/browser/cancellationRequest.spec.ts.md`](tests/browser/cancellationRequest.spec.ts.md) — A Customer or guest asks to cancel; staff confirm or keep the Order |
+| [`tests/browser/accountClosure.spec.ts`](../tests/browser/accountClosure.spec.ts) | [`tests/browser/accountClosure.spec.ts.md`](tests/browser/accountClosure.spec.ts.md) — Closing an account, its completion and the closure sweep |
+| [`tests/browser/reports.spec.ts`](../tests/browser/reports.spec.ts) | [`tests/browser/reports.spec.ts.md`](tests/browser/reports.spec.ts.md) — Money and Order reports, CSV download and access |
+| [`tests/browser/dashboard.spec.ts`](../tests/browser/dashboard.spec.ts) | [`tests/browser/dashboard.spec.ts.md`](tests/browser/dashboard.spec.ts.md) — Staff dashboard counts, links and access |
+| [`tests/browser/notificationFailures.spec.ts`](../tests/browser/notificationFailures.spec.ts) | [`tests/browser/notificationFailures.spec.ts.md`](tests/browser/notificationFailures.spec.ts.md) — Failed notifications for staff: list, retry and who may see them |
+| [`tests/browser/cancellation.spec.ts`](../tests/browser/cancellation.spec.ts) | [`tests/browser/cancellation.spec.ts.md`](tests/browser/cancellation.spec.ts.md) — Cancelling an Order, the Admin cutoff and its history |
+| [`tests/browser/deliveryOutcome.spec.ts`](../tests/browser/deliveryOutcome.spec.ts) | [`tests/browser/deliveryOutcome.spec.ts.md`](tests/browser/deliveryOutcome.spec.ts.md) — Delivered, failed and returned parcels, and the money check |
+| [`tests/browser/dispatch.spec.ts`](../tests/browser/dispatch.spec.ts) | [`tests/browser/dispatch.spec.ts.md`](tests/browser/dispatch.spec.ts.md) — Ready, assignment and pickup by a delivery person |
+| [`tests/browser/manualReview.spec.ts`](../tests/browser/manualReview.spec.ts) | [`tests/browser/manualReview.spec.ts.md`](tests/browser/manualReview.spec.ts.md) — Manual review of flagged Orders: accept, reject, stale pages |
+| [`tests/browser/staffOrders.spec.ts`](../tests/browser/staffOrders.spec.ts) | [`tests/browser/staffOrders.spec.ts.md`](tests/browser/staffOrders.spec.ts.md) — Staff Order queues, detail, confirm, notes and layout |
+| [`tests/browser/accountRecovery.spec.ts`](../tests/browser/accountRecovery.spec.ts) | [`tests/browser/accountRecovery.spec.ts.md`](tests/browser/accountRecovery.spec.ts.md) — Account recovery codes issued by an Admin |
+| [`tests/browser/accountOrders.spec.ts`](../tests/browser/accountOrders.spec.ts) | [`tests/browser/accountOrders.spec.ts.md`](tests/browser/accountOrders.spec.ts.md) — A Customer's Order history and Order pages |
+| [`tests/browser/guestOrderAccess.spec.ts`](../tests/browser/guestOrderAccess.spec.ts) | [`tests/browser/guestOrderAccess.spec.ts.md`](tests/browser/guestOrderAccess.spec.ts.md) — A guest's access to one Order: tracking, the emailed password, privacy |
+| [`tests/browser/guestOrders.spec.ts`](../tests/browser/guestOrders.spec.ts) | [`tests/browser/guestOrders.spec.ts.md`](tests/browser/guestOrders.spec.ts.md) — Staff search and detail of guest Orders, and password regeneration |
+| [`tests/browser/catalogCache.spec.ts`](../tests/browser/catalogCache.spec.ts) | [`tests/browser/catalogCache.spec.ts.md`](tests/browser/catalogCache.spec.ts.md) — How soon a catalog change reaches the cached storefront |
+| [`tests/browser/search.spec.ts`](../tests/browser/search.spec.ts) | [`tests/browser/search.spec.ts.md`](tests/browser/search.spec.ts.md) — Product search, filters, paging, typo help and Bangla terms |
+| [`tests/browser/checkout.spec.ts`](../tests/browser/checkout.spec.ts) | [`tests/browser/checkout.spec.ts.md`](tests/browser/checkout.spec.ts.md) — Checkout for guests and Customers, lost answers, stock and price changes, privacy |
+| [`tests/browser/accountCartRecovery.spec.ts`](../tests/browser/accountCartRecovery.spec.ts) | [`tests/browser/accountCartRecovery.spec.ts.md`](tests/browser/accountCartRecovery.spec.ts.md) — Account cart: failed merge or read, a closing account, blocked storage |
+| [`tests/browser/accountCart.spec.ts`](../tests/browser/accountCart.spec.ts) | [`tests/browser/accountCart.spec.ts.md`](tests/browser/accountCart.spec.ts.md) — Account cart: merge, shared devices, stale answers and layout |
+| [`tests/browser/cart.spec.ts`](../tests/browser/cart.spec.ts) | [`tests/browser/cart.spec.ts.md`](tests/browser/cart.spec.ts.md) — Guest cart: journey, keyboard, tabs, outage and lost answers |
+| [`tests/browser/homeSections.spec.ts`](../tests/browser/homeSections.spec.ts) | [`tests/browser/homeSections.spec.ts.md`](tests/browser/homeSections.spec.ts.md) — Home Offers and Most Sold sections and pages |
+| [`tests/browser/productImages.spec.ts`](../tests/browser/productImages.spec.ts) | [`tests/browser/productImages.spec.ts.md`](tests/browser/productImages.spec.ts.md) — Product image upload, order, replace, remove, and the public image URLs |
+| [`tests/browser/storefront.spec.ts`](../tests/browser/storefront.spec.ts) | [`tests/browser/storefront.spec.ts.md`](tests/browser/storefront.spec.ts.md) — Home, Category and Product pages, their server HTML, search metadata and outages |
+| [`tests/browser/discounts.spec.ts`](../tests/browser/discounts.spec.ts) | [`tests/browser/discounts.spec.ts.md`](tests/browser/discounts.spec.ts.md) — Discounts page: journeys, stale tabs, lost answers and layout |
+| [`tests/browser/catalogAdmin.spec.ts`](../tests/browser/catalogAdmin.spec.ts) | [`tests/browser/catalogAdmin.spec.ts.md`](tests/browser/catalogAdmin.spec.ts.md) — Products, Categories, prices, roles and layout of the staff catalog pages |
+| [`tests/browser/privacy.spec.ts`](../tests/browser/privacy.spec.ts) | [`tests/browser/privacy.spec.ts.md`](tests/browser/privacy.spec.ts.md) — Credentials, tokens and contacts stay out of every surface |
+| [`tests/browser/profile.spec.ts`](../tests/browser/profile.spec.ts) | [`tests/browser/profile.spec.ts.md`](tests/browser/profile.spec.ts.md) — Customer profile: journey, refusals, layout and keyboard |
 | [`tests/browser/profileSupport.ts`](../tests/browser/profileSupport.ts) | [`tests/browser/profileSupport.ts.md`](tests/browser/profileSupport.ts.md) — Ticket 11 spec helpers and contract strings, not a spec |
-| [`tests/browser/matrix.spec.ts`](../tests/browser/matrix.spec.ts) | [`tests/browser/matrix.spec.ts.md`](tests/browser/matrix.spec.ts.md) |
-| [`tests/browser/staffRoles.spec.ts`](../tests/browser/staffRoles.spec.ts) | [`tests/browser/staffRoles.spec.ts.md`](tests/browser/staffRoles.spec.ts.md) — Ticket 08 Users and roles pages, including keyboard/reload and guarded-document readiness |
-| [`tests/browser/staffRolesApi.spec.ts`](../tests/browser/staffRolesApi.spec.ts) | [`tests/browser/staffRolesApi.spec.ts.md`](tests/browser/staffRolesApi.spec.ts.md) — Ticket 08 role API contract (written before the feature) |
-| [`tests/browser/staffRolesPricing.spec.ts`](../tests/browser/staffRolesPricing.spec.ts) | [`tests/browser/staffRolesPricing.spec.ts.md`](tests/browser/staffRolesPricing.spec.ts.md) — Tickets 08 and 14 cross-ticket checks: Moderator pricing refusal and role-API demotion revoking the session before pricing is refused |
+| [`tests/browser/matrix.spec.ts`](../tests/browser/matrix.spec.ts) | [`tests/browser/matrix.spec.ts.md`](tests/browser/matrix.spec.ts.md) — Shared page checks at 320, 768 and 1280 px, and the CORS preflight |
+| [`tests/browser/staffRoles.spec.ts`](../tests/browser/staffRoles.spec.ts) | [`tests/browser/staffRoles.spec.ts.md`](tests/browser/staffRoles.spec.ts.md) — Role changes and who may open Users and roles |
 | [`tests/browser/support.ts`](../tests/browser/support.ts) | [`tests/browser/support.ts.md`](tests/browser/support.ts.md) — shared browser-spec helpers, not a spec |
 | [`tests/browser/apiSession.ts`](../tests/browser/apiSession.ts) | [`tests/browser/apiSession.ts.md`](tests/browser/apiSession.ts.md) — test-only API client, role-API, refresh/pinned-token and noncacheable enrollment assertions, not a spec |
 | [`tests/browser/testApi.ts`](../tests/browser/testApi.ts) | [`tests/browser/testApi.ts.md`](tests/browser/testApi.ts.md) — Playwright global setup with guarded PostgreSQL routing and run-owned resources |
@@ -150,18 +173,9 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | --- | --- |
 | [`tests/browser/imageFixtures.ts`](../tests/browser/imageFixtures.ts) | [`tests/browser/imageFixtures.ts.md`](tests/browser/imageFixtures.ts.md) |
 | [`tests/browser/productImageSupport.ts`](../tests/browser/productImageSupport.ts) | [`tests/browser/productImageSupport.ts.md`](tests/browser/productImageSupport.ts.md) |
-| [`tests/browser/productImageConcurrencySupport.ts`](../tests/browser/productImageConcurrencySupport.ts) | [`tests/browser/productImageConcurrencySupport.ts.md`](tests/browser/productImageConcurrencySupport.ts.md) |
-| [`tests/browser/productImagesApi.spec.ts`](../tests/browser/productImagesApi.spec.ts) | [`tests/browser/productImagesApi.spec.ts.md`](tests/browser/productImagesApi.spec.ts.md) |
-| [`tests/browser/productImagesUi.spec.ts`](../tests/browser/productImagesUi.spec.ts) | [`tests/browser/productImagesUi.spec.ts.md`](tests/browser/productImagesUi.spec.ts.md) |
-| [`tests/browser/productImagesRecovery.spec.ts`](../tests/browser/productImagesRecovery.spec.ts) | [`tests/browser/productImagesRecovery.spec.ts.md`](tests/browser/productImagesRecovery.spec.ts.md) |
-| [`tests/browser/productImagesResources.spec.ts`](../tests/browser/productImagesResources.spec.ts) | [`tests/browser/productImagesResources.spec.ts.md`](tests/browser/productImagesResources.spec.ts.md) |
 | [`tests/productImageSupport.test.ts`](../tests/productImageSupport.test.ts) | [`tests/productImageSupport.test.ts.md`](tests/productImageSupport.test.ts.md) |
-| [`tests/productImageConcurrencySupport.test.ts`](../tests/productImageConcurrencySupport.test.ts) | [`tests/productImageConcurrencySupport.test.ts.md`](tests/productImageConcurrencySupport.test.ts.md) |
 | [`tests/browser/addressSupport.ts`](../tests/browser/addressSupport.ts) | [`tests/browser/addressSupport.ts.md`](tests/browser/addressSupport.ts.md) — guarded Ticket 12 fixtures, full-row no-write checks and API contract assertions |
-| [`tests/browser/addresses.spec.ts`](../tests/browser/addresses.spec.ts) | [`tests/browser/addresses.spec.ts.md`](tests/browser/addresses.spec.ts.md) — Ticket 12 browser validation, privacy, authentication and malformed-mutation recovery, keyboard and layouts |
-| [`tests/browser/addressesApi.spec.ts`](../tests/browser/addressesApi.spec.ts) | [`tests/browser/addressesApi.spec.ts.md`](tests/browser/addressesApi.spec.ts.md) — Ticket 12 submitted-value API contracts, normalization, privacy, unexpired revocation and concurrent outcomes |
-| [`tests/browser/addressesDatabase.spec.ts`](../tests/browser/addressesDatabase.spec.ts) | [`tests/browser/addressesDatabase.spec.ts.md`](tests/browser/addressesDatabase.spec.ts.md) — rollback-only PostgreSQL constraints and snapshot boundary |
-| [`tests/browser/addressesDemo.spec.ts`](../tests/browser/addressesDemo.spec.ts) | [`tests/browser/addressesDemo.spec.ts.md`](tests/browser/addressesDemo.spec.ts.md) — optional ten-step reviewer demo with isolated per-run artifacts |
+| [`tests/browser/addresses.spec.ts`](../tests/browser/addresses.spec.ts) | [`tests/browser/addresses.spec.ts.md`](tests/browser/addresses.spec.ts.md) — Saved addresses: journey, keyboard, layout, stale tab, limits and privacy |
 
 ## Commands and environment
 
@@ -239,11 +253,7 @@ The integrated Ticket 14/15/16 journey in E2E-16-14 retains listed image identit
 
 | Source | Documentation |
 | --- | --- |
-| [tests/browser/discountApi.spec.ts](../tests/browser/discountApi.spec.ts) | [tests/browser/discountApi.spec.ts.md](tests/browser/discountApi.spec.ts.md) |
-| [tests/browser/discountDatabase.spec.ts](../tests/browser/discountDatabase.spec.ts) | [tests/browser/discountDatabase.spec.ts.md](tests/browser/discountDatabase.spec.ts.md) |
-| [tests/browser/discountDemo.spec.ts](../tests/browser/discountDemo.spec.ts) | [tests/browser/discountDemo.spec.ts.md](tests/browser/discountDemo.spec.ts.md) (real list forwarding and settled-manager reload) |
 | [tests/browser/discountSupport.ts](../tests/browser/discountSupport.ts) | [tests/browser/discountSupport.ts.md](tests/browser/discountSupport.ts.md) |
-| [tests/browser/discountUi.spec.ts](../tests/browser/discountUi.spec.ts) | [tests/browser/discountUi.spec.ts.md](tests/browser/discountUi.spec.ts.md) (real list forwarding, Product-table readiness, focused polite stale warning and padded-cell scrolling with full target visibility) |
 
 ## Ticket 16 discount implementation
 
@@ -256,7 +266,7 @@ The integrated Ticket 14/15/16 journey in E2E-16-14 retains listed image identit
 | [DiscountManager.test.ts.md](tests/DiscountManager.test.ts.md) | tests/DiscountManager.test.ts — dialog Tab boundaries, edit/end reload focus and exact uncertain-create recovery |
 | [discounts.test.ts.md](tests/discounts.test.ts.md) | tests/discounts.test.ts |
 
-Ticket 16 review corrections: [selected-tab, stale-reload and paging focus](src/catalog/DiscountManager.tsx.md), [picker Retry focus](src/catalog/DiscountDialog.tsx.md), [strict response enums](src/lib/discounts.ts.md), [component regressions](tests/DiscountManager.test.ts.md), [catalog response validation](tests/catalog.test.ts.md), [client validation](tests/discounts.test.ts.md), and [real-browser regression coverage](tests/browser/discountUi.spec.ts.md).
+Ticket 16 review corrections: [selected-tab, stale-reload and paging focus](src/catalog/DiscountManager.tsx.md), [picker Retry focus](src/catalog/DiscountDialog.tsx.md), [strict response enums](src/lib/discounts.ts.md), [component regressions](tests/DiscountManager.test.ts.md), [catalog response validation](tests/catalog.test.ts.md), [client validation](tests/discounts.test.ts.md), and [real-browser regression coverage](tests/browser/discounts.spec.ts.md).
 
 Ticket 12 acceptance coverage and actual verification status: [ticket-12-e2e.md](ticket-12-e2e.md). Critical review and corrections: [ticket-12-e2e-review.md](ticket-12-e2e-review.md). Fresh five-round follow-up: [ticket-12-e2e-review-fresh.md](ticket-12-e2e-review-fresh.md). Third five-cycle critical review: [ticket-12-e2e-review-third.md](ticket-12-e2e-review-third.md). These historical reports cover tests originally written before the address implementation existed; discovery and static checks alone do not imply feature acceptance. Current executable results are recorded in ticket-12-e2e-current.md.
 
@@ -288,14 +298,7 @@ E2E-17-06 compares each seeded Product's public API image order and first catego
 | Source | Documentation |
 | --- | --- |
 | [tests/browser/storefrontSupport.ts](../tests/browser/storefrontSupport.ts) | [tests/browser/storefrontSupport.ts.md](tests/browser/storefrontSupport.ts.md) |
-| [tests/browser/storefrontApi.spec.ts](../tests/browser/storefrontApi.spec.ts) | [tests/browser/storefrontApi.spec.ts.md](tests/browser/storefrontApi.spec.ts.md) |
-| [tests/browser/storefrontPages.spec.ts](../tests/browser/storefrontPages.spec.ts) | [tests/browser/storefrontPages.spec.ts.md](tests/browser/storefrontPages.spec.ts.md) |
-| [tests/browser/storefrontSmoke.spec.ts](../tests/browser/storefrontSmoke.spec.ts) | [tests/browser/storefrontSmoke.spec.ts.md](tests/browser/storefrontSmoke.spec.ts.md) |
-| [tests/browser/storefrontRegression.spec.ts](../tests/browser/storefrontRegression.spec.ts) | [tests/browser/storefrontRegression.spec.ts.md](tests/browser/storefrontRegression.spec.ts.md) |
-| [tests/browser/storefrontA11y.spec.ts](../tests/browser/storefrontA11y.spec.ts) | [tests/browser/storefrontA11y.spec.ts.md](tests/browser/storefrontA11y.spec.ts.md) |
-| [tests/browser/storefrontOutage.spec.ts](../tests/browser/storefrontOutage.spec.ts) | [tests/browser/storefrontOutage.spec.ts.md](tests/browser/storefrontOutage.spec.ts.md) |
 | [tests/browser/storefrontServer.ts](../tests/browser/storefrontServer.ts) | [tests/browser/storefrontServer.ts.md](tests/browser/storefrontServer.ts.md) |
-| [tests/browser/storefrontDemo.spec.ts](../tests/browser/storefrontDemo.spec.ts) | [tests/browser/storefrontDemo.spec.ts.md](tests/browser/storefrontDemo.spec.ts.md) |
 
 ## Ticket 18 acceptance tests
 
@@ -304,12 +307,6 @@ Written test-first on 2026-12-01 before the homepage Offers section and `GET /ap
 | Source | Documentation |
 | --- | --- |
 | [tests/browser/homeOffersSupport.ts](../tests/browser/homeOffersSupport.ts) | [tests/browser/homeOffersSupport.ts.md](tests/browser/homeOffersSupport.ts.md) |
-| [tests/browser/homeOffersApi.spec.ts](../tests/browser/homeOffersApi.spec.ts) | [tests/browser/homeOffersApi.spec.ts.md](tests/browser/homeOffersApi.spec.ts.md) |
-| [tests/browser/homeOffersPages.spec.ts](../tests/browser/homeOffersPages.spec.ts) | [tests/browser/homeOffersPages.spec.ts.md](tests/browser/homeOffersPages.spec.ts.md) |
-| [tests/browser/homeOffersRegression.spec.ts](../tests/browser/homeOffersRegression.spec.ts) | [tests/browser/homeOffersRegression.spec.ts.md](tests/browser/homeOffersRegression.spec.ts.md) |
-| [tests/browser/homeOffersA11y.spec.ts](../tests/browser/homeOffersA11y.spec.ts) | [tests/browser/homeOffersA11y.spec.ts.md](tests/browser/homeOffersA11y.spec.ts.md) |
-| [tests/browser/homeOffersOutage.spec.ts](../tests/browser/homeOffersOutage.spec.ts) | [tests/browser/homeOffersOutage.spec.ts.md](tests/browser/homeOffersOutage.spec.ts.md) |
-| [tests/browser/homeOffersSmoke.spec.ts](../tests/browser/homeOffersSmoke.spec.ts) | [tests/browser/homeOffersSmoke.spec.ts.md](tests/browser/homeOffersSmoke.spec.ts.md) |
 
 ## Ticket 18 homepage Offers implementation
 
@@ -327,13 +324,6 @@ Written test-first on 2026-12-01; Ticket 19 is now implemented. See [coverage an
 | Source | Documentation |
 | --- | --- |
 | [tests/browser/searchSupport.ts](../tests/browser/searchSupport.ts) | [tests/browser/searchSupport.ts.md](tests/browser/searchSupport.ts.md) |
-| [tests/browser/searchApi.spec.ts](../tests/browser/searchApi.spec.ts) | [tests/browser/searchApi.spec.ts.md](tests/browser/searchApi.spec.ts.md) |
-| [tests/browser/searchPages.spec.ts](../tests/browser/searchPages.spec.ts) | [tests/browser/searchPages.spec.ts.md](tests/browser/searchPages.spec.ts.md) |
-| [tests/browser/searchRegression.spec.ts](../tests/browser/searchRegression.spec.ts) | [tests/browser/searchRegression.spec.ts.md](tests/browser/searchRegression.spec.ts.md) |
-| [tests/browser/searchSmoke.spec.ts](../tests/browser/searchSmoke.spec.ts) | [tests/browser/searchSmoke.spec.ts.md](tests/browser/searchSmoke.spec.ts.md) |
-| [tests/browser/searchA11y.spec.ts](../tests/browser/searchA11y.spec.ts) | [tests/browser/searchA11y.spec.ts.md](tests/browser/searchA11y.spec.ts.md) |
-| [tests/browser/searchResources.spec.ts](../tests/browser/searchResources.spec.ts) | [tests/browser/searchResources.spec.ts.md](tests/browser/searchResources.spec.ts.md) |
-| [tests/browser/searchDemo.spec.ts](../tests/browser/searchDemo.spec.ts) | [tests/browser/searchDemo.spec.ts.md](tests/browser/searchDemo.spec.ts.md) |
 
 ## Ticket 19 Product search
 
@@ -434,12 +424,10 @@ Ticket 13 keeps Roles as the default Admin user mode, adds explicit body-only pr
 
 | Project file | Documentation |
 | --- | --- |
-| `tests/browser/adminProfiles.spec.ts` | [tests/browser/adminProfiles.spec.ts](tests/browser/adminProfiles.spec.ts.md) |
-| `tests/browser/adminProfilesApi.spec.ts` | [tests/browser/adminProfilesApi.spec.ts](tests/browser/adminProfilesApi.spec.ts.md) |
-| `tests/browser/adminProfilesDemo.spec.ts` | [tests/browser/adminProfilesDemo.spec.ts](tests/browser/adminProfilesDemo.spec.ts.md) |
+| [`tests/browser/adminProfiles.spec.ts`](../tests/browser/adminProfiles.spec.ts) | [`tests/browser/adminProfiles.spec.ts.md`](tests/browser/adminProfiles.spec.ts.md) — User profile search and detail for an Admin |
 | `tests/browser/adminProfileSupport.ts` | [tests/browser/adminProfileSupport.ts](tests/browser/adminProfileSupport.ts.md) |
 
-T5 adds E2E-13-01–07 and E2E-13-11 with `@t13-T5` plus the documented cross-story/regression tags. E2E-13-DEMO is opt-in under `@t13-demo` and runs in T8. The accepted E2E-08-45 amendment retains `@t08`/`@t08-T6` and adds `@cross-08-13`; only the opened target's two displayed contact values are exempted from detail-text privacy checks. T5/T7 and final T8 live gates passed on 2026-10-25/26 at 505299c plus working changes; helper units remain separate evidence.
+T5 adds E2E-13-01–07 and E2E-13-11 with `@t13-T5` plus the documented cross-story/regression tags. The accepted E2E-08-45 amendment retains `@t08`/`@t08-T6` and adds `@cross-08-13`; only the opened target's two displayed contact values are exempted from detail-text privacy checks. T5/T7 and final T8 live gates passed on 2026-10-25/26 at 505299c plus working changes; helper units remain separate evidence.
 
 Ticket 13 original acceptance before the sign-out correction (2026-10-26): frontend lint/typecheck/build and 1,366 units passed; real-client integration 16 passed with probe up/up. Chrome/Edge own gate 22 passed/2 expected demo skips, full cumulative 1,398 passed/8 expected demo skips, smoke 22, regression 274 and explicit demo 2 passed. Both seven-step demo logs and 14 synthetic screenshots are retained in the local ticket evidence. No ordinary test skipped; no commit or merge.
 
@@ -455,12 +443,8 @@ Browser tests and how to run them: [ticket-21-e2e.md](ticket-21-e2e.md).
 
 | Project file | Documentation |
 | --- | --- |
-| [`tests/browser/catalogImportFixtures.ts`](../tests/browser/catalogImportFixtures.ts) | [`tests/browser/catalogImportFixtures.ts.md`](tests/browser/catalogImportFixtures.ts.md) — CSV/XLSX and hazardous-file builders, not a spec |
+| [`tests/browser/catalogImportFixtures.ts`](../tests/browser/catalogImportFixtures.ts) | [`tests/browser/catalogImportFixtures.ts.md`](tests/browser/catalogImportFixtures.ts.md) — CSV and XLSX byte builders, not a spec |
 | [`tests/browser/catalogImportSupport.ts`](../tests/browser/catalogImportSupport.ts) | [`tests/browser/catalogImportSupport.ts.md`](tests/browser/catalogImportSupport.ts.md) — import routes, copy, API/database helpers and page locators, not a spec |
-| [`tests/browser/catalogImportDatabase.spec.ts`](../tests/browser/catalogImportDatabase.spec.ts) | [`tests/browser/catalogImportDatabase.spec.ts.md`](tests/browser/catalogImportDatabase.spec.ts.md) — E2E-21-13 table and guards |
-| [`tests/browser/catalogImportApi.spec.ts`](../tests/browser/catalogImportApi.spec.ts) | [`tests/browser/catalogImportApi.spec.ts.md`](tests/browser/catalogImportApi.spec.ts.md) — E2E-21-01 … 12 and 24 API contract |
-| [`tests/browser/catalogImportUi.spec.ts`](../tests/browser/catalogImportUi.spec.ts) | [`tests/browser/catalogImportUi.spec.ts.md`](tests/browser/catalogImportUi.spec.ts.md) — E2E-21-14 … 23 and 25 Import page |
-| [`tests/browser/catalogImportDemo.spec.ts`](../tests/browser/catalogImportDemo.spec.ts) | [`tests/browser/catalogImportDemo.spec.ts.md`](tests/browser/catalogImportDemo.spec.ts.md) — E2E-21-26 opt-in demonstration |
 
 ## Ticket 22 catalog export
 
@@ -477,9 +461,7 @@ The Products page **Export** button opens a dialog that downloads every Product 
 | `tests/catalogExport.test.ts` | [tests/catalogExport.test.ts](tests/catalogExport.test.ts.md) — F-1–F-7 |
 | `tests/catalogPages.test.ts` | [tests/catalogPages.test.ts](tests/catalogPages.test.ts.md#ticket-22) — F-8–F-14 |
 | `tests/browser/catalogExportSupport.ts` | [tests/browser/catalogExportSupport.ts](tests/browser/catalogExportSupport.ts.md) — helpers, not a spec |
-| `tests/browser/catalogExportApi.spec.ts` | [tests/browser/catalogExportApi.spec.ts](tests/browser/catalogExportApi.spec.ts.md) — E2E-22-01–19 |
-| `tests/browser/catalogExportUi.spec.ts` | [tests/browser/catalogExportUi.spec.ts](tests/browser/catalogExportUi.spec.ts.md) — E2E-22-20–29 |
-| `tests/browser/catalogExchange.spec.ts` | [tests/browser/catalogExchange.spec.ts](tests/browser/catalogExchange.spec.ts.md) — E2E-22-30–32, export then re-import unchanged (with Ticket 21) |
+| [`tests/browser/catalogExchange.spec.ts`](../tests/browser/catalogExchange.spec.ts) | [`tests/browser/catalogExchange.spec.ts.md`](tests/browser/catalogExchange.spec.ts.md) — Product import and export in the browser |
 
 ## Ticket 22.01 derived export columns
 
@@ -494,9 +476,7 @@ The export gains five `derived.*` price and Discount columns that the import ign
 | `tests/CatalogImport.test.tsx` | [tests/CatalogImport.test.tsx](tests/CatalogImport.test.tsx.md) — U-F2 |
 | `tests/catalogPages.test.ts` | [tests/catalogPages.test.ts](tests/catalogPages.test.ts.md#ticket-22) — F-9 hint text |
 | `tests/browser/catalogExportDerivedSupport.ts` | [tests/browser/catalogExportDerivedSupport.ts](tests/browser/catalogExportDerivedSupport.ts.md) — fixture F4, snapshots, tamper and rebuild helpers, not a spec |
-| `tests/browser/catalogExportDerivedApi.spec.ts` | [tests/browser/catalogExportDerivedApi.spec.ts](tests/browser/catalogExportDerivedApi.spec.ts.md) — E2E-2201-01–19 |
-| `tests/browser/catalogExportDerivedUi.spec.ts` | [tests/browser/catalogExportDerivedUi.spec.ts](tests/browser/catalogExportDerivedUi.spec.ts.md) — E2E-2201-20–25 |
-| `tests/browser/catalogExportSupport.ts` | [tests/browser/catalogExportSupport.ts](tests/browser/catalogExportSupport.ts.md) — 20-name `HEADERS`, `expectedDerived`, `cellOf`, `fileRows` |
+| `tests/browser/catalogExportSupport.ts` | [tests/browser/catalogExportSupport.ts](tests/browser/catalogExportSupport.ts.md) — 20-name `HEADERS`, `expectedDerived`, `fileRows` |
 | `tests/browser/catalogImportSupport.ts` | [tests/browser/catalogImportSupport.ts](tests/browser/catalogImportSupport.ts.md) — `derivedCellsIgnored` report key and the derived note |
 
 ## Ticket 20 catalog data cache implementation
@@ -515,17 +495,11 @@ The public catalog reads (categories, category pages, Product details, homepage 
 
 ## Ticket 20 acceptance tests
 
-Written test-first on 2026-12-04 and passing against the Ticket 20 implementation since T5. See [contract, commands and results](ticket-20-e2e.md). Changed existing helpers: [test API](tests/browser/testApi.ts.md) (`cachedSitePort`/`cachedSiteUrl` and CORS for the cached site on 3118), [Offers helpers](tests/browser/homeOffersSupport.ts.md) and [search helpers](tests/browser/searchSupport.ts.md) (bump the catalog version after SQL writes), [second site](tests/browser/storefrontServer.ts.md) (`pid`, full output and a per-start log file), [storefront pages](tests/browser/storefrontPages.spec.ts.md) (E2E-17-05 read budget) and [Offers outage](tests/browser/homeOffersOutage.spec.ts.md) (bumps the catalog version on each adapter mode switch).
+Written test-first on 2026-12-04 and passing against the Ticket 20 implementation since T5. See [contract, commands and results](ticket-20-e2e.md). Changed existing helpers: [test API](tests/browser/testApi.ts.md) (`cachedSitePort`/`cachedSiteUrl` and CORS for the cached site on 3118), [Offers helpers](tests/browser/homeOffersSupport.ts.md) and [search helpers](tests/browser/searchSupport.ts.md) (bump the catalog version after SQL writes), [second site](tests/browser/storefrontServer.ts.md) (`pid`, full output and a per-start log file), [storefront spec](tests/browser/storefront.spec.ts.md) (E2E-17-05 read budget) and [homepage sections spec](tests/browser/homeSections.spec.ts.md) (the outage case bumps the catalog version on each adapter mode switch).
 
 | Source | Documentation |
 | --- | --- |
 | `tests/browser/catalogCacheSupport.ts` | [tests/browser/catalogCacheSupport.ts](tests/browser/catalogCacheSupport.ts.md) — helpers, counting adapter and cached site, not a spec |
-| `tests/browser/catalogCacheApi.spec.ts` | [tests/browser/catalogCacheApi.spec.ts](tests/browser/catalogCacheApi.spec.ts.md) — E2E-20-01–06 |
-| `tests/browser/catalogCachePages.spec.ts` | [tests/browser/catalogCachePages.spec.ts](tests/browser/catalogCachePages.spec.ts.md) — E2E-20-07–15 |
-| `tests/browser/catalogCacheOutage.spec.ts` | [tests/browser/catalogCacheOutage.spec.ts](tests/browser/catalogCacheOutage.spec.ts.md) — E2E-20-16–18, 28–30 |
-| `tests/browser/catalogCacheRegression.spec.ts` | [tests/browser/catalogCacheRegression.spec.ts](tests/browser/catalogCacheRegression.spec.ts.md) — E2E-20-19–24 |
-| `tests/browser/catalogCacheSmoke.spec.ts` | [tests/browser/catalogCacheSmoke.spec.ts](tests/browser/catalogCacheSmoke.spec.ts.md) — E2E-20-25, 26 |
-| `tests/browser/catalogCacheFreshness.spec.ts` | [tests/browser/catalogCacheFreshness.spec.ts](tests/browser/catalogCacheFreshness.spec.ts.md) — E2E-20-27, 31 |
 
 ## Ticket 23 guest cart acceptance tests
 
@@ -534,12 +508,6 @@ Browser and helper tests for the anonymous guest cart (`POST /api/cart/quote`, t
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/cartSupport.ts` | [tests/browser/cartSupport.ts](tests/browser/cartSupport.ts.md) — quote and account-cart contracts, storage, barriers and page locators, not a spec |
-| `tests/browser/cartPages.spec.ts` | [tests/browser/cartPages.spec.ts](tests/browser/cartPages.spec.ts.md) — E2E-23-01–04, 07–10 |
-| `tests/browser/cartApi.spec.ts` | [tests/browser/cartApi.spec.ts](tests/browser/cartApi.spec.ts.md) — E2E-23-05 quote contract |
-| `tests/browser/cartOutage.spec.ts` | [tests/browser/cartOutage.spec.ts](tests/browser/cartOutage.spec.ts.md) — E2E-23-06 loading, failure and Try again |
-| `tests/browser/cartRegression.spec.ts` | [tests/browser/cartRegression.spec.ts](tests/browser/cartRegression.spec.ts.md) — R-1–R-5 |
-| `tests/browser/cartSmoke.spec.ts` | [tests/browser/cartSmoke.spec.ts](tests/browser/cartSmoke.spec.ts.md) — T7 smoke |
-| `tests/browser/cartA11y.spec.ts` | [tests/browser/cartA11y.spec.ts](tests/browser/cartA11y.spec.ts.md) — T7 accessibility and blocked storage |
 
 ## Ticket 24 account cart acceptance tests
 
@@ -547,12 +515,6 @@ Browser and helper tests for the account cart (`/api/user/me/cart`) and the merg
 
 | Project file | Documentation |
 | --- | --- |
-| `tests/browser/accountCartPages.spec.ts` | [tests/browser/accountCartPages.spec.ts](tests/browser/accountCartPages.spec.ts.md) — E2E-24-01–06, 08 |
-| `tests/browser/accountCartOutage.spec.ts` | [tests/browser/accountCartOutage.spec.ts](tests/browser/accountCartOutage.spec.ts.md) — E2E-24-07 failures, retry and loading |
-| `tests/browser/accountCartApi.spec.ts` | [tests/browser/accountCartApi.spec.ts](tests/browser/accountCartApi.spec.ts.md) — E2E-24-09 contract |
-| `tests/browser/accountCartRegression.spec.ts` | [tests/browser/accountCartRegression.spec.ts](tests/browser/accountCartRegression.spec.ts.md) — R-1–R-3, S-2, Rec-4, E4, E13 |
-| `tests/browser/accountCartSmoke.spec.ts` | [tests/browser/accountCartSmoke.spec.ts](tests/browser/accountCartSmoke.spec.ts.md) — T7 smoke |
-| `tests/browser/accountCartA11y.spec.ts` | [tests/browser/accountCartA11y.spec.ts](tests/browser/accountCartA11y.spec.ts.md) — T7 accessibility and blocked storage |
 | `docs/ticket-24-e2e.md` | [ticket-24-e2e.md](ticket-24-e2e.md) — coverage map, commands, red-run record and open points |
 
 ## Ticket 25 COD checkout acceptance tests
@@ -562,11 +524,6 @@ Browser and helper tests for COD checkout (`/checkout`, the `/cart` Delivery, To
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/checkoutSupport.ts` | [tests/browser/checkoutSupport.ts](tests/browser/checkoutSupport.ts.md) — placement contracts, network control, Order readers and page locators, not a spec |
-| `tests/browser/checkoutPages.spec.ts` | [tests/browser/checkoutPages.spec.ts](tests/browser/checkoutPages.spec.ts.md) — E2E-25-01–07, 13 |
-| `tests/browser/checkoutRecovery.spec.ts` | [tests/browser/checkoutRecovery.spec.ts](tests/browser/checkoutRecovery.spec.ts.md) — E2E-25-08a, 08b, 09 |
-| `tests/browser/checkoutRegression.spec.ts` | [tests/browser/checkoutRegression.spec.ts](tests/browser/checkoutRegression.spec.ts.md) — E2E-25-10 password hygiene |
-| `tests/browser/checkoutSmoke.spec.ts` | [tests/browser/checkoutSmoke.spec.ts](tests/browser/checkoutSmoke.spec.ts.md) — E2E-25-11 smoke |
-| `tests/browser/checkoutA11y.spec.ts` | [tests/browser/checkoutA11y.spec.ts](tests/browser/checkoutA11y.spec.ts.md) — E2E-25-12 accessibility and layout |
 | `docs/ticket-25-e2e.md` | [ticket-25-e2e.md](ticket-25-e2e.md) — coverage map, commands and open points |
 
 ## Ticket 26 order notification acceptance tests
@@ -576,7 +533,6 @@ Frontend tests for durable Order notifications, written test-first on 2026-12-07
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/notificationStatus.ts` | [tests/browser/notificationStatus.ts](tests/browser/notificationStatus.ts.md) — status route client and projection check, delivery poll, capture-file reader, per-Order row counts; leaf-only, not a spec |
-| `tests/browser/orderNotificationsApi.spec.ts` | [tests/browser/orderNotificationsApi.spec.ts](tests/browser/orderNotificationsApi.spec.ts.md) — E2E-26-01 guest SMS through the capture provider, no password anywhere (Chrome only) |
 | `docs/ticket-26-e2e.md` | [ticket-26-e2e.md](ticket-26-e2e.md) — contract, coverage map, commands and open points |
 
 ## Ticket 33 Order history acceptance tests
@@ -586,12 +542,6 @@ Browser, helper and integration tests for the signed-in Order history and Order 
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — history contract, checks, API client, fixtures, matchers and page locators, not a spec |
-| `tests/browser/accountOrdersPages.spec.ts` | [tests/browser/accountOrdersPages.spec.ts](tests/browser/accountOrdersPages.spec.ts.md) — E2E-33-01–03 |
-| `tests/browser/accountOrdersApi.spec.ts` | [tests/browser/accountOrdersApi.spec.ts](tests/browser/accountOrdersApi.spec.ts.md) — E2E-33-04 contract and read-only reads |
-| `tests/browser/accountOrdersRegression.spec.ts` | [tests/browser/accountOrdersRegression.spec.ts](tests/browser/accountOrdersRegression.spec.ts.md) — E2E-33-10, 12, 15, 16 |
-| `tests/browser/accountOrdersSmoke.spec.ts` | [tests/browser/accountOrdersSmoke.spec.ts](tests/browser/accountOrdersSmoke.spec.ts.md) — E2E-33-20 smoke |
-| `tests/browser/accountOrdersA11y.spec.ts` | [tests/browser/accountOrdersA11y.spec.ts](tests/browser/accountOrdersA11y.spec.ts.md) — E2E-33-21 accessibility and layout |
-| `tests/browser/accountOrdersDemo.spec.ts` | [tests/browser/accountOrdersDemo.spec.ts](tests/browser/accountOrdersDemo.spec.ts.md) — E2E-33-30 opt-in demonstration |
 | `docs/ticket-33-e2e.md` | [ticket-33-e2e.md](ticket-33-e2e.md) — coverage map, commands and verification record |
 
 ## Ticket 30 guest Order tracking acceptance tests
@@ -601,13 +551,6 @@ Browser, helper and integration tests for viewing one guest Order by Tracking Nu
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/guestTrackingSupport.ts` | [tests/browser/guestTrackingSupport.ts](tests/browser/guestTrackingSupport.ts.md) — tracking contract, checks, API client, SQL helpers, matchers and page helpers, not a spec |
-| `tests/browser/guestTrackingPages.spec.ts` | [tests/browser/guestTrackingPages.spec.ts](tests/browser/guestTrackingPages.spec.ts.md) — E2E-30-01, 02, 04 |
-| `tests/browser/guestTrackingApi.spec.ts` | [tests/browser/guestTrackingApi.spec.ts](tests/browser/guestTrackingApi.spec.ts.md) — E2E-30-03 API contract |
-| `tests/browser/guestTrackingRegression.spec.ts` | [tests/browser/guestTrackingRegression.spec.ts](tests/browser/guestTrackingRegression.spec.ts.md) — E2E-30-10, 15, 16, 17 |
-| `tests/browser/guestTrackingSecurity.spec.ts` | [tests/browser/guestTrackingSecurity.spec.ts](tests/browser/guestTrackingSecurity.spec.ts.md) — E2E-30-11–14 |
-| `tests/browser/guestTrackingSmoke.spec.ts` | [tests/browser/guestTrackingSmoke.spec.ts](tests/browser/guestTrackingSmoke.spec.ts.md) — E2E-30-20 smoke |
-| `tests/browser/guestTrackingA11y.spec.ts` | [tests/browser/guestTrackingA11y.spec.ts](tests/browser/guestTrackingA11y.spec.ts.md) — E2E-30-21 accessibility and layout |
-| `tests/browser/guestTrackingDemo.spec.ts` | [tests/browser/guestTrackingDemo.spec.ts](tests/browser/guestTrackingDemo.spec.ts.md) — E2E-30-30 opt-in demonstration |
 | `docs/ticket-30-e2e.md` | [ticket-30-e2e.md](ticket-30-e2e.md) — contract, coverage map, commands and status |
 
 ## Ticket 44 guest Order lookup acceptance tests
@@ -618,12 +561,6 @@ E2E test plan for the Admin and Moderator guest-Order list filtered by checkout 
 | --- | --- |
 | `docs/ticket-44-e2e.md` | [ticket-44-e2e.md](ticket-44-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
 | `tests/browser/guestOrdersSupport.ts` | [tests/browser/guestOrdersSupport.ts](tests/browser/guestOrdersSupport.ts.md) — guest Order search contract, checks, API client, matchers and page object, not a spec |
-| `tests/browser/guestOrdersPages.spec.ts` | [tests/browser/guestOrdersPages.spec.ts](tests/browser/guestOrdersPages.spec.ts.md) — E2E-44-01, 03 (browser), 04 |
-| `tests/browser/guestOrdersApi.spec.ts` | [tests/browser/guestOrdersApi.spec.ts](tests/browser/guestOrdersApi.spec.ts.md) — E2E-44-02 contract and projection, API halves of 03, 11, 12 |
-| `tests/browser/guestOrdersRegression.spec.ts` | [tests/browser/guestOrdersRegression.spec.ts](tests/browser/guestOrdersRegression.spec.ts.md) — E2E-44-10–14 |
-| `tests/browser/guestOrdersSmoke.spec.ts` | [tests/browser/guestOrdersSmoke.spec.ts](tests/browser/guestOrdersSmoke.spec.ts.md) — E2E-44-20 smoke |
-| `tests/browser/guestOrdersA11y.spec.ts` | [tests/browser/guestOrdersA11y.spec.ts](tests/browser/guestOrdersA11y.spec.ts.md) — E2E-44-21 accessibility and layout |
-| `tests/browser/guestOrdersDemo.spec.ts` | [tests/browser/guestOrdersDemo.spec.ts](tests/browser/guestOrdersDemo.spec.ts.md) — E2E-44-30 opt-in demonstration |
 
 ## Ticket 45 guest password regeneration acceptance tests
 
@@ -633,12 +570,6 @@ E2E test plan for Admin and Moderator regenerating one guest Order's password af
 | --- | --- |
 | `docs/ticket-45-e2e.md` | [ticket-45-e2e.md](ticket-45-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
 | `tests/browser/guestPasswordSupport.ts` | [tests/browser/guestPasswordSupport.ts](tests/browser/guestPasswordSupport.ts.md) — contract, checks, API client, audit readers, matchers and page object, not a spec |
-| `tests/browser/guestPasswordPages.spec.ts` | [tests/browser/guestPasswordPages.spec.ts](tests/browser/guestPasswordPages.spec.ts.md) — E2E-45-01, 02, 04, 05 (browser) |
-| `tests/browser/guestPasswordApi.spec.ts` | [tests/browser/guestPasswordApi.spec.ts](tests/browser/guestPasswordApi.spec.ts.md) — E2E-45-03, 05 and the API halves of 11, 13, 14 |
-| `tests/browser/guestPasswordRegression.spec.ts` | [tests/browser/guestPasswordRegression.spec.ts](tests/browser/guestPasswordRegression.spec.ts.md) — E2E-45-10–15 |
-| `tests/browser/guestPasswordSmoke.spec.ts` | [tests/browser/guestPasswordSmoke.spec.ts](tests/browser/guestPasswordSmoke.spec.ts.md) — E2E-45-20 smoke |
-| `tests/browser/guestPasswordA11y.spec.ts` | [tests/browser/guestPasswordA11y.spec.ts](tests/browser/guestPasswordA11y.spec.ts.md) — E2E-45-21 accessibility and layout |
-| `tests/browser/guestPasswordDemo.spec.ts` | [tests/browser/guestPasswordDemo.spec.ts](tests/browser/guestPasswordDemo.spec.ts.md) — E2E-45-30 opt-in demonstration |
 
 ## Ticket 32 guest password email acceptance tests
 
@@ -647,8 +578,7 @@ E2E test plan for the optional immediate guest password email (Admin option on `
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-32-e2e.md` | [ticket-32-e2e.md](ticket-32-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
-| `tests/browser/guestPasswordEmailPages.spec.ts` | [tests/browser/guestPasswordEmailPages.spec.ts](tests/browser/guestPasswordEmailPages.spec.ts.md) — E2E-32-01, 02, 04, 05 |
-| `tests/browser/guestPasswordEmailA11y.spec.ts` | [tests/browser/guestPasswordEmailA11y.spec.ts](tests/browser/guestPasswordEmailA11y.spec.ts.md) — E2E-32-21 keyboard, labels and layouts |
+| `tests/browser/guestPasswordEmailSupport.ts` | [tests/browser/guestPasswordEmailSupport.ts](tests/browser/guestPasswordEmailSupport.ts.md) — contract, setting, checks, capture and database readers, matchers and page objects, not a spec |
 
 ## Ticket 34 staff Order review acceptance tests
 
@@ -659,12 +589,6 @@ E2E test plan for the Admin and Moderator Order queue and the `Placed → Confir
 | `docs/ticket-34-e2e.md` | [ticket-34-e2e.md](ticket-34-e2e.md) — cases, isolation, cross-story map, commands and verification record |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — unit checks of the queue and detail checks, error envelope, API client, captures, SQL readers and matchers |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — staff Order contract, checks, API client, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/staffOrdersPages.spec.ts` | [tests/browser/staffOrdersPages.spec.ts](tests/browser/staffOrdersPages.spec.ts.md) — E2E-34-01, 02, 03, 05 |
-| `tests/browser/staffOrdersApi.spec.ts` | [tests/browser/staffOrdersApi.spec.ts](tests/browser/staffOrdersApi.spec.ts.md) — E2E-34-04 contract and bounds, E2E-34-06 message channels |
-| `tests/browser/staffOrdersRegression.spec.ts` | [tests/browser/staffOrdersRegression.spec.ts](tests/browser/staffOrdersRegression.spec.ts.md) — E2E-34-10–16 |
-| `tests/browser/staffOrdersSmoke.spec.ts` | [tests/browser/staffOrdersSmoke.spec.ts](tests/browser/staffOrdersSmoke.spec.ts.md) — E2E-34-20 smoke |
-| `tests/browser/staffOrdersA11y.spec.ts` | [tests/browser/staffOrdersA11y.spec.ts](tests/browser/staffOrdersA11y.spec.ts.md) — E2E-34-21 accessibility and layout |
-| `tests/browser/staffOrdersDemo.spec.ts` | [tests/browser/staffOrdersDemo.spec.ts](tests/browser/staffOrdersDemo.spec.ts.md) — E2E-34-30 opt-in demonstration |
 | `tests/staffOrders.integration.test.ts` | [Staff Orders against the real API](tests/staffOrders.integration.test.ts.md) — N-34-01 find, confirm, stale `409` and cancel, N-37-01 review, N-39-01 revision |
 
 ## Ticket 23 guest cart implementation
@@ -858,17 +782,11 @@ Admin and Moderator approval or rejection of flagged Orders (37.T3): the **Revie
 
 ## Ticket 07 assisted account recovery
 
-The end-to-end test plan for support-assisted Customer recovery: an Admin recovery check with password re-entry on `/admin/users/<id>`, a one-time code, and completion at `/recover-access`. It covers 24 scenarios per browser (23 without the opt-in demo), by sub-ticket T4 to T8, plus the earlier stories to rerun. The specs were written test-first in `b7164d2`; the feature files follow the specs in the table. Contract names and labels come from §0 of the Ticket 07 implementation plan: [ticket-07-e2e.md](ticket-07-e2e.md).
+The end-to-end test plan for support-assisted Customer recovery: an Admin recovery check with password re-entry on `/admin/users/<id>`, a one-time code, and completion at `/recover-access`. It lists the scenarios by sub-ticket T4 to T8, plus the earlier stories to rerun. The specs were written test-first in `b7164d2`; the feature files follow the specs in the table. Contract names and labels come from §0 of the Ticket 07 implementation plan: [ticket-07-e2e.md](ticket-07-e2e.md).
 
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/accountRecoverySupport.ts` | [tests/browser/accountRecoverySupport.ts](tests/browser/accountRecoverySupport.ts.md) — §0 copy and key sets, API wrappers, recovery SQL readers, page objects, network control and the page recorder, not a spec |
-| `tests/browser/accountRecoveryApi.spec.ts` | [tests/browser/accountRecoveryApi.spec.ts](tests/browser/accountRecoveryApi.spec.ts.md) — E2E-07-20 to 27 recovery API contract (T4) |
-| `tests/browser/accountRecoveryPages.spec.ts` | [tests/browser/accountRecoveryPages.spec.ts](tests/browser/accountRecoveryPages.spec.ts.md) — E2E-07-01 to 04 and 06 to 09, integration and page states (T5) |
-| `tests/browser/accountRecoveryRegression.spec.ts` | [tests/browser/accountRecoveryRegression.spec.ts](tests/browser/accountRecoveryRegression.spec.ts.md) — T6 regression, secrets, double submit, lost responses |
-| `tests/browser/accountRecoverySmoke.spec.ts` | [tests/browser/accountRecoverySmoke.spec.ts](tests/browser/accountRecoverySmoke.spec.ts.md) — T7 smoke |
-| `tests/browser/accountRecoveryA11y.spec.ts` | [tests/browser/accountRecoveryA11y.spec.ts](tests/browser/accountRecoveryA11y.spec.ts.md) — T7 accessibility and widths |
-| `tests/browser/accountRecoveryDemo.spec.ts` | [tests/browser/accountRecoveryDemo.spec.ts](tests/browser/accountRecoveryDemo.spec.ts.md) — T8 opt-in demonstration |
 | [`src/app/(auth)/recover-access/page.tsx`](../src/app/(auth)/recover-access/page.tsx) | [`src/app/(auth)/recover-access/page.tsx.md`](src/app/(auth)/recover-access/page.tsx.md) — the `/recover-access` page |
 | `src/admin/AccountRecoveryCard.tsx` | [src/admin/AccountRecoveryCard.tsx](src/admin/AccountRecoveryCard.tsx.md) — eligibility, issued-code chip and check history on the Admin user page |
 | `src/admin/AccountRecoveryDialog.tsx` | [src/admin/AccountRecoveryDialog.tsx](src/admin/AccountRecoveryDialog.tsx.md) — recovery check dialog with password re-entry and the one-time code view |
@@ -925,12 +843,6 @@ E2E test plan for Admin and Moderator approval or reasoned rejection of Orders t
 | --- | --- |
 | `docs/ticket-37-e2e.md` | [ticket-37-e2e.md](ticket-37-e2e.md) — cases, isolation, cross-story map, commands and verification record |
 | `tests/browser/manualReviewSupport.ts` | [tests/browser/manualReviewSupport.ts](tests/browser/manualReviewSupport.ts.md) — review contract, checks, API client, fixtures, SQL readers, matchers and page object, not a spec |
-| `tests/browser/manualReviewApi.spec.ts` | [tests/browser/manualReviewApi.spec.ts](tests/browser/manualReviewApi.spec.ts.md) — API-37-01–03, Chrome only |
-| `tests/browser/manualReviewPages.spec.ts` | [tests/browser/manualReviewPages.spec.ts](tests/browser/manualReviewPages.spec.ts.md) — E2E-37-01–04 |
-| `tests/browser/manualReviewRegression.spec.ts` | [tests/browser/manualReviewRegression.spec.ts](tests/browser/manualReviewRegression.spec.ts.md) — E2E-37-11–16 |
-| `tests/browser/manualReviewSmoke.spec.ts` | [tests/browser/manualReviewSmoke.spec.ts](tests/browser/manualReviewSmoke.spec.ts.md) — E2E-37-20 smoke |
-| `tests/browser/manualReviewA11y.spec.ts` | [tests/browser/manualReviewA11y.spec.ts](tests/browser/manualReviewA11y.spec.ts.md) — E2E-37-21 accessibility and layout |
-| `tests/browser/manualReviewDemo.spec.ts` | [tests/browser/manualReviewDemo.spec.ts](tests/browser/manualReviewDemo.spec.ts.md) — E2E-37-30 opt-in demonstration |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 37: Review filter, `CANCELLED`, `reviews`, approve and reject routes, expected review and version |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 37 unit rows; negatives use `SHIPPED`/`ON_HOLD` |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 37: `CANCELLED` status and `customerStatusText` |
@@ -972,12 +884,6 @@ E2E test plan for staff recording the actual cash collected on a Delivered COD O
 | --- | --- |
 | `docs/ticket-42-e2e.md` | [ticket-42-e2e.md](ticket-42-e2e.md) — cases, isolation rules, commands, deviations and verification record (pending) |
 | `tests/browser/codCollectionSupport.ts` | [tests/browser/codCollectionSupport.ts](tests/browser/codCollectionSupport.ts.md) — collection contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/codCollectionApi.spec.ts` | [tests/browser/codCollectionApi.spec.ts](tests/browser/codCollectionApi.spec.ts.md) — API-42-01-03, Chrome only |
-| `tests/browser/codCollectionPages.spec.ts` | [tests/browser/codCollectionPages.spec.ts](tests/browser/codCollectionPages.spec.ts.md) — E2E-42-01-06 |
-| `tests/browser/codCollectionRegression.spec.ts` | [tests/browser/codCollectionRegression.spec.ts](tests/browser/codCollectionRegression.spec.ts.md) — E2E-42-11, 13, 14, 15 |
-| `tests/browser/codCollectionSmoke.spec.ts` | [tests/browser/codCollectionSmoke.spec.ts](tests/browser/codCollectionSmoke.spec.ts.md) — E2E-42-20 smoke |
-| `tests/browser/codCollectionA11y.spec.ts` | [tests/browser/codCollectionA11y.spec.ts](tests/browser/codCollectionA11y.spec.ts.md) — E2E-42-21 accessibility and layout |
-| `tests/browser/codCollectionDemo.spec.ts` | [tests/browser/codCollectionDemo.spec.ts](tests/browser/codCollectionDemo.spec.ts.md) — E2E-42-30 opt-in demonstration |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 42: Cash to record tab, `collection=DUE`, `expectPayment` |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 42 unit rows |
 
@@ -999,27 +905,14 @@ E2E test plan for a Customer or guest asking for a refund on a collected Order a
 | `tests/reportHelpers.test.ts` | [tests/reportHelpers.test.ts](tests/reportHelpers.test.ts.md) — Ticket 69: unit checks of the dashboard and report browser helpers |
 | `tests/browserGuards.test.ts` | [tests/browserGuards.test.ts](tests/browserGuards.test.ts.md) — Ticket 69: unit checks of the locale, route-table and diagnostics guards of the browser specs |
 | `tests/browser/refundSupport.ts` | [tests/browser/refundSupport.ts](tests/browser/refundSupport.ts.md) — refund contract, checks, API clients, fixtures, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/refundsApi.spec.ts` | [tests/browser/refundsApi.spec.ts](tests/browser/refundsApi.spec.ts.md) — API-35-01-03 contract, guest and refusal matrix |
-| `tests/browser/refundsPages.spec.ts` | [tests/browser/refundsPages.spec.ts](tests/browser/refundsPages.spec.ts.md) — E2E-35-01-05, 16 |
-| `tests/browser/refundsRegression.spec.ts` | [tests/browser/refundsRegression.spec.ts](tests/browser/refundsRegression.spec.ts.md) — E2E-35-10-15 |
-| `tests/browser/refundsSmoke.spec.ts` | [tests/browser/refundsSmoke.spec.ts](tests/browser/refundsSmoke.spec.ts.md) — E2E-35-20 smoke |
-| `tests/browser/refundsA11y.spec.ts` | [tests/browser/refundsA11y.spec.ts](tests/browser/refundsA11y.spec.ts.md) — E2E-35-21 accessibility and layout |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 35: `reviewChip` scoped beside the h1 |
-| `tests/browser/refundsDemo.spec.ts` | [tests/browser/refundsDemo.spec.ts](tests/browser/refundsDemo.spec.ts.md) — E2E-35-30 opt-in demonstration |
 | `docs/ticket-36-e2e.md` | [ticket-36-e2e.md](ticket-36-e2e.md) — in-app browser walk-through record of the manual Refund record (Ticket 36) |
-| `tests/browser/refundRecordApi.spec.ts` | [tests/browser/refundRecordApi.spec.ts](tests/browser/refundRecordApi.spec.ts.md) — API-36-01-03 record contract, guest and refusal matrix |
-| `tests/browser/refundRecordPages.spec.ts` | [tests/browser/refundRecordPages.spec.ts](tests/browser/refundRecordPages.spec.ts.md) — E2E-36-01-03 |
-| `tests/browser/refundRecordRegression.spec.ts` | [tests/browser/refundRecordRegression.spec.ts](tests/browser/refundRecordRegression.spec.ts.md) — E2E-36-04, 10-13 |
-| `tests/browser/refundRecordSmoke.spec.ts` | [tests/browser/refundRecordSmoke.spec.ts](tests/browser/refundRecordSmoke.spec.ts.md) — E2E-36-20 smoke |
-| `tests/browser/refundRecordA11y.spec.ts` | [tests/browser/refundRecordA11y.spec.ts](tests/browser/refundRecordA11y.spec.ts.md) — E2E-36-21 accessibility and layout |
-| `tests/browser/refundRecordDemo.spec.ts` | [tests/browser/refundRecordDemo.spec.ts](tests/browser/refundRecordDemo.spec.ts.md) — E2E-36-30 opt-in demonstration |
 | `tests/refund.integration.test.ts` | [Refund requests against the real API](tests/refund.integration.test.ts.md) — N-35-01 and N-36-01 account refund from request to sent, guest CSRF, excess request and withdrawal |
 | `src/orders/RefundPanel.tsx` | [Customer refund block and request dialog](src/orders/RefundPanel.tsx.md) — Ticket 35 A6, A9 |
 | `src/staffOrders/RefundSection.tsx` | [Staff Refund section, review and record dialogs](src/staffOrders/RefundSection.tsx.md) — Ticket 35 A3, A7, A9; Ticket 36 A2, A5, A8 |
 | `tests/RefundPanel.test.tsx` | [Refund panel units](tests/RefundPanel.test.tsx.md) — U-F2 |
 | `tests/RefundSection.test.tsx` | [Refund section units](tests/RefundSection.test.tsx.md) — U-F4 |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 35: `payment` key and the status chip scoped beside the h1 |
-| `tests/browser/codCollectionDemo.spec.ts` | [tests/browser/codCollectionDemo.spec.ts](tests/browser/codCollectionDemo.spec.ts.md) — Ticket 35: refund expectations and the guest's excess request chip |
 | `tests/fixtures/refundContract.json` | [Refund contract examples](tests/fixtures/refundContract.json.md) — A2 to A7 (W1) |
 
 
@@ -1031,18 +924,10 @@ E2E test plan for the assignee recording Delivered or a failed attempt with a no
 | --- | --- |
 | `docs/ticket-41-e2e.md` | [ticket-41-e2e.md](ticket-41-e2e.md) — cases, isolation rules, commands, deviations and verification record (pending) |
 | `tests/browser/deliveryOutcomeSupport.ts` | [tests/browser/deliveryOutcomeSupport.ts](tests/browser/deliveryOutcomeSupport.ts.md) — outcome contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/deliveryOutcomeApi.spec.ts` | [tests/browser/deliveryOutcomeApi.spec.ts](tests/browser/deliveryOutcomeApi.spec.ts.md) — API-41-01–03, Chrome only |
-| `tests/browser/deliveryOutcomePages.spec.ts` | [tests/browser/deliveryOutcomePages.spec.ts](tests/browser/deliveryOutcomePages.spec.ts.md) — E2E-41-01–06 |
-| `tests/browser/deliveryOutcomeRegression.spec.ts` | [tests/browser/deliveryOutcomeRegression.spec.ts](tests/browser/deliveryOutcomeRegression.spec.ts.md) — E2E-41-11, 13, 14, 15 |
-| `tests/browser/deliveryOutcomeSmoke.spec.ts` | [tests/browser/deliveryOutcomeSmoke.spec.ts](tests/browser/deliveryOutcomeSmoke.spec.ts.md) — E2E-41-20 smoke |
-| `tests/browser/deliveryOutcomeA11y.spec.ts` | [tests/browser/deliveryOutcomeA11y.spec.ts](tests/browser/deliveryOutcomeA11y.spec.ts.md) — E2E-41-21 accessibility and layout |
-| `tests/browser/deliveryOutcomeDemo.spec.ts` | [tests/browser/deliveryOutcomeDemo.spec.ts](tests/browser/deliveryOutcomeDemo.spec.ts.md) — E2E-41-30 opt-in demonstration |
 | `tests/browser/dispatchSupport.ts` | [tests/browser/dispatchSupport.ts](tests/browser/dispatchSupport.ts.md) — Ticket 41: outcome statuses, `previousAttempt`, To deliver copy, `settle`, extra command kinds |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 41: Failed delivery, Delivered and Returned statuses, History notes |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 41 unit rows |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 41: Delivered, Delivery attempt failed and Returned |
-| `tests/browser/dispatchPages.spec.ts`, `dispatchRegression.spec.ts`, `dispatchSmoke.spec.ts`, `dispatchA11y.spec.ts`, `dispatchDemo.spec.ts` | [dispatchPages](tests/browser/dispatchPages.spec.ts.md), [dispatchRegression](tests/browser/dispatchRegression.spec.ts.md), [dispatchSmoke](tests/browser/dispatchSmoke.spec.ts.md), [dispatchA11y](tests/browser/dispatchA11y.spec.ts.md), [dispatchDemo](tests/browser/dispatchDemo.spec.ts.md) — Ticket 41: select the Ready tab explicitly (default is To deliver) |
-| `tests/browser/accountOrdersPages.spec.ts`, `tests/browser/guestTrackingPages.spec.ts` | [accountOrdersPages](tests/browser/accountOrdersPages.spec.ts.md), [guestTrackingPages](tests/browser/guestTrackingPages.spec.ts.md) — Ticket 41: the "no progress tracker" assertion no longer matches `.progress` |
 
 ## Ticket 41 delivery outcomes frontend
 
@@ -1068,17 +953,10 @@ E2E test plan for staff marking a Confirmed Order ready for an eligible Delivery
 | --- | --- |
 | `docs/ticket-40-e2e.md` | [ticket-40-e2e.md](ticket-40-e2e.md) — cases, isolation rules, commands, deviations and verification record |
 | `tests/browser/dispatchSupport.ts` | [tests/browser/dispatchSupport.ts](tests/browser/dispatchSupport.ts.md) — dispatch contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/dispatchApi.spec.ts` | [tests/browser/dispatchApi.spec.ts](tests/browser/dispatchApi.spec.ts.md) — API-40-01–03, Chrome only |
-| `tests/browser/dispatchPages.spec.ts` | [tests/browser/dispatchPages.spec.ts](tests/browser/dispatchPages.spec.ts.md) — E2E-40-01–04 |
-| `tests/browser/dispatchRegression.spec.ts` | [tests/browser/dispatchRegression.spec.ts](tests/browser/dispatchRegression.spec.ts.md) — E2E-40-11–15 |
-| `tests/browser/dispatchSmoke.spec.ts` | [tests/browser/dispatchSmoke.spec.ts](tests/browser/dispatchSmoke.spec.ts.md) — E2E-40-20 smoke |
-| `tests/browser/dispatchA11y.spec.ts` | [tests/browser/dispatchA11y.spec.ts](tests/browser/dispatchA11y.spec.ts.md) — E2E-40-21 accessibility and layout |
-| `tests/browser/dispatchDemo.spec.ts` | [tests/browser/dispatchDemo.spec.ts](tests/browser/dispatchDemo.spec.ts.md) — E2E-40-30 opt-in demonstration |
 | `tests/delivery.integration.test.ts` | [Delivery and cash collection against the real API](tests/delivery.integration.test.ts.md) — N-40-01 pickup after approval, N-41-01 Delivered and N-42-01 collection |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 40: Ready and Out statuses, Ready tab, `deliveryPerson`, `assignments`, derived version |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 40 unit rows for the Ready tab and dispatch details |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 40: Ready for delivery and Out for delivery |
-| `tests/browser/staffOrdersPages.spec.ts` | [tests/browser/staffOrdersPages.spec.ts](tests/browser/staffOrdersPages.spec.ts.md) — Ticket 40: E2E-34-05 allows the dispatch controls |
 
 ### Ticket 40 dispatch frontend
 
@@ -1116,14 +994,8 @@ Test-first browser, API and Node tests for staff seeing failed customer notifica
 
 | Project file | Documentation |
 | --- | --- |
-| `tests/browser/notificationFailureSeeds.ts` | [tests/browser/notificationFailureSeeds.ts](tests/browser/notificationFailureSeeds.ts.md) — Seed helpers standing in for provider failures, per occurrence and in bulk |
+| `tests/browser/notificationFailureSeeds.ts` | [tests/browser/notificationFailureSeeds.ts](tests/browser/notificationFailureSeeds.ts.md) — Seed helpers standing in for provider failures, per occurrence |
 | `tests/browser/notificationFailuresSupport.ts` | [tests/browser/notificationFailuresSupport.ts](tests/browser/notificationFailuresSupport.ts.md) — Ticket 52 contract, API client, matchers, page object and fixtures, not a spec |
-| `tests/browser/notificationFailuresApi.spec.ts` | [tests/browser/notificationFailuresApi.spec.ts](tests/browser/notificationFailuresApi.spec.ts.md) — API-52-01–05, Chrome only |
-| `tests/browser/notificationFailuresPages.spec.ts` | [tests/browser/notificationFailuresPages.spec.ts](tests/browser/notificationFailuresPages.spec.ts.md) — E2E-52-01–09 |
-| `tests/browser/notificationFailuresRegression.spec.ts` | [tests/browser/notificationFailuresRegression.spec.ts](tests/browser/notificationFailuresRegression.spec.ts.md) — E2E-52-11–14 |
-| `tests/browser/notificationFailuresSmoke.spec.ts` | [tests/browser/notificationFailuresSmoke.spec.ts](tests/browser/notificationFailuresSmoke.spec.ts.md) — E2E-52-20 smoke |
-| `tests/browser/notificationFailuresA11y.spec.ts` | [tests/browser/notificationFailuresA11y.spec.ts](tests/browser/notificationFailuresA11y.spec.ts.md) — E2E-52-21 accessibility and layout |
-| `tests/browser/notificationFailuresDemo.spec.ts` | [tests/browser/notificationFailuresDemo.spec.ts](tests/browser/notificationFailuresDemo.spec.ts.md) — E2E-52-30 opt-in demonstration |
 | `tests/customerMessages.integration.test.ts` | [tests/customerMessages.integration.test.ts](tests/customerMessages.integration.test.ts.md) — N-52-01 failed customer message read, listed and followed up (sanity) |
 | `docs/ticket-52-e2e.md` | [ticket-52-e2e.md](ticket-52-e2e.md) — cases, commands, environment notes and the verification record |
 
@@ -1148,15 +1020,9 @@ E2E test plan for customer, guest and staff cancellation under the Admin cutoff 
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-38-e2e.md` | [ticket-38-e2e.md](ticket-38-e2e.md) — cases, isolation, deviations and verification |
-| `tests/browser/cancellationSupport.ts` | [tests/browser/cancellationSupport.ts](tests/browser/cancellationSupport.ts.md) — contract, copy keys, checks, API client, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/cancellationApi.spec.ts` | [tests/browser/cancellationApi.spec.ts](tests/browser/cancellationApi.spec.ts.md) — API-38-01–03, Chrome only |
-| `tests/browser/cancellationPages.spec.ts` | [tests/browser/cancellationPages.spec.ts](tests/browser/cancellationPages.spec.ts.md) — E2E-38-01–07 |
-| `tests/browser/cancellationRegression.spec.ts` | [tests/browser/cancellationRegression.spec.ts](tests/browser/cancellationRegression.spec.ts.md) — E2E-38-11–15 |
-| `tests/browser/cancellationSmoke.spec.ts` | [tests/browser/cancellationSmoke.spec.ts](tests/browser/cancellationSmoke.spec.ts.md) — E2E-38-20 smoke |
-| `tests/browser/cancellationA11y.spec.ts` | [tests/browser/cancellationA11y.spec.ts](tests/browser/cancellationA11y.spec.ts.md) — E2E-38-21 accessibility and layout |
-| `tests/browser/cancellationDemo.spec.ts` | [tests/browser/cancellationDemo.spec.ts](tests/browser/cancellationDemo.spec.ts.md) — E2E-38-30 opt-in demonstration |
+| `tests/browser/cancellationSupport.ts` | [tests/browser/cancellationSupport.ts](tests/browser/cancellationSupport.ts.md) — contract, copy, checks, API client, SQL readers, matchers and page objects, not a spec |
+| `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
 | `tests/cancellation.integration.test.ts` | [tests/cancellation.integration.test.ts](tests/cancellation.integration.test.ts.md) — N-38-01 owner-only cancel and the cutoff setting, N-43-01 cancellation request |
-| `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, `guestPasswordEmailPages.spec.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [guestPasswordEmailPages](tests/browser/guestPasswordEmailPages.spec.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
 | `tests/orderHelpers.test.ts`, `guestHelpers.test.ts`, `staffOrdersSupport.test.ts` | [orderHelpers](tests/orderHelpers.test.ts.md), [guestHelpers](tests/guestHelpers.test.ts.md), [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md) — Ticket 38 cases |
 
 ## Ticket 46 account closure
@@ -1166,13 +1032,7 @@ Implementation (the `/account/closure` page and client) and the E2E test plan fo
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-46-e2e.md` | [ticket-46-e2e.md](ticket-46-e2e.md) - cases, assumptions, implementation state and verification results |
-| `tests/browser/accountClosureSupport.ts` | [tests/browser/accountClosureSupport.ts](tests/browser/accountClosureSupport.ts.md) - contract, copy keys, API client, SQL readers, R1 fingerprint, fixtures, matchers and page objects, not a spec |
-| `tests/browser/accountClosureApi.spec.ts` | [tests/browser/accountClosureApi.spec.ts](tests/browser/accountClosureApi.spec.ts.md) - API-46-01-03, Chrome only |
-| `tests/browser/accountClosurePages.spec.ts` | [tests/browser/accountClosurePages.spec.ts](tests/browser/accountClosurePages.spec.ts.md) - E2E-46-01-06 |
-| `tests/browser/accountClosureRegression.spec.ts` | [tests/browser/accountClosureRegression.spec.ts](tests/browser/accountClosureRegression.spec.ts.md) - E2E-46-10-13 |
-| `tests/browser/accountClosureSmoke.spec.ts` | [tests/browser/accountClosureSmoke.spec.ts](tests/browser/accountClosureSmoke.spec.ts.md) - E2E-46-20 smoke |
-| `tests/browser/accountClosureA11y.spec.ts` | [tests/browser/accountClosureA11y.spec.ts](tests/browser/accountClosureA11y.spec.ts.md) - E2E-46-21 accessibility and layout |
-| `tests/browser/accountClosureDemo.spec.ts` | [tests/browser/accountClosureDemo.spec.ts](tests/browser/accountClosureDemo.spec.ts.md) - E2E-46-30 demonstration |
+| `tests/browser/accountClosureSupport.ts` | [tests/browser/accountClosureSupport.ts](tests/browser/accountClosureSupport.ts.md) - contract, copy, SQL readers, R1 fingerprint, fixtures, matchers and page objects, not a spec |
 | `src/lib/accountClosure.ts` | [src/lib/accountClosure.ts](src/lib/accountClosure.ts.md) - closure view projection, `loadClosure`, `requestClosure` |
 | `src/account/AccountClosure.tsx` | [src/account/AccountClosure.tsx](src/account/AccountClosure.tsx.md) - the closure form and closing warning |
 | `src/app/(store)/account/closure/page.tsx` | [src/app/(store)/account/closure/page.tsx](src/app/(store)/account/closure/page.tsx.md) - the `/account/closure` route |
@@ -1188,18 +1048,12 @@ Frontend tests, written test-first on 2026-12-19, for completing account closure
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-47-e2e.md` | [ticket-47-e2e.md](ticket-47-e2e.md) - cases, assumptions, sweep opt-in and verification |
-| `tests/browser/accountClosureCompletionApi.spec.ts` | [tests/browser/accountClosureCompletionApi.spec.ts](tests/browser/accountClosureCompletionApi.spec.ts.md) - API-47-01-03, Chrome only |
-| `tests/browser/accountClosureCompletionPages.spec.ts` | [tests/browser/accountClosureCompletionPages.spec.ts](tests/browser/accountClosureCompletionPages.spec.ts.md) - E2E-47-01-05 |
-| `tests/browser/accountClosureCompletionRegression.spec.ts` | [tests/browser/accountClosureCompletionRegression.spec.ts](tests/browser/accountClosureCompletionRegression.spec.ts.md) - E2E-47-10-13 |
-| `tests/browser/accountClosureCompletionSmoke.spec.ts` | [tests/browser/accountClosureCompletionSmoke.spec.ts](tests/browser/accountClosureCompletionSmoke.spec.ts.md) - E2E-47-20 smoke |
-| `tests/browser/accountClosureCompletionA11y.spec.ts` | [tests/browser/accountClosureCompletionA11y.spec.ts](tests/browser/accountClosureCompletionA11y.spec.ts.md) - E2E-47-21 accessibility and layout |
-| `tests/browser/accountClosureCompletionDemo.spec.ts` | [tests/browser/accountClosureCompletionDemo.spec.ts](tests/browser/accountClosureCompletionDemo.spec.ts.md) - E2E-47-30 demonstration |
 | `tests/sessionRedirect.test.ts` | [sessionRedirect](tests/sessionRedirect.test.ts.md) - U-F3 |
 | `tests/browser/testApi.ts`, `playwright.config.ts`, `tests/testApi.test.ts` | [testApi](tests/browser/testApi.ts.md), [playwright.config](playwright.config.ts.md), [testApi units](tests/testApi.test.ts.md) - sweep opt-in `closureSweepSettings` |
 | `tests/browser/accountClosureSupport.ts`, `tests/accountHelpers.test.ts` | [support](tests/browser/accountClosureSupport.ts.md), [support units](tests/accountHelpers.test.ts.md) - id-keyed readers, `retainedEvidence`, completion fixtures |
 | `tests/accountClosure.test.ts`, `tests/AccountClosure.test.tsx`, `tests/SessionProvider.test.ts` | [U-F1](tests/accountClosure.test.ts.md), [U-F2](tests/AccountClosure.test.tsx.md), [U-F3](tests/SessionProvider.test.ts.md) - Ticket 47 sections |
 | `src/lib/accountClosure.ts`, `src/account/AccountClosure.tsx`, `src/auth/SessionProvider.tsx`, `src/auth/sessionRedirect.ts`, `src/auth/SignOutNotice.tsx`, `messages/en.json` | [accountClosure](src/lib/accountClosure.ts.md), [AccountClosure](src/account/AccountClosure.tsx.md), [SessionProvider](src/auth/SessionProvider.tsx.md), [sessionRedirect](src/auth/sessionRedirect.ts.md), [SignOutNotice](src/auth/SignOutNotice.tsx.md), [en.json](messages/en.json.md) - Ticket 47 production code: the `CLOSED` state, `closure.deletion`, `signOut({ notice: 'accountClosed' })` and the `home.accountClosed` notice |
-| `tests/browser/accountClosurePages.spec.ts`, `accountClosureApi.spec.ts`, `accountClosureRegression.spec.ts`, `tests/addresses.test.ts`, `tests/profile.test.ts`, `tests/fakeApi.ts` | Ticket 46 tests adjusted: a Customer with nothing open now closes at once, and `CLOSED` is refused by the profile and address projections |
+| `tests/addresses.test.ts`, `tests/profile.test.ts`, `tests/fakeApi.ts` | Ticket 46 tests adjusted: a Customer with nothing open now closes at once, and `CLOSED` is refused by the profile and address projections |
 
 ## Ticket 43 cancellation request acceptance tests
 
@@ -1217,14 +1071,8 @@ E2E test plan for coordinating cancellation after dispatch and recording the rea
 | `tests/fakeApi.ts`, `tests/fixtures/codCollectionContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [fakeApi](tests/fakeApi.ts.md), [codCollectionContract](tests/fixtures/codCollectionContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) - widened pins |
 | `tests/staffOrders.test.ts`, `tests/orders.test.ts`, `tests/guestTracking.test.ts`, `tests/deliveryOrders.test.ts` | [staffOrders](tests/staffOrders.test.ts.md), [orders](tests/orders.test.ts.md), [guestTracking](tests/guestTracking.test.ts.md), [deliveryOrders](tests/deliveryOrders.test.ts.md) - U-F1, U-F4, U-F5 |
 | `tests/StaffOrderList.test.tsx`, `tests/DeliveryOrderList.test.tsx`, `tests/CancelOrder.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/CollectionSection.test.tsx` | [StaffOrderList](tests/StaffOrderList.test.tsx.md), [DeliveryOrderList](tests/DeliveryOrderList.test.tsx.md), [CancelOrder](tests/CancelOrder.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [CollectionSection](tests/CollectionSection.test.tsx.md) - U-F3 to U-F5 and widened page-button pins |
-| `tests/browser/cancellationRequestSupport.ts` | [tests/browser/cancellationRequestSupport.ts](tests/browser/cancellationRequestSupport.ts.md) - contract, copy keys, API client, SQL reader, R1 fingerprint, builders, matchers and page objects, not a spec |
+| `tests/browser/cancellationRequestSupport.ts` | [tests/browser/cancellationRequestSupport.ts](tests/browser/cancellationRequestSupport.ts.md) - contract, copy, API client, SQL reader, R1 fingerprint, builders, matchers and page objects, not a spec |
 | `tests/fixtures/cancellationRequestContract.json` | [tests/fixtures/cancellationRequestContract.json](tests/fixtures/cancellationRequestContract.json.md) - the C1 examples |
-| `tests/browser/cancellationRequestApi.spec.ts` | [tests/browser/cancellationRequestApi.spec.ts](tests/browser/cancellationRequestApi.spec.ts.md) - API-43-01-03, Chrome only |
-| `tests/browser/cancellationRequestPages.spec.ts` | [tests/browser/cancellationRequestPages.spec.ts](tests/browser/cancellationRequestPages.spec.ts.md) - E2E-43-01-06 |
-| `tests/browser/cancellationRequestRegression.spec.ts` | [tests/browser/cancellationRequestRegression.spec.ts](tests/browser/cancellationRequestRegression.spec.ts.md) - E2E-43-12-14 |
-| `tests/browser/cancellationRequestSmoke.spec.ts` | [tests/browser/cancellationRequestSmoke.spec.ts](tests/browser/cancellationRequestSmoke.spec.ts.md) - E2E-43-20 smoke |
-| `tests/browser/cancellationRequestA11y.spec.ts` | [tests/browser/cancellationRequestA11y.spec.ts](tests/browser/cancellationRequestA11y.spec.ts.md) - E2E-43-21 accessibility and layout |
-| `tests/browser/cancellationRequestDemo.spec.ts` | [tests/browser/cancellationRequestDemo.spec.ts](tests/browser/cancellationRequestDemo.spec.ts.md) - E2E-43-30 demonstration |
 
 ## Ticket 39 revision acceptance tests
 
@@ -1233,13 +1081,7 @@ E2E test plan for support-agreed Product removals and quantity reductions (`POST
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-39-e2e.md` | [ticket-39-e2e.md](ticket-39-e2e.md) - cases, assumptions, expected red and verification |
-| `tests/browser/revisionSupport.ts` | [tests/browser/revisionSupport.ts](tests/browser/revisionSupport.ts.md) - contract, copy keys, fixtures, checks, API client, SQL readers, matchers and page objects, not a spec |
-| `tests/browser/revisionApi.spec.ts` | [tests/browser/revisionApi.spec.ts](tests/browser/revisionApi.spec.ts.md) - API-39-01-03, Chrome only |
-| `tests/browser/revisionPages.spec.ts` | [tests/browser/revisionPages.spec.ts](tests/browser/revisionPages.spec.ts.md) - E2E-39-01-07 |
-| `tests/browser/revisionRegression.spec.ts` | [tests/browser/revisionRegression.spec.ts](tests/browser/revisionRegression.spec.ts.md) - E2E-39-11-15 |
-| `tests/browser/revisionSmoke.spec.ts` | [tests/browser/revisionSmoke.spec.ts](tests/browser/revisionSmoke.spec.ts.md) - E2E-39-20 smoke |
-| `tests/browser/revisionA11y.spec.ts` | [tests/browser/revisionA11y.spec.ts](tests/browser/revisionA11y.spec.ts.md) - E2E-39-21 accessibility and layout |
-| `tests/browser/revisionDemo.spec.ts` | [tests/browser/revisionDemo.spec.ts](tests/browser/revisionDemo.spec.ts.md) - E2E-39-30 opt-in demonstration |
+| `tests/browser/revisionSupport.ts` | [tests/browser/revisionSupport.ts](tests/browser/revisionSupport.ts.md) - contract, copy, fixtures, checks, API client, SQL readers, matchers and page objects, not a spec |
 | `tests/browser/staffOrdersSupport.ts`, `orderHistorySupport.ts`, `dispatchSupport.ts`, `guestTrackingSupport.ts`, `cancellationSupport.ts` | [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [dispatchSupport](tests/browser/dispatchSupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [cancellationSupport](tests/browser/cancellationSupport.ts.md) - revision keys and `quantities` options |
 | `tests/fakeApi.ts`, `tests/fixtures/codCollectionContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [fakeApi](tests/fakeApi.ts.md), [codCollectionContract](tests/fixtures/codCollectionContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) - revision fields |
 | `tests/staffOrdersSupport.test.ts`, `orderHelpers.test.ts`, `deliveryHelpers.test.ts`, `guestHelpers.test.ts` | [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md), [orderHelpers](tests/orderHelpers.test.ts.md), [deliveryHelpers](tests/deliveryHelpers.test.ts.md), [guestHelpers](tests/guestHelpers.test.ts.md) - Ticket 39 cases |
@@ -1317,11 +1159,6 @@ Merged into `dev` as `e856719c` after the date-input layout fix `0b5dc15d`; post
 | `tests/fixtures/reportsContract.json` | [tests/fixtures/reportsContract.json](tests/fixtures/reportsContract.json.md) — contract examples |
 | `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-50-01 to 03 against the real API |
 | `tests/browser/reportsSupport.ts` | [tests/browser/reportsSupport.ts](tests/browser/reportsSupport.ts.md) — browser helpers, not a spec |
-| `tests/browser/reportsPages.spec.ts` | [tests/browser/reportsPages.spec.ts](tests/browser/reportsPages.spec.ts.md) — E2E-50-01 to 06 |
-| `tests/browser/reportsRegression.spec.ts` | [tests/browser/reportsRegression.spec.ts](tests/browser/reportsRegression.spec.ts.md) — E2E-50-10 to 16 |
-| `tests/browser/reportsSmoke.spec.ts` | [tests/browser/reportsSmoke.spec.ts](tests/browser/reportsSmoke.spec.ts.md) — E2E-50-20 smoke |
-| `tests/browser/reportsA11y.spec.ts` | [tests/browser/reportsA11y.spec.ts](tests/browser/reportsA11y.spec.ts.md) — E2E-50-21 and 22 accessibility and layout |
-| `tests/browser/reportsDemo.spec.ts` | [tests/browser/reportsDemo.spec.ts](tests/browser/reportsDemo.spec.ts.md) — E2E-50-30 opt-in demonstration |
 | `tests/StaffHome.test.ts` | [tests/StaffHome.test.ts](tests/StaffHome.test.ts.md) — Ticket 50: the Reports link |
 
 Frontend implementation (Ticket 50):
@@ -1344,11 +1181,6 @@ Test-first cases for **Download CSV** on `/staff/reports` and `GET /api/staff/re
 | `tests/fixtures/reportsContract.json` | [tests/fixtures/reportsContract.json](tests/fixtures/reportsContract.json.md) — the `export` and `errors.internal` examples |
 | `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-51-01 and N-51-02 against the real API |
 | `tests/browser/reportsSupport.ts` | [tests/browser/reportsSupport.ts](tests/browser/reportsSupport.ts.md) — export helpers |
-| `tests/browser/reportsCsv.spec.ts` | [tests/browser/reportsCsv.spec.ts](tests/browser/reportsCsv.spec.ts.md) — E2E-51-01, 03, 05, 10, 11, 12, 14 |
-| `tests/browser/reportsPages.spec.ts` | [tests/browser/reportsPages.spec.ts](tests/browser/reportsPages.spec.ts.md) — E2E-50-04 allows the new control |
-| `tests/browser/reportsSmoke.spec.ts` | [tests/browser/reportsSmoke.spec.ts](tests/browser/reportsSmoke.spec.ts.md) — E2E-51-20 smoke |
-| `tests/browser/reportsA11y.spec.ts` | [tests/browser/reportsA11y.spec.ts](tests/browser/reportsA11y.spec.ts.md) — E2E-51-21 accessibility and layout |
-| `tests/browser/reportsDemo.spec.ts` | [tests/browser/reportsDemo.spec.ts](tests/browser/reportsDemo.spec.ts.md) — E2E-51-30 opt-in demonstration |
 
 ## Ticket 48 work-queue dashboard tests
 
@@ -1362,13 +1194,9 @@ Test-first cases for the staff `/staff/dashboard` page and `GET /api/staff/work-
 | `tests/DashboardView.test.tsx` | [tests/DashboardView.test.tsx](tests/DashboardView.test.tsx.md) — U-F2 view |
 | `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-48-01 and N-48-02, the work-queue client against the real API |
 | `tests/browser/diagnostics.ts` | [tests/browser/diagnostics.ts](tests/browser/diagnostics.ts.md) — safe one-line CI diagnostics for specs and helpers, not a spec |
+| `tests/browser/bodyReads.ts` | [tests/browser/bodyReads.ts](tests/browser/bodyReads.ts.md) — waits for the response bodies a recorder reads, at most five seconds for one a navigation cancelled, not a spec |
 | `tests/browser/dhakaMidnight.ts` | [tests/browser/dhakaMidnight.ts](tests/browser/dhakaMidnight.ts.md) — the 17:55–18:05 UTC Dhaka-midnight window and the wait that clears it, not a spec |
 | `tests/browser/dashboardSupport.ts` | [tests/browser/dashboardSupport.ts](tests/browser/dashboardSupport.ts.md) — browser helpers, not a spec |
-| `tests/browser/dashboardPages.spec.ts` | [tests/browser/dashboardPages.spec.ts](tests/browser/dashboardPages.spec.ts.md) — E2E-48-01 to 06 |
-| `tests/browser/dashboardRegression.spec.ts` | [tests/browser/dashboardRegression.spec.ts](tests/browser/dashboardRegression.spec.ts.md) — E2E-48-10 to 16 |
-| `tests/browser/dashboardSmoke.spec.ts` | [tests/browser/dashboardSmoke.spec.ts](tests/browser/dashboardSmoke.spec.ts.md) — E2E-48-20 smoke |
-| `tests/browser/dashboardA11y.spec.ts` | [tests/browser/dashboardA11y.spec.ts](tests/browser/dashboardA11y.spec.ts.md) — E2E-48-21 and 22 |
-| `tests/browser/dashboardDemo.spec.ts` | [tests/browser/dashboardDemo.spec.ts](tests/browser/dashboardDemo.spec.ts.md) — E2E-48-30 opt-in demonstration |
 | `tests/StaffHome.test.ts`, `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/browser/staffRoles.spec.ts` | Ticket 48: Dashboard link, `staffOrderFilterParam`, `initialFilter` |
 
 Frontend implementation (Ticket 48):
@@ -1400,15 +1228,9 @@ The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports
 | `tests/MostSoldCard.test.tsx` | [tests/MostSoldCard.test.tsx](tests/MostSoldCard.test.tsx.md) — Reports card |
 | `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — E2E-49-30, 31 |
 | `tests/mostSoldSupport.test.ts` | [tests/mostSoldSupport.test.ts](tests/mostSoldSupport.test.ts.md) — helper checks |
-| `tests/browser/mostSoldSupport.ts` | [tests/browser/mostSoldSupport.ts](tests/browser/mostSoldSupport.ts.md) — helpers, run control, sales desk, page objects, adapter |
-| `tests/browser/mostSoldPages.spec.ts` | [tests/browser/mostSoldPages.spec.ts](tests/browser/mostSoldPages.spec.ts.md) — E2E-49-40, 41, 44, 49, 50 |
-| `tests/browser/mostSoldRegression.spec.ts` | [tests/browser/mostSoldRegression.spec.ts](tests/browser/mostSoldRegression.spec.ts.md) — E2E-49-43, 45, 46 |
-| `tests/browser/mostSoldOutage.spec.ts` | [tests/browser/mostSoldOutage.spec.ts](tests/browser/mostSoldOutage.spec.ts.md) — E2E-49-42 |
-| `tests/browser/mostSoldSmoke.spec.ts` | [tests/browser/mostSoldSmoke.spec.ts](tests/browser/mostSoldSmoke.spec.ts.md) — E2E-49-47 |
-| `tests/browser/mostSoldA11y.spec.ts` | [tests/browser/mostSoldA11y.spec.ts](tests/browser/mostSoldA11y.spec.ts.md) — E2E-49-48 |
-| `tests/browser/mostSoldDemo.spec.ts` | [tests/browser/mostSoldDemo.spec.ts](tests/browser/mostSoldDemo.spec.ts.md) — E2E-49-60 |
+| `tests/browser/mostSoldSupport.ts` | [tests/browser/mostSoldSupport.ts](tests/browser/mostSoldSupport.ts.md) — helpers, run control, sales desk, page objects, staff read stub |
 | `tests/storefront.test.ts`, `tests/catalogVersion.test.ts`, `tests/catalogHelpers.test.ts`, `tests/ReportsView.test.tsx`, `tests/StorefrontComponents.test.tsx`, `tests/testApi.test.ts` | Ticket 49 sections of their pages: public projection and fifth cached read, Reports card, rank badge, the two API settings |
-| `tests/browser/testApi.ts`, `storefrontSupport.ts`, `reportsSupport.ts`, `catalogCacheSupport.ts`, `homeOffersPages.spec.ts`, `homeOffersA11y.spec.ts`, `catalogCacheRegression.spec.ts`, `catalogCacheApi.spec.ts`, `catalogCachePages.spec.ts` | Ticket 49 sections of their pages: run settings and outage port, card lists, the Reports "absent" list, the `mostSold` request kind |
+| `tests/browser/testApi.ts`, `storefrontSupport.ts`, `reportsSupport.ts`, `catalogCacheSupport.ts` | Ticket 49 sections of their pages: run settings, card lists, the Reports "absent" list, the `mostSold` request kind |
 
 ## Ticket 65: Bangla default (test-first tests)
 
@@ -1423,22 +1245,15 @@ Tests written before the implementation. T2 (locale, switch, digits, formatters,
 | `tests/localePins.test.ts` | [localePins](tests/localePins.test.ts.md) — U-F14, the English pins in `playwright.config.ts` and `storefrontEnvironment` |
 | `tests/digitInputs.test.tsx` | [digitInputs](tests/digitInputs.test.tsx.md) — U-F13, typed numeric fields show and send Latin digits; passwords, usernames, emails and search text stay as typed |
 | `tests/localeCallSites.test.ts` | [localeCallSites](tests/localeCallSites.test.ts.md) — U-F15: every formatter call under `src/` passes the locale; Ticket 69 G69-48: no text is written straight into a component |
-| `tests/browser/localeSupport.ts` | [browser/localeSupport](tests/browser/localeSupport.ts.md) — locale cookie, digit-class and catalog helpers of the Ticket 65 specs, not a spec |
+| `tests/browser/localeSupport.ts` | [browser/localeSupport](tests/browser/localeSupport.ts.md) — locale cookie and catalog helpers of the Ticket 65 specs, not a spec |
 | `tests/fixtures/messageNumericArguments.json` | [Catalog parity fixture](tests/fixtures/messageNumericArguments.json.md) — numeric-argument inventory and the format-example and identical-in-both allowlists (T3) |
 | `tests/messageCatalogs.ts` | [tests/messageCatalogs.ts](tests/messageCatalogs.ts.md) — pure catalog comparison, fixture-integrity and format checks, not a test |
 | `tests/messagesParity.test.ts` | [messagesParity](tests/messagesParity.test.ts.md) — U-F3 and U-F4, `en.json` and `bn.json` parity and the comparer's mutation cases |
 | `tests/metadata.test.ts` | [metadata](tests/metadata.test.ts.md) — U-F10, page title and description follow the active catalog |
 | `tests/browser/banglaRoutes.ts` | [tests/browser/banglaRoutes.ts](tests/browser/banglaRoutes.ts.md) — the committed route table of the Bangla English-leak sweep, not a spec |
 | `tests/locale.integration.test.ts` | [tests/locale.integration.test.ts](tests/locale.integration.test.ts.md) — N-65-01, API error language on the packaged jar |
-| `tests/browser/banglaDefault.spec.ts` | [tests/browser/banglaDefault.spec.ts](tests/browser/banglaDefault.spec.ts.md) — E2E-65-01, 03 |
-| `tests/browser/banglaSweep.spec.ts` | [tests/browser/banglaSweep.spec.ts](tests/browser/banglaSweep.spec.ts.md) — E2E-65-02, A-65-04 |
-| `tests/browser/banglaJourney.spec.ts` | [tests/browser/banglaJourney.spec.ts](tests/browser/banglaJourney.spec.ts.md) — E2E-65-04..07 |
-| `tests/browser/banglaSanity.spec.ts` | [tests/browser/banglaSanity.spec.ts](tests/browser/banglaSanity.spec.ts.md) — S-65-01, 02 (`@t65-sanity`) |
-| `tests/browser/banglaJourneySupport.ts` | [tests/browser/banglaJourneySupport.ts](tests/browser/banglaJourneySupport.ts.md) — helpers of the journey, sweep and default specs |
-| `tests/browser/banglaDigits.spec.ts` | [tests/browser/banglaDigits.spec.ts](tests/browser/banglaDigits.spec.ts.md) — E2E-65-08, Bengali digits in typed numeric fields (`@t65-T6`) |
+| `tests/browser/bangla.spec.ts` | [tests/browser/bangla.spec.ts](tests/browser/bangla.spec.ts.md) — E2E-65-01, 03, 04, 06, 08, SEC-65-01, 03, S-65-01, 02, R-65-03 (`@t65`) |
+| `tests/browser/banglaSweep.spec.ts` | [tests/browser/banglaSweep.spec.ts](tests/browser/banglaSweep.spec.ts.md) — E2E-65-02, A-65-01 to 04, P-65-02 |
+| `tests/browser/banglaJourneySupport.ts` | [tests/browser/banglaJourneySupport.ts](tests/browser/banglaJourneySupport.ts.md) — helpers of the two Bangla specs |
 | `tests/browser/bengaliDigitsSupport.ts` | [tests/browser/bengaliDigitsSupport.ts](tests/browser/bengaliDigitsSupport.ts.md) — helpers `bengaliOf` and `freshMobile` |
-| `tests/browser/banglaRegression.spec.ts` | [tests/browser/banglaRegression.spec.ts](tests/browser/banglaRegression.spec.ts.md) — R-65-02, 03, 04 |
-| `tests/browser/banglaSecurity.spec.ts` | [tests/browser/banglaSecurity.spec.ts](tests/browser/banglaSecurity.spec.ts.md) — SEC-65-01, 03 |
-| `tests/browser/banglaA11y.spec.ts` | [tests/browser/banglaA11y.spec.ts](tests/browser/banglaA11y.spec.ts.md) — A-65-01..03, P-65-01, 02 |
 | `tests/dateTime.test.ts`, `tests/catalog.test.ts`, `tests/reports.test.ts`, `tests/testApi.test.ts`, `tests/renderWithSession.ts`, `tests/homeSections.test.tsx`, `tests/StorefrontComponents.test.tsx` | Ticket 65 sections of their pages: `bn` formatting cases, the API locale knob, the optional `{ locale }` render option, `getLocale`/`getFormatter` mock stubs |
-| `tests/browser/checkoutPages.spec.ts`, `addresses.spec.ts`, `addressesApi.spec.ts`, `profileApi.spec.ts`, `catalogApi.spec.ts` | Ticket 65 sections of their pages: the six cases that expected Bengali digits to be refused now expect them accepted and stored Latin |

@@ -10,13 +10,13 @@ Authority: the plans `51-e2e-test-plan.md` and `51-implementation-plan.md` under
 | --- | --- | --- |
 | N-51-01, N-51-02 | [`reports.integration.test.ts`](tests/reports.integration.test.ts.md) | `@cross-34-51` |
 | U-51-F5 helper units | [`reportHelpers.test.ts`](tests/reportHelpers.test.ts.md) | |
-| E2E-51-01, 03, 05 | [`reportsCsv.spec.ts`](tests/browser/reportsCsv.spec.ts.md) | `@t51 @t51-T5` |
-| E2E-51-10, 11, 12, 14 | [`reportsCsv.spec.ts`](tests/browser/reportsCsv.spec.ts.md) | `@t51 @t51-T6` |
-| E2E-51-20 | [`reportsSmoke.spec.ts`](tests/browser/reportsSmoke.spec.ts.md) | `@t51 @t51-T7 @smoke` |
-| E2E-51-21 | [`reportsA11y.spec.ts`](tests/browser/reportsA11y.spec.ts.md) | `@t51 @t51-T7 @a11y` |
-| E2E-51-30 | [`reportsDemo.spec.ts`](tests/browser/reportsDemo.spec.ts.md) | `@t51 @t51-T8` |
+| E2E-51-01 | [`reports.spec.ts`](tests/browser/reports.spec.ts.md) | `@t51 @smoke @regression` |
+| E2E-51-14 (Chrome) | [`reports.spec.ts`](tests/browser/reports.spec.ts.md) | `@t50 @t51 @security` |
+| E2E-51-21 (with E2E-50-21) | [`reports.spec.ts`](tests/browser/reports.spec.ts.md) | `@t50 @t51 @a11y` |
 
-Existing Ticket 50 test edits (tag `@cross-50-51`): E2E-50-04 in [`reportsPages.spec.ts`](tests/browser/reportsPages.spec.ts.md) allows the **Download CSV** control label; `reportCopy.absent` in [`reportsSupport.ts`](tests/browser/reportsSupport.ts.md) no longer lists it. The `ReportsView.test.tsx` counts belong to production sub-ticket T3.
+Ticket 71 merged the earlier report specs into `reports.spec.ts`; the layout checks of E2E-51-21 are in E2E-50-22. The other E2E-51 cases are proved by backend and component tests.
+
+Ticket 50 test edit: `reportCopy.absent` in [`reportsSupport.ts`](tests/browser/reportsSupport.ts.md) no longer lists **Download CSV**. The `ReportsView.test.tsx` counts belong to production sub-ticket T3.
 
 ## Assumed production interface
 
@@ -33,7 +33,7 @@ One schema is shared by every run, so cases assert deltas of the API figures. A 
 Run on 2026-12-20, revisions `257d08aa` then `fb0d66b1` (four test baselines fixed). Results: the then `reports` integration file 9 of 9 under the harness; `@t51` on chrome and msedge 18 passed, 2 skipped (E2E-51-30 demo, needs `MEDI_WISH_DEMO_DIR`); the `@t50 @t22 @t44 @t49` guards passed in full; the `@t47` and `@t48` guards had failures recorded in `51-deferred-work.md`. Commands:
 
 ```powershell
-npx vitest run --project unit tests/reportsSupport.test.ts tests/reports.test.ts
+npx vitest run --project unit tests/reportHelpers.test.ts tests/reports.test.ts
 npx playwright test --grep "@t51" --project chrome
 npx playwright test --grep "@t51" --project msedge
 ```

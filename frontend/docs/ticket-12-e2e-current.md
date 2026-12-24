@@ -1,5 +1,7 @@
 # Ticket 12 current E2E coverage and verification
 
+Historical record. Ticket 71 later merged the browser cases into `tests/browser/addresses.spec.ts`, left API and database rules to lower tests and removed the demo; the present cases are in the [coverage guide](ticket-12-e2e.md).
+
 ## Latest follow-up verification — 2026-10-13
 
 - **Delivered:** The catalog journey E2E-14-33 now chooses the first equivalent New product link, so an empty list with both header and empty-state links works without relying on earlier tests populating it. Corrected the CSS mirror to describe saved-address `.btn-sm` controls retaining their 44 px minimum target.

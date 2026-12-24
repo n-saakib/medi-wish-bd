@@ -42,7 +42,8 @@ class GuestOrderAccessTest {
         assertThat(claims.getIssuer()).isEqualTo("medi-wish");
         assertThat(claims.getAudience()).containsExactly("medi-wish-guest-order");
         assertThat(claims.get("typ")).isEqualTo("guest-order+jwt");
-        assertThat(claims.getId()).isNull();
+        assertThat(claims.keySet()).as("signed, not encrypted: nothing else may be in it")
+                .containsExactlyInAnyOrder("iss", "aud", "sub", "typ", "ver", "iat", "exp");
 
         clock.advance(LIFETIME.minusSeconds(1));
         assertThat(access.verify(token)).isPresent();

@@ -8,19 +8,15 @@ A signed-in Admin or Moderator opens **Products**, optionally applies filters, p
 
 ## Coverage by acceptance and task
 
-| Contract | Executable targets |
-| --- | --- |
-| AC1 fields, filters, formats, Sale Units | E2E-22-01–04, 22-08; frontend F-1, F-2, F-10 |
-| AC2 authorization on every request; no Moderator price change | E2E-22-11–15, 22-28 |
-| AC3 escaping, formulas, decimals, identifiers | E2E-22-05–07 |
-| AC4 catalog data only; predictable name and encoding; not limited to a page | E2E-22-09, 22-16, 22-19; frontend F-3, F-4 |
-| AC5 real browser → API → PostgreSQL | E2E-22-20–29 |
-| Tickets 21 + 22 exchange: an exported file re-imports unchanged; formula-like text still refused | E2E-22-30–32 |
-| Story U1 (frontend units) | `tests/catalogExport.test.ts` F-1–F-7; `tests/catalogPages.test.ts` F-8–F-14 |
+| Case | Spec | Tags | Projects |
+| --- | --- | --- | --- |
+| E2E-22-21: keyboard export of the applied filter as Excel with derived prices | [`catalogExchange.spec.ts`](tests/browser/catalogExchange.spec.ts.md) | `@t22`, `@smoke` | both |
+| E2E-2201-23: an exported file imports unchanged | `catalogExchange.spec.ts` | `@t21`, `@t22` | both |
+| E2E-14-42: the export dialog at phone and desktop widths | [`catalogAdmin.spec.ts`](tests/browser/catalogAdmin.spec.ts.md) | `@t14`, `@t22` | both |
 
-Files: [`catalogExportApi.spec.ts`](tests/browser/catalogExportApi.spec.ts.md) (E2E-22-01–19), [`catalogExportUi.spec.ts`](tests/browser/catalogExportUi.spec.ts.md) (E2E-22-20–29), helpers [`catalogExportSupport.ts`](tests/browser/catalogExportSupport.ts.md) and their units [`catalogHelpers.test.ts`](tests/catalogHelpers.test.ts.md) (P-1–P-4). Tags: `@t22` plus one of `@t22-T3` … `@t22-T7`; E2E-22-11 and 22-20 are `@smoke`. The export-then-import round trip, [`catalogExchange.spec.ts`](tests/browser/catalogExchange.spec.ts.md) (E2E-22-30–32), is tagged `@t21 @t22 @regression`; E2E-22-30 is also `@smoke`.
+Ticket 71 merged the export browser specs into these cases. The API rules (E2E-22-01 to 19) are backend tests. Frontend units are in `tests/catalogExport.test.ts` and `tests/catalogPages.test.ts`. The helpers are [`catalogExportSupport.ts`](tests/browser/catalogExportSupport.ts.md), unit-tested by [`catalogHelpers.test.ts`](tests/catalogHelpers.test.ts.md) (P-1–P-3).
 
-Every test has a positive control that holds only once the feature exists: an Admin export answering `200` with the 15-column header, or the **Export** button. Before implementation the route was answered by `GET /api/staff/products/{id}` (`400` for an Admin), so a refusal alone would have passed. The red run is recorded in the ticket's tracker evidence.
+The first browser tests each had a positive control that holds only once the feature exists: an Admin export answering `200` with the 15-column header, or the **Export** button. Before implementation the route was answered by `GET /api/staff/products/{id}` (`400` for an Admin), so a refusal alone would have passed. The red run is recorded in the ticket's tracker evidence.
 
 ## Frontend implementation (T3)
 
@@ -34,9 +30,8 @@ From the worktree's `frontend`, with tools activated, the 55433 UTF-8 test clust
 
 ```powershell
 npm run verify
-npm run test:unit -- catalogExportSupport
+npm run test:unit -- catalogHelpers
 npm run test:browser -- --grep "@t22"
-npm run test:browser -- --grep "@t22-T6"
 npm run test:browser -- --grep "@smoke"
 ```
 
@@ -44,4 +39,4 @@ npm run test:browser -- --grep "@smoke"
 
 None for this story: the backend tasks, the full Chrome and Edge browser run (29 Ticket 22 cases) and the T8 demonstration passed on 2026-12-01 and are recorded in the ticket's tracker evidence. The manual check in desktop Excel was not done. Import (Ticket 21), derived price and Discount columns (Ticket 22.01) and object-storage delivery (Ticket 57) are out of scope.
 
-Ticket 22.01 changes the shared helpers: `HEADERS` now has 20 names (the 15 stored ones, then five `derived.*`), `expectedRow` adds the derived cells, and E2E-22-17 is renamed to "a Discount changes the derived columns, not the stored price". See [ticket-22.01-e2e.md](ticket-22.01-e2e.md).
+Ticket 22.01 changed the shared helpers: `HEADERS` now has 20 names (the 15 stored ones, then five `derived.*`). See [ticket-22.01-e2e.md](ticket-22.01-e2e.md).

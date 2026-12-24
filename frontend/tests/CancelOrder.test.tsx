@@ -159,6 +159,7 @@ describe('Cancel an Order from the account details (Ticket 38 U-F4)', () => {
       'This order changed. Check it and try again.'],
     ['a server failure that shows the Order moved on', () => apiErrorResponse(503, 'SERVICE_UNAVAILABLE'), withStatus('READY_FOR_DELIVERY'),
       'This order changed. Check it and try again.'],
+    ['a lost answer that shows the Order cancelled', () => { throw new TypeError('offline'); }, cancelled, 'Order cancelled.'],
   ])('reloads once after %s and says so', async (_, refusal, reloaded, expected) => {
     let reads = 0;
     const { view, requests } = await mount((path) => {
@@ -235,6 +236,8 @@ describe('Cancel an Order from the guest view (Ticket 38 U-F4)', () => {
     await click(pageAction(view));
     await click(named(dialog(view), 'Cancel order'));
     expect(view.querySelector('form')).not.toBeNull();
+    expect(requiredElement(view, '.alert-info').textContent).toBe('Enter your Tracking Number and password again.');
+    expect(requiredElement(view, 'h1').textContent).toBe('Track your order');
     expect(view.textContent).not.toContain('Order cancelled.');
   });
 

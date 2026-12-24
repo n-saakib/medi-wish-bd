@@ -35,8 +35,18 @@ class PublicProductImageControllerTest {
     @Test void headClosesWithoutReading() throws Exception {
         var stream = new ObservedStream(); when(service.findPublic(FILE)).thenReturn(Optional.of(
                 new ProductImageViews.PublicImage("image/png", new ObjectStorage.StoredObject(3, stream))));
-        mvc.perform(head("/api/public/product-images/" + FILE)).andExpect(status().isOk());
+        var response = mvc.perform(head("/api/public/product-images/" + FILE)).andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"))
+                .andExpect(header().string("Content-Disposition", "inline")).andReturn().getResponse();
+        assertThat(response.getHeaders("Cache-Control")).containsExactly("public, max-age=60");
         assertThat(stream.closed).isTrue(); assertThat(stream.reads).isZero();
+    }
+    @Test void headOfAMissingObjectIsANoStore404() throws Exception {
+        when(service.findPublic(FILE)).thenReturn(Optional.empty());
+        mvc.perform(head("/api/public/product-images/" + FILE)).andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"));
     }
     @Test void malformedNamesNeverReachServiceAndMissingObjectsKeepNoStore() throws Exception {
         for (String file : new String[]{"private.png", FILE.toUpperCase(), FILE.replace(".png", ".svg")})

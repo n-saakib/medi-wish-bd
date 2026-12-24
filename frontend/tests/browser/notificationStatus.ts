@@ -13,29 +13,29 @@ import { accessTokenLifetimeMs, apiUrl, checkedTarget, psql } from './testApi';
 
 export const notificationStatusRoute = '/api/staff/orders/notification-status';
 
-export const notificationChannels = ['SMS', 'EMAIL'] as const;
+const notificationChannels = ['SMS', 'EMAIL'] as const;
 export type NotificationChannel = typeof notificationChannels[number];
-export const deliveryStates = ['PENDING', 'SENDING', 'SENT', 'FAILED', 'UNKNOWN'] as const;
-export type DeliveryState = typeof deliveryStates[number];
+const deliveryStates = ['PENDING', 'SENDING', 'SENT', 'FAILED', 'UNKNOWN'] as const;
+type DeliveryState = typeof deliveryStates[number];
 const terminalStates: readonly DeliveryState[] = ['SENT', 'FAILED', 'UNKNOWN'];
-export const outcomeCodes = [
+const outcomeCodes = [
   'REJECTED', 'NO_RECIPIENT', 'LOCAL_FAILURE', 'PROVIDER_UNAVAILABLE', 'PROVIDER_UNKNOWN', 'INTERRUPTED',
 ] as const;
-export type OutcomeCode = typeof outcomeCodes[number];
+type OutcomeCode = typeof outcomeCodes[number];
 
-export type NotificationDelivery = {
+type NotificationDelivery = {
   channel: NotificationChannel; state: DeliveryState; attempts: number; outcome: OutcomeCode | null;
   nextAttemptAt: string | null; updatedAt: string;
 };
-export type NotificationEvent = {
+type NotificationEvent = {
   type: string; state: 'QUEUED' | 'PROCESSED'; createdAt: string; deliveries: NotificationDelivery[];
 };
-export type NotificationStatus = { events: NotificationEvent[] };
+type NotificationStatus = { events: NotificationEvent[] };
 
 /** The exact key sets of plan §3.1, sorted. */
-export const statusKeys = ['events'];
-export const eventKeys = ['createdAt', 'deliveries', 'state', 'type'];
-export const deliveryKeys = ['attempts', 'channel', 'nextAttemptAt', 'outcome', 'state', 'updatedAt'];
+const statusKeys = ['events'];
+const eventKeys = ['createdAt', 'deliveries', 'state', 'type'];
+const deliveryKeys = ['attempts', 'channel', 'nextAttemptAt', 'outcome', 'state', 'updatedAt'];
 
 const trackingNumberShape = /^MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
 const pollIntervalMs = 250;
@@ -95,7 +95,7 @@ export function notificationStatusBody(body: unknown): NotificationStatus {
 }
 
 /** One answer of the status route: the raw `Response` (body already read), its text and the parsed JSON or `null`. */
-export type StatusAnswer = { response: Response; text: string; body: unknown };
+type StatusAnswer = { response: Response; text: string; body: unknown };
 
 /**
  * `POST /api/staff/orders/notification-status` with `{ trackingNumber }` and the Bearer `token` (none when `null`).

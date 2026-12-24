@@ -10,4 +10,6 @@ Also covered: Bengali digits in the mobile reach the request as Latin ones; cont
 
 A dialog the browser closes by itself during a save opens again and shows the focused failure; when idle it closes, returns focus to Edit and can be reopened.
 
+Also: an unknown create outcome closed with Cancel or Escape; a retried create with an edited draft reported as the earlier save; an edit draft kept after a refused, lost or non-JSON answer and retried on the same address; one `POST`, `PUT` or `DELETE` held against Escape, Cancel and repeated presses; and the current values and version after a stale Reload.
+
 Regressions verify Keep performs no command and keeps the draft, a held stale Reload rejects concurrent submits and permits a failed-read retry, and Tab wraps in both directions.

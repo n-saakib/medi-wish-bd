@@ -88,6 +88,25 @@ class ConcurrentAddressBookIT {
         assertThat(item(after,other)).containsEntry("isDefault",false).containsEntry("version",2);
         assertThat(api.changeRows(user)).as("three creates and two moves, the whole weekly allowance of five").isEqualTo(5);
     }
+    /** E2E-12-36/37: two requests that name one new id, or edit one version. */
+    @Test void racingWritesOfOneAddressAdmitOneWinner() throws Exception {
+        var user=api.registered(); String token=api.signIn(user).accessToken();
+        UUID id=UUID.randomUUID(); String body=AuthApi.addressBody(id,api.newAddress(),false);
+        assertThat(AuthApi.race(() -> api.postAddress(token,body),() -> api.postAddress(token,body))).as("one create sent twice")
+                .extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(201,200);
+        UUID second=UUID.randomUUID(); String one=AuthApi.addressBody(second,api.newAddress(),false), two=AuthApi.addressBody(second,api.newAddress(),false);
+        oneOfTwoWins(AuthApi.race(() -> api.postAddress(token,one),() -> api.postAddress(token,two)),201,"ID_CONFLICT");
+        var stored=item(api.addresses(token),id);
+        String left=edit(stored,api.newAddress(),true), right=edit(stored,api.newAddress(),true);
+        oneOfTwoWins(AuthApi.race(() -> api.putAddress(token,id,left),() -> api.putAddress(token,id,right)),200,"STALE_UPDATE");
+        assertThat(item(api.addresses(token),id)).containsEntry("version",1);
+        assertThat(api.changeRows(user)).as("two creates and one edit").isEqualTo(3);
+        invariant(user,2);
+    }
+    private static void oneOfTwoWins(List<HttpResponse<String>> results,int won,String refused) {
+        assertThat(results).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(won,409);
+        assertError(results.stream().filter(result -> result.statusCode()==409).findFirst().orElseThrow(),409,refused);
+    }
     @Test void aClosureCommittedWhileACreateWaitsPreventsTheWrite() throws Exception {
         var user=api.registered(); UUID id=api.userId(user);
         try(var gate=lock(id); var executor=Executors.newVirtualThreadPerTaskExecutor()) {

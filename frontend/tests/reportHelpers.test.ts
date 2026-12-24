@@ -5,13 +5,13 @@ import reportsContract from './fixtures/reportsContract.json';
 import workQueuesContract from './fixtures/workQueuesContract.json';
 import type { ApiSession } from './browser/apiSession';
 import {
-  ageBy, ageOrder, agedColumns, awaitDashboardSettled, captureWorkQueues, countWorkQueuesReads, expectParity,
-  expectWorkQueues, failWorkQueuesReads, holdOlderRead, sameInstant, stubWorkQueues, syntheticWorkQueues, workQueuesApi,
+  ageOrder, agedColumns, awaitDashboardSettled, captureWorkQueues, countWorkQueuesReads,
+  expectWorkQueues, failWorkQueuesReads, sameInstant, stubWorkQueues, workQueuesApi,
   workQueuesKeyOrder, workQueuesRequestCounter, workQueuesRoute, type CounterTarget as WorkQueuesCounterTarget,
   type WorkQueuesBody,
 } from './browser/dashboardSupport';
 import {
-  captureExports, countReportExports, countReportReads, expectedDelta, expectExportHeaders, expectNoneOf, expectReport,
+  captureExports, countReportExports, expectedDelta, expectExportHeaders, expectNoneOf, expectReport,
   expectReportCsv, failExports, failReads, isReportExport, isReportRead, moveDeliveredTo, noDownload, parseReportCsv,
   reportCsvHeader, reportDelta, reportMoney, reportRequestCounter, reportRoutes, reportUnits, shiftOrderTo,
   type CounterTarget as ReportCounterTarget, type ReportBody,
@@ -124,7 +124,6 @@ describe('dashboardSupport', () => {
     headers: () => ({ 'x-request-id': 'synthetic-id', 'cache-control': 'no-store' }), json: async () => body,
   });
   const olderBody = changed((body) => { body.queues[0].count = 1; body.queues[0].aging = [1, 0, 0]; });
-  const newerBody = changed((body) => { body.queues[0].count = 2; body.queues[0].aging = [2, 0, 0]; });
 
   describe('U-48-H1 expectWorkQueues', () => {
     it('expectWorkQueues refuses one wrong value per check and accepts the contract examples', () => {
@@ -182,15 +181,15 @@ describe('dashboardSupport', () => {
     });
   });
 
-  describe('U-48-H1 ageBy, ageOrder and olderThanAll', () => {
+  describe('U-48-H1 ageOrder', () => {
     it('lists exactly the e2e plan 3.1 columns, all shifted by the same delta, and never the notification tables', () => {
       expect(agedColumns.map(({ table, columns }) => `${table}:${columns.join('+')}`)).toEqual([
         'order_status_changes:occurred_at', 'order_reviews:occurred_at', 'order_assignments:occurred_at', 'order_revisions:occurred_at',
         'cancellation_requests:requested_at', 'cancellation_request_notes:noted_at', 'refund_requests:requested_at+decided_at',
         'cod_collections:collected_at+recorded_at', 'refunds:recorded_at', 'orders:placed_at+dispatched_at',
       ]);
-      vi.mocked(execFileSync).mockReturnValueOnce('1');
-      ageBy(tracking, '2 days');
+      vi.mocked(execFileSync).mockReturnValueOnce('1').mockReturnValueOnce('2026-12-17T00:00:00.000000Z');
+      ageOrder(tracking, 'PLACED', '2 days');
       const sql = sqlOf();
       for (const { table, columns } of agedColumns) {
         expect(sql, table).toContain(`UPDATE ${schema}.${table} x SET ${columns.map((column) => `${column} = x.${column} + d.delta`).join(', ')} FROM d`);
@@ -202,21 +201,18 @@ describe('dashboardSupport', () => {
       expect(sql).not.toContain('voided_at');
       // One Order, selected once by its Tracking Number, moved back by the interval.
       expect(sql.split(`o.tracking_number = '${tracking}'`).length, 'one Order is selected, once').toBe(2);
-      expect(sql).toContain('(-interval \'2 days\') AS delta');
+      expect(sql).toContain('((now() - interval \'2 days\') - o.placed_at) AS delta');
       expect(sql.match(/interval '/g)?.length, 'the interval is written once').toBe(1);
     });
 
-    it('ageBy and ageOrder refuse an interval with SQL before any SQL', () => {
+    it('ageOrder refuses an interval with SQL before any SQL', () => {
       for (const [what, age] of [['an interval with SQL', '1 day\'; DROP TABLE orders;--'], ['a negative interval', '-1 days']]) {
-        expect(() => ageBy(tracking, age), what).toThrow('age');
         expect(() => ageOrder(tracking, 'PLACED', age), what).toThrow('age');
       }
       expect(execFileSync).not.toHaveBeenCalled();
     });
 
     it('throws unless exactly one Order moved', () => {
-      vi.mocked(execFileSync).mockReturnValueOnce('0');
-      expect(() => ageBy(tracking, '2 days')).toThrow('no single Order');
       vi.mocked(execFileSync).mockReturnValueOnce('0');
       expect(() => ageOrder(tracking, 'PLACED', '2 days')).toThrow('no single Order');
     });
@@ -335,24 +331,6 @@ describe('dashboardSupport', () => {
     });
   });
 
-  describe('U-48-H1 holdOlderRead', () => {
-    it('delivers the body fetched at hold time, not newer data, and only after release', async () => {
-      const { page, routes } = fakePage();
-      const held = await holdOlderRead(page);
-      const route = fakeRoute([served(olderBody), served(newerBody)]);
-      const handled = routes[0].handler(route as unknown as Route);
-      await expect(held.fetched).resolves.toEqual(olderBody);
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(route.fulfill, 'nothing is delivered before release').not.toHaveBeenCalled();
-      expect(route.fetch).toHaveBeenCalledTimes(1);
-      held.release();
-      await handled;
-      expect(route.fulfill).toHaveBeenCalledTimes(1);
-      expect(route.fulfill.mock.calls[0][0]).toMatchObject({ body: JSON.stringify(olderBody) });
-      expect(route.fetch, 'the server is not asked again').toHaveBeenCalledTimes(1);
-    });
-  });
-
   describe('U-48-H1 failWorkQueuesReads', () => {
     it('abort drops the connection and never answers a status', async () => {
       const { page, routes } = fakePage();
@@ -386,7 +364,7 @@ describe('dashboardSupport', () => {
     });
   });
 
-  describe('U-48-H1 workQueuesApi and expectParity', () => {
+  describe('U-48-H1 workQueuesApi', () => {
     const apiResponse = (status: number, body: unknown,
       headers: Record<string, string> = { 'cache-control': 'no-store', 'x-request-id': 'req-1' }) =>
       ({ status: () => status, headers: () => headers, json: async () => body, text: async () => JSON.stringify(body) });
@@ -399,24 +377,6 @@ describe('dashboardSupport', () => {
       await expect(answer(200, populated, { 'x-request-id': 'req-1' })).rejects.toThrow();
       await expect(answer(200, populated, { 'cache-control': 'no-store' })).rejects.toThrow();
       await expect(answer(200, { ...populated, extra: 1 })).rejects.toThrow();
-    });
-
-    it('expectParity reads each queue by its filter, skips OUT_FOR_DELIVERY, and fails when a list total differs from the count', async () => {
-      const asked: string[] = [];
-      const session = (total: number) => ({ call: async (_method: string, path: string) => {
-        asked.push(path);
-        return apiResponse(200, { items: [], page: 0, size: 20, totalItems: total });
-      } }) as unknown as ApiSession;
-      await expect(expectParity(session(0), syntheticWorkQueues())).resolves.toBeUndefined();
-      expect(asked).toEqual([
-        '/api/staff/orders?status=PLACED&page=0', '/api/staff/orders?status=CONFIRMED&page=0',
-        '/api/staff/orders?status=READY_FOR_DELIVERY&page=0', '/api/staff/orders?status=FAILED_DELIVERY&page=0',
-        '/api/staff/orders?review=PENDING&page=0', '/api/staff/orders?collection=DUE&page=0',
-        '/api/staff/orders?refund=PENDING&page=0', '/api/staff/orders?refund=APPROVED&page=0', '/api/staff/orders?messages=FAILED&page=0',
-      ]);
-      // The Out for delivery count has no list to compare with: only the other nine are read.
-      await expect(expectParity(session(0), syntheticWorkQueues({ queues: { OUT_FOR_DELIVERY: { count: 4 } } }))).resolves.toBeUndefined();
-      await expect(expectParity(session(0), syntheticWorkQueues({ queues: { MESSAGES: { count: 1 } } }))).rejects.toThrow();
     });
   });
 });
@@ -513,15 +473,13 @@ describe('reportsSupport', () => {
     });
   });
 
-  describe('U-50-F5 countReportReads', () => {
+  describe('U-50-F5 countReportExports', () => {
     it('counts answers with a status other than 401, from an offset', () => {
       const entries = [{ status: 401 }, { status: 200 }, { status: 503 }, { status: 401 }, { status: 200 }];
-      for (const [name, count] of [['countReportReads', countReportReads], ['countReportExports', countReportExports]] as const) {
-        expect(count(entries), name).toBe(3);
-        expect(count(entries, 2), name).toBe(2);
-        expect(count([{ status: 401 }]), name).toBe(0);
-        expect(count([]), name).toBe(0);
-      }
+      expect(countReportExports(entries)).toBe(3);
+      expect(countReportExports(entries, 2)).toBe(2);
+      expect(countReportExports([{ status: 401 }])).toBe(0);
+      expect(countReportExports([])).toBe(0);
     });
   });
 

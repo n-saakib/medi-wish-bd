@@ -93,6 +93,16 @@ class ProfileServiceTest {
         assertThat(user.dateOfBirth()).isEqualTo(LocalDate.of(1992, 3, 4));
         assertThat(again.version()).isEqualTo(2);
         verify(contactChanges, times(2)).changed(user.id(), false, false, sessionId);
+
+        // A blank name and no date of birth clear the stored values.
+        ProfileView cleared = service.update(user.id(), sessionId,
+                new ProfileEdit("   ", user.email(), mobile, null, 2L, null));
+
+        assertThat(cleared.fullName()).isNull();
+        assertThat(cleared.dateOfBirth()).isNull();
+        assertThat(user.fullName()).isNull();
+        assertThat(user.dateOfBirth()).isNull();
+        assertThat(cleared.version()).isEqualTo(3);
         verifyNoInteractions(currentPassword);
         verify(users, never()).existsByMobileAndIdNot(any(), any());
     }

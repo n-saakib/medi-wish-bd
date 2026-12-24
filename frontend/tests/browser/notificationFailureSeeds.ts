@@ -1,5 +1,4 @@
-import { existsSync, renameSync } from 'node:fs';
-import { checkedTarget, psql, testNotificationCaptureVariable } from './testApi';
+import { checkedTarget, psql } from './testApi';
 
 /**
  * Ticket 52 (failed customer notifications) seed helpers for the Node integration test and the Playwright specs: the
@@ -8,28 +7,28 @@ import { checkedTarget, psql, testNotificationCaptureVariable } from './testApi'
  * `./testApi` (never Playwright or Vitest, and no `*Support.ts`), so Vitest and Playwright can both load it.
  *
  * Since Ticket 41 an Order may hold several `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED` events: a seed of such a
- * type names its `occurrence` (1 = earliest by `created_at`, then id), and `seedAllDeliveryOutcomes` seeds every
- * delivery of the largest Order (Order L) at once.
+ * type names its `occurrence` (1 = earliest by `created_at`, then id), and `awaitAllDeliveriesSent` waits for every
+ * delivery of the largest Order (Order L).
  *
- * The pure parts (`seedPlan`, `seedSql`, `isoInstant`, `checkedOccurrence`, `occurrenceFor`, `seedAllPlan`,
- * `seedAllSql`, `deliveryCountSql`) are unit-tested in `tests/notificationFailureSeeds.test.ts`.
+ * The pure parts (`seedPlan`, `seedSql`, `isoInstant`, `checkedOccurrence`, `occurrenceFor`, `deliveryCountSql`) are
+ * unit-tested in `tests/notificationHelpers.test.ts`.
  * Privacy: a Tracking Number, recipient or message text never goes into an error message built here.
  */
 
-export const seedChannels = ['SMS', 'EMAIL'] as const;
-export type SeedChannel = typeof seedChannels[number];
+const seedChannels = ['SMS', 'EMAIL'] as const;
+type SeedChannel = typeof seedChannels[number];
 
 /**
  * The stand-in targets. `RETRYING` is `PENDING` with outcome `PROVIDER_UNAVAILABLE`, attempts 1 and a next attempt an
  * hour ahead; every other name is the stored outcome of a `FAILED` row, except `PROVIDER_UNKNOWN` and `INTERRUPTED`,
  * which are `UNKNOWN` (the Uncertain state).
  */
-export const seedOutcomes = [
+const seedOutcomes = [
   'REJECTED', 'LOCAL_FAILURE', 'PROVIDER_UNAVAILABLE', 'NO_RECIPIENT', 'PROVIDER_UNKNOWN', 'INTERRUPTED', 'RETRYING',
 ] as const;
-export type SeedOutcome = typeof seedOutcomes[number];
+type SeedOutcome = typeof seedOutcomes[number];
 
-export type SeedOptions = {
+type SeedOptions = {
   /** An integer 1..99; the defaults are `max-attempts` (5) for a spent `PROVIDER_UNAVAILABLE`, 1 for a retry, else unchanged. */
   attempts?: number;
   /** A UTC instant such as `2026-01-01T18:30:00Z`; the default is chosen by `seedPlan`. */
@@ -42,16 +41,16 @@ export type SeedOptions = {
 };
 
 /** The highest occurrence the follow-up accepts (Ticket 52 D14): one History entry per repeated event. */
-export const maxSeedOccurrence = 200;
-/** How long `seedAllDeliveryOutcomes` waits for every delivery of a large Order to be fanned out and sent. */
-export const allSentDeadlineMs = 60_000;
+const maxSeedOccurrence = 200;
+/** How long `awaitAllDeliveriesSent` waits for every delivery of a large Order to be fanned out and sent. */
+const allSentDeadlineMs = 60_000;
 
 /** The worker's `max-attempts`: a `PROVIDER_UNAVAILABLE` row that has used its retries has this many attempts. */
-export const maxAttempts = 5;
+const maxAttempts = 5;
 /** How long a seed waits for the real worker to send the delivery first. */
-export const sentDeadlineMs = 15_000;
+const sentDeadlineMs = 15_000;
 
-export type SeedPlan = {
+type SeedPlan = {
   state: 'FAILED' | 'UNKNOWN' | 'PENDING';
   outcome: Exclude<SeedOutcome, 'RETRYING'> | 'PROVIDER_UNAVAILABLE';
   /** The new attempts, or null to keep the row's. */
@@ -67,7 +66,7 @@ const eventTypeShape = /^[A-Z][A-Z_]{2,63}$/;
 const instantShape = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
 
 /** A strict UTC ISO instant, or a thrown error; the value is then safe inside an SQL literal. */
-export function isoInstant(value: string): string {
+function isoInstant(value: string): string {
   if (!instantShape.test(value) || Number.isNaN(Date.parse(value))) throw new Error('updatedAt must be a UTC ISO instant');
   return value;
 }
@@ -114,7 +113,7 @@ function checkedKey(helper: string, trackingNumber: string, eventType: string, c
 }
 
 /** An occurrence: an integer from 1 to `maxSeedOccurrence`, or a thrown error; then safe inside SQL. Pure. */
-export function checkedOccurrence(value: number): number {
+function checkedOccurrence(value: number): number {
   if (!Number.isInteger(value) || value < 1 || value > maxSeedOccurrence) {
     throw new Error(`occurrence must be an integer from 1 to ${maxSeedOccurrence}`);
   }
@@ -186,7 +185,7 @@ export function seedSql(schema: string, trackingNumber: string, eventType: strin
     + ` 'attempts', d.attempts);`;
 }
 
-export type SeededDelivery = { state: string; outcome: string; attempts: number };
+type SeededDelivery = { state: string; outcome: string; attempts: number };
 
 /** Polls the delivery's state in SQL until it is `state`; rejects at the deadline with a value-free message. */
 async function awaitRowState(schema: string, trackingNumber: string, eventType: string, channel: SeedChannel,
@@ -224,31 +223,11 @@ export async function seedDeliveryOutcome(trackingNumber: string, eventType: str
   return JSON.parse(rows[0]) as SeededDelivery;
 }
 
-/**
- * The plan of `seedAllDeliveryOutcomes`: as `seedPlan`, but for every channel at once, so `NO_RECIPIENT` (EMAIL of an
- * account Order only) is refused, and `expectedCount` must be a positive integer. Pure.
- */
-export function seedAllPlan(outcome: SeedOutcome, expectedCount: number,
-  options: Omit<SeedOptions, 'occurrence'> = {}): SeedPlan {
-  if (outcome === 'NO_RECIPIENT') throw new Error('seedAllDeliveryOutcomes cannot seed NO_RECIPIENT (EMAIL only)');
-  if (!Number.isInteger(expectedCount) || expectedCount < 1 || expectedCount > 1_000) {
-    throw new Error('expectedCount must be an integer from 1 to 1000');
-  }
-  return seedPlan('SMS', outcome, options);
-}
-
 /** `total/sent` deliveries of the Order, as one text value. */
 export function deliveryCountSql(schema: string, trackingNumber: string): string {
   return `SELECT count(*) || '/' || count(*) FILTER (WHERE d.state = 'SENT') FROM ${schema}.notification_deliveries d`
     + ` JOIN ${schema}.outbox_events e ON e.id = d.outbox_event_id JOIN ${schema}.orders o ON o.id = e.order_id`
     + ` WHERE o.tracking_number = '${trackingNumber}';`;
-}
-
-/** The guarded bulk `UPDATE` of `seedAllDeliveryOutcomes`: every `SENT` delivery of the Order; answers the row count. */
-export function seedAllSql(schema: string, trackingNumber: string, plan: SeedPlan): string {
-  return `WITH changed AS (UPDATE ${schema}.notification_deliveries d SET ${setClauses(plan).join(', ')}`
-    + ` FROM ${schema}.outbox_events e JOIN ${schema}.orders o ON o.id = e.order_id WHERE d.outbox_event_id = e.id`
-    + ` AND o.tracking_number = '${trackingNumber}' AND d.state = 'SENT' RETURNING 1) SELECT count(*) FROM changed;`;
 }
 
 /**
@@ -269,95 +248,5 @@ export async function awaitAllDeliveriesSent(trackingNumber: string, expectedCou
       throw new Error(`The Order's ${expectedCount} deliveries were not all SENT within ${deadlineMs} ms`);
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-}
-
-/**
- * Seeds every delivery of a large Order at once (Order L, E2E plan 4.2): `awaitAllDeliveriesSent` (60 s), then one
- * guarded statement over the Order's `SENT` rows that fails unless exactly `expectedCount` rows changed.
- */
-export async function seedAllDeliveryOutcomes(trackingNumber: string, outcome: SeedOutcome, expectedCount: number,
-  options: Omit<SeedOptions, 'occurrence'> = {}): Promise<void> {
-  const schema = checkedTarget('seedAllDeliveryOutcomes');
-  if (!trackingNumberShape.test(trackingNumber)) throw new Error('seedAllDeliveryOutcomes accepts only a Tracking Number');
-  const plan = seedAllPlan(outcome, expectedCount, options);
-  await awaitAllDeliveriesSent(trackingNumber, expectedCount);
-  const changed = Number(psql(seedAllSql(schema, trackingNumber, plan)));
-  if (changed !== expectedCount) throw new Error(`seedAllDeliveryOutcomes changed ${changed} rows instead of ${expectedCount}`);
-}
-
-/**
- * Stands in for a late `Accepted` (IT-26-05f): an `UNKNOWN` delivery becomes `SENT`; exactly one row or an error. A
- * repeated type needs `occurrence`.
- */
-export function markDeliverySent(trackingNumber: string, eventType: string, channel: SeedChannel, occurrence?: number):
-  void {
-  const schema = checkedTarget('markDeliverySent');
-  checkedKey('markDeliverySent', trackingNumber, eventType, channel);
-  const ranked = resolvedOccurrence(schema, trackingNumber, eventType, occurrence);
-  const rows = psql(`UPDATE ${schema}.notification_deliveries d SET state = 'SENT', outcome = NULL,`
-    + ` next_attempt_at = NULL, claimed_until = NULL, updated_at = now()`
-    + ` ${target(schema, trackingNumber, eventType, channel, ranked)} AND d.state = 'UNKNOWN' RETURNING d.id;`)
-    .split(/\r?\n/).filter((line) => line !== '');
-  if (rows.length !== 1) throw new Error(`markDeliverySent changed ${rows.length} rows instead of one`);
-}
-
-/** One delivery row as stored; timestamps are the database's text, so microseconds compare exactly. */
-export type DeliveryRowFingerprint = {
-  eventType: string; channel: SeedChannel; dedupeKey: string; state: string; attempts: number; outcome: string | null;
-  nextAttemptAt: string | null; claimedUntil: string | null; updatedAt: string;
-  followedUpAt?: string | null; followedUpBy?: string | null;
-};
-
-/**
- * Every delivery row of the Order, oldest event first and SMS before EMAIL: state, attempts, outcome,
- * `next_attempt_at`, `claimed_until`, `updated_at` and `dedupe_key`; with `withFollowUp` also the follow-up columns
- * (they exist once the `052-notification-follow-up` changeset has run; the time is a UTC ISO instant, the actor the stored user id). Equal before and after means "no write".
- */
-export function deliveryRowFingerprint(trackingNumber: string, options: { withFollowUp?: boolean } = {}):
-  DeliveryRowFingerprint[] {
-  const schema = checkedTarget('deliveryRowFingerprint');
-  if (!trackingNumberShape.test(trackingNumber)) throw new Error('deliveryRowFingerprint accepts only a Tracking Number');
-  const followUp = options.withFollowUp
-    ? `, 'followedUpAt', to_char(d.followed_up_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),`
-      + ` 'followedUpBy', d.followed_up_by::text` : '';
-  const output = psql(`SELECT coalesce(json_agg(json_build_object('eventType', e.event_type, 'channel', d.channel,`
-    + ` 'dedupeKey', d.dedupe_key, 'state', d.state, 'attempts', d.attempts, 'outcome', d.outcome,`
-    + ` 'nextAttemptAt', d.next_attempt_at::text, 'claimedUntil', d.claimed_until::text,`
-    + ` 'updatedAt', d.updated_at::text${followUp}) ORDER BY e.created_at, e.event_type, d.channel DESC), '[]'::json)`
-    + ` FROM ${schema}.notification_deliveries d JOIN ${schema}.outbox_events e ON e.id = d.outbox_event_id`
-    + ` JOIN ${schema}.orders o ON o.id = e.order_id WHERE o.tracking_number = '${trackingNumber}';`);
-  return JSON.parse(output) as DeliveryRowFingerprint[];
-}
-
-/** Renames `from` to `to`, retrying for up to `deadlineMs` (Windows keeps a directory busy while it is scanned). */
-export async function renameWithRetry(from: string, to: string, deadlineMs = 5_000): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  for (;;) {
-    try {
-      renameSync(from, to);
-      return;
-    } catch (reason) {
-      if (Date.now() >= deadline) throw reason;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  }
-}
-
-/**
- * Runs `work` while the `capture` provider's directory is missing (the adapter then answers `Unavailable`): the
- * directory is renamed aside, then restored in `finally` whatever `work` does. Safe only with `workers: 1`, because
- * every test of the run shares one capture directory.
- */
-export async function withCaptureUnavailable<T>(work: () => Promise<T>): Promise<T> {
-  const directory = process.env[testNotificationCaptureVariable] ?? '';
-  if (directory === '') throw new Error('withCaptureUnavailable needs the capture directory set by the test API setup');
-  const aside = `${directory}.aside`;
-  if (existsSync(aside)) throw new Error('withCaptureUnavailable found a capture directory already set aside');
-  await renameWithRetry(directory, aside);
-  try {
-    return await work();
-  } finally {
-    await renameWithRetry(aside, directory);
   }
 }

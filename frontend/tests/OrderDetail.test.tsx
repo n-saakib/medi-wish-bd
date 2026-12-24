@@ -2,6 +2,7 @@
 import { act, createElement, Fragment, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession } from '../src/auth/SessionProvider';
+import { formatTaka } from '../src/lib/catalog';
 import { OrderDetail } from '../src/orders/OrderDetail';
 import { apiErrorResponse, deferred, optionFor, orderDetailBody, restoredCustomer } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
@@ -40,7 +41,7 @@ function SignOut() {
 }
 
 async function mount(orderId: string, answer: (path: string) => Response | Promise<Response>, restoreSession = vi.fn().mockResolvedValue(restoredCustomer),
-  overrides: Parameters<typeof createSessionSource>[0] = {}) {
+  overrides: Parameters<typeof createSessionSource>[0] = {}, locale: 'en' | 'bn' = 'en') {
   params.orderId = orderId;
   const paths: string[] = [];
   const source = createSessionSource({
@@ -49,7 +50,7 @@ async function mount(orderId: string, answer: (path: string) => Response | Promi
     authenticatedFetch: async (path, _init, read) => { paths.push(path); return read(await answer(path)); },
   });
   const view = await renderWithSession(createElement(Fragment, null, createElement(SignInAgain), createElement(SignOut),
-    createElement(NavigateWithin)), source);
+    createElement(NavigateWithin)), source, { locale });
   await settle();
   return { view, paths };
 }
@@ -59,6 +60,16 @@ const states = (view: HTMLElement) => [...view.querySelectorAll('ol.progress > l
   step.classList.contains('is-current') ? 'current' : step.classList.contains('is-done') ? 'done' : 'todo');
 
 describe('Order details (U-F3)', () => {
+  it('bn shows the Delivery Fee and the total in Bengali digits', async () => {
+    const { view } = await mount(order.id, () => Response.json(order), undefined, {}, 'bn');
+    const amounts = [...view.querySelectorAll('.totals > div > span:last-child')].map((cell) => cell.textContent);
+    expect(amounts).toEqual([order.summary.deliveryFee, order.summary.total].map((amount) => formatTaka(amount, '৳', 'bn')));
+    for (const amount of amounts) {
+      expect(amount).toMatch(/[০-৯]/);
+      expect(amount).not.toMatch(/[0-9]/);
+    }
+  });
+
   it('shows the stored Order with the delivery snapshot behind a closed disclosure and only the Cancel order action', async () => {
     const { view, paths } = await mount(order.id, () => Response.json(order));
     expect(paths).toEqual([`/api/user/me/orders/${order.id}`]);

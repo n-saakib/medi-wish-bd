@@ -332,7 +332,8 @@ class StaffDiscountIT {
             assertOnlyTheDiscountChanged(api, "repeated create", unrelated, id(product), stored);
             assertThat(catalogVersion(api)).as("repeated create").isEqualTo(version + 1);
 
-            var update = DiscountTestApi.updateBody(view, Map.of("kind", "FLAT", "value", "4321.87"));
+            String endsOn = TODAY.plusDays(10).toString();
+            var update = DiscountTestApi.updateBody(view, Map.of("kind", "FLAT", "value", "4321.87", "endsOn", endsOn));
             var updated = api.send("PUT", "/api/staff/discounts/" + discountId, admin, update);
             assertThat(updated.statusCode()).isEqualTo(200);
             assertThat(json(updated)).containsEntry("version", 1).containsEntry("value", "4321.87");
@@ -372,6 +373,14 @@ class StaffDiscountIT {
                     .isOne();
             assertThat(api.database().query("SELECT change_type FROM discount_changes WHERE discount_id = ?",
                     row -> row.getString(1), discountId)).containsExactlyInAnyOrder("CREATED", "UPDATED", "ENDED");
+            // Each audit row keeps the terms as they stood, the actor and the id of the request that wrote it.
+            String snapshot = "|" + admin.userId() + "|%s|FLAT|-|4321.87|" + TODAY + "|" + endsOn;
+            assertThat(api.database().query("SELECT concat_ws('|', change_type, actor_user_id, request_id, kind, "
+                    + "coalesce(percent::text, '-'), amount, starts_on, ends_on) FROM discount_changes "
+                    + "WHERE discount_id = ? AND change_type <> 'CREATED'", row -> row.getString(1), discountId))
+                    .containsExactlyInAnyOrder(
+                            "UPDATED" + snapshot.formatted(updated.headers().firstValue("X-Request-ID").orElseThrow()),
+                            "ENDED" + snapshot.formatted(ended.headers().firstValue("X-Request-ID").orElseThrow()));
             // Four whole digits: a timestamp in a log line cannot spell any of these amounts.
             ApiAssertions.assertOmits("captured output", output.getAll(), List.of(admin.token(),
                     (String) product.get("name"), "9100.00", "9200.00", "4321.87", "4878.13"));

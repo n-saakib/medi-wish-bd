@@ -67,8 +67,16 @@ class AddressBookControllerTest {
     }
     @Test void validatesEditAndDeleteVersionsAndNonJsonBodiesBeforeService() throws Exception {
         String edit = create.replace("\"id\":\"" + id + "\",", "").replace("\"isDefault\":false", "\"isDefault\":false,\"version\":0");
-        for (String bad : new String[]{"null", "-1", "1.5", "\"0\"", "true", "9223372036854775808"}) {
+        for (String bad : new String[]{"null", "-1", "1.5", "\"0\"", "true", "9223372036854775808", "0.0", "0e0", "0E+0", "-0.0"}) {
             mvc.perform(put("/api/user/me/addresses/" + id).contentType(MediaType.APPLICATION_JSON).content(edit.replace("\"version\":0", "\"version\":" + bad)))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        // A key missing, one too many, or another owner's id in the body.
+        for (String bad : new String[]{edit.replace("\"label\":null,", ""), edit.replace(",\"version\":0", ""),
+                edit.replace("\"version\":0", "\"version\":0,\"id\":\"" + id + "\""),
+                edit.replace("\"version\":0", "\"version\":0,\"userId\":\"" + owner + "\"")}) {
+            assertThat(bad).isNotEqualTo(edit);
+            mvc.perform(put("/api/user/me/addresses/" + id).contentType(MediaType.APPLICATION_JSON).content(bad))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         }
         for (String bad : new String[]{"", "-1", "+1", "1.5", "9223372036854775808", "1000000000000000000", "1e2"}) {
@@ -83,5 +91,13 @@ class AddressBookControllerTest {
         verify(books).update(owner, id, fields, false, 0);
         mvc.perform(delete("/api/user/me/addresses/" + id).param("version", "0")).andExpect(status().isOk());
         verify(books).delete(owner, id, 0);
+        // The largest version each route can spell reaches the service, which answers stale; leading zeros are zero.
+        mvc.perform(put("/api/user/me/addresses/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(edit.replace("\"version\":0", "\"version\":" + Long.MAX_VALUE))).andExpect(status().isOk());
+        verify(books).update(owner, id, fields, false, Long.MAX_VALUE);
+        mvc.perform(delete("/api/user/me/addresses/" + id).param("version", "999999999999999999")).andExpect(status().isOk());
+        verify(books).delete(owner, id, 999999999999999999L);
+        mvc.perform(delete("/api/user/me/addresses/" + id).param("version", "000000000000000000")).andExpect(status().isOk());
+        verify(books, times(2)).delete(owner, id, 0);
     }
 }

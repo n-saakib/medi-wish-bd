@@ -250,6 +250,31 @@ class PublicDiscountedProductsIT {
         }
     }
 
+    @Test
+    void movingAndRepricingAProductChangesTheOffers() throws Exception {
+        try (var api = DiscountTestApi.start()) {
+            var admin = api.actor("ADMIN");
+            var deal = api.category(admin);
+            var plain = api.category(admin);
+            api.discount(admin, "CATEGORY", id(deal), "PERCENTAGE", "20", TODAY, null);
+            var product = api.activeProduct(admin, id(plain), "100.00");
+            assertThat(offerIds(offers(api))).as("before the move").doesNotContain(product.get("id"));
+
+            product = api.edit(admin, product, Map.of("categoryId", deal.get("id")));
+            var offers = offers(api);
+            assertThat(offerIds(offers)).containsExactly(product.get("id"));
+            assertThat(saving(offers, product)).isEqualTo("20.00");
+
+            product = api.price(admin, product, "250.00");
+            assertThat(object(offers(api).getFirst().get("price"))).isEqualTo(price("250.00", "200.00", "50.00",
+                    Map.of("targetType", "CATEGORY", "kind", "PERCENTAGE", "value", "20")));
+
+            api.edit(admin, product, Map.of("categoryId", plain.get("id")));
+            assertThat(offerIds(offers(api))).as("moved back").doesNotContain(product.get("id"));
+            assertThat(priceRoute(api, product.get("id"))).containsEntry("discount", null);
+        }
+    }
+
     // I1-04, I1-10, I1-11, R1-02, R1-03, R1-04, R1-08. Each group ends its Discounts, so the cap never hides a row.
     @Test
     void onlyListedProductsWithAnAppliedDiscountAreOffered() throws Exception {

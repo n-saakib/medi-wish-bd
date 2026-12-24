@@ -6,14 +6,9 @@ import { capturedMessages, parseCapturedMessage, type CapturedMessage } from './
 import { banglaCopy, comparableNumber, readHtmlLang, type Locale } from './localeSupport';
 
 /**
- * Ticket 65 shared steps for the Bangla journey, default, sweep and sanity specs: catalog-driven locators (never a
+ * Ticket 65 shared steps for the two Bangla specs: catalog-driven locators (never a
  * Bangla literal), the Bangla sign-in, the language switch and the money readers. Not a spec.
  */
-
-/** A catalog message with its `{name}` arguments filled in (plain arguments only; ICU plurals are not used here). */
-export function filled(template: string, values: Record<string, string>): string {
-  return Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), template);
-}
 
 /** The one language switch: a button that shows the **other** language (`English` while in `bn`, `বাংলা` while in `en`). */
 export function languageSwitch(page: Page, shownIn: Locale): Locator {
@@ -53,9 +48,6 @@ export function shownAmounts(text: string): { raw: string; value: string }[] {
   return [...text.matchAll(/৳\s?[0-9\u09E6-\u09EF,]+\.[0-9\u09E6-\u09EF]{2}/g)]
     .map(([raw]) => ({ raw, value: comparableNumber(raw) }));
 }
-
-export const trackingNumberText = /MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}/;
-export const guestPasswordText = /^\s*[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}\s*$/;
 
 /* ------------------------------------------------------------------ shopping steps (Bangla locators, catalog copy) */
 

@@ -1,6 +1,6 @@
 # Ticket 05 E2E review evidence
 
-Historical test-first review record (2026-10-17 to 2026-10-19). The implementation and runtime-pending statements below describe that review snapshot. Ticket 05 production code and cumulative acceptance were subsequently delivered on 2026-10-20; current completion evidence lives in the main checkout ticket folder, including evidence/2026-10-23-final-verification.md.
+Historical test-first review record (2026-10-17 to 2026-10-19). The implementation and runtime-pending statements below describe that review snapshot. Ticket 05 production code and cumulative acceptance were subsequently delivered on 2026-10-20; current completion evidence lives in the main checkout ticket folder, including evidence/2026-10-23-final-verification.md. The email recovery flow was later removed from the first release (Ticket 62), and the specs named below have since been removed or merged.
 
 Status at the end of the test-first review: eight review/validation rounds complete: the initial five plus three additional rounds. Review began 2026-10-17 and finished 2026-10-19 (Asia/Dhaka). Validated findings are fixed; product runtime acceptance remains pending implementation.
 

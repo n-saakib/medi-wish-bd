@@ -1,15 +1,15 @@
 /*
  * Ticket 65: the committed route table of the English-leak and raw-key sweep (E2E-65-02, A-65-04, A-65-03). One row per
  * route file under `src/app` (34 pages, `(store)/error.tsx`, `(store)/not-found.tsx` and the root `not-found.tsx`).
- * `banglaSweep.spec.ts` visits each row as its actor, and `tests/sweepRoutes.test.ts` fails when a route file has no
+ * `banglaSweep.spec.ts` visits each row as its actor, and `tests/browserGuards.test.ts` fails when a route file has no
  * row. Dynamic segments are placeholder tokens the spec replaces with the id of the seeded record.
  */
 
 export type RouteActor = 'guest' | 'customer' | 'deliveryPerson' | 'moderator' | 'admin';
 /** The record a row needs seeded before it can be visited. */
-export type RouteSeed = 'none' | 'product' | 'category' | 'order' | 'guestOrder' | 'staffOrder' | 'user';
+type RouteSeed = 'none' | 'product' | 'category' | 'order' | 'guestOrder' | 'staffOrder' | 'user';
 /** How an `error.tsx` or `not-found.tsx` row is reached. */
-export type ForcedState = 'apiFailure' | 'notFound';
+type ForcedState = 'apiFailure' | 'notFound';
 
 export type BanglaRoute = {
   /** The route file, relative to `src/app`. */
@@ -22,7 +22,7 @@ export type BanglaRoute = {
 };
 
 /** An id that no record has, for the not-found rows. */
-export const unknownId = '00000000-0000-4000-8000-000000000000';
+const unknownId = '00000000-0000-4000-8000-000000000000';
 
 export const banglaRoutes: readonly BanglaRoute[] = [
   { file: '(auth)/recover-access/page.tsx', path: '/recover-access', actor: 'guest', seed: 'none' },
@@ -63,8 +63,3 @@ export const banglaRoutes: readonly BanglaRoute[] = [
   { file: '(store)/track/page.tsx', path: '/track', actor: 'guest', seed: 'none' },
   { file: 'not-found.tsx', path: '/no-such-page', actor: 'guest', seed: 'none', forcedState: 'notFound' },
 ];
-
-/** The route file of a row, relative to `frontend`. */
-export function routeFileFor(row: BanglaRoute): string {
-  return `src/app/${row.file}`;
-}

@@ -13,7 +13,7 @@ import { createSessionSource, requiredElement, SignOutProbe } from './renderWith
 
 // Ticket 48 U-F2 (impl 11.1) with the e2e plan's section 7 additions: the Dashboard against a fake authenticated session, with
 // fake timers and a stubbed document.visibilityState (as ReportsView.test.tsx does). The client rules are in workQueues.test.ts;
-// the browser journeys are in dashboardPages.spec.ts and dashboardRegression.spec.ts.
+// the browser journeys are in dashboard.spec.ts.
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/staff/dashboard' }));
@@ -346,6 +346,17 @@ describe('U-F2 Dashboard page', () => {
     expect(container.textContent).not.toMatch(/Couldn.t refresh/);
     expect(button('Retry')).toBeUndefined();
     expect(freshness()?.className).not.toContain('is-stale');
+  });
+
+  it('keeps the figures, the time and the stale dot when a refresh ends without an answer', async () => {
+    await mount();
+    const before = values();
+    answer = () => Promise.reject(new TypeError('offline'));
+    await click(button('Refresh'));
+    expect(warning()?.getAttribute('role')).toBe('status');
+    expect(values()).toEqual(before);
+    expect(freshness()?.textContent).toBe('Updated 19 Dec 2026, 10:41 am');
+    expect(freshness()?.className).toContain('is-stale');
   });
 
   it('a 401 clears the tiles and sends the visitor to sign-in', async () => {

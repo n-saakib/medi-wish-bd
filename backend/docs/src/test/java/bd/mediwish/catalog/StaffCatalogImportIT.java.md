@@ -9,7 +9,7 @@ The catalog import through real multipart HTTP and PostgreSQL (tags `integration
 | Method | Proves |
 | --- | --- |
 | `moderatorPreviewsAppliesAndReplaysCsvAndXlsxThenAdminPricesAndRestartKeepsTheReplay` | Preview writes nothing; apply, replay, `409 ID_CONFLICT` and `IMPORT_ALREADY_APPLIED`; CSV and XLSX agree; an update-only file may be imported twice; a mixed file is all or nothing; history and `catalog_imports` carry actor and request id; a replay survives a restart. The catalog version rises by one per applied import that writes and for nothing else. |
-| `importRowsAreRefusedExactlyWhereTheEquivalentSingleEditIsRefused` | A row is refused, with its column and code, exactly where the same single edit is refused. |
+| `importRowsAreRefusedExactlyWhereTheEquivalentSingleEditIsRefused` | A row is refused, with its column and code, exactly where the same single edit is refused; the preview already reports a stale version. |
 | `moderatorHiddenAndFormulaPriceCellsNeverChangePrices` | A Moderator's hidden or formula price cells change nothing; an Admin who becomes a Moderator between preview and apply cannot price. |
 | `everyInvalidOrHazardousFileIsRefusedAndTheServiceStaysReady` | Every XLSX hazard, broken CSV, wrong extension, unknown column, 1,001 rows and 3.5 MiB is refused with a body under 512 bytes and nothing stored; a 3 MiB file of 1,000 rows is accepted. |
 | `logsAndErrorBodiesOmitFileNamesAndCellValues` | Logs and error bodies hold no file name or cell value. |

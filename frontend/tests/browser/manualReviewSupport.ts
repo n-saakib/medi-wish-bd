@@ -7,19 +7,18 @@ import { seedCartProduct, type QuoteRequestLine } from './cartSupport';
 import {
   orderIdOf, placeAccountOrderThroughApi, placeGuestOrderThroughApi, syntheticRecipient, type Recipient,
 } from './checkoutSupport';
-import { forbiddenOrderKeys, orderHistoryCopy } from './orderHistorySupport';
+import { orderHistoryCopy } from './orderHistorySupport';
 import { word } from './searchSupport';
 import {
-  acceptedSnapshot, checkedTrackingNumber, forbiddenStaffOrderKeys, javaStrip, orderIdSql, queueQuery, reasonMaxLength,
-  staffDetailUi, staffOrderRoutes, staffOrdersCopy, type AcceptedOrder, type ReviewDecision, type ReviewState,
-  type StaffOrderDetail,
+  acceptedSnapshot, checkedTrackingNumber, orderIdSql, queueQuery, reasonMaxLength, staffDetailUi, staffOrderRoutes,
+  staffOrdersCopy, type AcceptedOrder, type ReviewDecision, type ReviewState, type StaffOrderDetail,
 } from './staffOrdersSupport';
 import type { Customer } from './support';
 import { apiUrl, checkedTarget, psql } from './testApi';
 
 /**
  * Ticket 37 manual Order review helpers for the browser specs (e2e plan §5): the approve and reject routes, the copy of
- * implementation plan §4.6 and §7.2, the review block and rejected-Order checks, an API client, flagged, mixed and plain
+ * implementation plan §4.6 and §7.2, the review block check, an API client, flagged and plain
  * Order builders, SQL readers by Tracking Number, request matchers and the page object of the Manual review card and
  * its dialogs. Ticket 34's queue, detail and Review tab helpers stay in `staffOrdersSupport.ts`.
  */
@@ -65,26 +64,7 @@ export const manualReviewCopy = {
   customerStatus: orderHistoryCopy.statusCancelled,
 } as const;
 
-/**
- * Keys a Customer or guest projection never carries (e2e plan §5): the review keys, Ticket 33's internal keys
- * (including `genericName`) and Ticket 34's staff-only and profile keys.
- */
-export const forbiddenReviewKeys = [...new Set([
-  'review', 'reviews', 'reason', 'actor', 'decision', 'contentsRevision', ...forbiddenOrderKeys, ...forbiddenStaffOrderKeys,
-])];
-
-/** Text a Customer or guest view never shows: each rejection reason and the notice's "not approved" wording. */
-export function forbiddenReviewText(reasons: string[]): string[] {
-  return [...reasons, 'not approved'];
-}
-
 // `javaStrip` lives in `staffOrdersSupport.ts` (its review-entry check needs it, without a circular import).
-export { javaStrip };
-
-/** The length the server checks (D10): UTF-16 code units after `javaStrip`, so an emoji counts 2. Pure. */
-export function reasonUnits(text: string): number {
-  return javaStrip(text).length;
-}
 
 /** A distinctive synthetic reason (never a real person or prescription), so a scan can find it anywhere. */
 export function syntheticReason(): string {
@@ -93,7 +73,7 @@ export function syntheticReason(): string {
 
 // ───────────────────────────────────────────── Checks ─────────────────────────────────────────────
 
-export type ExpectedDecision = {
+type ExpectedDecision = {
   decision: ReviewDecision; contentsRevision: number; actor?: string; reason?: string | null;
 };
 
@@ -114,42 +94,6 @@ export function expectReviewBlock(detail: StaffOrderDetail,
     if (entry.reason !== undefined) expect(actual.reason === entry.reason, `decision ${index} has the expected reason`).toBe(true);
   }
   return detail.reviews;
-}
-
-/**
- * Asserts a checked staff detail is a rejected Order: status `CANCELLED`, review `REJECTED`, and the lines, totals and
- * delivery of `before` (the detail read before the rejection) unchanged. Pure.
- */
-export function expectRejectedOrder(detail: StaffOrderDetail, before?: StaffOrderDetail): void {
-  expect(detail.status, 'a rejected Order is Cancelled').toBe('CANCELLED');
-  expect(detail.review, 'review is REJECTED').toBe('REJECTED');
-  expect(detail.reviews.at(-1)?.decision, 'the rejection is the last decision').toBe('REJECTED');
-  if (before !== undefined) {
-    expect(detail.lines, 'the lines are unchanged').toEqual(before.lines);
-    expect(detail.summary, 'the totals are unchanged').toEqual(before.summary);
-    expect(JSON.stringify(detail.delivery) === JSON.stringify(before.delivery), 'the delivery snapshot is unchanged')
-      .toBe(true);
-    expect(detail.payment, 'payment is untouched').toEqual(before.payment);
-  }
-}
-
-function keysDeep(value: unknown): string[] {
-  if (Array.isArray(value)) return value.flatMap(keysDeep);
-  if (value === null || typeof value !== 'object') return [];
-  return Object.entries(value).flatMap(([key, inner]) => [key, ...keysDeep(inner)]);
-}
-
-/**
- * A Customer or guest answer text holds no review key at any depth and none of `forbiddenReviewText(reasons)`
- * (case-insensitive). Messages never print the text or a reason. Pure.
- */
-export function expectNoReviewLeak(text: string, reasons: string[], what: string): void {
-  const parsed = JSON.parse(text) as unknown;
-  expect(keysDeep(parsed).filter((key) => forbiddenReviewKeys.includes(key)), `${what}: no review or internal key`)
-    .toEqual([]);
-  const lower = text.toLowerCase();
-  expect(forbiddenReviewText(reasons).some((value) => lower.includes(value.toLowerCase())),
-    `${what}: no reason and no "not approved"`).toBe(false);
 }
 
 // ───────────────────────────────────────────── API ─────────────────────────────────────────────
@@ -173,7 +117,7 @@ export function reviewApi(session: ApiSession) {
 // ───────────────────────────────────────────── Fixtures ─────────────────────────────────────────────
 
 export type ReviewProducts = { categoryId: string; flagged: Product; plain: Product };
-export type OrderKind = 'flagged' | 'mixed' | 'plain';
+type OrderKind = 'flagged' | 'mixed' | 'plain';
 
 /**
  * A fresh Category with flagged Product F (`requireValidation: true`) and plain Product P, both active and priced under
@@ -190,7 +134,7 @@ export async function seedReviewProducts(admin: ApiActor, label: string, prices 
 }
 
 /** The placement lines of a fixture Order: F only, F and P, or P only. Pure. */
-export function reviewLines(kind: OrderKind, products: Pick<ReviewProducts, 'flagged' | 'plain'>, quantity = 1):
+function reviewLines(kind: OrderKind, products: Pick<ReviewProducts, 'flagged' | 'plain'>, quantity = 1):
   QuoteRequestLine[] {
   const f = { productId: products.flagged.id, quantity };
   const p = { productId: products.plain.id, quantity };
@@ -201,7 +145,7 @@ export function reviewLines(kind: OrderKind, products: Pick<ReviewProducts, 'fla
 export type FixtureOrder = { trackingNumber: string; orderId: string; placedAt: string };
 
 /** An account Order of `kind` for `customer` through the real API. */
-export async function accountReviewOrder(http: APIRequestContext, customer: Customer, kind: OrderKind,
+async function accountReviewOrder(http: APIRequestContext, customer: Customer, kind: OrderKind,
   products: ReviewProducts, recipient: Recipient = syntheticRecipient()): Promise<FixtureOrder> {
   const placed = await placeAccountOrderThroughApi(http, customer, reviewLines(kind, products), recipient);
   return {
@@ -214,12 +158,6 @@ export async function accountReviewOrder(http: APIRequestContext, customer: Cust
 export function flaggedOrder(http: APIRequestContext, customer: Customer, products: ReviewProducts,
   recipient?: Recipient): Promise<FixtureOrder> {
   return accountReviewOrder(http, customer, 'flagged', products, recipient);
-}
-
-/** `accountReviewOrder` with F and P. */
-export function mixedOrder(http: APIRequestContext, customer: Customer, products: ReviewProducts,
-  recipient?: Recipient): Promise<FixtureOrder> {
-  return accountReviewOrder(http, customer, 'mixed', products, recipient);
 }
 
 /** `accountReviewOrder` with P only. */
@@ -237,7 +175,7 @@ export async function guestReviewOrder(playwright: { request: APIRequest }, kind
 
 // ───────────────────────────────────────────── SQL readers ─────────────────────────────────────────────
 
-export type ReviewRow = {
+type ReviewRow = {
   decision: ReviewDecision; contentsRevision: number; orderVersion: number; actor: string | null; occurredAt: string;
   reasonLength: number | null; hasRequestId: boolean;
 };
@@ -279,7 +217,7 @@ export function setContentsRevision(trackingNumber: string, revision: number): n
   return Number(value);
 }
 
-export type MoneyFingerprint = { accepted: AcceptedOrder; moneyTables: Record<string, number> };
+type MoneyFingerprint = { accepted: AcceptedOrder; moneyTables: Record<string, number> };
 
 /**
  * The money an Order holds (e2e plan §4, R1): its accepted snapshot (lines, prices, totals, delivery fee, payment
@@ -402,7 +340,6 @@ export function reviewUi(page: Page) {
     fileInputs: page.locator('input[type="file"]'),
   };
 }
-export type ReviewUi = ReturnType<typeof reviewUi>;
 
 /**
  * Approves through the page: presses **Approve**, checks the dialog, presses the dialog's **Approve** and returns the

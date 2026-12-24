@@ -11,14 +11,14 @@ import { apiUrl, cachedSitePort, checkedTarget, psql } from './testApi';
 import { startStorefront } from './storefrontServer';
 
 /**
- * Ticket 20 (cached catalog views) end-to-end helpers: the test-owned contract of `GET /api/catalog/version`, version
- * bump assertions, a counting API adapter with failure modes, the cached second site on port 3118, header and log
+ * Ticket 20 (cached catalog views) end-to-end helpers: the test-owned contract of `GET /api/catalog/version`, the version
+ * read and bump, a counting API adapter with failure modes, the cached second site on port 3118, header and log
  * checks, and the fetch-cache location check. Not a spec. The pure helpers are unit-tested in
- * `tests/catalogCacheSupport.test.ts`.
+ * `tests/catalogHelpers.test.ts`.
  */
 
 export const versionPath = '/api/catalog/version';
-export type CatalogVersion = { generation: string; version: string; businessDate: string };
+type CatalogVersion = { generation: string; version: string; businessDate: string };
 /** Sorted, as `Object.keys(body).sort()` is compared. */
 const catalogVersionKeys = ['businessDate', 'generation', 'version'];
 const versionDigits = /^(0|[1-9][0-9]{0,18})$/;
@@ -38,31 +38,10 @@ export function versionNumber(view: CatalogVersion): bigint {
   return BigInt(view.version);
 }
 
-/** Reads the version, runs `action`, reads again: same generation, and the version moved by exactly `by`. */
-export async function expectBump(http: APIRequestContext, action: () => Promise<unknown>, by: 0 | 1 | 2,
-                                 label: string): Promise<void> {
-  const before = await catalogVersion(http);
-  await action();
-  const after = await catalogVersion(http);
-  expect(after.generation, `${label}: same generation`).toBe(before.generation);
-  expect(versionNumber(after) - versionNumber(before), label).toBe(BigInt(by));
-}
-
-/** The existing 500 envelope (`apiMessages` has no `INTERNAL_ERROR`, so `expectApiError` cannot check it). */
-export async function expectInternalError(response: APIResponse): Promise<void> {
-  expect(response.status(), await response.text()).toBe(500);
-  const body = await response.json() as Record<string, unknown>;
-  expect(Object.keys(body).sort()).toEqual(['code', 'message', 'requestId']);
-  expect(body.code).toBe('INTERNAL_ERROR');
-  expect(body.message).toBe('The request could not be completed.');
-  expect(body.requestId).toBe(response.headers()['x-request-id']);
-  expect(response.headers()['cache-control']).toBe('no-store');
-}
-
 /**
  * Bumps the catalog version after a test helper wrote catalog rows with SQL, which bypasses the services' own bump
- * (for example `seedSearchCatalog` inserting Products, `backdateDiscount` moving a Discount). Returns `false` and does nothing while `catalog_version` does not exist (before Ticket 20), so existing
- * suites stay green; otherwise bumps the single row and throws unless exactly one row was updated.
+ * (for example `seedSearchCatalog` inserting Products). Returns `false` and does nothing while `catalog_version` does not
+ * exist (before Ticket 20), so existing suites stay green; otherwise bumps the single row and throws unless exactly one row was updated.
  */
 export function bumpCatalogVersion(): boolean {
   const schema = checkedTarget('bumpCatalogVersion');
@@ -156,7 +135,7 @@ export function expectPrivate(response: APIResponse | Response, label: string): 
   expect(isPrivateCacheControl(value), `${label}: ${value}`).toBe(true);
 }
 
-export type ApiPathKind = 'version' | 'categories' | 'categoryPage' | 'product' | 'offers' | 'mostSold' | 'price' | 'search'
+type ApiPathKind = 'version' | 'categories' | 'categoryPage' | 'product' | 'offers' | 'mostSold' | 'price' | 'search'
   | 'image' | 'other';
 
 /** The kind of an API pathname, as the adapter counts it. Upper-case ids are `other` (the site never sends them). */
@@ -179,16 +158,9 @@ export function parseCv(search: string): CatalogVersion | null {
   return match ? { generation: match[1], version: match[2], businessDate: match[3] } : null;
 }
 
-/** p50 (lower median of the sorted samples), max and count; throws on no samples. */
-export function summarize(samples: number[]): { p50: number; max: number; n: number } {
-  if (samples.length === 0) throw new Error('summarize needs at least one sample');
-  const sorted = [...samples].sort((a, b) => a - b);
-  return { p50: sorted[Math.floor((sorted.length - 1) / 2)], max: sorted[sorted.length - 1], n: sorted.length };
-}
-
-export type CatalogAdapterMode = 'pass' | 'version-500' | 'version-malformed' | 'version-down' | 'version-slow'
+type CatalogAdapterMode = 'pass' | 'version-500' | 'version-malformed' | 'version-down' | 'version-slow'
   | 'date-shift' | 'product-malformed' | 'down';
-export type SeenRequest = {
+type SeenRequest = {
   method: string; kind: ApiPathKind;
   /** The request path without its query (synthetic ids only), so a case can count one Product's reads. */
   path: string;
@@ -311,7 +283,7 @@ export function siteContext(browser: Browser, site: { origin: string }) {
 }
 
 /** The synthetic credentials `probeSiteCredentials` makes a browser send to the cached site. */
-export const credentialProbe = { cookie: 'mw_t20_probe', authorization: 'Bearer probe' } as const;
+const credentialProbe = { cookie: 'mw_t20_probe', authorization: 'Bearer probe' } as const;
 
 /**
  * Makes `context` send a synthetic cookie and `Authorization: Bearer probe` with every site request under `/products/`

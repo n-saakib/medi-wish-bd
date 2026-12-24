@@ -8,10 +8,9 @@ import { apiUrl, checkedTarget, psql } from './testApi';
 
 /** Ticket 12's accepted own-book contract; no route accepts a User identifier. */
 export const addressesPath = '/api/user/me/addresses';
-export const addressPath = addressesPath;
-export const addressKeys = ['accountState', 'changeAllowance', 'items', 'limit'];
-export const allowanceKeys = ['perMonth', 'perWeek', 'remainingThisMonth', 'remainingThisWeek'];
-export const addressItemKeys = ['addressLine', 'city', 'id', 'isDefault', 'label', 'mobile', 'recipientName', 'version'];
+const addressKeys = ['accountState', 'changeAllowance', 'items', 'limit'];
+const allowanceKeys = ['perMonth', 'perWeek', 'remainingThisMonth', 'remainingThisWeek'];
+const addressItemKeys = ['addressLine', 'city', 'id', 'isDefault', 'label', 'mobile', 'recipientName', 'version'];
 
 export type AddressFields = {
   label: string | null;
@@ -22,24 +21,12 @@ export type AddressFields = {
 };
 export type AddressCreate = AddressFields & { id: string; isDefault: boolean };
 export type SavedAddress = AddressCreate & { version: number };
-export type Address = SavedAddress;
 export type AddressBook = {
   accountState: 'ACTIVE' | 'CLOSURE_REQUESTED';
   limit: number;
   changeAllowance: { perWeek: number; perMonth: number; remainingThisWeek: number; remainingThisMonth: number };
   items: SavedAddress[];
 };
-
-export const addressCopy = {
-  INVALID_REQUEST: 'The request is invalid.',
-  AUTHENTICATION_REQUIRED: 'Authentication is required.',
-  NOT_FOUND: 'The requested resource was not found.',
-  STALE_UPDATE: 'This record changed after you opened it. Reload and try again.',
-  ID_CONFLICT: 'This id is already used by a different record.',
-  ADDRESS_BOOK_FULL: 'This address book is full. Remove an address to add another.',
-  ADDRESS_CHANGE_LIMIT_REACHED: "You've reached the address change limit for this week or month. You can still remove an address.",
-  ACCOUNT_CLOSING: "This account is closing, so it can't be changed.",
-} as const;
 
 /** Small unique synthetic fixtures in the accepted lengths and ASCII mobile format. */
 export function syntheticAddress(overrides: Partial<AddressCreate> = {}): AddressCreate {
@@ -201,5 +188,3 @@ export async function openAddresses(page: Page, customer: Customer): Promise<voi
   await page.goto('/account/addresses');
   await expect(page.getByRole('heading', { level: 1, name: 'Addresses' })).toBeVisible();
 }
-
-export function addressDialog(page: Page) { return page.getByRole('dialog'); }

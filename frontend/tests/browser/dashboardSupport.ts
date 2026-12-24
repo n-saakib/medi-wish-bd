@@ -1,23 +1,21 @@
 import { expect, type Locator, type Page, type Response, type Route } from '@playwright/test';
 import type { RequestMatch } from './accountRecoverySupport';
 import type { ApiSession } from './apiSession';
+import { bodyReads } from './bodyReads';
 import { cancelApi, storedStatus, syntheticCancelReason } from './cancellationSupport';
 import { collectionApi, collectionRows, deliveredAt, minuteFloor, recordBody } from './codCollectionSupport';
 import { outcomeApi } from './deliveryOutcomeSupport';
 import { answeredWhere, readyOrder, settledGoto, type DeliveryActor } from './dispatchSupport';
 import { reviewApi, type FixtureOrder } from './manualReviewSupport';
 import { loosely } from './reportsSupport';
-import {
-  checkedTrackingNumber, expectQueueResponse, orderVersion, queueQuery, staffOrdersApi, storedOrderOf, type QueueFilter,
-} from './staffOrdersSupport';
+import { checkedTrackingNumber, orderVersion, storedOrderOf, type QueueFilter } from './staffOrdersSupport';
 import { apiUrl, checkedTarget, psql } from './testApi';
 import { formatDateTime } from '../../src/lib/dateTime';
 
 /**
  * Ticket 48 (Monitor current fulfillment, review and refund work) helpers for the browser and Node tests (e2e plan
- * section 5): the route, an API client, the exact-shape check of a work-queue body, per-queue deltas and count parity, the
- * one-Order aging SQL, the page object of the Dashboard, request matchers, the response capture, the settle wait, the held
- * older read, the failure and stub routes, the request counter and the copy. The expected strings come from the impl plan
+ * section 5): the route, an API client, the exact-shape check of a work-queue body, per-queue deltas, the
+ * one-Order aging SQL, the page object of the Dashboard, request matchers, the response capture, the settle wait, the failure and stub routes, the request counter and the copy. The expected strings come from the impl plan
  * (sections 8.2 to 8.4), which `messages/en.json` must follow.
  *
  * Written test-first on 2026-12-19, before the feature: every check follows the implementation plan's contract.
@@ -31,30 +29,25 @@ export const dashboardPath = '/staff/dashboard';
 /** The ten queues in the D3 order (the `StaffOrderFilter` names, so the drill-down is a direct mapping). */
 export const queueNames = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW',
   'CASH_TO_RECORD', 'REFUNDS', 'REFUNDS_TO_SEND', 'MESSAGES'] as const;
-export type QueueName = typeof queueNames[number];
+type QueueName = typeof queueNames[number];
 /** The queues that carry an age (every queue but `MESSAGES`). */
-export const agedQueues = queueNames.filter((name) => name !== 'MESSAGES');
+const agedQueues = queueNames.filter((name) => name !== 'MESSAGES');
 
-export type QueueEntry = { queue: QueueName; count: number; oldestSince: string | null; aging: number[] | null };
-export type LoadPerson = { username: string; ready: number; out: number };
+type QueueEntry = { queue: QueueName; count: number; oldestSince: string | null; aging: number[] | null };
+type LoadPerson = { username: string; ready: number; out: number };
 /** The `200` body (Impl C2), in the server's key order. */
 export type WorkQueuesBody = {
   asOf: string; agingBoundaryHours: number[]; queues: QueueEntry[];
   deliveryLoad: { people: LoadPerson[]; totalPeople: number };
 };
 export const workQueuesKeyOrder = ['asOf', 'agingBoundaryHours', 'queues', 'deliveryLoad'];
-export const queueEntryKeys = ['queue', 'count', 'oldestSince', 'aging'];
-export const loadPersonKeys = ['username', 'ready', 'out'];
-export const deliveryLoadKeys = ['people', 'totalPeople'];
-export const maxLoadPeople = 50;
+const queueEntryKeys = ['queue', 'count', 'oldestSince', 'aging'];
+const loadPersonKeys = ['username', 'ready', 'out'];
+const deliveryLoadKeys = ['people', 'totalPeople'];
+const maxLoadPeople = 50;
 
 /** The Orders tab a queue's tile links to (C8), or null for `OUT_FOR_DELIVERY`, which has no tab. */
-export function queueTabFor(queue: QueueName): QueueFilter | null {
-  return queue === 'OUT_FOR_DELIVERY' ? null : (queue as QueueFilter);
-}
-
-/** The `GET /api/staff/orders` filter whose `totalItems` must equal the queue's count (C6), or null for `OUT_FOR_DELIVERY`. */
-export function listFilterFor(queue: QueueName): QueueFilter | null {
+function queueTabFor(queue: QueueName): QueueFilter | null {
   return queue === 'OUT_FOR_DELIVERY' ? null : (queue as QueueFilter);
 }
 
@@ -133,7 +126,7 @@ export function expectWorkQueues(body: unknown): WorkQueuesBody {
 }
 
 /** `after - before` for each queue: the count and, for an aged queue, each bucket. Pure. */
-export type QueueDelta = { count: number; aging: number[] | null };
+type QueueDelta = { count: number; aging: number[] | null };
 export function queueDelta(before: WorkQueuesBody, after: WorkQueuesBody): Record<QueueName, QueueDelta> {
   const delta = {} as Record<QueueName, QueueDelta>;
   for (const entry of after.queues) {
@@ -182,27 +175,11 @@ export function workQueuesApi(session: ApiSession) {
     },
   };
 }
-export type WorkQueuesApi = ReturnType<typeof workQueuesApi>;
-
-/**
- * C6: every queue's count but `OUT_FOR_DELIVERY` equals `totalItems` of the Orders list with its filter. The caller
- * guarantees no write between the read of `body` and these list reads (a browser run has `workers: 1`; N-48-02 uses the
- * quiet-window rule).
- */
-export async function expectParity(session: ApiSession, body: WorkQueuesBody): Promise<void> {
-  const orders = staffOrdersApi(session);
-  for (const entry of body.queues) {
-    const filter = listFilterFor(entry.queue);
-    if (filter === null) continue;
-    const page = await expectQueueResponse(await orders.queue(queueQuery(filter, 0)), { page: 0, status: filter });
-    expect(page.totalItems, `${entry.queue}: the dashboard count equals the list total`).toBe(entry.count);
-  }
-}
 
 // ───────────────────────────────────────────── Aging SQL ─────────────────────────────────────────────
 
 /**
- * Every timestamp `ageBy` moves (e2e plan 3.1), per table: the columns and the key that joins the Order. Never
+ * Every timestamp `ageOrder` moves (e2e plan 3.1), per table: the columns and the key that joins the Order. Never
  * `outbox_events` or `notification_deliveries`: no queue ages from them, and moving them would feed Ticket 53's backlog
  * query and reorder Ticket 52's failed-message lists.
  */
@@ -227,7 +204,7 @@ function checkedAge(helper: string, age: string): string {
 }
 
 /** The SQL that moves every `agedColumns` timestamp of the Order with `trackingNumber` by `delta` (a checked SQL expression). */
-export function agingStatement(schema: string, trackingNumber: string, delta: string): string {
+function agingStatement(schema: string, trackingNumber: string, delta: string): string {
   const moves = agedColumns.map(({ table, columns, key }, index) => ` m${index} AS (UPDATE ${schema}.${table} x SET `
     + `${columns.map((column) => `${column} = x.${column} + d.delta`).join(', ')} FROM d WHERE x.${key} = d.id RETURNING 1)`);
   return `WITH d AS (SELECT o.id, (${delta}) AS delta FROM ${schema}.orders o WHERE o.tracking_number = '${trackingNumber}'),`
@@ -235,7 +212,7 @@ export function agingStatement(schema: string, trackingNumber: string, delta: st
 }
 
 /** The SQL expression of the Order's anchor for `queue` (D4): `placed_at`, a refund's `requested_at` or `decided_at`. */
-export function anchorSql(schema: string, queue: QueueName): string {
+function anchorSql(schema: string, queue: QueueName): string {
   if (queue === 'MESSAGES') throw new Error('MESSAGES has no age');
   if (queue === 'REFUNDS') {
     return `(SELECT r.requested_at FROM ${schema}.refund_requests r WHERE r.order_id = o.id AND r.state = 'PENDING_REVIEW')`;
@@ -264,20 +241,8 @@ function readAnchor(helper: string, schema: string, trackingNumber: string, queu
 }
 
 /**
- * Moves every timestamp of one Order (by Tracking Number) back by `age` ("2 days", "90 minutes"): the browser twin of
- * `WorkQueueTestApi.ageBy`. Throws unless exactly one Order moved.
- */
-export function ageBy(trackingNumber: string, age: string): void {
-  const interval = checkedAge('ageBy', age);
-  const schema = checkedTarget('ageBy');
-  const tracking = checkedTrackingNumber('ageBy', trackingNumber);
-  const moved = psql(agingStatement(schema, tracking, `-interval '${interval}'`));
-  if (moved !== '1') throw new Error('ageBy moved no single Order');
-}
-
-/**
- * Moves the Order's own history so its anchor for `queue` becomes `age` before now (`age` as for `ageBy`), and returns that
- * anchor read back from SQL (the browser twin of `ageTo`). The anchor is `placed_at` for an Order queue, the pending
+ * Moves the Order's own history so its anchor for `queue` becomes `age` before now (`age` is a non-negative whole number and a unit),
+ * and returns that anchor read back from SQL. The anchor is `placed_at` for an Order queue, the pending
  * request's `requested_at` for REFUNDS and the approved, unrecorded request's `decided_at` for REFUNDS_TO_SEND. Throws unless
  * exactly one Order moved; `MESSAGES` has no age.
  */
@@ -345,7 +310,7 @@ export const dashboardCopy = {
 };
 
 /** The Staff home link of the Dashboard (first of "Staff pages"). */
-export function dashboardLink(page: Page): Locator {
+function dashboardLink(page: Page): Locator {
   return page.getByRole('navigation', { name: 'Staff pages' }).getByRole('link', { name: dashboardCopy.link, exact: true });
 }
 
@@ -353,7 +318,7 @@ export function dashboardLink(page: Page): Locator {
  * The age text of `seconds` as the tile shows it (`ageParts`, impl 8.2 item 3): under a minute "under 1 min", then
  * "{m} min", "{h} h" below a day, else "{d} d {h} h". A negative age counts as 0.
  */
-export function ageText(seconds: number): string {
+function ageText(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   if (total < 60) return 'under 1 min';
   if (total < 3_600) return `${Math.floor(total / 60)} min`;
@@ -472,7 +437,6 @@ export function dashboardUi(page: Page) {
     },
   };
 }
-export type DashboardUi = ReturnType<typeof dashboardUi>;
 
 /** A synthetic body that passes `expectWorkQueues`: a count and an age in seconds for each queue given, zeros elsewhere. */
 export function syntheticWorkQueues(options: {
@@ -505,12 +469,12 @@ export const isWorkQueuesRead: RequestMatch = (url, method) => method === 'GET' 
 const matchesRoute = (url: URL) => url.origin === apiUrl && url.pathname === workQueuesRoute;
 
 /** One work-queue answer (or routed failure) the page received; `status` is 0 for a failure that had no answer. */
-export type CapturedRead = {
+type CapturedRead = {
   status: number; requestId: string; cacheControl: string; body: WorkQueuesBody | null; response: Response | null;
 };
 
 /** The subset of a page the capture, settle wait and routes use (so a unit test can stand in for a page). */
-export type CapturePage = Pick<Page, 'on'>;
+type CapturePage = Pick<Page, 'on'>;
 const captures = new WeakMap<object, WorkQueuesCapture>();
 
 /**
@@ -521,7 +485,7 @@ const captures = new WeakMap<object, WorkQueuesCapture>();
  */
 export function captureWorkQueues(page: CapturePage) {
   const entries: CapturedRead[] = [];
-  const reads: Promise<void>[] = [];
+  const reads = bodyReads(page);
   page.on('response', (response) => {
     if (!isWorkQueuesRead(new URL(response.url()), response.request().method()) || response.status() === 401) return;
     const entry: CapturedRead = {
@@ -530,7 +494,7 @@ export function captureWorkQueues(page: CapturePage) {
     };
     entries.push(entry);
     // Only a 200 carries a work-queue body; an error envelope is never kept, so `last()` and `lastBodyOf` never return one.
-    if (entry.status === 200) reads.push(response.json().then((body) => { entry.body = body as WorkQueuesBody; }, () => undefined));
+    if (entry.status === 200) reads.add(entry, 'body', response.json() as Promise<WorkQueuesBody>, { method: 'GET', path: workQueuesRoute });
   });
   page.on('requestfailed', (request) => {
     if (!isWorkQueuesRead(new URL(request.url()), request.method())) return;
@@ -542,12 +506,12 @@ export function captureWorkQueues(page: CapturePage) {
     answers: () => entries.filter((entry) => entry.status !== 0),
     /** The last read answered `200` (its `body` is set once `settled()` resolves); a failure answer is never returned. */
     last: () => entries.filter((entry) => entry.status === 200).at(-1),
-    async settled(): Promise<void> { await Promise.all(reads); },
+    settled: reads.settled,
   };
   captures.set(page, capture);
   return capture;
 }
-export type WorkQueuesCapture = ReturnType<typeof captureWorkQueues>;
+type WorkQueuesCapture = ReturnType<typeof captureWorkQueues>;
 
 function captureOf(page: object): WorkQueuesCapture {
   const capture = captures.get(page);
@@ -561,7 +525,7 @@ export function countWorkQueuesReads(page: object): number {
 }
 
 /** How long the settle wait polls before it gives up. */
-export const settleTimeoutMs = 30_000;
+const settleTimeoutMs = 30_000;
 
 /**
  * Waits in real time until a read the test triggered has been settled (e2e plan 3.1): no read in flight (Refresh not
@@ -654,33 +618,6 @@ type RoutePage = Pick<Page, 'route' | 'unroute'>;
 const routeHeaders = (id: string) => ({ 'Cache-Control': 'no-store', 'X-Request-ID': id });
 
 /**
- * Holds the first non-`401` work-queue read the page sends but fetches its answer from the server at once (`route.fetch()`):
- * `fetched` resolves with that body once the non-`401` answer is in hand, and `release()` then fulfils the page with that
- * **older** body (unlike `holdNext`, which continues at release and so returns newer data). A `401` leg (an expired access
- * token, the first leg of a read while the clock is paused) is passed straight through, so the session client refreshes and
- * resends and the **resend** is the held read. Later reads pass through untouched.
- */
-export async function holdOlderRead(page: RoutePage): Promise<{ fetched: Promise<WorkQueuesBody>; release: () => void }> {
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => { release = resolve; });
-  let fetched!: (body: WorkQueuesBody) => void;
-  const fetchedBody = new Promise<WorkQueuesBody>((resolve) => { fetched = resolve; });
-  let holding = false;
-  const handler = async (route: Route) => {
-    if (route.request().method() !== 'GET' || holding) return route.fallback();
-    const response = await route.fetch();
-    if (response.status() === 401) return route.fulfill({ response });
-    holding = true;
-    const text = await response.text();
-    fetched(JSON.parse(text) as WorkQueuesBody);
-    await released;
-    return route.fulfill({ response, body: text });
-  };
-  await page.route(matchesRoute, handler);
-  return { fetched: fetchedBody, release };
-}
-
-/**
  * Fails work-queue GETs of `page` as `503`, `500`, a defensive `403` or a network `abort`, with the bounded error envelope
  * and a synthetic request id. `times` omitted: every read fails until the returned `remove()` is called; `times = n`: the
  * first n reads fail and later ones pass. A `401` leg is passed through and never counted or failed, so the session
@@ -759,7 +696,7 @@ export function workQueuesRequestCount(page: Page): Promise<number> {
  * Support cannot cancel an Out or a Failed delivery Order. Returned, Cancelled and collected Orders are left as they are.
  * Every command must answer `200`, so a refused close-out fails the case that needed it.
  */
-export async function closeOut(staff: ApiSession, order: FixtureOrder, assignee?: Pick<DeliveryActor, 'session'>): Promise<void> {
+async function closeOut(staff: ApiSession, order: FixtureOrder, assignee?: Pick<DeliveryActor, 'session'>): Promise<void> {
   const trackingNumber = checkedTrackingNumber('closeOut', order.trackingNumber);
   const record = async () => {
     const stored = storedOrderOf(trackingNumber);

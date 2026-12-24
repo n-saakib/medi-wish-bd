@@ -18,7 +18,7 @@ An `onKeyDown` handler for a `<dialog>`. The tab stops are its enabled `input` a
 
 ## Verification
 
-Tab wrapping is covered by [`tests/AddressBook.test.tsx`](../../tests/AddressBook.test.tsx.md) and [`tests/AccountRecoveryDialog.test.tsx`](../../tests/AccountRecoveryDialog.test.tsx.md) (a checked radio group; Shift+Tab from the last radio of an unchecked first group; the issued view's focused heading, where Tab is left to the browser and Shift+Tab, like Tab from Done, lands on Done); `addresses.spec.ts` checks it in a browser. `accountRecoveryA11y.spec.ts` only checks that focus stays out of the page behind the modal, which the native modal also ensures.
+Tab wrapping is covered by [`tests/AddressBook.test.tsx`](../../tests/AddressBook.test.tsx.md) and [`tests/AccountRecoveryDialog.test.tsx`](../../tests/AccountRecoveryDialog.test.tsx.md) (a checked radio group; Shift+Tab from the last radio of an unchecked first group; the issued view's focused heading, where Tab is left to the browser and Shift+Tab, like Tab from Done, lands on Done); `addresses.spec.ts` checks it in a browser. `accountRecovery.spec.ts` (E2E-07-31) only checks that focus stays out of the page behind the modal, which the native modal also ensures.
 
 ## Ticket 40
 

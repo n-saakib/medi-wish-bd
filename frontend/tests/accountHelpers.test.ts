@@ -1,19 +1,20 @@
 import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { APIResponse, Page, Route } from '@playwright/test';
+import { test as browserTest, type APIResponse, type Page, type Route } from '@playwright/test';
 import {
-  activeSessionCountById, closureRoutes, closureStateById, countClosureCalls, microInstant, outboxRowCount,
+  closureRoutes, closureStateById, countClosureCalls, microInstant, outboxRowCount,
   removedDataSql, retainedEvidence, retainedEvidenceSql,
 } from './browser/accountClosureSupport';
 import {
-  anyTimeCopy, checkPosts, checkResultKeys, chipPattern, codePattern, completionPosts, historyKeys, holdNext,
+  anyTimeCopy, checkPosts, chipPattern, codePattern, completionPosts, historyKeys, holdNext,
   isRecoveryRoute, looseCopy, loseFirstResponse, overviewKeys, passwordAttemptRow, passwordFingerprint, recordPage,
-  recordTablesText, recoveryAuditRows, recoveryCheckRows, recoveryCheckRowsById, storedText, uuidPattern,
+  recordTablesText, recoveryAuditRows, recoveryCheckRows, storedText, uuidPattern,
   type RecordedCall,
 } from './browser/accountRecoverySupport';
 import { expectAddressBook, storedAddressState, syntheticAddress, type AddressBook } from './browser/addressSupport';
-import { profileAccessRowIds, profileAccessRowsById } from './browser/adminProfileSupport';
+import { bodyReads, readAnswerCopies, routeLabel } from './browser/bodyReads';
+import { profileAccessRowIds } from './browser/adminProfileSupport';
 import { apiUrl, testSchemaVariable } from './browser/testApi';
 
 // Unit tests of the account browser helpers: a loose matcher, a lost guard or a comparison that always holds would let a
@@ -68,11 +69,7 @@ describe('accountClosureSupport', () => {
       expect(execFileSync).not.toHaveBeenCalled();
     });
 
-    it('count sessions and outbox rows, and refuse a non-numeric answer', () => {
-      vi.mocked(execFileSync).mockReturnValueOnce('3');
-      expect(activeSessionCountById(userId)).toBe(3);
-      vi.mocked(execFileSync).mockReturnValueOnce('oops');
-      expect(() => activeSessionCountById(userId)).toThrow();
+    it('counts outbox rows, and refuses a non-numeric answer', () => {
       vi.mocked(execFileSync).mockReturnValueOnce('7');
       expect(outboxRowCount()).toBe(7);
       vi.mocked(execFileSync).mockReturnValueOnce('');
@@ -139,7 +136,7 @@ describe('accountRecoverySupport', () => {
     });
 
     it('names only the recovery routes', () => {
-      for (const keys of [checkResultKeys, overviewKeys, historyKeys]) expect(keys).toEqual([...keys].sort());
+      for (const keys of [overviewKeys, historyKeys]) expect(keys).toEqual([...keys].sort());
       expect(isRecoveryRoute(`/api/admin/users/${userId}/account-recovery`)).toBe(true);
       expect(isRecoveryRoute('/api/auth/account-recovery/complete')).toBe(true);
       expect(isRecoveryRoute(`/api/admin/users/${userId}`)).toBe(false);
@@ -187,11 +184,6 @@ describe('accountRecoverySupport', () => {
       expect(() => recoveryCheckRows('synthetic.user')).toThrow(/projection/);
       expect(() => recoveryAuditRows('synthetic.user')).toThrow(/projection/);
     });
-
-    it('refuses non-UUID check ids before SQL', () => {
-      expect(() => recoveryCheckRowsById([id, "x' OR true--"])).toThrow(/UUID/);
-      expect(execFileSync).not.toHaveBeenCalled();
-    });
   });
 
   type StubRequest = { url: () => string; method: () => string; postData: () => string | null };
@@ -206,7 +198,10 @@ describe('accountRecoverySupport', () => {
 
   describe('recordPage', () => {
     it('records API calls, console messages and main-frame URLs, and settles pending body reads', async () => {
-      const mainFrame = { url: () => 'http://127.0.0.1:3115/admin/users/x' };
+      const annotations: { type: string; description?: string }[] = [];
+      vi.spyOn(browserTest, 'info').mockReturnValue({ annotations } as unknown as ReturnType<typeof browserTest.info>);
+      const printed = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const mainFrame = { url: () => 'http://127.0.0.1:3115/admin/users/x', parentFrame: () => null };
       const page = Object.assign(new EventEmitter(), { mainFrame: () => mainFrame });
       const recorder = recordPage(page as unknown as Page);
       const checkPath = `/api/admin/users/${userId}/account-recovery`;
@@ -231,19 +226,39 @@ describe('accountRecoverySupport', () => {
       page.emit('response', stubResponse(retried, 200, () => Promise.reject(new Error('navigated'))));
       page.emit('console', { text: () => 'console line' });
       page.emit('framenavigated', mainFrame);
-      page.emit('framenavigated', { url: () => 'http://127.0.0.1:3115/child' });
+      page.emit('framenavigated', { url: () => 'http://127.0.0.1:3115/child', parentFrame: () => mainFrame });
 
+      page.emit('requestfailed', aborted);
       const settling = recorder.settled();
       page.emit('response', stubResponse(completion, 204, async () => ''));
       finish('{"recoveryCode":"7KQ2-M9XD-4HTR"}');
       await settling;
+
+      // The body whose read failed was seen by no scan, so using it fails and the run output names its route.
+      const [unread] = recorder.calls.splice(2, 1);
+      expect({ status: unread.status, path: unread.path }).toEqual({ status: 200, path: checkPath });
+      expect(() => unread.text).toThrow('The response body of GET /api/admin/users/{…}/account-recovery (200) was not read');
+      expect(annotations).toEqual([
+        { type: 'response body not read', description: 'GET /api/admin/users/{…}/account-recovery (200)' },
+        { type: 'request not answered', description: 'POST /api/admin/users/{…}/account-recovery' },
+        { type: 'request not answered', description: 'GET /api/products' }]);
+      expect(printed.mock.calls).toEqual([['Response body not read: GET /api/admin/users/{…}/account-recovery (200)'],
+        ['Request not answered: POST /api/admin/users/{…}/account-recovery'], ['Request not answered: GET /api/products']]);
+
+      // A request without an answer fails a scan by name, until the test says that it left it unanswered on purpose.
+      const scan = () => recorder.calls.map((call) => call.text).join();
+      expect(scan).toThrow('POST /api/admin/users/{…}/account-recovery was not answered');
+      recorder.unanswered('POST /api/admin/users/{…}/account-recovery');
+      expect(scan).toThrow('GET /api/products was not answered');
+      recorder.unanswered('GET /api/products');
+      expect(scan).not.toThrow();
+      expect(() => recorder.unanswered('GET /api/products')).toThrow('0 requests to GET /api/products were left without an answer, not 1');
 
       expect(recorder.calls).toEqual([
         { method: 'POST', path: checkPath, query: '', status: 200, requestId: 'check-request', requestBody: { commandId: id },
           text: '{"recoveryCode":"7KQ2-M9XD-4HTR"}' },
         { method: 'GET', path: checkPath, query: '', status: 401, requestId: 'request-1',
           text: '{"code":"AUTHENTICATION_REQUIRED"}' },
-        { method: 'GET', path: checkPath, query: '', status: 200, requestId: 'request-1', text: '' },
         { method: 'POST', path: '/api/auth/account-recovery/complete', query: '', status: 204, requestId: 'request-1',
           text: '' },
         { method: 'POST', path: checkPath, query: '', status: null, requestId: null, text: '' },
@@ -437,9 +452,189 @@ describe('adminProfileSupport', () => {
       // The second value checks the end of the pattern: SQL after a valid UUID.
       for (const value of ["x' OR true--", `${id};DROP`]) {
         expect(() => profileAccessRowIds(value), value).toThrow(/UUID/);
-        expect(() => profileAccessRowsById([id, value]), value).toThrow(/UUID/);
       }
       expect(execFileSync).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('bodyReads', () => {
+  const never = new Promise<string>(() => undefined);
+  const call = { method: 'GET', path: '/api/orders/0190f3a2-0000-7000-8000-000000000001' };
+  const label = 'GET /api/orders/{…}';
+  const navigate = (page: EventEmitter, parent: unknown = null) => page.emit('framenavigated', { parentFrame: () => parent });
+  const recorder = () => {
+    const page = new EventEmitter();
+    const reported: string[] = [];
+    return { page, reported, entry: { text: '' }, reads: bodyReads(page as unknown as Page, (line) => { reported.push(line); }) };
+  };
+  const isSettled = async (settled: Promise<void>, ms: number) => {
+    let done = false;
+    void settled.then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(ms);
+    return done;
+  };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('never gives up on a body of the current page, also after a child frame has navigated', async () => {
+    const { page, reported, entry, reads } = recorder();
+    navigate(page);
+    let finish: (text: string) => void = () => undefined;
+    reads.add(entry, 'text', new Promise<string>((resolve) => { finish = resolve; }), call);
+    navigate(page, {});
+    const settled = reads.settled();
+    expect(await isSettled(settled, 3_600_000), 'the test times out instead').toBe(false);
+    expect(reported).toEqual([]);
+    finish('body');
+    expect(await isSettled(settled, 0)).toBe(true);
+    expect(entry.text).toBe('body');
+  });
+
+  it('gives up on a body the page has left only after five seconds, and reports its method and masked path', async () => {
+    const { page, reported, entry, reads } = recorder();
+    const read = { text: '' };
+    reads.add(entry, 'text', never, { method: 'GET', path: `${call.path}?q=private` });
+    reads.add(read, 'text', Promise.resolve('complete'), call);
+    navigate(page);
+    const settled = reads.settled();
+    expect(await isSettled(settled, 4_999)).toBe(false);
+    expect(reported).toEqual([]);
+    expect(await isSettled(settled, 1)).toBe(true);
+    expect(reported, 'only the unread one').toEqual([label]);
+    expect(read.text, 'a complete body is kept after the page has moved on').toBe('complete');
+  });
+
+  it.each([
+    ['was given up on', () => never],
+    ['could not be read', () => Promise.reject<string>(new Error('navigated'))],
+  ])('fails a scan over the answers when a body %s', async (_why, body) => {
+    const { page, reported, entry, reads } = recorder();
+    reads.add(entry, 'text', body(), call);
+    navigate(page);
+    expect(await isSettled(reads.settled(), 5_000)).toBe(true);
+    const scan = () => [{ text: 'clean' }, entry].some((answer) => answer.text.includes('private'));
+    expect(scan).toThrow(`The response body of ${label} was not read`);
+    expect(() => JSON.stringify(entry)).toThrow('was not read');
+    expect(reported).toEqual([label]);
+  });
+
+  it('waits for a request under way, two seconds at most, and refuses its entry until the body is read', async () => {
+    const { page, reported, entry, reads } = recorder();
+    const lost = { text: '' };
+    const [answered, unanswered] = [{ url: () => `http://api.test${call.path}` }, { url: () => `http://api.test${call.path}` }];
+    const scan = () => entry.text.includes('private');
+    page.emit('request', answered);
+    reads.sent(entry, 'text', call);
+    const settled = reads.settled();
+    expect(await isSettled(settled, 1_000), 'the answer is still to come').toBe(false);
+    let finish: (text: string) => void = () => undefined;
+    page.emit('response', { request: () => answered });
+    reads.add(entry, 'text', new Promise<string>((resolve) => { finish = resolve; }), call);
+    expect(await isSettled(settled, 1_000), 'the body is still to come').toBe(false);
+    expect(scan).toThrow(`${label} was not answered, or its body is not read yet`);
+    finish('private');
+    expect(await isSettled(settled, 25)).toBe(true);
+    expect(scan()).toBe(true);
+
+    page.emit('request', unanswered);
+    reads.sent(lost, 'text', call);
+    const givenUp = reads.settled();
+    expect(await isSettled(givenUp, 1_950)).toBe(false);
+    expect(reported).toEqual([]);
+    expect(await isSettled(givenUp, 75)).toBe(true);
+    expect(reported).toEqual([label]);
+    expect(() => lost.text).toThrow('was not answered');
+
+    reads.unanswered(label);
+    expect(lost.text).toBe('');
+    reads.add(lost, 'text', Promise.resolve('late'), call);
+    expect(() => lost.text, 'answered after all').toThrow('its body is not read yet');
+    expect(await isSettled(reads.settled(), 2_000)).toBe(true);
+    expect(lost.text).toBe('late');
+  });
+
+  it.each(['goto', 'reload', 'goBack', 'goForward'] as const)('reads the answers before %s leaves the page', async (leave) => {
+    const steps: string[] = [];
+    const page = Object.assign(new EventEmitter(), {
+      [leave]: async (...args: unknown[]) => { steps.push(`left ${args.join()}`); navigate(page); return 'answer'; },
+    });
+    const reads = bodyReads(page as unknown as Page, (line) => { steps.push(line); });
+    const request = { url: () => `http://api.test${call.path}` };
+    const entry = { text: '' };
+    page.emit('request', request);
+    const left = (page as unknown as Record<string, (path: string) => Promise<string>>)[leave]('/next');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(steps, 'an answer is still to come').toEqual([]);
+    let finish: (text: string) => void = () => undefined;
+    page.emit('response', { request: () => request });
+    reads.add(entry, 'text', new Promise<string>((resolve) => { finish = resolve; }), call);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(steps, 'the body is still to come').toEqual([]);
+    finish('body');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(steps, 'the next request of the page may still start').toEqual([]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await left).toBe('answer');
+    expect(steps).toEqual(['left /next']);
+    expect(entry.text).toBe('body');
+  });
+
+  it('leaves the page after two seconds when a request is never answered', async () => {
+    let left = false;
+    const page = Object.assign(new EventEmitter(), { reload: async () => { left = true; return null; } });
+    bodyReads(page as unknown as Page);
+    page.emit('request', { url: () => `http://api.test${call.path}` });
+    void page.reload();
+    await vi.advanceTimersByTimeAsync(1_975);
+    expect(left).toBe(false);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(left).toBe(true);
+  });
+
+  it('reads a copy of each API answer in the page, once, and gives the app the answer itself', async () => {
+    const answers = new Map(['/api/user/me', '/other'].map((path) => {
+      const answer = new Response('{"code":"AUTHENTICATION_REQUIRED"}', { status: 401 });
+      Object.defineProperty(answer, 'url', { value: `http://api.test${path}` });
+      return [path, { answer, clone: vi.spyOn(answer, 'clone') }];
+    }));
+    const view = { fetch: vi.fn(async (path: string) => answers.get(path)!.answer) };
+    const real = view.fetch;
+    vi.stubGlobal('window', view);
+    try {
+      readAnswerCopies();
+      readAnswerCopies();
+      for (const [path, { answer, clone }] of answers) {
+        expect(await view.fetch(path)).toBe(answer);
+        expect(answer.bodyUsed, 'the app can still read it').toBe(false);
+        expect(clone).toHaveBeenCalledTimes(path.startsWith('/api/') ? 1 : 0);
+      }
+      const copy = answers.get('/api/user/me')!.clone.mock.results[0].value as Response;
+      expect(copy.bodyUsed, 'the copy is read').toBe(true);
+      expect(real).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('installs the copy reader before a new document is opened', async () => {
+    const steps: string[] = [];
+    let installed: () => void = () => undefined;
+    const page = Object.assign(new EventEmitter(), {
+      addInitScript: (script: unknown) => { steps.push(`installs ${script === readAnswerCopies}`); return new Promise<void>((resolve) => { installed = resolve; }); },
+      goto: async () => { steps.push('left'); return null; },
+    });
+    bodyReads(page as unknown as Page);
+    void page.goto();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(steps).toEqual(['installs true']);
+    installed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(steps).toEqual(['installs true', 'left']);
+  });
+
+  it('masks ids and tracking numbers in a route and drops the query', () => {
+    expect(routeLabel('POST', '/api/guest/orders/MW-ABCD-EFGH/cancel?token=x')).toBe('POST /api/guest/orders/{…}/cancel');
+    expect(routeLabel('GET', '/api/staff/orders')).toBe('GET /api/staff/orders');
   });
 });

@@ -170,6 +170,15 @@ describe('storefront navigation and states', () => {
     expect(loaders.loadCategoryPage).toHaveBeenLastCalledWith(category(1).id, 1);
     expect(marked(second, '.catnav')).toEqual([['Category 1', 'true']]);
     expect(marked(second, '.breadcrumb')).toEqual([['Category 1', 'true']]);
+    // A direct load of a page past the end: the route answers 404 before any mark, and the 404 view marks nothing.
+    loaders.loadCategoryPage.mockResolvedValue(null);
+    navigation.pathname = `/categories/${category(1).id}`;
+    await expect(route('99')).rejects.toThrow('notFound');
+    expect(loaders.loadCategoryPage).toHaveBeenLastCalledWith(category(1).id, 98);
+    const missing = await render(createElement(CurrentCategoryProvider, null,
+      createElement(CategoryNavLinks, { categories: [category(1), category(2)] }), createElement(NotFoundView)));
+    expect(missing.querySelectorAll('.catnav a')).toHaveLength(3);
+    expect(missing.querySelector('.catnav a[aria-current], .catnav a.is-active')).toBeNull();
   });
 
   it('has the Product route mark its category as belonging, and nothing without a category', async () => {

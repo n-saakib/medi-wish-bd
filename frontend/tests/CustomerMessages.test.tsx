@@ -270,7 +270,7 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
 
 describe('Customer messages section (Ticket 52 U1)', () => {
   it('is a collapsed Customer messages disclosure listing every message as one line', async () => {
-    const { view } = await mount(read([pending, message({ followedUp }), sent]));
+    const { view } = await mount(read([pending, message({ followedUp }), sent, message({ event: 'REFUND_COMPLETED' })]));
     const details = requiredElement<HTMLDetailsElement>(view, 'details');
     expect(details.open).toBe(false);
     expect(requiredElement(view, 'summary').textContent).toBe('Customer messages');
@@ -278,6 +278,7 @@ describe('Customer messages section (Ticket 52 U1)', () => {
       'Order confirmed · Email · Sending · 2 tries · 10 Dec 2026, 2:31 pm',
       'Order placed · SMS · Not delivered · Couldn’t be sent after retries · 5 tries · 10 Dec 2026, 2:31 pmFollowed up by moderator.rina, 10 Dec 2026, 2:50 pm',
       'Order placed · Email · Sent · 1 try · 10 Dec 2026, 2:31 pm',
+      expect.stringMatching(/^Refund sent · SMS · Not delivered/),
     ]);
   });
 

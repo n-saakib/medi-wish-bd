@@ -135,6 +135,17 @@ describe('Product Images card',()=>{
   await act(async()=>requiredElement<HTMLButtonElement>(view,'button.thumb').click());await click(view,'Remove image');await click(view,'Cancel');expect(calls.some(c=>c.init.method==='DELETE')).toBe(false);
   await click(view,'Remove image');await click(view,'Remove');expect(view.textContent).toContain('Image removed.');expect(document.activeElement).toBe(requiredElement(view,'button.thumb'));
  });
+ it('removing the middle of three images focuses the image that takes its place',async()=>{
+  const all=['First view','Second view','Third view'].map((altText,position)=>({...image,id:`${position}a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b`,url:`/api/public/product-images/${position}a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b.png`,altText,position}));
+  let removed=false;const {session}=source((_path,init)=>{
+   if(init.method==='DELETE'){removed=true;return new Response(null,{status:204});}
+   return Response.json({images:removed?[all[0],{...all[2],position:1}]:all,maxImages:8});
+  });
+  const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
+  await act(async()=>view.querySelectorAll<HTMLButtonElement>('button.thumb')[1].click());await click(view,'Remove image');await click(view,'Remove');
+  const thumbs=view.querySelectorAll<HTMLButtonElement>('button.thumb');
+  expect(thumbs).toHaveLength(2);expect(document.activeElement).toBe(thumbs[1]);expect(thumbs[1].getAttribute('aria-label')).toBe('Image 2: Third view');
+ });
  it('returns focus to upload after removing the last image and announces an already removed image',async()=>{
   let removed=false;const {session}=source((_path,init)=>{
    if(init.method==='DELETE'){removed=true;return Response.json({code:'NOT_FOUND'},{status:404});}
@@ -211,6 +222,7 @@ describe('Product Images card',()=>{
  it.each([
   {refusal:'transport',status:0,code:'REQUEST_FAILED',text:'The request could not be completed.'},
   {refusal:'INVALID_REQUEST',status:400,code:'INVALID_REQUEST',text:'Check your details and try again.'},
+  {refusal:'STORAGE_UNAVAILABLE',status:503,code:'STORAGE_UNAVAILABLE',text:'Images cannot be saved right now. Try again shortly.'},
  ])('keeps typed description inside an open dialog after $refusal refusal',async({status,code,text})=>{
   const {session}=source((_path,init)=>{
    if(init.method!=='PUT')return Response.json({images:[image],maxImages:8});

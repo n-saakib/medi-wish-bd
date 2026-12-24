@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StoreSettings } from '../src/admin/StoreSettings';
 import { createSessionClient } from '../src/lib/session';
-import { adminUser, apiErrorResponse, apiRoutes, deferred, installFakeLocks, sessionBody } from './fakeApi';
+import { adminUser, apiErrorResponse, apiRoutes, deferred, installFakeLocks, sessionBody, signedInUser } from './fakeApi';
 import { renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
 installFakeLocks();
@@ -18,9 +18,9 @@ type Answer = (request: Request) => Response | Promise<Response>;
 const noChanges = { cutoff: 'READY_FOR_DELIVERY', changes: [] };
 
 async function mount(read: Answer, write: Answer = async (request) => Response.json(await request.json()),
-  cutoff: Answer = () => Response.json(noChanges), cutoffWrite: Answer = () => Response.json(noChanges)) {
+  cutoff: Answer = () => Response.json(noChanges), cutoffWrite: Answer = () => Response.json(noChanges), user = adminUser) {
   const api = apiRoutes({
-    '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
+    '/api/auth/refresh': () => Response.json(sessionBody('verified', user)),
     [settingPath]: (request) => (request.method === 'PUT' ? write(request) : read(request)),
     [cutoffPath]: (request) => (request.method === 'PUT' ? cutoffWrite(request) : cutoff(request)),
   });
@@ -80,6 +80,13 @@ describe('StoreSettings (Ticket 32 D13)', () => {
       .toBe('You don’t have permission to do that.');
     expect(checkbox(page).checked).toBe(false);
     expect(save(page).disabled).toBe(false);
+  });
+
+  it('sends a Customer to the account page without reading either setting', async () => {
+    const { page, api } = await mount(() => Response.json({ enabled: false }), undefined, undefined, undefined, signedInUser);
+    expect(router.replace).toHaveBeenCalledWith('/account');
+    expect(page.querySelector('h1, input')).toBeNull();
+    expect(api.requests.filter((request) => request.url.includes('/api/admin/'))).toEqual([]);
   });
 
   it('shows only the Admin-only notice when the read is refused', async () => {
@@ -171,12 +178,14 @@ describe('StoreSettings cancellation cutoff (Ticket 38 U-F2)', () => {
     expect(rows).toEqual([[expect.any(String), 'Ready for delivery', 'Out for delivery', 'owner.admin']]);
   });
 
-  it('keeps the choice and shows the failure in the card when the save is refused or the answer does not echo it', async () => {
-    const { page } = await mount(() => Response.json({ enabled: false }), undefined, undefined,
-      () => apiErrorResponse(403, 'ACCESS_DENIED'));
+  it.each([
+    ['refused', () => apiErrorResponse(403, 'ACCESS_DENIED'), 'You don’t have permission to do that.'],
+    ['lost', () => { throw new TypeError('offline'); }, 'The request could not be completed.'],
+  ])('keeps the choice and shows the failure in the card when the save is %s', async (_, answer, message) => {
+    const { page } = await mount(() => Response.json({ enabled: false }), undefined, undefined, answer);
     await click(radio(page, 'CONFIRMED'));
     await click(saveCutoff(page));
-    expect(requiredElement(cutoffCard(page), '[role="alert"]').textContent).toBe('You don’t have permission to do that.');
+    expect(requiredElement(cutoffCard(page), '[role="alert"]').textContent).toBe(message);
     expect(radio(page, 'CONFIRMED').checked).toBe(true);
     expect(requiredElement(cutoffCard(page), '.card-head .chip').textContent).toBe('Current: Ready for delivery');
     expect(saveCutoff(page).disabled).toBe(false);

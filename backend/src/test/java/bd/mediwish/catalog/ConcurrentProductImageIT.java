@@ -165,6 +165,20 @@ class ConcurrentProductImageIT {
             UUID conflicting=UUID.randomUUID(); var conflictObject=images.object(product,conflicting,"png"); Files.writeString(conflictObject,"PRIVATE_ORPHAN_BYTES");
             assertError(images.upload(actor,product,conflicting,input,"image/png","synthetic.png",Map.of()),409,"ID_CONFLICT");
             assertThat(Files.readString(conflictObject)).isEqualTo("PRIVATE_ORPHAN_BYTES"); assertCount(api,product,1);
+            // A replacement follows the same rule: a different leftover object blocks it and nothing changes.
+            var before=json(api.send("GET",images.path(product),actor,null));
+            UUID replacement=UUID.randomUUID(); var planted=images.object(product,replacement,"png"); Files.writeString(planted,"PRIVATE_ORPHAN_BYTES");
+            var replaces=Map.of("replaces",id.toString());
+            assertError(images.upload(actor,product,replacement,input,"image/png","synthetic.png",replaces),409,"ID_CONFLICT");
+            assertThat(json(api.send("GET",images.path(product),actor,null))).isEqualTo(before);
+            assertThat(Files.readAllBytes(object)).isEqualTo(encoded); assertThat(Files.readString(planted)).isEqualTo("PRIVATE_ORPHAN_BYTES");
+            assertThat(api.database().single("SELECT count(*) FROM retired_product_image_ids",Long.class)).isZero();
+            // An equal leftover object is adopted: the old image is retired and the new one takes its position.
+            Files.write(planted,encoded);
+            var replaced=images.upload(actor,product,replacement,input,"image/png","synthetic.png",replaces);
+            assertThat(replaced.statusCode()).isEqualTo(201); assertCount(api,product,1);
+            assertThat(json(replaced).get("position")).isEqualTo(json(adopted).get("position"));
+            assertThat(api.database().single("SELECT count(*) FROM retired_product_image_ids WHERE id=?",Long.class,id)).isOne();
         }
     }
 

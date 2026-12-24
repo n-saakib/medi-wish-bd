@@ -12,15 +12,14 @@ import {
   customerStatusText, detailUi, expectOrderDetail, orderDetailKeys, orderHistoryCopy, type CustomerOrderStatus,
   type CancellationOption, type OrderDetail,
 } from './orderHistorySupport';
-import { expectError } from './profileSupport';
 import { copyText, escaped } from './searchSupport';
 import { copyPattern, openStorefront, storefront, taka } from './storefrontSupport';
 import { apiUrl, checkedTarget, psql } from './testApi';
 
 /**
  * Ticket 30 (view one guest Order with its Tracking Number and password) end-to-end helpers: the test-owned contract
- * of plan §4 and §7 (E2E plan A1–A15), a lookup client over one request context, cookie and token readers, request
- * matchers for `holdNext`, guarded SQL for the credential version, a browser-store scan and the `/track` page objects.
+ * of plan §4 and §7 (E2E plan A1–A15), a lookup client over one request context, cookie readers, request
+ * matchers for `holdNext`, guarded SQL readers, a browser-store scan and the `/track` page objects.
  * Independent of production code, so a drift fails here. Not a spec.
  *
  * Privacy: a Tracking Number, password, cookie value or Order id never goes into a title, log line, error message or
@@ -40,16 +39,10 @@ export const guestTrackingRoutes = {
 
 /** The derived-access cookie (plan D2, D3; A4) and the only path it is sent to. */
 export const guestAccessCookieName = 'MW_GUEST_ORDER';
-export const guestAccessCookiePath = '/api/guest-orders';
-
-/** The signed token's audience, claim keys (sorted) and lifetime in seconds (plan D2). */
-export const guestTokenAudience = 'medi-wish-guest-order';
-export const guestTokenType = 'guest-order+jwt';
-export const guestTokenClaimKeys = ['aud', 'exp', 'iat', 'iss', 'sub', 'typ', 'ver'];
-export const guestAccessLifetimeSeconds = 1800;
+const guestAccessCookiePath = '/api/guest-orders';
 
 /** The `GET current` body keys (plan D11; A5): Ticket 33's detail keys without `id`. */
-export const trackedOrderKeys = orderDetailKeys.filter((key) => key !== 'id');
+const trackedOrderKeys = orderDetailKeys.filter((key) => key !== 'id');
 
 /** Shape-valid lookups per (Tracking Number, client address) in one 10-minute window; the next is `429` (D9; A8). */
 export const lookupAttemptLimit = 5;
@@ -123,7 +116,7 @@ type AnyResponse = {
 };
 
 /** One parsed `Set-Cookie` header: name, value and lower-cased attribute names with their values (`''` when bare). */
-export type SetCookie = { name: string; value: string; attributes: Record<string, string> };
+type SetCookie = { name: string; value: string; attributes: Record<string, string> };
 
 /** The parsed `Set-Cookie` headers of a response (each header is one cookie). */
 export async function setCookies(response: Pick<AnyResponse, 'headersArray'>): Promise<SetCookie[]> {
@@ -143,7 +136,7 @@ export async function setCookies(response: Pick<AnyResponse, 'headersArray'>): P
 }
 
 /** The access cookies a response sets (`Set-Cookie: MW_GUEST_ORDER=…`). */
-export async function accessCookiesSet(response: Pick<AnyResponse, 'headersArray'>): Promise<SetCookie[]> {
+async function accessCookiesSet(response: Pick<AnyResponse, 'headersArray'>): Promise<SetCookie[]> {
   return (await setCookies(response)).filter((cookie) => cookie.name === guestAccessCookieName);
 }
 
@@ -173,45 +166,9 @@ export async function expectOpened(response: AnyResponse): Promise<void> {
     .toBe(false);
 }
 
-/**
- * Every response is the bounded envelope with `status` and `code`, `no-store` and a request id, sets no access
- * cookie, holds no value of `absent`, and all bodies are equal apart from `requestId` (D5; A7, A8).
- */
-export async function expectSameRefusal(responses: APIResponse[], expected: { status: number; code: string },
-  absent: string[]): Promise<void> {
-  expect(responses.length, 'responses to compare').toBeGreaterThan(0);
-  const bodies: Record<string, unknown>[] = [];
-  for (const [index, response] of responses.entries()) {
-    const text = await response.text();
-    for (const [position, value] of absent.entries()) {
-      expect(text.includes(value), `refusal ${index} holds no private value ${position}`).toBe(false);
-    }
-    // A fixed message first: `expectError` prints the body when the status differs.
-    expect(response.status(), `refusal ${index} status`).toBe(expected.status);
-    const rest: Record<string, unknown> = { ...await expectError(response, expected.status, expected.code) };
-    expect((await accessCookiesSet(response)).length, `refusal ${index} sets no access cookie`).toBe(0);
-    delete rest.requestId;
-    bodies.push(rest);
-  }
-  for (const [index, body] of bodies.entries()) {
-    expect(body, `refusal ${index} equals the first apart from requestId`).toEqual(bodies[0]);
-  }
-}
-
-/** The decoded payload of a signed token (in test memory only; never printed). Throws on a value that is not a JWT. */
-export function tokenPayload(token: string): Record<string, unknown> {
-  const parts = token.split('.');
-  if (parts.length !== 3 || !parts.every((part) => /^[A-Za-z0-9_-]+$/.test(part))) {
-    throw new Error('The access cookie does not hold a signed token');
-  }
-  const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as unknown;
-  if (!isObject(payload)) throw new Error('The access token payload is not a JSON object');
-  return payload;
-}
-
 // ───────────────────────────────────────────── API ─────────────────────────────────────────────
 
-export type LookupBody = Record<string, unknown> | string;
+type LookupBody = Record<string, unknown> | string;
 
 /**
  * The guest-order routes over one request context, whose cookie jar is one browser session. Every method returns the
@@ -234,7 +191,6 @@ export function trackingApi(http: APIRequestContext) {
     end: async ({ csrf = true } = {}) => raw('DELETE', guestTrackingRoutes.current, { headers: await csrfHeader(csrf) }),
   };
 }
-export type TrackingApi = ReturnType<typeof trackingApi>;
 
 /** The `MW_GUEST_ORDER` cookie of a browser context or a request context, with its attributes, or `null`. */
 export async function accessCookie(context: BrowserContext | APIRequestContext): Promise<Cookie | null> {
@@ -292,36 +248,6 @@ export function credentialVersion(trackingNumber: string): number {
   const schema = checkedTarget('credentialVersion');
   return versionOf('credentialVersion', psql(`SELECT guest_credential_version FROM ${schema}.orders`
     + ` WHERE tracking_number = '${trackingNumber}' AND customer_user_id IS NULL;`));
-}
-
-/**
- * Increments the guest Order's credential version, as a revocation would (the verifier is unchanged; Ticket 45 owns
- * the real command). Returns the new version.
- */
-export function bumpCredentialVersion(trackingNumber: string): number {
-  checkedTrackingNumber('bumpCredentialVersion', trackingNumber);
-  const schema = checkedTarget('bumpCredentialVersion');
-  return versionOf('bumpCredentialVersion', psql(`UPDATE ${schema}.orders`
-    + ' SET guest_credential_version = guest_credential_version + 1'
-    + ` WHERE tracking_number = '${trackingNumber}' AND customer_user_id IS NULL RETURNING guest_credential_version;`));
-}
-
-/**
- * Stands in for Ticket 45's regeneration (as IT-1): copies `donor`'s `$argon2id$` verifier onto `target` and increments
- * `target`'s version in one statement. Afterwards the donor's password opens `target` and `target`'s old one does not.
- * Returns `target`'s new version.
- */
-export function rotateGuestCredential(target: string, donor: string): number {
-  checkedTrackingNumber('rotateGuestCredential', target);
-  checkedTrackingNumber('rotateGuestCredential', donor);
-  if (target === donor) throw new Error('rotateGuestCredential needs two different Orders');
-  const schema = checkedTarget('rotateGuestCredential');
-  return versionOf('rotateGuestCredential', psql(`UPDATE ${schema}.orders t`
-    + ' SET guest_password_verifier = d.guest_password_verifier,'
-    + ' guest_credential_version = t.guest_credential_version + 1'
-    + ` FROM ${schema}.orders d WHERE t.tracking_number = '${target}' AND t.customer_user_id IS NULL`
-    + ` AND d.tracking_number = '${donor}' AND d.customer_user_id IS NULL`
-    + " AND d.guest_password_verifier LIKE '$argon2id$%' RETURNING t.guest_credential_version;"));
 }
 
 /** The run schema's `users` row count (E2E-30-13: a lookup creates no account). */
@@ -393,7 +319,7 @@ export function trackingUi(page: Page) {
     loading: main.getByRole('status').filter({ hasText: guestTrackingCopy.loading }),
   };
 }
-export type TrackingUi = ReturnType<typeof trackingUi>;
+type TrackingUi = ReturnType<typeof trackingUi>;
 
 /** Links in `main` whose name mentions tracking: the guest "Order placed" view has none (plan 3.3; A2). */
 export function mainTrackingLinks(page: Page) {
@@ -438,7 +364,7 @@ async function trackIdle(ui: TrackingUi): Promise<void> {
 }
 
 /** The lookup response of a submit and, when it is a `204`, the `GET current` response that follows. */
-export type TrackAnswer = { lookup: Response; current: Response | null };
+type TrackAnswer = { lookup: Response; current: Response | null };
 
 /**
  * Waits for hydration of **Track** and for it to be idle (so a previous refusal's password clear cannot land after the
@@ -541,7 +467,7 @@ export async function endTracking(page: Page): Promise<Response> {
 }
 
 /** A guest Order placed through browser checkout, with what the placement exchange carried (never printed). */
-export type BrowserPlacement = {
+type BrowserPlacement = {
   trackingNumber: string; password: string; placedAt: string; placementId: string; requestId: string; body: PlacementBody;
 };
 

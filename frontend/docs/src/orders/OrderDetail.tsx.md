@@ -19,7 +19,7 @@ Source: [`src/orders/OrderDetail.tsx`](../../../src/orders/OrderDetail.tsx)
 
 ## Verification
 
-[`tests/OrderDetail.test.tsx`](../../tests/OrderDetail.test.tsx.md) (U-F3); browser specs `accountOrders*.spec.ts` ([ticket-33-e2e.md](../../ticket-33-e2e.md)).
+[`tests/OrderDetail.test.tsx`](../../tests/OrderDetail.test.tsx.md) (U-F3); browser spec `accountOrders.spec.ts` ([ticket-33-e2e.md](../../ticket-33-e2e.md)).
 
 ## Ticket 30 shared snapshot
 

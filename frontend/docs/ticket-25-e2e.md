@@ -1,6 +1,6 @@
 # Ticket 25 E2E development contract
 
-Place one durable COD Order from guest or account checkout, branch `ticket-25-cod-checkout` cut from `dev` and fast-forwarded to `dev` at `2f35477` (Ticket 07 account recovery, Ticket 24 cart `accountState`, `MEDI_WISH_TEST_PORT_SHIFT`). **Status: reviewed (5 rounds); specs and helpers written test-first and reviewed once (round 6), feature code not yet written; red run not yet recorded (2026-12-06).** The five `checkout*.spec.ts` files, `checkoutSupport.ts` and the edits to existing specs exist uncommitted on the branch. Routes, codes, tables and copy follow `25-implementation-plan.md` ("the plan") and the user decisions of 2026-12-06; the few items still tentative are listed under [Open items](#open-items).
+Place one durable COD Order from guest or account checkout, branch `ticket-25-cod-checkout` cut from `dev` and fast-forwarded to `dev` at `2f35477` (Ticket 07 account recovery, Ticket 24 cart `accountState`, `MEDI_WISH_TEST_PORT_SHIFT`). **Status: reviewed (5 rounds); specs and helpers written test-first and reviewed once (round 6), feature code not yet written; red run not yet recorded (2026-12-06).** At that date the five checkout spec files, `checkoutSupport.ts` and the edits to existing specs existed uncommitted on the branch; Ticket 71 later merged the five files into [`checkout.spec.ts`](tests/browser/checkout.spec.ts.md). Routes, codes, tables and copy follow `25-implementation-plan.md` ("the plan") and the user decisions of 2026-12-06; the few items still tentative are listed under [Open items](#open-items).
 
 ## Accepted behavior
 
@@ -41,7 +41,7 @@ From the plan (sections 3–5, 7). Specs import these names from one place (`che
 
 All data is synthetic and created per test, so no case depends on run order. Reuse the existing helpers: `seedCartProduct`, `repriceProduct`, `deactivateProduct`, `writeStoredCart`, `accountCartApi`, `watchStorageWrites`, `signInWithCart` (Customers only: it expects `/account`), `loadWithAccountCart` (`cartSupport.ts`); `signInStaff` (`support.ts`, expects `/staff`); `registerThroughApi`; `AddressApi.register`/`forUser`, `syntheticAddress`; `discountApi`; `syntheticFullName`, `syntheticMobile`, `setAccountState`; `tableFingerprints`, `rolledBackSql`, `apiLogPath` (`testApi.ts`).
 
-New helpers go in `tests/browser/checkoutSupport.ts`, with unit tests in `tests/checkoutSupport.test.ts`:
+New helpers go in `tests/browser/checkoutSupport.ts`, with unit tests in `tests/cartCheckoutHelpers.test.ts`:
 
 - `checkoutCopy`, `trackingNumberPattern`, `guestPasswordPattern`; `illustrativeDeliveryFee` is only re-exported from `testApi.ts`.
 - `storedPlacement(page)` reads `mediwish.checkout` as `{v, placementId, mode}`; every case that reads the key uses it.
@@ -55,187 +55,24 @@ Every test has a **positive control** that holds only once the feature exists: a
 
 ## Tags
 
-Each test gets `@t25`, one task tag (`@t25-T5`, `@t25-T6` or `@t25-T7`) and one kind tag: `@t25-ui`, `@regression`, `@smoke` or `@a11y`. Add `@security`, `@outage`, `@recovery` or `@compat` where they apply. Cross-story tags follow `@cross-NN-MM`: `@cross-03-25` (session refresh), `@cross-08-25` (staff role), `@cross-11-25` (closure), `@cross-12-25`, `@cross-14-25`, `@cross-16-25`, `@cross-20-25`, `@cross-23-25` and `@cross-24-25`.
+Each test gets `@t25`, a task tag (`@t25-T5`, `@t25-T6` or `@t25-T7`) and a kind tag: `@t25-ui`, `@regression`, `@smoke` or `@a11y`. Add `@security`, `@outage`, `@recovery` or `@compat` where they apply. Cross-story tags follow `@cross-NN-MM`: `@cross-03-25` (session refresh), `@cross-12-25`, `@cross-14-25`, `@cross-16-25`, `@cross-20-25`, `@cross-23-25` and `@cross-24-25`.
 
 ## Browser cases
 
-Fifteen Playwright tests (cases with rows count one test per row), each run on Chrome and Edge.
+All cases are in [`checkout.spec.ts`](tests/browser/checkout.spec.ts.md). Ticket 71 merged the fifteen cases of this contract into eight; rows marked Chrome carry `@chrome-only`, the others run on Chrome and Edge.
 
-### E2E-25-01 Guest checkout and a deliberate second purchase
-**File:** `checkoutPages`. **AC:** AC1–AC6, AC8. **Tags:** `@t25-T5`, `@t25-ui`, `@cross-23-25`, `@cross-16-25`.
+| Cases | Browser | Tags (all also `@t25`) | Proves |
+| --- | --- | --- | --- |
+| E2E-25-01, 25-11 | both | `@t25-T5`, `@t25-T7`, `@t25-ui`, `@smoke` | a guest places a COD Order and sees the Tracking Number and one-time password |
+| E2E-25-12 | both | `@t25-T7`, `@a11y`, `@compat` | keyboard-only guest checkout at 320 and 1280 px, blank submit, confirmation |
+| E2E-25-10 | both | `@t25-T6`, `@regression`, `@security`, `@recovery` | the guest password is shown once and never stored, logged or sent again; a second purchase is a new Order |
+| E2E-25-02, 25-07, 25-08b | both | `@t25-T5`, `@t25-T6`, `@t25-ui`, `@recovery` | sign-in at checkout, merged cart, default address; one placement id across a refusal, leaving, a lost answer and a reload |
+| E2E-25-08a | Chrome | `@t25-T6`, `@t25-ui`, `@recovery` | a changed resubmission after a lost answer shows the already-placed Order and empties the cart |
+| E2E-25-09 | Chrome | `@t25-T6`, `@t25-ui`, `@outage` | failed fee read, one request for a double click, Try again resends the same Order |
+| E2E-25-04b | Chrome | `@t25-T6`, `@t25-ui` | a reprice during checkout is refused; placing again uses the same id and the new price |
+| E2E-25-03, 25-06 | Chrome | `@t25-T5`, `@t25-ui`, `@security` | Save address for a new address; Bengali and HTML-looking text stays text |
 
-**Preconditions:** Product A has an active Discount (discounted-Product helper); Product B is a Box at a plain price; no session.
-
-**Steps:**
-1. Add A × 2 from a card and B × 1 from its Product page.
-2. On `/cart`, read Delivery and Total, then open checkout with the **Checkout** link and wait for `ready()`.
-3. Enter name, mobile, address and city, then press **Place order**.
-4. Add the same lines again, open checkout, enter the identical recipient and place.
-
-**Expected:**
-- `/cart` and checkout show the items total, Delivery = `illustrativeDeliveryFee` and Total = items + fee.
-- Order 1: exactly one guest-binding call and one placement request; the response is `201`, `no-store`, has `guestPassword` and no address, name, mobile or lines.
-- The view says "Order placed" and "Pay {total} in cash on delivery.", shows the Tracking Number (matches `trackingNumberPattern`) and the password (matches `guestPasswordPattern`) together with "The password is shown only once.", and has no "My orders" link.
-- After Order 1 the header shows 0 and `mediwish.cart` holds no lines.
-- Database for Order 1: one `orders` row with `customer_user_id` null, a 64-hex `guest_binding_hash` that is not the cookie value, a `$argon2id$` verifier, `delivery_fee` = 17.25, `original_total` = items + fee and the recipient snapshot; `order_lines` with `item_type` `PRODUCT`, `item_id` = the Product id and Product, Sale Unit, price and Discount snapshots; one `outbox_events` row.
-- The `context.cookies()` entry `MW_GUEST_CHECKOUT` has `httpOnly: true`, `sameSite: 'Lax'`, `path: '/api/checkout'` and `expires: -1` (browser session); `document.cookie` does not contain the name.
-- `tablesContaining([...secretForms(password), bindingCookieValue])` is empty; its positive control finds the Tracking Number in `orders`.
-- Order 2 (R1): a different `placementId`, a different Tracking Number and a different password; two Orders and two outbox rows; both Orders share the binding hash; Order 1's row fingerprint is unchanged.
-
-### E2E-25-02 Account checkout with the saved default address across a token refresh
-**File:** `checkoutPages`. **AC:** AC1, AC2, AC6. **Tags:** `@t25-T5`, `@t25-ui`, `@cross-12-25`, `@cross-24-25`, `@cross-03-25`.
-
-**Preconditions:** Customer K has two saved addresses, the second the default; K's account cart holds plain-price P1 × 1 and Box P2 × 3.
-
-**Steps:**
-1. Sign in with `signInWithCart`; open checkout by `goto` inside `loadWithAccountCart`, then `ready()`.
-2. Move through the address radios with the arrow keys and back to the default.
-3. Wait more than 10 s on the page, then press **Place order**.
-
-**Expected:**
-- The default address is preselected; the other is reachable and selectable by keyboard.
-- Outcome only (no `401` count): one Order owned by K, recipient equal to the default address, guest columns null; every placement request the page sent carried the same `placementId`.
-- The response has no `guestPassword` key; the view has no password panel.
-- `GET /api/user/me/cart` has no lines, `cart_lines` has no rows for K and the header shows 0.
-
-### E2E-25-03 Manual address and the post-order save prompt
-**File:** `checkoutPages`. **AC:** AC1, AC5. **Tags:** `@t25-T5`, `@t25-ui`, `@cross-12-25`.
-
-**Preconditions:** K has one saved address and change allowance remaining; K's cart holds P1.
-
-**Steps:**
-1. Open checkout with the **Checkout** link on `/cart`, choose **New address**, type the fields and place.
-2. Press **Save address**.
-3. Refill K's cart with `accountCartApi`, open checkout by `goto` inside `loadWithAccountCart`, place a second Order with another manual address. With the prompt showing (the book has two addresses), add a third address through `AddressApi`, then press **Save address**.
-
-**Expected:**
-- The Order snapshot holds the manual fields; `saved_addresses` and `saved_address_changes` are unchanged until **Save address** is pressed.
-- The prompt shows `addresses.changeNotice` with the book's `changeAllowance` and one **Save address** button.
-- Step 2: "Address saved."; the book gains the address with `isDefault: false`; one change row is added.
-- Step 3: the `ADDRESS_BOOK_FULL` line shows, the "Order placed" view stays, and the Order fingerprint, the empty cart and the three-address book are unchanged.
-- At 320 px the prompt causes no horizontal scroll.
-
-The limit-reached refusal and "prompt hidden when the book is full" are unit U-F12 and IT-7.
-
-### E2E-25-04 Checkout changed while open (two rows)
-**File:** `checkoutPages`. **AC:** AC4. **Tags:** `@t25-T6`, `@t25-ui`, `@cross-14-25`, `@cross-16-25`, `@cross-20-25`, `@cross-24-25`.
-
-| Row | Actor and trigger | Expected after **Place order** |
-| --- | --- | --- |
-| a Deactivated | K (cart P1, P2), checkout by `goto`; then `deactivateProduct(P2)` | `409 CHECKOUT_CHANGED`; no `orders` row; account cart unchanged; the page shows "Remove unavailable Products from your cart before checkout." with a link to `/cart` and a disabled **Place order**; record the refused page request's `placementId`. Remove P2 on `/cart`: `storedPlacement` still holds that id with `mode: 'account'`. Return with **Checkout**, place: `201` whose request carries the same id; one `orders` row with that `placement_id`. |
-| b Repriced | Guest; the tab cart is written by `writeStoredCart` with P1's `seenPrice` 1.00 below the real price; checkout opened by `goto`; then `repriceProduct(P1)` | Before the reprice, checkout shows the server price, not the seen price. After: `409 CHECKOUT_CHANGED`; no `orders` row; the alert reads the `checkoutCopy` changed text with the new total. Place again on the same page: `201` with the same `placementId` as the refused request; `original_total` and the line `unit_price` follow the new price. |
-
-Rows a and b both assert the same id after `CHECKOUT_CHANGED` (plan E9: the id is cleared only when an Order for it is known); row a proves it across a real remount. Catalog changes after an Order (reprice, rename, deactivation) are IT-5. Discount start/end, unpriced, unknown Product and tampered `expectedTotal` are IT-5 and U-B8.
-
-### E2E-25-05 Closing account
-**File:** `checkoutPages`. **AC:** AC4. **Tags:** `@t25-T6`, `@t25-ui`, `@security`, `@cross-11-25`, `@cross-24-25`.
-
-**Preconditions:** K has a default saved address; K's account cart holds plain-price P1 (seeded with `accountCartApi` before the state change). Restore `ACTIVE` in `finally`, as E2E-24-08 does.
-
-**Steps:**
-1. K opens `/cart` inside `loadWithAccountCart`, presses the **Checkout** link (`ready()`).
-2. `setAccountState(K, 'CLOSURE_REQUESTED')`, then press **Place order**.
-3. Reload.
-4. Open `/cart`.
-
-**Expected:**
-- Step 2: `409 ACCOUNT_CLOSING`; "This account is closing and can't place new orders."; **Place order** disabled; no Order; account cart unchanged.
-- Step 3: the closing state comes from the cart response's `accountState` (plan 7.2): the closing alert shows on opening, **Place order** is disabled and no placement request is sent.
-- Step 4: the read-only closing `/cart` (Ticket 24) shows `cartCopy.closing` and the cart lines, and `main` holds no link to `/checkout` (`toHaveCount(0)`, plan 7.1); the positive control is the link used in step 1 while `ACTIVE`.
-
-### E2E-25-06 Recipient validation
-**File:** `checkoutPages`. **AC:** AC1. **Tags:** `@t25-T6`, `@t25-ui`, `@security`.
-
-**Steps (guest):**
-1. Leave each required field blank in turn and press **Place order**.
-2. Type one invalid mobile (11 Bengali digits) with `pressSequentially`.
-3. Enter Bengali text and HTML-looking text (`<b>x</b>`) in name, address and city, then place.
-
-**Expected:**
-- Blank or invalid: the field error is linked through `aria-describedby` and `aria-invalid`, focus moves to the first invalid field, and no placement request is sent. Other mobile forms and length limits are U-F6, U-B4 and IT-8.
-- Step 3: `201`; the `orders` row stores the text exactly; no element or dialog is created from the HTML-looking text.
-
-### E2E-25-07 A guest signs in at checkout
-**File:** `checkoutPages`. **AC:** AC1, AC2, AC6. **Tags:** `@t25-T5`, `@t25-ui`, `@cross-23-25`, `@cross-24-25`, `@cross-12-25`.
-
-**Preconditions:** a guest tab cart holds P1; K's account cart holds P2 and K has a default address.
-
-**Steps:**
-1. The guest opens checkout and follows "Have an account? Sign in".
-2. Sign in as K; the page lands on `/account` (no return-to) and the merge runs.
-3. Go to `/cart`, press **Checkout**, `ready()`, place.
-
-**Expected:**
-- Checkout shows P1 + P2 from the account cart with the default address preselected.
-- After placement: account cart empty, no `mediwish.cart` lines in the tab, header 0. (Sign-out clearing the guest cart is Ticket 24.)
-
-### E2E-25-08 Lost answer and replay (two rows)
-**File:** `checkoutRecovery`. **AC:** AC2, AC3, AC6. **Tags:** `@t25-T6`, `@t25-ui`, `@recovery`, `@cross-24-25`.
-
-| Row | Steps | Expected |
-| --- | --- | --- |
-| a Guest, reload | `watchStorageWrites` before the first navigation; guest checkout opened with the **Checkout** link; `loseCheckoutAnswer(isPlacementRequest)`, place; the alert "We couldn't confirm your order…" with **Try again** shows. `stop()`, then reload. Retype the details with the city spelled differently and press **Place order**. | Before the reload the fields and **Place order** are locked and **Try again** is the only action. After the reload: the guest cart is still there, the form is empty, `storedPlacement` holds exactly `{v:1, placementId, mode:'guest'}` with the lost request's id, and no other checkout key was ever written. The resubmission sends that id and gets `409 PLACEMENT_CONFLICT` with the stored Tracking Number; the page shows the "already placed" view with it, no password, "Contact Medi Wish support to get a new password." and the guest-conflict line "Your cart was emptied." (`checkoutCopy`, plan 7.3); still one Order; `mediwish.checkout` cleared; guest cart emptied; no new id is minted. |
-| b Account, reload | K (default address) opens checkout by `goto` inside `loadWithAccountCart` and places with `loseCheckoutAnswer`; the locked alert with **Try again** shows. `stop()`, `watchStorageWrites`, then reload inside `loadWithAccountCart` (no `ready()`). Then refill K's cart with the identical lines through `accountCartApi`, reload inside `loadWithAccountCart`, `ready()` and press **Place order** with the preselected default. | After the first reload the page shows the empty cart (`cartCopy.empty`; the Order already emptied the account cart, plan section 12), no placement request is sent, and `storedPlacement` still holds the lost id with `mode:'account'`, with no write to `mediwish.checkout` while the session restored (rule 1). After the refill the form is unlocked (rule 5); the new request carries that id and gets `200 replayed` (final non-`401` answer; no `401` count): the same Tracking Number as the stored Order, no `guestPassword` key, one Order, `mediwish.checkout` cleared; the account cart still holds the re-seeded lines (only the creating transaction empties it; a replay writes nothing, plan 7.2, U-B13), so the view offers **View cart** next to **Continue shopping** (plan 7.3). |
-
-Guest **Try again** after a request that never arrived is 09; after a lost answer (guest `200` replay) it is 10; account **Try again**, `401`/`403` on **Try again**, the in-flight view ignoring cart updates (E9 rule 4) and an other-mode record being ignored are unit (U-F4, U-F5, U-F8, U-F9); a replay doing no new work is U-B13/IT-3; restart and parallel requests are IT-3 and IT-2.
-
-### E2E-25-09 Dependency failure and busy states
-**File:** `checkoutRecovery`. **AC:** AC5, AC6. **Tags:** `@t25-T6`, `@t25-ui`, `@outage`.
-
-**Steps (guest):**
-1. `failCheckout(isDeliveryFeeRequest)`; open `/cart`, then `/checkout`. Stop failing and press **Try again**.
-2. `holdCheckout(isPlacementRequest)`; double-click **Place order**. Release the held request as a network error.
-3. Press **Try again**.
-
-**Expected:**
-- Step 1: `/cart` shows the Delivery failure line, no Total and no **Checkout** link; `/checkout` shows the danger alert with **Try again** and no usable **Place order**. After **Try again**, Total = items + fee.
-- Step 2: exactly one placement request; **Place order** is disabled with `aria-busy`; after the network error the alert shows **Try again**, the fields keep their values and are locked, and no `orders` row exists.
-- Step 3: `201` and one Order; exactly two placement requests in total with the same `placementId` and identical bodies; one guest-binding call.
-
-### E2E-25-10 Guest password display hygiene
-**File:** `checkoutRegression`. **AC:** AC2, AC3. **Tags:** `@t25-T6`, `@regression`, `@security`, `@recovery`.
-
-**Preconditions:** `watchStorageWrites`, console capture and `stubClipboard` start before the first navigation.
-
-**Steps:** place a guest Order; press **Copy** for the password; with the password still shown, leave with the client-side **Continue shopping**, then press Back; add a Product again and place another guest Order with `loseCheckoutAnswer(isPlacementRequest)`, `stop()` and press **Try again**; reload.
-
-**Expected:**
-- The placement `201` and the `/checkout` document both send `Cache-Control: no-store`.
-- **Copy** called the stub with the displayed password.
-- **Try again** after the lost answer: `200` with `"replayed": true`, no `guestPassword` key, the Tracking Number of the stored Order; the view shows "Pay {total} in cash on delivery.", `checkoutCopy` already-placed and contact-support lines and no password element; one Order for that id; `mediwish.checkout` cleared; the guest cart emptied.
-- No form from `secretForms(password)` and not the binding cookie value appears in any storage write, IndexedDB (none exists), `history.state`, `location`, any request URL or request body, any console message, or `test-api.log` (positive control: it contains `HTTP response status=`).
-- After Continue shopping → Back from the password view (line 76: leaving the display in the app and returning through history) and after the final reload: no password, no Tracking Number, an empty cart.
-
-Playwright starts Chromium with `--disable-back-forward-cache`, so a real bfcache restore cannot happen here; it and the `pagehide` clearing are covered by unit U-F11.
-
-### E2E-25-11 Smoke
-**File:** `checkoutSmoke`. **AC:** AC6, AC7. **Tags:** `@t25-T7`, `@smoke`.
-
-**Steps:** a guest adds one plain-price Product, checks out and places; then an API placement on `/api/user/me/orders` without a Bearer token.
-
-**Expected:** the Tracking Number and password show and one `orders` row exists; the API call gets `401 AUTHENTICATION_REQUIRED` with `no-store` and `X-Request-ID`. The body runs in under 30 s after seeding.
-
-### E2E-25-12 Accessibility and layout
-**File:** `checkoutA11y`. **AC:** AC7. **Tags:** `@t25-T7`, `@a11y`, `@compat`.
-
-**Steps:** a keyboard-only guest checkout at 320 px, including one blank submit, then the confirmation; repeat the layout checks at 1280 px.
-
-**Expected:**
-- The Tab order runs through the recipient fields and **Place order**; every input has a label.
-- Errors are announced in one live region plus the field alert.
-- Confirmation: the "Order placed" heading receives focus; **Copy** buttons are at least 44 px and reachable by Tab (pressing them is case 10); "shown only once" text is present; status is not shown by color alone.
-- No horizontal scroll at 320 px and 1280 px for the form, the error state and the confirmation; focus rings are amber.
-
-The account address-choice keyboard walk is in 02; the save prompt's 320 px check is in 03. Blocked `sessionStorage` is unit U-F4.
-
-### E2E-25-13 A staff account places an Order
-**File:** `checkoutPages`. **AC:** AC1, AC6. **Tags:** `@t25-T5`, `@t25-ui`, `@cross-08-25`, `@cross-24-25`.
-
-**Preconditions:** a registered User made Moderator with `grantRole` before signing in; its account cart holds plain-price P1 through `accountCartApi`; no saved address.
-
-**Steps:** sign in with `signInStaff` (lands on `/staff`); open `/cart` with `loadWithAccountCart(page, () => page.goto('/cart'))`, press **Checkout**, `ready()`, enter the recipient and place.
-
-**Expected:** the staff session sees the same **Checkout** link and form as a Customer (no role-specific refusal or hidden control); `201`; one `orders` row owned by the Moderator with guest columns null; the account cart is empty. The route rule for each role is IT-8/U-B22; this case proves the real page and the real route agree for a staff session.
+E2E-25-05 (closing account) is proved by `CheckoutIT#aClosingAccountIsRefusedANewOrderButReplaysAnEarlierOne` and `tests/CheckoutView.test.tsx`. E2E-25-13 (a staff account places an Order) is proved by `RouteAccessIT`, `CheckoutIT` and `tests/CheckoutView.test.tsx`.
 
 ## Owned by unit and backend IT
 
@@ -256,40 +93,23 @@ Not browser cases (the plan's 8.1 and 8.2 own them; the browser run would only r
 
 ## Specs
 
-**New browser specs** (mirrored under `docs/tests/browser/`):
-
-| File | Cases |
-| --- | --- |
-| `checkoutPages.spec.ts` | 01–07, 13 |
-| `checkoutRecovery.spec.ts` | 08, 09 |
-| `checkoutRegression.spec.ts` | 10 |
-| `checkoutSmoke.spec.ts` | 11 |
-| `checkoutA11y.spec.ts` | 12 |
+The browser cases are in one spec, [`checkout.spec.ts`](tests/browser/checkout.spec.ts.md) (see [Browser cases](#browser-cases)).
 
 **Other frontend tests:** the Vitest integration test `tests/checkout.integration.test.ts` runs in plain Node (no cookie jar), so it checks through the real client against the real API only what needs no cookie: the fee read; one account placement mapping through `placeAccountOrder` with a Bearer session (Customer registered and signed in as in `session.integration.test.ts`, cart filled as in the accountCart Node test (now `tests/checkout.integration.test.ts`)): `201` shape, then the same request → `200` replay without `guestPassword`; and the bounded error envelope (`401` without Bearer, `403` on the guest binding without CSRF). The guest binding and guest placement mapping stay with browser 01 and 11. Unit tests cover `checkoutSupport.ts`. As written (follow-up of 2026-12-06): the placement case needs a priced, active Product, which only staff routes create, so it grants an Admin with `grantRole` and is skipped when `MEDI_WISH_TEST_SCHEMA` is unset, like the Admin case of `accountRecovery.integration.test.ts`; the fee read and the `401`/`403` envelopes run against any API ([page](tests/checkout.integration.test.ts.md)).
 
-**Existing specs to extend or update.** Never delete coverage, and record each change.
-
-- **Cart pages:** `cartPages.spec.ts` and `accountCartPages.spec.ts` get the **Checkout** link, Delivery and Total on `/cart`; `accountCartPages.spec.ts` E2E-24-08 (read-only closing cart) asserts the link is absent. `cartA11y.spec.ts` and `accountCartA11y.spec.ts` add the link to their active-state Tab walks and 44 px targets, and assert it absent in the closing state. Delivery and Total show only when the items total shows, so `cartOutage.spec.ts` E2E-23-06 (no `৳` while the quote is held or failed) stays unchanged and is the guard.
-- **Request lists:** no existing `cart*`/`accountCart*` spec asserts the full request list of `/cart` (E2E-23-07 filters only `register|login`), so the new fee call needs no edit there. `cartApi.spec.ts` (E2E-23-05), `accountCartApi.spec.ts` (E2E-24-09) and `PublicCartQuoteIT` do not change: the fee has its own route.
-- **Ticket 23 R-4:** `cartRegression.spec.ts` R-4 reads the `orders`/`order_lines`/`outbox_events` counts together with `cartRows` before the guest journey and asserts them unchanged after it (delta 0), as it does for `cartTableCounts()`; never an absolute 0, because all specs of a run share one schema. E2E-23-07 and R-1/R-2 use the dynamic all-table `tableFingerprints` and pick up the Order tables with no edit.
-- **Ticket 24 R-1:** `accountCartRegression.spec.ts`: quantities do not change after the merge until an Order empties the cart.
-- **Ticket 12:** `addresses.spec.ts` E2E-12-14 adds an Order fixture to the all-table fingerprint; `addressesDemo.spec.ts` step 9 deferral wording is updated; `addressesDatabase.spec.ts` E2E-12-83 is rerun unchanged.
-- **Unchanged, rerun:** `journey.spec.ts`, `privacy.spec.ts`. `matrix.spec.ts` adds `/checkout` to its viewport and labels walk, in its empty-cart state only: the spec has no admin fixture to seed a Product, so the filled form's labels and Tab order are covered at 320 px and 1280 px by 12, not at 375/768 px.
-
-The health probe is not extended; `checkoutSmoke.spec.ts` and the Vitest integration test are the sanity checks.
+The health probe is not extended; the `@smoke` case of `checkout.spec.ts` and the Vitest integration test are the sanity checks.
 
 ## Traceability
 
 | AC | Browser | Unit / IT |
 | --- | --- | --- |
-| AC1 recipient required; saved or manual address; snapshots and fixed fee | 01, 02, 03, 04b, 06, 07, 13 | U-B4, U-B6, IT-1, IT-7 |
+| AC1 recipient required; saved or manual address; snapshots and fixed fee | 01, 02, 03, 04b, 06, 07 | U-B4, U-B6, IT-1, IT-7 |
 | AC2 atomic identity, Order, total and intent; concurrent retries give one Order; changed input conflicts | 01, 02, 08, 09, 10 | IT-1, IT-2, IT-3, IT-4, IT-9 |
 | AC3 one password, verifier only, no replay or rotation; secure guest binding | 01, 08, 10 | U-B11, U-B12, U-F11, IT-2, IT-3, IT-4, IT-8 |
-| AC4 deliberate new purchase; inactive, quantity, stale or tampered total and closing account refused | 01, 04, 05 | U-B2, U-B8, IT-5, IT-6, R-1 |
+| AC4 deliberate new purchase; inactive, quantity, stale or tampered total and closing account refused | 01, 04b | U-B2, U-B8, IT-5, IT-6, R-1 |
 | AC5 configurable fee without a zone engine; post-order save within the cap | 01, 03, 09 | U-B18, U-F12, IT-7 |
-| AC6 browser and real API | 01, 02, 07, 08, 11, 13 | Vitest integration test (fee, account mapping, error envelope) |
-| AC7 unit and story suites | 11, 12; existing spec updates | U-B1–U-B22, U-F1–U-F13, IT-8, IT-9, P-1 |
+| AC6 browser and real API | 01, 02, 07, 08, 11 | Vitest integration test (fee, account mapping, error envelope) |
+| AC7 unit and story suites | 11, 12 | U-B1–U-B22, U-F1–U-F13, IT-8, IT-9, P-1 |
 | AC8 generic catalog-item line reference with Product snapshots; no non-Product checkout | 01 | U-B9, IT-1, IT-9 |
 
 | Required test | Cases |
@@ -298,8 +118,8 @@ The health probe is not extended; `checkoutSmoke.spec.ts` and the Vitest integra
 | Contract + acceptance | 01 (guest), 02 (account), Vitest integration test (account, errors), IT-1; important failure with reload/persistence: 08a (guest conflict), 08b (account: empty cart after reload, replay after refill), 10 (guest replay on **Try again**) |
 | R1 | R-1 (cache expiry, account); 01 (guest deliberate new purchase) |
 | Sanity | 11 (guest end to end), Vitest integration test (fee read, account placement) |
-| Security/privacy, including credential display | 05, 06, 10; IT-4, IT-8 |
-| Concurrency/recovery | 04, 08, 09; IT-2, IT-3, IT-5 |
+| Security/privacy, including credential display | 06, 10; IT-4, IT-8 |
+| Concurrency/recovery | 04b, 08, 09; IT-2, IT-3, IT-5 |
 | Migration | IT-9; E2E-12-83 rerun |
 | Performance | P-1 |
 | Accessibility/compatibility | 12, 02 (keyboard address choice), 03 (320 px prompt), Chrome and Edge for every browser case |
@@ -317,8 +137,8 @@ cd backend; .\mvnw.cmd -o -q -DskipTests package; cd ..\frontend
 npx playwright test --project=chrome --grep "@t25"
 npx playwright test --grep "@t25-T6"
 npx playwright test --grep "@cross-(12|23|24)-25"
-npx playwright test cartOutage cartSmoke   # once T3 changes /cart
-npx vitest run --project unit tests/checkoutSupport.test.ts
+npx playwright test tests/browser/cart.spec.ts   # once T3 changes /cart
+npx vitest run --project unit tests/cartCheckoutHelpers.test.ts
 npx tsc --noEmit; npx eslint tests --max-warnings 0
 ```
 
@@ -333,7 +153,7 @@ Any API started by hand for `npm run test:integration` or `npm run probe` needs 
 **Before the story closes (both browsers, affected areas):**
 
 ```powershell
-npx playwright test checkout cartPages cartA11y cartApi cartRegression cartOutage cartSmoke accountCart addresses accountRecovery staffRoles privacy journey matrix
+npx playwright test checkout cart accountCart addresses accountRecovery staffRoles privacy journey matrix
 ```
 
 `accountRecovery` and `staffRoles` (Ticket 07 and Ticket 08, both edited on `dev` since this plan's first base) share the session, role and account-state paths that checkout reads.

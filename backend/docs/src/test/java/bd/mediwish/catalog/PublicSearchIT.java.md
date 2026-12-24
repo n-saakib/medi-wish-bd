@@ -8,7 +8,7 @@ Source: [`src/test/java/bd/mediwish/catalog/PublicSearchIT.java`](../../../../..
 
 - page shape, headers, defaults, the same body for any session or a bad token, the allowed origin and its preflight, markup and Unicode as data only;
 - searched and unsearched fields; typo, partial and short queries; best-match order by tier, score, name and id;
-- the category filter, price buckets and price sorts use the current price;
+- the category filter (a deactivated Category still filters by its id), price buckets and price sorts use the current price;
 - every card price equals the price route's; pagination and caps;
 - refusals are bounded and no search text reaches logs or bodies;
 - wildcard and quote characters match literally;

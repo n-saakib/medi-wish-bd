@@ -7,6 +7,7 @@ Source: [`tests/OrderDetail.test.tsx`](../../tests/OrderDetail.test.tsx)
 Ticket 33 U-F3: mounted jsdom coverage of [`OrderDetail`](../src/orders/OrderDetail.tsx.md) inside the real providers, with `useParams` mocked and a recording `authenticatedFetch`.
 
 - Found: one request to `/api/user/me/orders/{id}`; the **My orders** back link, the Tracking Number heading, the Products card's `aria-label`, "{date} · Cash on Delivery", the "Placed" chip, the line with its `lineMeta` and total, `Delivery৳17.25Total৳71.25`; the "Delivery and history" disclosure closed, holding recipient · mobile, address, city and the Placed `<time>`; only **Cancel order**; the Placed tracker states and no removed line.
+- In `bn` the Delivery Fee and the total are in Bengali digits.
 - Not found for a malformed id (no request) and for a `404` (one request, no retry loop): "Order not found" focused, the text and the **My orders** link, no button.
 - A failed load shows the "Order details" heading, the alert and only **Try again**, not the not-found view; Try again reads again, shows the Order and leaves focus on the back link.
 - A new session generation (a `SignInAgain` helper button, excluded from the button checks) discards the earlier session's late `404`; while a later sign-out is held, nothing of the details shows.

@@ -42,14 +42,16 @@ class IdentifierFormatsTest {
         String domain = "b".repeat(63) + "." + "c".repeat(63) + ".";
         String longest = local + "@" + domain + "d".repeat(61);
         assertThat(longest).hasSize(254);
-        for (String value : new String[]{"a!b.c+d@example.test", longest}) {
+        for (String value : new String[]{"a!b.c+d@example.test", "o'brien+tag!#$%&*/=?^_`{|}~-x@sub.example.test",
+                longest}) {
             assertThat(IdentifierFormats.isEmail(value)).as(value).isTrue();
         }
         for (String value : new String[]{"not-an-email", "a@example", "a..b@example.test", ".a@example.test",
                 "a.@example.test", "a@-example.test", "a@example-.test", "a@example..test", "a@[127.0.0.1]",
                 "\"a b\"@example.test", "a@exämple.test", "a".repeat(65) + "@example.test",
                 "a@" + "b".repeat(64) + ".test",
-                "a@b@example.test", "a b@example.test", "@example.test", "a@", "a@example.test.",
+                "a@b@example.test", "\"quoted\"@example.test", "user(comment)@example.test", "ä@example.test",
+                "a b@example.test", "@example.test", "a@", "a@example.test.",
                 // 255 characters with every part valid.
                 local + "@" + domain + "d".repeat(62)}) {
             assertThat(IdentifierFormats.isEmail(value)).as(value).isFalse();
