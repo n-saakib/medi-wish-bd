@@ -350,9 +350,11 @@ describe('Cancellation request card and coordination notes (Ticket 43 U-F2, U-F3
 describe('Header row with a Cancellation Request (Ticket 43 U-F3)', () => {
   it('offers Arrange retry and Record return, and no request button, on a Failed Order with an open request', async () => {
     // The request's actor is a deleted account.
-    const { view } = await mount(() => Response.json({ ...requested(null), status: 'FAILED_DELIVERY' }));
+    const { view } = await mount(() => Response.json(
+      { ...requested(null, [], { reason: 'STORE_CAUSED' }), status: 'FAILED_DELIVERY' }));
     expect([...head(view).querySelectorAll('button')].map((candidate) => candidate.textContent)).toEqual(['Arrange retry', 'Record return']);
     expect(card(view)!.textContent).toContain('Then arrange a retry or record the return.');
+    expect(card(view)!.textContent).toContain('The store needs to stop it');
     expect(card(view)!.textContent).toContain(`${formatDateTime(open.cancellationRequest.at)} · Staff`);
   });
 

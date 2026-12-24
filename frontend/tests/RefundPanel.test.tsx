@@ -151,10 +151,13 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
   });
 
   it('shows the earlier rejection beside Refund requested as one line, with no added button', async () => {
-    const excess = refund({ reason: null, earlierRejectionReason: 'Seal intact.' });
+    const excess = refund({ reason: null, earlierRejectionReason: 'Seal intact.\nSecond line' });
     const { view } = await mount(withPayment({ refund: excess }), () => Response.json({}));
     expect(requiredElement(section(view) as HTMLElement, '.chip').textContent).toBe('Refund requested');
     expect(section(view)?.textContent).toContain('Your earlier request was not approved: Seal intact.');
+    // The stylesheet keeps the line feed of the staff reason on this line.
+    expect(requiredElement(section(view) as HTMLElement, 'span.review-reason').textContent)
+      .toBe('Your earlier request was not approved: Seal intact.\nSecond line');
     expect(section(view)?.textContent).not.toContain('Your reason');
     expect(pageButtons(view)).not.toContain('Request a refund');
     const none = await mount(withPayment({ refund: refund() }), () => Response.json({}));
@@ -288,6 +291,18 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
     expect(requests.filter((request) => request.method === 'POST')).toHaveLength(2);
     expect(dialogOf(view)).toBeNull();
     expect(requiredElement(section(view) as HTMLElement, '[role="status"]').textContent).toBe('Refund request sent.');
+  });
+
+  it('keeps the stale alert when the reread after a 409 shows nothing paid', async () => {
+    const voided = withPayment({ paid: null, canRequestRefund: false });
+    const { view } = await mount(mayAsk, () => apiErrorResponse(409, 'STALE_UPDATE'), () => voided);
+    const dialog = await open(view);
+    await type(reasonField(dialog), 'Box arrived damaged');
+    await click(button(dialog, 'Submit'));
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
+    expect(section(view)).toBeNull();
+    expect(view.textContent).not.toContain('Paid (cash on delivery)');
+    expect(pageButtons(view)).not.toContain('Request a refund');
   });
 
   it('shows the not found page when the reread after a 409 finds no Order', async () => {

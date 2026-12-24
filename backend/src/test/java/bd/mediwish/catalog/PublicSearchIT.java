@@ -302,6 +302,12 @@ class PublicSearchIT {
         assertThat(total(inA)).isEqualTo(6);
         assertThat(search(api, body(priced, "categoryId", a.toUpperCase(Locale.ROOT)))).isEqualTo(inA);
 
+        // The deactivated category B still filters by its id, and its Product is bucketed by the current price.
+        String b = (String) categoryB.get("id");
+        assertThat(ids(search(api, body(priced, "categoryId", b)))).containsExactlyElementsOf(idsOf("g"));
+        assertThat(bucket(priced, b, "FROM_100_TO_500")).containsExactlyElementsOf(idsOf("g"));
+        assertThat(bucket(priced, b, "OVER_500")).isEmpty();
+
         var unknown = search(api, body(priced, "categoryId", UUID.randomUUID().toString()));
         assertThat(total(unknown)).isZero();
         assertThat(items(unknown, "items")).isEmpty();

@@ -2,6 +2,7 @@
 import { act, createElement, Fragment } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession } from '../src/auth/SessionProvider';
+import { formatTaka } from '../src/lib/catalog';
 import { OrderHistory } from '../src/orders/OrderHistory';
 import { apiErrorResponse, deferred, orderDetailBody, orderRoutes, restoredCustomer } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
@@ -32,7 +33,7 @@ const orders = (count: number) => Array.from({ length: count }, (_, index) => or
 const fromRoutes = (routes: ReturnType<typeof orderRoutes>): Answer => (url) => routes[url.pathname](new Request(url));
 
 async function mount(answer: Answer, restoreSession = vi.fn().mockResolvedValue(restoredCustomer),
-  overrides: Parameters<typeof createSessionSource>[0] = {}) {
+  overrides: Parameters<typeof createSessionSource>[0] = {}, locale: 'en' | 'bn' = 'en') {
   const urls: URL[] = [];
   const source = createSessionSource({
     ...overrides,
@@ -44,7 +45,7 @@ async function mount(answer: Answer, restoreSession = vi.fn().mockResolvedValue(
     },
   });
   const view = await renderWithSession(createElement(Fragment, null, createElement(SignInAgain), createElement(SignOut),
-    createElement(OrderHistory)), source);
+    createElement(OrderHistory)), source, { locale });
   await settle();
   return { view, requested: () => urls.map((url) => `${url.pathname}${url.search}`) };
 }
@@ -58,6 +59,17 @@ async function press(element: HTMLButtonElement) {
 }
 
 describe('Order history (U-F2)', () => {
+  it('bn shows the total and the placed date in Bengali digits', async () => {
+    const list = orders(1);
+    const { view } = await mount(fromRoutes(orderRoutes(list)), undefined, {}, 'bn');
+    const row = requiredElement(view, 'tbody tr');
+    const total = requiredElement(row, 'td.num').textContent!;
+    expect(total).toBe(formatTaka(list[0].summary.total, '৳', 'bn'));
+    expect(total).toMatch(/[০-৯]/);
+    expect(total).not.toMatch(/[0-9]/);
+    expect(requiredElement(row, '.small.muted').textContent).toMatch(/[০-৯]{1,2}\s+\S+\s+[০-৯]{4}/);
+  });
+
   it('shows loading while the session restores, then the rows newest first', async () => {
     const restore = deferred<typeof restoredCustomer>();
     const list = orders(2);

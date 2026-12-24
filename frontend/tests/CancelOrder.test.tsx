@@ -236,6 +236,8 @@ describe('Cancel an Order from the guest view (Ticket 38 U-F4)', () => {
     await click(pageAction(view));
     await click(named(dialog(view), 'Cancel order'));
     expect(view.querySelector('form')).not.toBeNull();
+    expect(requiredElement(view, '.alert-info').textContent).toBe('Enter your Tracking Number and password again.');
+    expect(requiredElement(view, 'h1').textContent).toBe('Track your order');
     expect(view.textContent).not.toContain('Order cancelled.');
   });
 

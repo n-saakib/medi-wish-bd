@@ -7,6 +7,7 @@ Source: [`tests/OrderHistory.test.tsx`](../../tests/OrderHistory.test.tsx)
 Ticket 33 U-F2: mounted jsdom coverage of [`OrderHistory`](../src/orders/OrderHistory.tsx.md) inside the real providers, with a session source whose `authenticatedFetch` answers from `orderRoutes` (synthetic Orders).
 
 - Loading while the session restores, then `?page=0`; caption and the Order/Status/Total `th scope="col"` headers (labels in `.sr-only`); rows link to `/account/orders/{id}` with the Tracking Number, the Dhaka date ("6 Dec 2026, 3:15 pm"), a "Placed" chip and `৳71.25`; no pager for two Orders.
+- In `bn` the row total and the placed date are in Bengali digits.
 - The empty state: "No orders yet" and **Start shopping** to `/`, the only primary action.
 - 23 Orders: "Page 1 of 2", Previous disabled; Next requests `page=1` while the rows and enabled buttons stay; then "Page 2 of 2", Next disabled and focus on Previous.
 - 45 Orders: a late answer for page 3 after Previous does not replace page 1.

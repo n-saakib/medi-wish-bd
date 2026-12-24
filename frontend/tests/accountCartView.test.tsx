@@ -9,7 +9,7 @@ import { readAccountCart, resetAccountCart } from '../src/cart/accountCartStore'
 import { CartLink } from '../src/cart/CartLink';
 import { CartView } from '../src/cart/CartView';
 import type { ApiFetch } from '../src/lib/api';
-import { addToCart, readMergeId, resetCartForTests } from '../src/cart/cartStore';
+import { addToCart, cartStorageKey, readMergeId, resetCartForTests } from '../src/cart/cartStore';
 import { resetMergeNoticeForTests } from '../src/cart/mergeNotice';
 import {
   accountCartRoutes, apiErrorResponse, deferred, restoredCustomer, restoredStaff, type FakeAccountLine, type FakeCartProduct,
@@ -99,6 +99,32 @@ describe('signed-in cards, form and header (T24 U-F29–U-F31)', () => {
     expect(button('Add Napa to cart')).toBeTruthy();
     expect(requiredElement(container, '.cart-note').textContent).toBe('Your cart can have up to 50 different Products.');
     expect(readAccountCart().lines?.map((line) => line.productId)).toEqual([idA]);
+  });
+
+  it('a failed add returns the card and the form to Add and says so', async () => {
+    const failed = "We couldn't update your cart. Try again.";
+    const failPut = () => {
+      server.intercept = (method) => (method === 'PUT' ? apiErrorResponse(500, 'INTERNAL_ERROR') : undefined);
+    };
+    failPut();
+    await mount(createElement(AddToCartButton, napa));
+    await click(button('Add Napa to cart'));
+    expect(button('Add Napa to cart')).toBeTruthy();
+    expect(requiredElement(container, '.cart-note').textContent).toBe(failed);
+    expect(container.querySelector('.stepper')).toBeNull();
+    expect(text()).not.toContain('Added');
+    expect(sessionStorage.getItem(cartStorageKey)).toBeNull();
+
+    await unmountAll();
+    resetAccountCart();
+    serve([]);
+    failPut();
+    await mount(createElement(AddToCartForm, napa));
+    await click(requiredElement(container, 'button[type="submit"]'));
+    expect(server.calls('PUT')).toHaveLength(1);
+    expect(requiredElement(container, '.cart-message').textContent).toBe(failed);
+    expect(container.querySelector('a[href="/cart"]')).toBeNull();
+    expect(sessionStorage.getItem(cartStorageKey)).toBeNull();
   });
 
   it('T24 U-F29 a failed read keeps Add disabled', async () => {
@@ -247,6 +273,29 @@ describe('signed-in /cart (T24 U-F32–U-F40)', () => {
     expect(notice.textContent).toBe("We couldn't update your cart. Try again.");
     expect(notice.getAttribute('role')).toBeNull();
     expect(requiredElement(container, '.stepper span').textContent).toBe('1');
+  });
+
+  it('a failed Remove keeps the line', async () => {
+    await mount(cartView());
+    server.intercept = (method) => (method === 'DELETE' ? apiErrorResponse(500, 'INTERNAL_ERROR') : undefined);
+    await click(button('Remove Cetrizol 10'));
+    expect(routes()).toContain(`DELETE /lines/${idA}`);
+    expect(requiredElement(container, '.cart-notices .alert-danger').textContent).toBe("We couldn't update your cart. Try again.");
+    expect(requiredElement(container, '.stepper span').textContent).toBe('1');
+    expect(button('Remove Cetrizol 10').disabled).toBe(false);
+  });
+
+  it('T24 focus after Remove goes to the next Remove, else the previous one, else the empty heading', async () => {
+    serve([{ productId: idA, quantity: 1, seenPrice: '27.00' }, { productId: idB, quantity: 1, seenPrice: '12.00' },
+      { productId: idC, quantity: 1, seenPrice: '1150.00' }]);
+    await mount(cartView());
+    await click(button('Remove Napa'));
+    expect(document.activeElement).toBe(button('Remove Glucosense'));
+    await click(button('Remove Glucosense'));
+    expect(document.activeElement).toBe(button('Remove Cetrizol 10'));
+    await click(button('Remove Cetrizol 10'));
+    expect(document.activeElement?.tagName).toBe('H2');
+    expect(document.activeElement?.textContent).toBe('Your cart is empty');
   });
 
   it('T24 U-F39 shows the merge outcome and a price change once, and marks the prices seen once', async () => {

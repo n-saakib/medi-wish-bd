@@ -167,7 +167,7 @@ describe('Guest order lookup (U-F2)', () => {
 
   it('shows a failed load as one focused alert with Try again that reads the same filters again', async () => {
     let reads = 0;
-    const { view, bodies } = await mount((body) => ++reads === 1 ? apiErrorResponse(503, 'INTERNAL_ERROR') : list(orders)(body));
+    const { view, bodies } = await mount((body) => [1, 3].includes(++reads) ? apiErrorResponse(503, 'INTERNAL_ERROR') : list(orders)(body));
     const alert = requiredElement(view, '[role="alert"]');
     expect(alert.textContent).toBe('The request could not be completed.');
     expect(document.activeElement).toBe(alert);
@@ -176,6 +176,12 @@ describe('Guest order lookup (U-F2)', () => {
     expect(bodies).toEqual([{ page: 0 }, { page: 0 }]);
     expect(view.querySelectorAll('tbody tr')).toHaveLength(20);
     expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+
+    await type(field(view, 'Checkout mobile'), '01822222222');
+    await click(button(view, 'Filter'));
+    await click(button(view, 'Try again'));
+    expect(bodies.at(-1)).toEqual({ mobile: '01822222222', page: 0 });
+    expect(view.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('shows only the answer for the last request', async () => {

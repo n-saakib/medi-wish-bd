@@ -717,6 +717,12 @@ describe('Order revisions client (Ticket 39 U-F1)', () => {
   it('places each revision in the History by time, after the status entries of the same time', () => {
     const order = projectStaffOrderDetail(revised) as StaffOrderDetail;
     expect(staffOrderTimeline(order).map((line) => line.kind)).toEqual(['status', 'revision']);
+    // Two revisions, then the customer's cancellation: the History is ordered by time, not grouped by kind.
+    const cancelled = projectStaffOrderDetail({ ...revised, version: 3, revision: 3, status: 'CANCELLED',
+      revisions: [revised.revisions[0], { ...revised.revisions[0], revision: 3, at: '2026-12-06T11:05:00Z' }],
+      history: [...revised.history,
+        { status: 'CANCELLED', at: '2026-12-06T11:10:00Z', actor: null, note: null, byCustomer: true }] }) as StaffOrderDetail;
+    expect(staffOrderTimeline(cancelled).map((line) => line.kind)).toEqual(['status', 'revision', 'revision', 'status']);
   });
 });
 

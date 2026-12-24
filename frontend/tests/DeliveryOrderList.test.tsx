@@ -177,6 +177,7 @@ describe('My deliveries (Ticket 40 U-F5)', () => {
     const { view, requests } = await mount({ READY_FOR_DELIVERY: () => picked ? ready : [first], OUT_FOR_DELIVERY: () => out },
       () => { picked = true; return pickup(); });
     await pickUp(view);
+    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1);
     expect(lists(requests)[1]).toBe('/api/delivery/orders?status=READY_FOR_DELIVERY&page=0');
     expect(polite(view)).toBe(copy);
     expect(view.querySelector('[role="alert"]')).toBeNull();

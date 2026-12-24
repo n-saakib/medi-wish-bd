@@ -212,6 +212,8 @@ class AccountClosureIT {
             assertError(response, 409, CLOSING_CODE);
             assertOmits(response, secrets);
         }
+        // The body is checked before the account state.
+        assertError(closure.send(f.k(), "[]"), 400, "INVALID_REQUEST");
 
         assertThat(closure.storedRequestTime(f.id())).isEqualTo(at);
         assertThat(closure.attempts(f.id())).as("nothing counted").isZero();

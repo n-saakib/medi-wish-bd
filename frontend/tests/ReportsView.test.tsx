@@ -270,6 +270,23 @@ describe('U-50-F3 Reports page', () => {
     expect(container.textContent).not.toMatch(/Couldn.t refresh/);
   });
 
+  it('keeps the figures and shows the alerts when a read and an export end without an answer', async () => {
+    await mount();
+    const before = values();
+    answer = () => Promise.reject(new TypeError('offline'));
+    await click(button('Refresh'));
+    expect(refreshAlert()?.getAttribute('role')).toBe('status');
+    expect(values()).toEqual(before);
+    expect(text()).toContain('Data as of 16 Dec 2026, 10:41 am');
+    exportAnswer = () => Promise.reject(new TypeError('offline'));
+    await click(button('Download CSV'));
+    const alert = [...container.querySelectorAll('[role="alert"]')]
+      .find((candidate) => candidate.textContent?.includes(messages.staffReports.downloadFailed));
+    expect(alert).toBeDefined();
+    expect(document.activeElement).toBe(alert);
+    expect(files.saveFile).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['', false],
     [' while a scheduled read is in flight', true],
@@ -457,6 +474,23 @@ describe('E2E-49-04 Most Sold card on the Reports page', () => {
     expect(mostSoldCalls).toBe(2);
     expect(card()!.querySelectorAll('tbody tr')).toHaveLength(3);
     expect(card()!.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('a 401 on the Most Sold read sends the visitor to sign-in', async () => {
+    mostSoldAnswer = () => { throw new ApiError('AUTHENTICATION_REQUIRED', 401); };
+    await mount();
+    expect(router.replace).toHaveBeenCalledWith('/sign-in');
+  });
+
+  it('with both reads failing the card keeps its own alert', async () => {
+    answer = failure(500);
+    mostSoldAnswer = failure(500);
+    await mount();
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(2);
+    const alerts = card()!.querySelectorAll('[role="alert"]');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].textContent).toContain("Couldn't load Most Sold.");
+    expect([...card()!.querySelectorAll('button')].map((retry) => retry.textContent)).toEqual(['Retry']);
   });
 });
 

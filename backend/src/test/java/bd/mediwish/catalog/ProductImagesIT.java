@@ -95,6 +95,10 @@ class ProductImagesIT {
             assertThat(head.headers().firstValue("Content-Length"))
                     .hasValue(String.valueOf(publicImage.body().length));
             assertThat(images.publicImage("GET", url.replace(".png", ".jpg")).statusCode()).isEqualTo(404);
+            var missingHead = images.publicImage("HEAD", url.replace(".png", ".jpg"));
+            assertThat(missingHead.statusCode()).isEqualTo(404);
+            assertThat(missingHead.headers().allValues("Cache-Control")).containsExactly("no-store");
+            assertThat(missingHead.body()).isEmpty();
 
             var secondId = UUID.randomUUID();
             assertThat(images.upload(actor, product, secondId, png, "image/png", fileName,

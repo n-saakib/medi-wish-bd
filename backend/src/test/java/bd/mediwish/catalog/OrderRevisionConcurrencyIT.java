@@ -312,6 +312,10 @@ class OrderRevisionConcurrencyIT {
         assertThat(cancels.storedStatus(revisionFirst.id())).isEqualTo(CANCELLED);
         assertThat(revisions.revisionRows(revisionFirst.id())).as("the revision is kept").hasSize(1);
         assertThat(cancels.cancelEvents(revisionFirst.id())).isOne();
+        var view = accountDetail(checkout.detail(k, revisionFirst.id()));
+        assertThat(view).containsEntry("status", CANCELLED);
+        revisions.assertCustomerRevised(view, revisionFirst.id(),
+                to(revisions.lineOf(revisionFirst.id(), products.pack()), 2));
 
         var cancelFirst = placed(k);
         var second = forced(cancelFirst.id(), () -> cancels.customerCancel(k, cancelFirst.id()),

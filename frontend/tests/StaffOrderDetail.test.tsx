@@ -4,7 +4,7 @@ import { createTranslator } from 'next-intl';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '../messages/en.json';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
-import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
+import { adminUser, apiErrorResponse, deferred, restoredStaff, signedInUser, staffOrderBody } from './fakeApi';
 import { ApiError } from '../src/lib/api';
 import {
   createSessionSource, renderWithSession, requiredElement, settle, SignOutProbe, startSignOut, unmountAll,
@@ -45,13 +45,13 @@ const noMessages = { items: [], totalItems: 0 };
  * answered by `messages`, an Order without messages by default, so the Order tests below keep their own request lists.
  */
 async function mount(orderId: string, answer: Answer, messages: () => Response | Promise<Response> = () => Response.json(noMessages),
-  signOut?: () => Promise<void>) {
+  signOut?: () => Promise<void>, restored: unknown = restoredStaff) {
   params.orderId = orderId;
   const requests: { path: string; method: string; body?: string }[] = [];
   const messageRequests: string[] = [];
   const source = createSessionSource({
     ...(signOut && { signOut }),
-    restoreSession: vi.fn().mockResolvedValue(restoredStaff),
+    restoreSession: vi.fn().mockResolvedValue(restored),
     authenticatedFetch: async (path, init, read) => {
       if (path.endsWith('/customer-messages')) {
         messageRequests.push(path);
@@ -86,6 +86,17 @@ async function confirm(view: HTMLElement) {
 const confirms = (requests: { path: string }[]) => requests.filter((request) => request.path.endsWith('/confirm'));
 
 describe('Staff Order details (U-F3)', () => {
+  it.each(['DELIVERY_PERSON', 'CUSTOMER'])('sends a %s session to /account without a detail request', async (role) => {
+    const { view, requests, messageRequests } = await mount(order.id, () => Response.json(order), undefined, undefined,
+      { user: { ...signedInUser, role }, staff: false });
+    expect(router.replace).toHaveBeenCalledWith('/account');
+    expect(requests).toEqual([]);
+    expect(messageRequests).toEqual([]);
+    expect(view.querySelector('h1')).toBeNull();
+    expect(buttons(view)).not.toContain('Reduce or remove');
+    expect(buttons(view)).not.toContain('Record cancellation request');
+  });
+
   it('shows status, lines, totals and closed disclosures with Confirm order and, for a guest Order, Regenerate password', async () => {
     const logout = deferred<void>();
     const { view, requests } = await mount(order.id, server(() => Response.json({ ...order, review: 'PENDING', orderType: 'GUEST', guestAccess: { credentialVersion: 1 },

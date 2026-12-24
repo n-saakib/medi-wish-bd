@@ -146,7 +146,7 @@ describe('Reduce or remove (Ticket 39 U-F2)', () => {
     expect(save(view).disabled).toBe(true);
   });
 
-  it.each([['3 on 2', '3'], ['a negative', '-1'], ['empty', '']])(
+  it.each([['3 on 2', '3'], ['a negative', '-1'], ['a decimal', '1.5'], ['empty', '']])(
     'marks %s invalid and links the message', async (_, value) => {
       const { view } = await mount(() => Response.json(order), () => Response.json({}));
       await click(action(view));
@@ -169,6 +169,10 @@ describe('Reduce or remove (Ticket 39 U-F2)', () => {
     await act(async () => { field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
     expect(field.getAttribute('aria-invalid')).toBe('true');
     expect(openDialog(view).textContent).toContain('Use at most 500 characters.');
+    expect(field.getAttribute('aria-describedby')!.split(' ')).toContain(requiredElement(openDialog(view), '[role="alert"]').id);
+    await type(field, '');
+    await act(async () => { field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
+    expect(openDialog(view).textContent).toContain('Enter the agreement note.');
   });
 
   it('sends { version, changes, note } with only the lowered lines, then shows Order revised and the new contents', async () => {

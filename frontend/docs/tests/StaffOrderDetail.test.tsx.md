@@ -9,6 +9,7 @@ Tickets 34, 37, 38, 39, 45 and 52: [`StaffOrderDetail`](../src/staffOrders/Staff
 ## Covers
 
 - **Details.** The found view (chips, meta line, breadcrumb, line, totals, closed disclosures, the button list, no tabs) and nothing rendered as soon as a sign-out starts; a Confirmed Order's History with its actor or "Staff" and Mark ready.
+- **Guard.** A DeliveryPerson or Customer session is sent to `/account` with no detail or messages read and nothing of the Order shown.
 - **Confirm.** One command with the loaded version despite a double press, disabled buttons while pending, the notice and heading focus; Cancel without a request and focus return; a `409` reload; a lost or unreadable answer reloading into "went through" or "changed"; a failed confirm (still Placed) with its alert and buttons, and **Try again** only reloading; a `403` with no reload, and Confirm order hidden during a held reload; Order not found on a `404`; a failed load.
 - **Manual review.** The card on a pending Confirmed Order; Cancelled and Rejected chips with the History merge; the Approved chip, and no card without a pending review.
 - **Guest password.** A `409` from the dialog reloads once with the warning; a fresh password stays until **Done**, then the next command sends the reloaded version.

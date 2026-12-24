@@ -348,6 +348,17 @@ describe('U-F2 Dashboard page', () => {
     expect(freshness()?.className).not.toContain('is-stale');
   });
 
+  it('keeps the figures, the time and the stale dot when a refresh ends without an answer', async () => {
+    await mount();
+    const before = values();
+    answer = () => Promise.reject(new TypeError('offline'));
+    await click(button('Refresh'));
+    expect(warning()?.getAttribute('role')).toBe('status');
+    expect(values()).toEqual(before);
+    expect(freshness()?.textContent).toBe('Updated 19 Dec 2026, 10:41 am');
+    expect(freshness()?.className).toContain('is-stale');
+  });
+
   it('a 401 clears the tiles and sends the visitor to sign-in', async () => {
     await mount();
     answer = () => { throw new ApiError('AUTHENTICATION_REQUIRED', 401); };
