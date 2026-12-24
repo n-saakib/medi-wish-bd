@@ -770,6 +770,16 @@ describe('U-51-F2 Download CSV', () => {
     expect(files.saveFile).not.toHaveBeenCalled();
   });
 
+  it('a 401 on Refresh clears the totals and sends the visitor to sign-in without an alert', async () => {
+    await mount();
+    answer = () => { throw new ApiError('AUTHENTICATION_REQUIRED', 401); };
+    await click(button('Refresh'));
+    expect(calls, 'the read ran once more').toHaveLength(2);
+    expect(router.replace).toHaveBeenCalledWith('/sign-in');
+    expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('an answer after a period change is saved under its own file name and leaves the screen alone', async () => {
     await mount();
     const held = deferred<Response>();
