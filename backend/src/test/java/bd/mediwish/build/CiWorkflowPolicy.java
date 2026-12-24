@@ -220,7 +220,7 @@ final class CiWorkflowPolicy {
                         .matcher(input.docker()).find()) problems.add("npm frontend.Dockerfile");
                 var engines = Pattern.compile("^>=(\\d+\\.\\d+\\.\\d+)\\s+<(\\d+)$")
                         .matcher(text(map(input.packageJson().get("engines")).get("node")));
-                if (found == 0 || !node.matches("24\\.\\d+\\.\\d+") || !engines.matches()
+                if (found == 0 || !node.matches("26\\.\\d+\\.\\d+") || !engines.matches()
                         || compare(node, engines.group(1)) < 0 || Integer.parseInt(node.split("\\.")[0]) >= Integer.parseInt(engines.group(2))) {
                     problems.add("node engines version");
                 }

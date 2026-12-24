@@ -1,5 +1,5 @@
 # Build in Linux; Windows node_modules and .next are excluded from the context.
-FROM node:24.21.0-bookworm-slim AS build
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 # The Node image bundles an older npm; install the pinned one from its checksummed registry tarball.
@@ -12,7 +12,7 @@ ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8081
 ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
 RUN mkdir -p public && npm run build && test -f .next/standalone/server.js
 
-FROM node:24.21.0-bookworm-slim AS runtime
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runtime
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build --chown=node:node /app/.next/standalone ./
