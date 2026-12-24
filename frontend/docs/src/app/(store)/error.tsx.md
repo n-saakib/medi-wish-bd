@@ -8,7 +8,7 @@ Client error boundary for failures in the store route segment, including catalog
 
 ## Behavior
 
-Next.js 16.3.6 supplies `error` and `retry`; this boundary forwards them to [`StorefrontError`](../../storefront/StorefrontError.tsx.md). The generic localized UI lets a visitor retry the segment without exposing the original message, digest, API response or origin.
+Next.js 16.5.3 supplies `error` and `retry`; this boundary forwards them to [`StorefrontError`](../../storefront/StorefrontError.tsx.md). The generic localized UI lets a visitor retry the segment without exposing the original message, digest, API response or origin.
 
 ## Verification
 
