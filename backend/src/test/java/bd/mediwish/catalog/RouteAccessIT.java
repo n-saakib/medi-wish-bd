@@ -564,6 +564,16 @@ class RouteAccessIT {
         answers(softly, "a search of exactly the limit", sized(exact.get(0), Map.of(), BODY_LIMIT), 200);
         answers(softly, "a confirmation of exactly the limit",
                 sized(exact.get(1), bearer(Role.MODERATOR), BODY_LIMIT), 404);
+        // Ticket 76: Spring 7.1 cannot parse a repeated parameter, so the size filter passes the body on unbounded;
+        // the media type check must then refuse it without reading it.
+        var login = row("POST /api/auth/login");
+        String padded = fill(login.sample()) + " ".repeat(BODY_LIMIT + 1 - fill(login.sample()).length());
+        answers(softly, "a sign-in over the limit with a repeated parameter",
+                api.application().send(login.method(), fill(login.path()),
+                        Map.of("Content-Type", "application/json; charset=utf-8; charset=utf-8"), padded), 415);
+        answers(softly, "an Accept header that cannot be parsed",
+                api.application().send("GET", "/api/categories", Map.of("Accept", "text/plain;foo"), null),
+                406, "INVALID_REQUEST");
         for (Route route : List.of(row("PUT /api/user/me/cart/lines/{productId}"),
                 row("POST /api/staff/orders/{orderId}/confirm"))) {
             mediaType(softly, route, bearer(route.minimum()), null);
