@@ -203,6 +203,7 @@ describe('U-50-F3 Reports page', () => {
     expect(text()).toContain('17 Nov 2026 – 16 Dec 2026 · Asia/Dhaka · both dates included');
     expect(text()).toContain('Data as of 16 Dec 2026, 10:41 am');
     expect(text()).not.toContain('Loading reports');
+    expect(container.querySelectorAll('a[href]'), 'no link to an Order, customer or export').toHaveLength(0);
 
     // Nothing of the page shows from the moment sign-out starts.
     await click(requiredElement<HTMLButtonElement>(document.body, '#test-sign-out'));

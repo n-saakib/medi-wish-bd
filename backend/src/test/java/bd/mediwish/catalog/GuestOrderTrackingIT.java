@@ -17,7 +17,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import javax.crypto.SecretKey;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -104,6 +106,9 @@ class GuestOrderTrackingIT {
         var counts = accountCounts();
 
         String aCookie = open(checkout, a.trackingNumber(), a.password());
+        var claims = Jwts.parser().verifyWith(signingKey()).build().parseSignedClaims(aCookie).getPayload();
+        assertThat(Duration.between(claims.getIssuedAt().toInstant(), claims.getExpiration().toInstant()))
+                .as("the configured lifetime").isEqualTo(Duration.ofMinutes(30));
         assertThat(trackedMatchesStored(tracked(checkout.trackedOrder(aCookie)), a)).isTrue();
         String bCookie = open(checkout, b.trackingNumber(), b.password());
         assertThat(trackedMatchesStored(tracked(checkout.trackedOrder(bCookie)), b)).isTrue();
@@ -383,8 +388,12 @@ class GuestOrderTrackingIT {
         return Jwts.builder().issuer("medi-wish").audience().add("medi-wish-guest-order").and()
                 .subject(current[0].toString()).claim("typ", "guest-order+jwt").claim("ver", current[1])
                 .issuedAt(Date.from(issued)).expiration(Date.from(issued.plusSeconds(1800)))
-                .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode((String) TestDatabase.syntheticAuthProperties()
-                        .get("app.auth.jwt-secret"))), Jwts.SIG.HS256).compact();
+                .signWith(signingKey(), Jwts.SIG.HS256).compact();
+    }
+
+    private static SecretKey signingKey() {
+        return Keys.hmacShaKeyFor(Decoders.BASE64.decode((String) TestDatabase.syntheticAuthProperties()
+                .get("app.auth.jwt-secret")));
     }
 
     /** A new guest Order with these lines and mobile, through the real binding and placement routes. */

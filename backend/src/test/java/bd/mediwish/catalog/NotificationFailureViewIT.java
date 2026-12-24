@@ -655,7 +655,7 @@ class NotificationFailureViewIT {
         secrets.addAll(secretForms(guest.password()));
         secrets.addAll(secretForms(regenerated.password()));
         secrets.addAll(List.of(guest.email(), quiet.email(), customer.email(), customer.mobile(),
-                "880" + customer.mobile().substring(1), customer.actor().userId().toString(), account.tracking(),
+                "880" + customer.mobile().substring(1), customer.actor().userId().toString(), customer.actor().username(), account.tracking(),
                 guest.tracking(), quiet.tracking(), followed.tracking(), retrying.tracking(), NOTE));
 
         var guestBody = notifications.messagesResponse(moderator, guestId);
