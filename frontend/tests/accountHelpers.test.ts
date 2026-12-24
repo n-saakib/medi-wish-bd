@@ -236,10 +236,10 @@ describe('accountRecoverySupport', () => {
       // The body whose read failed was seen by no scan, so using it fails and the run output names its route.
       const [unread] = recorder.calls.splice(2, 1);
       expect({ status: unread.status, path: unread.path }).toEqual({ status: 200, path: checkPath });
-      expect(() => unread.text).toThrow('The response body of GET /api/admin/users/{…}/account-recovery was not read');
+      expect(() => unread.text).toThrow('The response body of GET /api/admin/users/{…}/account-recovery (200) was not read');
       expect(annotations).toEqual([
-        { type: 'response body not read', description: 'GET /api/admin/users/{…}/account-recovery' }]);
-      expect(printed.mock.calls).toEqual([['Response body not read: GET /api/admin/users/{…}/account-recovery']]);
+        { type: 'response body not read', description: 'GET /api/admin/users/{…}/account-recovery (200)' }]);
+      expect(printed.mock.calls).toEqual([['Response body not read: GET /api/admin/users/{…}/account-recovery (200)']]);
 
       expect(recorder.calls).toEqual([
         { method: 'POST', path: checkPath, query: '', status: 200, requestId: 'check-request', requestBody: { commandId: id },
