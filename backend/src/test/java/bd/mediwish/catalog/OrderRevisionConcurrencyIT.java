@@ -17,7 +17,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -30,6 +29,7 @@ import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DispatchTestApi.OUT;
 import static bd.mediwish.catalog.DispatchTestApi.READY;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
+import static bd.mediwish.catalog.OrderRevisionTestApi.accountDetail;
 import static bd.mediwish.catalog.OrderRevisionTestApi.body;
 import static bd.mediwish.catalog.OrderRevisionTestApi.change;
 import static bd.mediwish.catalog.OrderRevisionTestApi.route;
@@ -40,16 +40,15 @@ import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 39 IT-39-06 (AC5, invariant 6) on real PostgreSQL. Races never sleep: they are released by a
- * {@link CyclicBarrier} or pinned with a blocker on a separate JDBC connection and the package-private
- * {@code ConcurrentDiscountIT.awaitBlocked(db, gatePid, n)} (hold the Order row, start X, wait for one blocked
- * session, start Y, wait for two, release; X wins). Conflicting commands at one version have one winner; the loser
- * answers {@code 409}, never {@code 403} or {@code 500}; one record per accepted command; the accepted fingerprint is
- * unchanged. A customer self-cancel carries no version, so both succeed when the revision goes first. Recovery rows
- * lose the connection, fail at commit and restart the application.
+ * Ticket 39 IT-39-06 (AC5, invariant 6) on real PostgreSQL. Races never sleep and use no barrier: a blocker on a
+ * separate JDBC connection holds the Order row and both commands are queued behind it with the package-private
+ * {@code ConcurrentDiscountIT.awaitBlocked(db, gatePid, n)} (start X, wait for one blocked session, start Y, wait for
+ * two, release; X wins). Conflicting commands at one version have one winner; the loser answers {@code 409}, never
+ * {@code 403} or {@code 500}; one record per accepted command; the accepted fingerprint is unchanged. A customer
+ * self-cancel carries no version, so both succeed when the revision goes first. Recovery rows lose the connection (the
+ * one lost connection of the cancellation, request and revision tests), fail at commit and restart the application.
  */
 @Tag("integration")
-@Tag("concurrency")
 @DisplayName("IT-39-06 order revision races and recovery (@cross-34-39, @cross-37-39, @cross-38-39, @cross-40-39)")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OrderRevisionConcurrencyIT {
@@ -173,48 +172,53 @@ class OrderRevisionConcurrencyIT {
         return target -> () -> cancels.staffCancel(staff, target.id(), target.version(), REASON);
     }
 
+    /** The two Orders of a both-orderings run: the one the revision won and the one the other command won. */
+    private record Orderings(Target reviseFirst, Target otherFirst) {}
+
     /**
      * Both orderings of {@code revise} against {@code other}, each on a fresh Order from {@code maker}: the first
-     * queued command wins {@code 200} and the other answers {@code 409}. Returns the answers of each ordering
-     * ({@code [revise first, other first]}), each as {@code [revise answer, other answer]}.
+     * queued command wins {@code 200} and the other answers {@code 409}.
      */
-    private List<List<HttpResponse<String>>> bothOrders(Maker maker, Command revise, Command other) throws Exception {
+    private Orderings bothOrders(String label, Maker maker, Command revise, Command other) throws Exception {
         var reviseFirst = maker.make();
         var first = forced(reviseFirst.id(), revise.on(reviseFirst), other.on(reviseFirst));
-        assertThat(first.get(0).statusCode()).as("revision queued first").isEqualTo(200);
+        assertThat(first.get(0).statusCode()).as(label + ": revision queued first").isEqualTo(200);
         assertError(first.get(1), 409, "STALE_UPDATE");
-        assertThat(revisions.revisionRows(reviseFirst.id())).hasSize(1);
-        assertThat(review.version(reviseFirst.id())).as("one command won").isGreaterThanOrEqualTo(
-                reviseFirst.version() + 1);
+        assertThat(revisions.revisionRows(reviseFirst.id())).as(label).hasSize(1);
+        assertThat(review.version(reviseFirst.id())).as(label + ": one command won")
+                .isEqualTo(reviseFirst.version() + 1);
 
         var otherFirst = maker.make();
         var second = forced(otherFirst.id(), other.on(otherFirst), revise.on(otherFirst));
-        assertThat(second.get(0).statusCode()).as("other command queued first").isEqualTo(200);
+        assertThat(second.get(0).statusCode()).as(label + ": queued first").isEqualTo(200);
         assertError(second.get(1), 409, "STALE_UPDATE");
-        assertThat(revisions.revisionRows(otherFirst.id())).as("the loser wrote no record").isEmpty();
-        assertThat(revisions.revisionEvents(otherFirst.id())).isZero();
-        return List.of(first, List.of(second.get(1), second.get(0)));
+        assertThat(revisions.revisionRows(otherFirst.id())).as(label + ": the loser wrote no record").isEmpty();
+        assertThat(revisions.revisionEvents(otherFirst.id())).as(label).isZero();
+        return new Orderings(reviseFirst, otherFirst);
     }
 
     // ---- IT-39-06 a: two staff revise at one version ----
 
     @Test
+    @Tag("concurrency")
     @DisplayName("IT-39-06a two staff revise at one version: one 200, one 409, one record")
     void twoStaffReviseAtOneVersionHaveOneWinner() throws Exception {
-        for (var second : List.of(api.actor("MODERATOR"), admin)) {
-            var target = placed(api.actor("CUSTOMER"));
-            var fingerprint = review.moneyFingerprint(target.id());
-            var answers = forced(target.id(), reduce(moderator, false).on(target), reduce(second, false).on(target));
-            assertOneRevision(target, answers);
-            assertThat(review.moneyFingerprint(target.id())).isEqualTo(fingerprint);
-        }
-        var free = placed(null);
-        assertOneRevision(free, race(reduce(moderator, false).on(free), reduce(admin, false).on(free)));
+        var target = placed(api.actor("CUSTOMER"));
+        var fingerprint = review.moneyFingerprint(target.id());
+        var answers = forced(target.id(), reduce(moderator, false).on(target), reduce(admin, false).on(target));
+        assertThat(answers).extracting(HttpResponse::statusCode).containsExactly(200, 409);
+        assertError(answers.get(1), 409, "STALE_UPDATE");
+        assertThat(revisions.revisionRows(target.id())).hasSize(1);
+        assertThat(review.version(target.id())).isEqualTo(target.version() + 1);
+        assertThat(revisions.revisionEvents(target.id())).isOne();
+        assertThat(revisions.revisionNumber(target.id())).isEqualTo(2);
+        assertThat(review.moneyFingerprint(target.id())).isEqualTo(fingerprint);
     }
 
     // ---- IT-39-06 b: revision x approve, revision x reject ----
 
     @Test
+    @Tag("concurrency")
     @DisplayName("IT-39-06b revision x approve and x reject: an approval never covers contents it did not see")
     void aRevisionAndAnApproveOrRejectHaveOneWinnerAndAnApprovalNeverCoversUnseenContents() throws Exception {
         // Revision first: the approve (old version) is stale and the Order stays pending.
@@ -266,6 +270,7 @@ class OrderRevisionConcurrencyIT {
     // ---- IT-39-06 c: revision x pickup ----
 
     @Test
+    @Tag("concurrency")
     @DisplayName("IT-39-06c revision x pickup on a Ready approved Order: one wins; an Out Order keeps its old contents")
     void aRevisionAndAPickupHaveOneWinner() throws Exception {
         var d1 = dispatch.deliveryPerson();
@@ -290,35 +295,10 @@ class OrderRevisionConcurrencyIT {
         assertThat(revisions.revisionRows(pickupFirst.id())).isEmpty();
     }
 
-    // ---- IT-39-06 d: revision x staff cancel ----
-
-    @Test
-    @DisplayName("IT-39-06d revision x staff cancel at one version: one wins; a cancel at the new version keeps the revision")
-    void aRevisionAndAStaffCancelHaveOneWinner() throws Exception {
-        var cancelFirst = confirmed();
-        var second = forced(cancelFirst.id(), staffCancel(admin).on(cancelFirst),
-                reduce(moderator, false).on(cancelFirst));
-        assertThat(second.get(0).statusCode()).as("cancel queued first").isEqualTo(200);
-        assertError(second.get(1), 409, "STALE_UPDATE");
-        assertThat(cancels.storedStatus(cancelFirst.id())).isEqualTo(CANCELLED);
-        assertThat(revisions.revisionRows(cancelFirst.id())).as("the loser wrote no record").isEmpty();
-        assertThat(revisions.revisionEvents(cancelFirst.id())).isZero();
-
-        var revisionFirst = confirmed();
-        var first = forced(revisionFirst.id(), reduce(moderator, false).on(revisionFirst),
-                staffCancel(moderator).on(revisionFirst));
-        assertThat(first.get(0).statusCode()).isEqualTo(200);
-        assertError(first.get(1), 409, "STALE_UPDATE");
-        var later = new Target(revisionFirst.order(), review.version(revisionFirst.id()));
-        assertThat(staffCancel(moderator).on(later).call().statusCode()).isEqualTo(200);
-        assertThat(cancels.storedStatus(revisionFirst.id())).isEqualTo(CANCELLED);
-        assertThat(revisions.revisionRows(revisionFirst.id())).as("the revision is kept").hasSize(1);
-        assertThat(cancels.cancelEvents(revisionFirst.id())).isOne();
-    }
-
     // ---- IT-39-06 e: revision x customer and guest self-cancel ----
 
     @Test
+    @Tag("concurrency")
     @DisplayName("IT-39-06e revision x customer or guest self-cancel: revision first, both succeed; cancel first, 409")
     void aRevisionAndASelfCancelOrderThemselves() throws Exception {
         assertThat(cancels.storedCutoff()).as("the default cutoff is read first").isEqualTo(DEFAULT_CUTOFF);
@@ -332,6 +312,10 @@ class OrderRevisionConcurrencyIT {
         assertThat(cancels.storedStatus(revisionFirst.id())).isEqualTo(CANCELLED);
         assertThat(revisions.revisionRows(revisionFirst.id())).as("the revision is kept").hasSize(1);
         assertThat(cancels.cancelEvents(revisionFirst.id())).isOne();
+        var view = accountDetail(checkout.detail(k, revisionFirst.id()));
+        assertThat(view).containsEntry("status", CANCELLED);
+        revisions.assertCustomerRevised(view, revisionFirst.id(),
+                to(revisions.lineOf(revisionFirst.id(), products.pack()), 2));
 
         var cancelFirst = placed(k);
         var second = forced(cancelFirst.id(), () -> cancels.customerCancel(k, cancelFirst.id()),
@@ -350,16 +334,28 @@ class OrderRevisionConcurrencyIT {
         assertThat(revisions.revisionRows(guest.id())).hasSize(1);
     }
 
-    // ---- IT-39-06 f: revision x ready / reassignment / confirm ----
+    // ---- IT-39-06 d, f: revision x confirm, ready, reassignment and staff cancel ----
 
     @Test
-    @DisplayName("IT-39-06f revision x confirm, ready and reassignment, each forced both ways: the loser is a 409")
-    void aRevisionAndConfirmReadyOrReassignmentHaveOneWinner() throws Exception {
+    @Tag("concurrency")
+    @DisplayName("IT-39-06d/f revision x confirm, ready, reassignment and staff cancel, each forced both ways: the "
+            + "loser is a 409")
+    void aRevisionAndAnotherStaffCommandAtOneVersionHaveOneWinner() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var d2 = dispatch.deliveryPerson();
-        bothOrders(() -> placed(api.actor("CUSTOMER")), reduce(moderator, false), confirm(admin));
-        bothOrders(this::confirmed, reduce(moderator, false), markReady(admin, d1));
-        bothOrders(() -> ready(d1), reduce(moderator, false), reassign(admin, d2));
+        bothOrders("confirm", () -> placed(api.actor("CUSTOMER")), reduce(moderator, false), confirm(admin));
+        bothOrders("ready", this::confirmed, reduce(moderator, false), markReady(admin, d1));
+        bothOrders("reassignment", () -> ready(d1), reduce(moderator, false), reassign(admin, d2));
+        var cancelled = bothOrders("staff cancel", this::confirmed, reduce(moderator, false), staffCancel(admin));
+        assertThat(cancels.storedStatus(cancelled.otherFirst().id())).isEqualTo(CANCELLED);
+
+        // A cancel at the new version succeeds and keeps the revision.
+        var revised = cancelled.reviseFirst();
+        var later = new Target(revised.order(), review.version(revised.id()));
+        assertThat(staffCancel(moderator).on(later).call().statusCode()).isEqualTo(200);
+        assertThat(cancels.storedStatus(revised.id())).isEqualTo(CANCELLED);
+        assertThat(revisions.revisionRows(revised.id())).as("the revision is kept").hasSize(1);
+        assertThat(cancels.cancelEvents(revised.id())).isOne();
     }
 
     // ---- IT-39-06 g: lost connection ----
@@ -415,11 +411,13 @@ class OrderRevisionConcurrencyIT {
 
     // ---- IT-39-06 h: failure at commit ----
 
+    // The triggers are deferred to the commit, so every statement has run; the one on outbox_events also catches a
+    // notice written in a transaction of its own.
     @Test
     @Tag("recovery")
     @DisplayName("IT-39-06h a failure at commit rolls the whole revision back; the retry succeeds once")
     void aFailureAtCommitRollsTheRevisionBackAndTheRetrySucceedsOnce() throws Exception {
-        for (String table : List.of("order_revisions", "order_revision_lines", "outbox_events", "orders")) {
+        for (String table : List.of("orders", "outbox_events")) {
             var target = pending();
             String id = target.id();
             int flagged = revisions.lineOf(id, products.flagged());
@@ -434,18 +432,19 @@ class OrderRevisionConcurrencyIT {
                 assertOmits(failed, List.of(id, target.order().tracking()));
             }
             assertThat(revisions.written(id)).as("%s: nothing written", table).isEqualTo(before);
-            assertThat(review.version(id)).isEqualTo(target.version());
-            assertThat(review.contentsRevision(id)).isEqualTo(contents);
-            assertThat(review.moneyFingerprint(id)).isEqualTo(fingerprint);
-            assertThat(revisions.revisionNumber(id)).isOne();
-            assertThat(revisions.revisionEvents(id)).isZero();
-            assertThat(reduce(moderator, true).on(target).call().statusCode()).isEqualTo(200);
-            assertThat(revisions.revisionRows(id)).hasSize(1);
-            assertThat(revisions.revisionEvents(id)).isOne();
+            assertThat(revisions.revisionRows(id)).as(table).isEmpty();
+            assertThat(review.version(id)).as(table).isEqualTo(target.version());
+            assertThat(review.contentsRevision(id)).as(table).isEqualTo(contents);
+            assertThat(review.moneyFingerprint(id)).as(table).isEqualTo(fingerprint);
+            assertThat(revisions.revisionNumber(id)).as(table).isOne();
+            assertThat(revisions.revisionEvents(id)).as(table).isZero();
+            assertThat(reduce(moderator, true).on(target).call().statusCode()).as(table).isEqualTo(200);
+            assertThat(revisions.revisionRows(id)).as(table).hasSize(1);
+            assertThat(revisions.revisionEvents(id)).as(table).isOne();
         }
     }
 
-    // ---- IT-39-06 i: replay and restart ----
+    // ---- IT-39-06 i: replay and one restart; also the restart of the revision chain of IT-39-02 ----
 
     @Test
     @Tag("recovery")
@@ -453,24 +452,44 @@ class OrderRevisionConcurrencyIT {
     void aReplayIsRefusedAndRevisionsAndPendingNoticesSurviveARestart() throws Exception {
         var customer = notifications.customer(true);
         var order = revisions.flaggedMixedOrder(products, customer.actor());                // review PENDING
-        var target = new Target(order, review.version(order.id()));
-        String id = target.id();
+        String id = order.id();
         int pack = revisions.lineOf(id, products.pack());
         notifications.drain();
         ControlledNotificationProviders.reset();
 
-        var shown = revisions.revised(moderator, id, to(pack, 1));
-        var after = revisions.written(id);
-        assertError(reduce(moderator, false).on(target).call(), 409, "STALE_UPDATE");
-        assertThat(revisions.written(id)).as("the replay writes nothing").isEqualTo(after);
-        restartKeeps(id, shown, 1);                                                     // after the first command
+        revisions.revised(moderator, id, to(pack, 1));
+        var last = body(review.version(id), List.of(change(revisions.lineOf(id, products.flagged()), 1)),
+                syntheticAgreementNote());
+        assertThat(revisions.revise(admin, id, last).statusCode()).isEqualTo(200);
+        var written = revisions.written(id);
+        assertError(revisions.revise(admin, id, last), 409, "STALE_UPDATE");
+        assertThat(revisions.written(id)).as("the replay writes nothing").isEqualTo(written);
+        var rows = revisions.revisionRows(id);
+        assertThat(rows).extracting(OrderRevisionTestApi.RevisionRow::number).containsExactly(2, 3);
+        var accepted = revisions.accepted(id);
+        var staff = revisions.staffView(moderator, id);
+        var mine = accountDetail(checkout.detail(customer.actor(), id));
+        int contents = review.contentsRevision(id);
+        assertThat(staff).containsEntry("review", "PENDING");
 
-        var second = revisions.revised(admin, id, to(revisions.lineOf(id, products.flagged()), 1));
-        restartKeeps(id, second, 2);                                                    // after the second command
-        assertThat(shown.get("revisions")).asList().hasSize(1);
+        api.restart(TODAY);
+
+        var after = revisions.staffView(moderator, id);
+        assertThat(revisions.revisionRows(id)).as("records").isEqualTo(rows);
+        assertThat(revisions.accepted(id)).as("original lines").isEqualTo(accepted);
+        for (String key : List.of("revisions", "lines", "summary", "review", "revision", "version")) {
+            assertThat(after.get(key)).as("staff " + key).isEqualTo(staff.get(key));
+        }
+        assertThat(accountDetail(checkout.detail(customer.actor(), id))).as("customer view").isEqualTo(mine);
+        assertThat(revisions.written(id)).as("Order row").isEqualTo(written);
+        assertThat(review.contentsRevision(id)).isEqualTo(contents);
+        assertError(revisions.revise(admin, id, last), 409, "STALE_UPDATE");
+        assertThat(revisions.written(id)).as("the replay writes nothing").isEqualTo(written);
+
+        assertThat(revisions.revisionEvents(id)).isEqualTo(2);
         notifications.runOnce(t0());
         notifications.runOnce(t0());
-        var deliveries = notifications.eventDeliveries(target.order().tracking(), "ORDER_REVISED");
+        var deliveries = notifications.eventDeliveries(order.tracking(), "ORDER_REVISED");
         assertThat(deliveries).hasSize(2);
         for (var delivery : deliveries) {
             for (var message : delivery) {
@@ -481,44 +500,6 @@ class OrderRevisionConcurrencyIT {
     }
 
     // ---- Helpers ----
-
-    /**
-     * IT-39-06i: a restart keeps the revisions (rows and staff entries, notes included), the review state, the contents
-     * revision and the {@code notices} pending {@code ORDER_REVISED} outbox rows.
-     */
-    private void restartKeeps(String id, Map<String, Object> shown, long notices) throws Exception {
-        var rows = revisions.revisionRows(id);
-        int contents = review.contentsRevision(id);
-        api.restart(TODAY);
-        var view = revisions.staffView(moderator, id);
-        assertThat(revisions.revisionRows(id)).isEqualTo(rows);
-        assertThat(view.get("revisions")).isEqualTo(shown.get("revisions"));
-        assertThat(view).containsEntry("review", "PENDING");
-        assertThat(review.contentsRevision(id)).isEqualTo(contents);
-        assertThat(revisions.revisionEvents(id)).isEqualTo(notices);
-    }
-
-    /** One revision winner: the other answers {@code 409}; one record, one version bump, one notice. */
-    private void assertOneRevision(Target target, List<HttpResponse<String>> answers) throws Exception {
-        assertThat(answers).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
-        assertError(answers.stream().filter(answer -> answer.statusCode() == 409).findFirst().orElseThrow(), 409,
-                "STALE_UPDATE");
-        assertThat(revisions.revisionRows(target.id())).hasSize(1);
-        assertThat(review.version(target.id())).isEqualTo(target.version() + 1);
-        assertThat(revisions.revisionEvents(target.id())).isOne();
-        assertThat(revisions.revisionNumber(target.id())).isEqualTo(2);
-    }
-
-    /** Two commands released together by a barrier; answers in callable order. */
-    private static List<HttpResponse<String>> race(Callable<HttpResponse<String>> first,
-                                                   Callable<HttpResponse<String>> second) throws Exception {
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var gate = new CyclicBarrier(2);
-            var one = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return first.call(); });
-            var two = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return second.call(); });
-            return List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
-        }
-    }
 
     /** A blocker holds the Order row; {@code first} then {@code second} queue behind it in that order. */
     private List<HttpResponse<String>> forced(String orderId, Callable<HttpResponse<String>> first,

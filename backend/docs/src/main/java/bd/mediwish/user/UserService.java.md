@@ -17,7 +17,7 @@ Invalid input throws `InvalidRegistrationException` before any lookup or hashing
 
 ## Verification
 
-`UserServiceTest` covers the current identifier boundaries, whitespace-preserving passwords, duplicate checks and the uniqueness race. `RegistrationIT` covers rejected P12 inputs, duplicate registration and concurrent username/mobile races against PostgreSQL.
+`UserServiceTest` covers the current identifier boundaries, whitespace-preserving passwords, duplicate checks and the uniqueness race. `RegistrationIT` covers the stored User, a rejected mobile over HTTP, duplicate identifiers and concurrent username, mobile and email races against PostgreSQL.
 
 ## Password rule
 

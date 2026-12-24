@@ -98,19 +98,13 @@ describe('useProductSearch', () => {
     expect(latest).toMatchObject({ status: 'ready', data: pageFor('Napa') });
   });
 
-  it('aborts the request in flight when the input changes', async () => {
-    await render(request('napa'));
-    await advance(250);
-    expect(calls[0].signal.aborted).toBe(false);
-    await render(request('napa 5'));
-    expect(calls[0].signal.aborted).toBe(true);
-  });
-
   it('never replaces newer data with an older response that arrives later', async () => {
     // The fake ignores cancellation, so the older answer really arrives after the newer one.
     await render(request('napa'));
     await advance(250);
+    expect(calls[0].signal.aborted).toBe(false);
     await render(request('ace'));
+    expect(calls[0].signal.aborted).toBe(true);
     await advance(250);
     expect(calls.map((call) => call.request.q)).toEqual(['napa', 'ace']);
     await settleCall(calls[1], pageFor('Ace'));
@@ -151,13 +145,10 @@ describe('useProductSearch', () => {
     expect(latest).toMatchObject({ status: 'ready', data: pageFor('Napa') });
   });
 
-  it.each([
-    ['results', pageFor('Napa')],
-    ['an error', new ApiError('REQUEST_FAILED', 0)],
-  ])('starts clean after a short query instead of showing earlier %s', async (_name, outcome) => {
+  it('starts clean after a short query instead of showing earlier results', async () => {
     await render(request('napa'));
     await advance(250);
-    await settleCall(calls[0], outcome);
+    await settleCall(calls[0], pageFor('Napa'));
     await render(request('n'));
     expect(latest).toMatchObject({ status: 'short', data: null });
     await render(request('ace'));

@@ -1,6 +1,8 @@
 package bd.mediwish.auth;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -9,11 +11,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -46,12 +47,18 @@ class ClosedAccountCredentialsTest {
         order.verify(audit).record(SecurityAuditEvent.Type.ACCOUNT_CLOSED, userId, null);
         verifyNoMoreInteractions(sessions, recoveryChecks, attempts, audit);
         verifyNoInteractions(roleChanges);
-    }
 
-    @Test
-    void theRevocationReasonIsAccountClosed() {
-        assertThat(RevocationReason.ACCOUNT_CLOSED.code).isEqualTo("account-closed");
-        assertThat(SecurityAuditEvent.Type.valueOf("ACCOUNT_CLOSED")).isNotNull();
+        // A failed step propagates and nothing after it runs.
+        clearInvocations(recoveryChecks, attempts, audit);
+        doThrow(new IllegalStateException("synthetic")).when(attempts).deleteById(userId);
+        assertThatThrownBy(() -> credentials.retire(userId)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(audit);
+
+        clearInvocations(recoveryChecks, attempts);
+        doThrow(new IllegalStateException("synthetic")).when(sessions)
+                .revokeAllForUser(userId, RevocationReason.ACCOUNT_CLOSED);
+        assertThatThrownBy(() -> credentials.retire(userId)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(recoveryChecks, attempts, audit);
     }
 
     @Test
@@ -62,34 +69,14 @@ class ClosedAccountCredentialsTest {
         assertThat(transactional.propagation()).isEqualTo(Propagation.MANDATORY);
     }
 
-    @Test
-    void aFailureInAnyStepPropagatesAndLaterStepsDoNotRun() {
-        doThrow(new IllegalStateException("synthetic")).when(sessions)
-                .revokeAllForUser(userId, RevocationReason.ACCOUNT_CLOSED);
-        assertThatThrownBy(() -> credentials.retire(userId)).isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(recoveryChecks, attempts, audit);
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void hadStaffRoleFollowsTheRoleChangeRows(boolean hasRow) {
+        when(roleChanges.existsByTargetUserId(userId)).thenReturn(hasRow);
 
-        doThrow(new IllegalStateException("synthetic")).when(attempts).deleteById(userId);
-        var failing = new ClosedAccountCredentials(mock(SessionService.class), recoveryChecks, attempts, audit, roleChanges);
-        assertThatThrownBy(() -> failing.retire(userId)).isInstanceOf(IllegalStateException.class);
-        verify(audit, never()).record(any(), any(), any());
-    }
-
-    @Test
-    void anAccountWithARoleChangeRowHadAStaffRole() {
-        when(roleChanges.existsByTargetUserId(userId)).thenReturn(true);
-
-        assertThat(credentials.hadStaffRole(userId)).isTrue();
+        assertThat(credentials.hadStaffRole(userId)).isEqualTo(hasRow);
 
         verify(roleChanges).existsByTargetUserId(userId);
         verifyNoMoreInteractions(roleChanges);
-    }
-
-    @Test
-    void anAccountWithoutARoleChangeRowNeverHadOne() {
-        when(roleChanges.existsByTargetUserId(userId)).thenReturn(false);
-
-        assertThat(credentials.hadStaffRole(userId)).isFalse();
-        verify(roleChanges).existsByTargetUserId(userId);
     }
 }

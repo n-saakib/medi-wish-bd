@@ -2,8 +2,25 @@
 
 Source: [`src/test/java/bd/mediwish/order/OrderMigrationIT.java`](../../../../../../../src/test/java/bd/mediwish/order/OrderMigrationIT.java)
 
-Ticket 25 IT-9 for changeset `025-orders`: the complete changelog installs on an empty schema and a rerun is a no-op; an upgrade from the changeset just before `025-orders` keeps every existing `users` and `saved_addresses` fixture row; every CHECK, unique index, primary key and the `outbox_events_order_id_fkey` foreign key refuses its invalid shape. 3 tests.
+## Purpose
 
-Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened.
+What the database refuses for Orders and the records under them, on one migrated run-owned schema without an application. Tags: `integration`, `regression`, `migration`. Each refusal is checked by SQLState and constraint name; every test creates its own rows and a refused row has exactly one fault.
 
-Ticket 47 change: the users-row snapshot comparison also subtracts `closed_at` (added by `047-account-closed`, null for every upgraded row), exactly as it subtracts `closure_requested_at`; nothing else in the case changes.
+- **Orders and lines:** fields, money, guest or account owner, unique keys and their scope, column defaults, versions, Delivery person and dispatch snapshot by status.
+- **Status changes:** the whole 8 x 8 transition table, note and by-Customer rules, version, foreign keys.
+- **Outbox and deliveries:** each event type with its once-per-Order, repeatable or once-per-refund-request rule; delivery key, channel, state shape, outcomes and follow-up.
+- **Reviews, assignments, revisions and cancellations:** every CHECK, unique key and foreign key, including the cutoff and its change record.
+- **Indexes:** columns, condition and uniqueness of the Order, outbox, delivery and cutoff change indexes.
+- **Deleting a User** keeps every record that named them, with only that column empty.
+
+Upgrades that keep existing Order rows are in [`ChangelogMigrationIT`](../migration/ChangelogMigrationIT.java.md); legacy notification intents are in [`ApplicationUpgradeMigrationIT`](../catalog/ApplicationUpgradeMigrationIT.java.md).
+
+## Running it alone
+
+```powershell
+.\mvnw.cmd -o test-compile failsafe:integration-test@default failsafe:verify@default "-Dit.test=OrderMigrationIT"
+```
+
+## Verification
+
+Ticket 68 (2026-12-23): 10/10 passed on cluster 55433. Also carries the constraint cases of the former Order confirmation, manual review, dispatch, delivery outcome, cancellation, cancellation request, Order revision, Guest Order credential, Guest Order search, notification failure and order notification migration tests.

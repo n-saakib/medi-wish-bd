@@ -19,4 +19,4 @@ After the frontend catalog landed, 25 of the 33 messages were re-worded to the f
 
 ## Verification
 
-`ApiErrorsTest` (per-locale text, envelope bound), `MessagesBundleParityTest` (parity and the English-only prefixes), `ApiLocaleIT` and `AcceptLanguageHeaderIT` (over HTTP). The wording is a first translation by the implementer; the Google Translate cross-check and owner or native-speaker review are separate steps recorded in the ticket evidence and deferred work.
+`ApiErrorsTest` (per-locale text, envelope bound), `MessagesBundleParityTest` (parity and the English-only prefixes), `ApiLocaleIT` (over HTTP). The wording is a first translation by the implementer; the Google Translate cross-check and owner or native-speaker review are separate steps recorded in the ticket evidence and deferred work.

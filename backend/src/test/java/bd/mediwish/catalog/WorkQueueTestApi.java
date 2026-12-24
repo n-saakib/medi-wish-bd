@@ -34,10 +34,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 48 IT helper (e2e plan section 5, 3.1 and 4): the work-queue route, its exact C2 body check (the JVM twin of the
- * Node {@code expectWorkQueues}), SQL time control for one Order ({@link #ageBy}, {@link #ageTo}, {@link #atBoundary}),
+ * Node {@code expectWorkQueues}), SQL time control for one Order ({@link #ageBy}, {@link #atBoundary}),
  * an independent SQL oracle of every queue (restated from each ticket's rule, never concatenated from the production
  * filter constants), count parity with the staff Order list, the close-out paths, the failed-message routine, the
- * read-only table fingerprint, the whole-request statement count and the bulk fixtures. Everything goes through the real
+ * whole-request statement count and the bulk fixtures. Everything goes through the real
  * HTTP API and real PostgreSQL; the only production-adjacent type used is the public test-tree helper
  * {@link WorkQueueTestRead}. No application clock is involved: ages are moved in SQL (Ticket 50's {@code shiftOrderTo}
  * technique), so the database is the one time source.
@@ -92,7 +92,7 @@ final class WorkQueueTestApi {
     private static final long CLONE_BASE = 0x0F000000L;
 
     /**
-     * One table of {@link #ageStatements()}: the Order key column and every timestamp column moved back by the same
+     * One table of {@link #SHIFTS}: the Order key column and every timestamp column moved back by the same
      * interval (e2e plan section 3.1). {@code outbox_events} and {@code notification_deliveries} are never listed.
      */
     record Shift(String table, String key, List<String> columns) {
@@ -114,10 +114,6 @@ final class WorkQueueTestApi {
             new Shift("refund_requests", "order_id", List.of("requested_at", "decided_at")),
             new Shift("cod_collections", "order_id", List.of("collected_at", "recorded_at")),
             new Shift("refunds", "order_id", List.of("recorded_at")));
-
-    /** Tables a read may legitimately change: sessions' last use, refresh rotation and the background workers' rows. */
-    private static final List<String> VOLATILE = List.of("user_sessions", "user_session_refresh_tokens", "outbox_events",
-            "notification_deliveries");
 
     private final DiscountTestApi api;
     private final CheckoutApi checkout;
@@ -463,9 +459,6 @@ final class WorkQueueTestApi {
         return api.database().single("SELECT clock_timestamp()", OffsetDateTime.class).toInstant();
     }
 
-    /** The statements {@link #ageBy} runs, one per table of section 3.1, each with one interval per column and the id last. */
-    static List<String> ageStatements() { return SHIFTS.stream().map(Shift::sql).toList(); }
-
     /** {@code interval} as PostgreSQL text: a positive whole number of microseconds. */
     static String interval(Duration delta) {
         if (delta == null) throw new IllegalArgumentException("A shift needs a duration");
@@ -536,10 +529,6 @@ final class WorkQueueTestApi {
      * {@code REFUNDS_TO_SEND}. {@code MESSAGES} has none.
      */
     record Anchor(String table, String column, String key, String condition) {
-        String read(String idParameter) {
-            return "SELECT " + column + " FROM " + table + " WHERE " + key + " = " + idParameter + condition;
-        }
-
         String set(String expression, String id) {
             return "UPDATE " + table + " SET " + column + " = " + expression + " WHERE " + key + " = '" + checkedId(id)
                     + "'::uuid" + condition;
@@ -554,45 +543,6 @@ final class WorkQueueTestApi {
             case "REFUNDS_TO_SEND" -> new Anchor("refund_requests", "decided_at", "order_id", " AND state = 'APPROVED'");
             default -> throw new IllegalArgumentException("Queue " + queue + " has no age anchor");
         };
-    }
-
-    /**
-     * {@link #ageBy} with the shift chosen so the queue's anchor becomes {@code now() - age} at the update (one
-     * transaction, one {@code now()}); returns that database time, so a row can assert its read came within its slack.
-     * Refuses an anchor already older than the target.
-     */
-    Instant ageTo(String orderId, String queue, Duration age) throws SQLException {
-        String id = checkedId(orderId);
-        if (age == null || age.isNegative()) throw new IllegalArgumentException("An age is not negative");
-        var anchor = anchor(queue);
-        try (var connection = api.database().connect()) {
-            connection.setAutoCommit(false);
-            try {
-                String delta;
-                Instant at;
-                try (var statement = connection.prepareStatement("SELECT ((" + anchor.read("?::uuid")
-                        + ") - (now() - ?::interval))::text, now()")) {
-                    statement.setString(1, id);
-                    statement.setString(2, interval(age.isZero() ? Duration.ofNanos(1_000) : age));
-                    try (var result = statement.executeQuery()) {
-                        if (!result.next() || result.getString(1) == null) {
-                            throw new IllegalArgumentException("No anchor for " + queue + " on that Order");
-                        }
-                        delta = result.getString(1);
-                        at = result.getObject(2, OffsetDateTime.class).toInstant();
-                    }
-                }
-                if (delta.startsWith("-") || delta.equals("00:00:00")) {
-                    throw new IllegalArgumentException("The anchor is already older than the target age");
-                }
-                shift(connection, id, delta);
-                connection.commit();
-                return at;
-            } catch (RuntimeException | SQLException | Error failure) {
-                connection.rollback();
-                throw failure;
-            }
-        }
     }
 
     /**
@@ -619,7 +569,7 @@ final class WorkQueueTestApi {
 
     /**
      * One statement on a connection without the shared {@code socketTimeout=3}: the volume statements and the oracle over
-     * thousands of rows legitimately run longer than the 3 s the reads under test are held to (as {@code seedVolume} does).
+     * thousands of rows legitimately run longer than the 3 s the reads under test are held to.
      */
     private int update(String sql, Object... parameters) throws SQLException {
         try (var connection = api.database().connect()) {
@@ -890,25 +840,7 @@ final class WorkQueueTestApi {
         return holder[0];
     }
 
-    // ---- Read-only evidence ----
-
-    /**
-     * One content hash per table of the run schema, except the tables a read may change by itself (sessions' last use,
-     * refresh tokens, the notification outbox and deliveries): equal maps mean the reads wrote nothing else.
-     */
-    Map<String, String> tableHashes() throws SQLException {
-        var hashes = new LinkedHashMap<String, String>();
-        var tables = api.database().query("SELECT table_name FROM information_schema.tables WHERE table_schema = ? "
-                + "AND table_type = 'BASE TABLE' ORDER BY table_name", row -> row.getString(1),
-                api.database().schema());
-        for (String table : tables) {
-            if (!table.matches("[a-z][a-z0-9_]{0,62}")) throw new IllegalStateException("Unexpected table name");
-            if (VOLATILE.contains(table)) continue;
-            hashes.put(table, api.database().single("SELECT md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) "
-                    + "FROM \"" + table + "\" r", String.class));
-        }
-        return hashes;
-    }
+    // ---- Statement count ----
 
     /** One answer and the prepared statements run while it was produced. */
     record Counted(HttpResponse<String> response, long statements) {}
@@ -955,12 +887,6 @@ final class WorkQueueTestApi {
         templates = new Templates(flagged, confirmed, ready, out, failed, pending, approved);
         return templates;
     }
-
-    /**
-     * Builds the template Orders now. They stay in the queues (and the stack assignee stays a loaded person) for the life
-     * of the schema, so a test that asserts deltas against a baseline calls this <em>before</em> taking the baseline.
-     */
-    void warmTemplates() throws Exception { templates(); }
 
     private static String tracking(String number) {
         return "'MW-' || upper(overlay(lpad(to_hex(" + number + "), 8, '0') PLACING '-' FROM 5 FOR 0))";

@@ -39,14 +39,12 @@ export const dispatchRoutes = {
 } as const;
 
 /** The delivery list's `status` values (D15), in tab order (the default tab is To deliver since Ticket 41 D17). */
-export const deliveryStatuses = ['READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'] as const;
-export type DeliveryStatus = typeof deliveryStatuses[number];
+const deliveryStatuses = ['READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'] as const;
+type DeliveryStatus = typeof deliveryStatuses[number];
 /** The statuses a delivery item may carry: the list's two and the Delivered and Failed answers of Ticket 41 (§4.2, D13). */
 export const deliveryItemStatuses = [...deliveryStatuses, 'DELIVERED', 'FAILED_DELIVERY'] as const;
-export type DeliveryItemStatus = typeof deliveryItemStatuses[number];
-export const deliveryPageSize = 20;
-/** D17: the picker lists at most this many eligible people, ordered by username. */
-export const deliveryPeopleLimit = 200;
+type DeliveryItemStatus = typeof deliveryItemStatuses[number];
+const deliveryPageSize = 20;
 
 /** The English `dispatch.*` strings of implementation plan §10.1 (staff detail) as the specs read them. */
 export const dispatchCopy = {
@@ -116,23 +114,21 @@ export const deliveryItemKeys = [
   'status', 'trackingNumber', 'version',
 ];
 /** Ticket 41 §4.2: `previousAttempt` is `null` or exactly these keys. */
-export const previousAttemptKeys = ['at', 'note'];
-export const deliveryLineKeys = ['name', 'quantity', 'saleUnit'];
-export const deliveryPageKeys = ['items', 'page', 'size', 'totalItems'];
-export const deliveryPeopleKeys = ['items', 'totalItems'];
-export const deliveryPersonEntryKeys = ['id', 'username'];
+const previousAttemptKeys = ['at', 'note'];
+const deliveryLineKeys = ['name', 'quantity', 'saleUnit'];
+const deliveryPageKeys = ['items', 'page', 'size', 'totalItems'];
 
 /**
  * Keys a delivery answer never holds at any depth (D14, e2e plan §5): Ticket 33's internal keys (incl. `username`),
  * customer identity, the address book, prices per line, generic names, review fields, history and the assignee.
  */
-export const forbiddenDeliveryKeys = [...new Set([
+const forbiddenDeliveryKeys = [...new Set([
   ...forbiddenOrderKeys, 'customerId', 'customerUsername', 'email', 'addresses', 'addressBook', 'unitPrice',
   'lineTotal', 'genericName', 'requiresReview', 'review', 'reviews', 'reason', 'history', 'deliveryPerson',
   'assignments', 'summary', 'total', 'delivery', 'payment', 'guestAccess', 'contentsRevision', 'actor',
 ])];
 
-export type DeliveryLine = { name: string; saleUnit: string; quantity: number };
+type DeliveryLine = { name: string; saleUnit: string; quantity: number };
 export type DeliveryItem = {
   id: string; trackingNumber: string; version: number; status: DeliveryItemStatus; pickupAllowed: boolean;
   recipientName: string; mobile: string; addressLine: string; city: string; lines: DeliveryLine[]; cashToCollect: string;
@@ -141,8 +137,6 @@ export type DeliveryItem = {
   cancellationRequested: boolean;
 };
 export type DeliveryPage = { items: DeliveryItem[]; page: number; size: number; totalItems: number };
-export type DeliveryPerson = { id: string; username: string };
-export type DeliveryPeople = { items: DeliveryPerson[]; totalItems: number };
 
 const lowerUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const pagePattern = /^(0|[1-9][0-9]{0,8})$/;
@@ -271,30 +265,8 @@ export function expectDeliveryPage(body: unknown, options: { status: DeliverySta
   return view;
 }
 
-/**
- * Asserts the delivery-people answer (§4.2, D17): exact keys, at most 200 entries of exactly `{id, username}` with
- * lower-case ids, usernames strictly ascending, `totalItems` at least the count. Pure.
- */
-export function expectDeliveryPeople(body: unknown): DeliveryPeople {
-  expectKeys(body, deliveryPeopleKeys, 'delivery people');
-  const view = body as DeliveryPeople;
-  expect(Array.isArray(view.items), 'items is an array').toBe(true);
-  expect(view.items.length <= deliveryPeopleLimit, 'at most 200 people').toBe(true);
-  expect(Number.isInteger(view.totalItems) && view.totalItems >= view.items.length, 'totalItems').toBe(true);
-  if (view.totalItems <= deliveryPeopleLimit) expect(view.items.length, 'every person while under the cap').toBe(view.totalItems);
-  for (const [index, person] of view.items.entries()) {
-    expectKeys(person, deliveryPersonEntryKeys, `person ${index}`);
-    expect(lowerUuid.test(person.id), `person ${index} id`).toBe(true);
-    expectText(person.username, `person ${index} username`);
-    if (index > 0) {
-      expect(view.items[index - 1].username < person.username, `person ${index} follows by username`).toBe(true);
-    }
-  }
-  return view;
-}
-
 /** A private delivery answer (`no-store`, a request id, no cookie) checked as a page. */
-export async function expectDeliveryPageResponse(response: APIResponse | Response,
+async function expectDeliveryPageResponse(response: APIResponse | Response,
   options: { status: DeliveryStatus; page: number }): Promise<DeliveryPage> {
   return expectDeliveryPage(await expectStaffJson(response), options);
 }
@@ -303,11 +275,6 @@ export async function expectDeliveryPageResponse(response: APIResponse | Respons
 export async function expectDeliveryItemResponse(response: APIResponse | Response,
   expected: DeliveryExpectation = {}): Promise<DeliveryItem> {
   return expectDeliveryItem(await expectStaffJson(response), expected);
-}
-
-/** A private delivery-people answer. */
-export async function expectDeliveryPeopleResponse(response: APIResponse | Response): Promise<DeliveryPeople> {
-  return expectDeliveryPeople(await expectStaffJson(response));
 }
 
 /**
@@ -345,7 +312,6 @@ export function dispatchApi(session: ApiSession) {
       token?: string | null) => session.call(method, path, { data, headers, ...(token === undefined ? {} : { token }) }),
   };
 }
-export type DispatchApi = ReturnType<typeof dispatchApi>;
 
 /**
  * Every page of `status` that `session` sees, in API order (each page checked). Stops at the last page; a fresh
@@ -360,12 +326,6 @@ export async function deliveryItems(session: ApiSession, status: DeliveryStatus)
   }
 }
 
-/** The item of `trackingNumber` in `session`'s `status` list, or `null`. */
-export async function findDelivery(session: ApiSession, trackingNumber: string, status: DeliveryStatus):
-  Promise<DeliveryItem | null> {
-  return (await deliveryItems(session, status)).find((item) => item.trackingNumber === trackingNumber) ?? null;
-}
-
 // ───────────────────────────────────────────── Fixtures ─────────────────────────────────────────────
 
 /** A DeliveryPerson fixture: the user, the id the picker sends, and an API session of its own. */
@@ -377,7 +337,7 @@ export type DeliveryActor = { user: Customer; id: string; session: ApiSession };
  * the newest must come first to be offered. The time counts down in eight base-36 digits and four random hex digits
  * follow, 18 characters within the backend's 20; fixed widths keep the order under any database collation.
  */
-export function deliveryUsername(): string {
+function deliveryUsername(): string {
   const newestFirst = (36 ** 8 - 1 - Date.now()).toString(36).padStart(8, '0');
   return `aa.dp.${newestFirst}${randomBytes(2).toString('hex')}`;
 }
@@ -420,7 +380,7 @@ export async function userContext(browser: Browser, user: Pick<Customer, 'userna
 }
 
 /** A ready fixture Order: its placement values and the version after `ready`. */
-export type ReadyOrder = FixtureOrder & { version: number };
+type ReadyOrder = FixtureOrder & { version: number };
 
 /**
  * Confirms `order` through Ticket 34's route at the version read from the detail; returns the confirmed detail.
@@ -465,7 +425,7 @@ export async function readyOrder(staff: ApiSession, order: FixtureOrder, assigne
 
 // ───────────────────────────────────────────── SQL readers ─────────────────────────────────────────────
 
-export type AssignmentRow = {
+type AssignmentRow = {
   deliveryPerson: string | null; actor: string | null; occurredAt: string; orderVersion: number; hasRequestId: boolean;
 };
 
@@ -492,15 +452,6 @@ export function dispatchedRevision(trackingNumber: string): number | null {
   return Number(value);
 }
 
-/** The username of the Order's current assignee (`orders.delivery_person_user_id`), `null` when none. */
-export function assigneeOf(trackingNumber: string): string | null {
-  const schema = checkedTarget('assigneeOf');
-  const value = psql(`SELECT coalesce(u.username, '') FROM ${schema}.orders o`
-    + ` LEFT JOIN ${schema}.users u ON u.id = o.delivery_person_user_id`
-    + ` WHERE o.tracking_number = '${checkedTrackingNumber('assigneeOf', trackingNumber)}';`);
-  return value === '' ? null : value;
-}
-
 // ───────────────────────────────────────────── Requests ─────────────────────────────────────────────
 
 const readyPath = /^\/api\/staff\/orders\/[^/]+\/ready$/;
@@ -519,9 +470,6 @@ export const isPickupRequest: RequestMatch = (url, method) => method === 'POST' 
 /** `GET /api/delivery/orders?…` (the delivery list) on the API origin. */
 export const isDeliveryOrdersRequest: RequestMatch = (url, method) => method === 'GET' && url.origin === apiUrl
   && url.pathname === dispatchRoutes.deliveryOrders;
-/** `GET /api/staff/delivery-people` on the API origin. */
-export const isDeliveryPeopleRequest: RequestMatch = (url, method) => method === 'GET' && url.origin === apiUrl
-  && url.pathname === dispatchRoutes.deliveryPeople;
 /** Any `/api/delivery/` request on the API origin. */
 export const isDeliveryApiRequest: RequestMatch = (url) => url.origin === apiUrl
   && url.pathname.startsWith('/api/delivery/');
@@ -549,10 +497,6 @@ export function pickupResponseWhere(page: Page): Promise<Response> {
 /** The next answered (not `401`) delivery list response of the page; start it before the action. */
 export function deliveryOrdersResponseWhere(page: Page): Promise<Response> {
   return answeredWhere(page, isDeliveryOrdersRequest);
-}
-/** The next answered (not `401`) delivery-people response of the page; start it before the action. */
-export function deliveryPeopleResponseWhere(page: Page): Promise<Response> {
-  return answeredWhere(page, isDeliveryPeopleRequest);
 }
 
 /**
@@ -668,7 +612,6 @@ export function dispatchUi(page: Page) {
     exactText,
   };
 }
-export type DispatchUi = ReturnType<typeof dispatchUi>;
 
 /**
  * Marks the open `CONFIRMED` Order ready in the page: presses **Mark ready for delivery**, checks the dialog, waits
@@ -780,7 +723,6 @@ export function deliveryUi(page: Page) {
   };
   return ui;
 }
-export type DeliveryUi = ReturnType<typeof deliveryUi>;
 
 /**
  * Presses **Picked up** on the card of `trackingNumber`, checks the dialog (title, Tracking Number line) and presses

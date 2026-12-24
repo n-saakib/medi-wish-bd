@@ -8,13 +8,11 @@ Report dated Orders, collections, Refunds and Net Collections. Worktree `worktre
 
 | Case | Spec | Tags (all also `@t50`) | Proves |
 | --- | --- | --- | --- |
-| E2E-50-01 to 06 | [`reportsPages.spec.ts`](tests/browser/reportsPages.spec.ts.md) | `@t50-T5` | dated figures, presets, custom-range checks, Admin and Moderator, corrections, negative net |
-| E2E-50-10 to 16 | [`reportsRegression.spec.ts`](tests/browser/reportsRegression.spec.ts.md) | `@t50-T6` | no inflation, refresh schedule, failures, overlap, authority, leaks, Dhaka dates |
-| E2E-50-20 | [`reportsSmoke.spec.ts`](tests/browser/reportsSmoke.spec.ts.md) | `@t50-T7 @smoke` | smoke (Sanity) |
-| E2E-50-21, 22 | [`reportsA11y.spec.ts`](tests/browser/reportsA11y.spec.ts.md) | `@t50-T7 @a11y @compat` | keyboard, announcements, focus, targets, layouts |
-| E2E-50-30 | [`reportsDemo.spec.ts`](tests/browser/reportsDemo.spec.ts.md) | `@t50-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-50-01 to 03 | [`reports.integration.test.ts`](tests/reports.integration.test.ts.md) | Vitest `integration` | refusals, contract, read-only |
-| U-50-F1 to F5 | [`reports.test.ts`](tests/reports.test.ts.md), [`ReportsView.test.tsx`](tests/ReportsView.test.tsx.md), [`reportsContract.test.ts`](tests/reportsContract.test.ts.md), [`reportsSupport.test.ts`](tests/reportsSupport.test.ts.md), [`StaffHome.test.ts`](tests/StaffHome.test.ts.md), [`catalog.test.ts`](tests/catalog.test.ts.md) | Vitest `unit` | client, view, fixture, helpers, staff link, money format |
+| E2E-50-01 | [`reports.spec.ts`](tests/browser/reports.spec.ts.md) | `@smoke @regression @security` | an Order placed Monday, collected Tuesday and refunded Friday shows on each day, in the range and after a reload |
+| E2E-50-16 (Chrome) | [`reports.spec.ts`](tests/browser/reports.spec.ts.md) | `@compat` | the last allowed day is the Dhaka day; a later day is refused without a request |
+| E2E-50-21, 22 (also `@t51`) | [`reports.spec.ts`](tests/browser/reports.spec.ts.md) | `@a11y` (21), `@compat` (22) | keyboard and announced failures; layouts at 375, 768 and 1280 px and 200 % text |
+| N-50-01 to 03 | [`reports.integration.test.ts`](tests/reports.integration.test.ts.md) | Vitest `integration` | every period through the client and the reversed range; roles and query shapes are `RouteAccessIT` and `ReportPeriodTest` |
+| U-50-F1 to F5 | [`reports.test.ts`](tests/reports.test.ts.md), [`ReportsView.test.tsx`](tests/ReportsView.test.tsx.md), [`reportHelpers.test.ts`](tests/reportHelpers.test.ts.md), [`StaffHome.test.ts`](tests/StaffHome.test.ts.md), [`catalog.test.ts`](tests/catalog.test.ts.md) | Vitest `unit` | client, view, fixture, helpers, staff link, money format |
 
 ## Assumed production interface
 
@@ -25,14 +23,14 @@ The tests expect `src/lib/reports.ts` to export `loadReportSummary(session, quer
 - The schema is shared, so figures are asserted as deltas, or as absolutes only on days that `emptyReportDays` found at zero. Past dates are set with `shiftOrderTo` and `moveDeliveredTo` on the run's own schema.
 - Cases that depend on "today" fail with a rerun message when Asia/Dhaka midnight passes.
 - Under a controlled clock, a read is awaited in real time before the clock runs 10 s or more.
-- No Tracking Number, id, name, mobile, address, password or amount in a title, assertion message or demo line.
+- No Tracking Number, id, name, mobile, address, password or amount in a title, assertion message or log line.
 
 ## Running (focused, from `frontend`)
 
 ```powershell
 $env:TEST_DB_HOST='127.0.0.1'; $env:TEST_DB_PORT='55432'
-npx vitest run --project unit tests/reports.test.ts tests/ReportsView.test.tsx tests/reportsContract.test.ts tests/reportsSupport.test.ts tests/StaffHome.test.ts tests/catalog.test.ts
-npx playwright test --project=chrome --grep "@t50-T5"
+npx vitest run --project unit tests/reports.test.ts tests/ReportsView.test.tsx tests/reportHelpers.test.ts tests/StaffHome.test.ts tests/catalog.test.ts
+npx playwright test --project=chrome --grep "E2E-50-01"
 npx playwright test --grep "@t50"
 ```
 
@@ -40,7 +38,7 @@ N-50 runs under the harness command in [`browser/testApi.ts`](tests/browser/test
 
 ## Sanity (post-merge into `dev`)
 
-E2E-50-20 (Chrome and Edge), N-50-01 and `npm run probe`.
+E2E-50-01 (Chrome and Edge), N-50-01 and `npm run probe`.
 
 ## Deviations while writing the tests
 
@@ -58,7 +56,7 @@ Recorded 2026-12-16:
 | Command (from `frontend`) | Result |
 | --- | --- |
 | `npx playwright test --project=chrome --project=msedge "reports[A-Z]"` | 38 passed, 2 skipped (E2E-50-30 on each browser; no `MEDI_WISH_DEMO_DIR`) |
-| `npx vitest run --project integration tests/reports.integration.test.ts` under the `startTestApi` harness | 6 passed |
+| `npx vitest run --project integration tests/reports.integration.test.ts` under the `startTestApi` harness (the file as it was before Ticket 70) | 6 passed |
 | `npm run lint`, `npx tsc --noEmit -p .` | clean |
 
 Recorded by the ticket session at `ef139c4f` and not rerun with the spec fixes: frontend unit 4087 of 4087, Node tests 13 of 13, browser tags of the affected earlier tickets 52 passed and 10 skipped.

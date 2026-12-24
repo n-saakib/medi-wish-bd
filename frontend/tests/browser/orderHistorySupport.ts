@@ -1,11 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { expect, type APIRequestContext, type APIResponse, type Page, type Response } from '@playwright/test';
 import type { RequestMatch } from './accountRecoverySupport';
-import type { QuoteRequestLine } from './cartSupport';
 import {
-  checkoutRoutes, moneyPattern, placeAccountOrderThroughApi, storedOrders, syntheticRecipient, trackingNumberPattern,
-  type PlacementBody, type Recipient, type StoredOrder,
+  moneyPattern, placeAccountOrderThroughApi, storedOrders, syntheticRecipient, trackingNumberPattern, type StoredOrder,
 } from './checkoutSupport';
 import { expectError, type ProfileApi } from './profileSupport';
 import { copyPattern, lowerUuid } from './storefrontSupport';
@@ -34,7 +31,7 @@ export const orderHistoryRoutes = {
 } as const;
 
 /** The fixed page size (D5). */
-export const historyPageSize = 20;
+const historyPageSize = 20;
 
 /** The English `orders` strings of plan §7.5 as the specs read them; `account.orders` and `checkout.myOrders` too. */
 export const orderHistoryCopy = {
@@ -76,14 +73,14 @@ export const orderHistoryCopy = {
   accountLink: 'My orders',
 } as const;
 
-export const historyPageKeys = ['items', 'page', 'size', 'totalItems'];
-export const historyItemKeys = ['id', 'placedAt', 'status', 'total', 'trackingNumber'];
+const historyPageKeys = ['items', 'page', 'size', 'totalItems'];
+const historyItemKeys = ['id', 'placedAt', 'status', 'total', 'trackingNumber'];
 /** Ticket 38 (§4.3) adds `cancellation` and Ticket 35 `payment`; customer projections carry no `version` (D5). */
 export const orderDetailKeys = [
   'cancellation', 'delivery', 'id', 'lines', 'payment', 'paymentMethod', 'placedAt', 'status', 'summary', 'trackingNumber',
 ];
 /** Ticket 39 (plan 4.3, C6): the customer and guest line gains `originalQuantity`, the summary `originalTotal`. */
-export const detailLineKeys = ['lineTotal', 'name', 'originalQuantity', 'quantity', 'saleUnit', 'unitPrice'];
+const detailLineKeys = ['lineTotal', 'name', 'originalQuantity', 'quantity', 'saleUnit', 'unitPrice'];
 export const detailSummaryKeys = ['deliveryFee', 'items', 'originalTotal', 'saving', 'total'];
 export const detailDeliveryKeys = ['addressLine', 'city', 'mobile', 'recipientName'];
 /** Keys that never leave the server in a Customer projection (D6, D8), at any depth. */
@@ -114,8 +111,7 @@ export function customerStatusText(status: CustomerOrderStatus): string {
  * Ticket 38 (D3, §4.3): what a customer may do about cancelling an Order now. Ticket 43 (D9) adds `REQUESTED`: a
  * Cancellation Request is open, so support is already working on the parcel.
  */
-export const cancellationOptions = ['SELF_SERVICE', 'SUPPORT', 'REQUESTED', 'NONE'] as const;
-export type CancellationOption = typeof cancellationOptions[number];
+export type CancellationOption = 'SELF_SERVICE' | 'SUPPORT' | 'REQUESTED' | 'NONE';
 
 /**
  * The options `status` admits under some cutoff (Ticket 38 §5): Placed is always self-service; Confirmed and Ready
@@ -128,9 +124,9 @@ export function cancellationOptionsFor(status: CustomerOrderStatus): readonly Ca
   return ['NONE'];
 }
 
-export type HistoryItem = { id: string; trackingNumber: string; status: CustomerOrderStatus; placedAt: string; total: string };
-export type HistoryPage = { items: HistoryItem[]; page: number; size: number; totalItems: number };
-export type DetailLine = {
+type HistoryItem = { id: string; trackingNumber: string; status: CustomerOrderStatus; placedAt: string; total: string };
+type HistoryPage = { items: HistoryItem[]; page: number; size: number; totalItems: number };
+type DetailLine = {
   name: string; saleUnit: string; quantity: number; originalQuantity: number; unitPrice: string; lineTotal: string;
 };
 export type OrderDetail = {
@@ -357,21 +353,6 @@ export function historyApi(auth: ProfileApi) {
     detail: (orderId: string) => raw(orderHistoryRoutes.detail(orderId)),
   };
 }
-export type HistoryApi = ReturnType<typeof historyApi>;
-
-/**
- * One raw account placement (`POST /api/user/me/orders`) with `auth`'s headers: no cart seed and no status check, so a
- * spec can see a refusal (`409 ACCOUNT_CLOSING`).
- */
-export async function rawAccountPlacement(http: APIRequestContext, auth: ProfileApi, lines: QuoteRequestLine[],
-  address: Recipient, expectedTotal: string): Promise<APIResponse> {
-  return http.post(`${apiUrl}${checkoutRoutes.accountOrders}`, {
-    headers: await auth.headers({ 'Content-Type': 'application/json' }),
-    data: JSON.stringify({
-      placementId: randomUUID(), paymentMethod: 'COD', lines, address, expectedTotal,
-    } satisfies PlacementBody),
-  });
-}
 
 /**
  * Places `count` account Orders of one `product` (quantity 1, a typed synthetic recipient each) for `customer` through
@@ -465,7 +446,6 @@ export function historyUi(page: Page) {
     },
   };
 }
-export type HistoryUi = ReturnType<typeof historyUi>;
 
 /** `/account/orders/{id}` locators (plan §7.3; design `order-detail.html`). */
 export function detailUi(page: Page) {
@@ -495,7 +475,6 @@ export function detailUi(page: Page) {
     tryAgain: main.getByRole('button', { name: orderHistoryCopy.retry, exact: true }),
   };
 }
-export type DetailUi = ReturnType<typeof detailUi>;
 
 /** Whether `text` (a URL, page text or response text) holds any of `values`. */
 export function holdsAny(text: string, values: string[]): boolean {

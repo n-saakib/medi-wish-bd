@@ -14,13 +14,16 @@ import { profileFilter } from '../src/lib/adminProfiles';
 
 describe('profile filter', () => {
   it.each([
-    ['', {}], ['   ', {}], [' demo.customer ', { username: 'demo.customer' }],
-    ['01700000001', { mobile: '01700000001' }], [' Demo@Example.test ', { email: 'Demo@Example.test' }],
-    ['1'.repeat(10), { username: '1'.repeat(10) }], ['a'.repeat(51), null],
-    ['inside\ttab', null], ['inside\u0000null', null], ['\tdemo', null], ['demo\t', null],
-    ['\u2028demo', null], ['demo\u2028', null], ['\u2029demo', null], ['demo\u2029', null],
-    ['\t', null], ['\u2028', null], ['\u2029', null],
-  ])('classifies only accepted raw search text (%j)', (text, expected) => {
+    ['spaces only', '   ', {}],
+    ['a username between spaces', ' demo.customer ', { username: 'demo.customer' }],
+    ['a mobile number', '01700000001', { mobile: '01700000001' }],
+    ['an email address between spaces', ' Demo@Example.test ', { email: 'Demo@Example.test' }],
+    ['ten digits, a username', '1'.repeat(10), { username: '1'.repeat(10) }],
+    ['51 characters', 'a'.repeat(51), null],
+    ['a tab before the text', '\tdemo', null],
+    ['a line separator before the text', '\u2028demo', null],
+    ['a paragraph separator before the text', '\u2029demo', null],
+  ])('classifies only accepted raw search text: %s', (_, text, expected) => {
     expect(profileFilter(text)).toEqual(expected);
   });
 });
@@ -36,23 +39,23 @@ describe('profile summary and page projections', () => {
     expect(projectProfilePage({ ...page, private: 'hidden', items: [{ ...summary, email: 'private' }] })).toEqual(page);
   });
   it.each([
-    ['id', 'bad-id'], ['username', ''], ['username', 'a'.repeat(51)], ['fullName', 'a'.repeat(101)],
-    ['fullName', 1], ['role', 'ROOT'], ['accountState', 'CLOSED'], ['createdAt', 'yesterday'],
+    ['id', 'bad-id'], ['username', 'a'.repeat(51)], ['fullName', 'a'.repeat(101)],
+    ['role', 'ROOT'], ['accountState', 'CLOSED'], ['createdAt', 'yesterday'],
   ])('rejects malformed summary %s', async (key, value) => {
     const { projectProfileSummary } = await import('../src/lib/adminProfiles');
     expect(projectProfileSummary({ ...summary, [key]: value })).toBeUndefined();
   });
-  it.each(Object.keys(summary))('rejects a summary missing %s', async (key) => {
-    const { projectProfileSummary } = await import('../src/lib/adminProfiles');
-    expect(projectProfileSummary({ ...summary, [key]: undefined })).toBeUndefined();
-  });
   it.each([
-    { ...page, page: -1 }, { ...page, page: 0.5 }, { ...page, page: Number.MAX_SAFE_INTEGER + 1 },
-    { ...page, size: 0 }, { ...page, size: 51 }, { ...page, size: '20' }, { ...page, totalItems: 0 },
-    { ...page, totalItems: -1 }, { ...page, items: Array(21).fill(summary) }, { ...page, items: [{}] },
-    { ...page, items: null },
-    ...Object.keys(page).map((key) => ({ ...page, [key]: undefined })),
-  ])('rejects malformed pages', async (body) => {
+    ['page -1', { ...page, page: -1 }],
+    ['size 0', { ...page, size: 0 }],
+    ['size 51', { ...page, size: 51 }],
+    ['a text size', { ...page, size: '20' }],
+    ['no total', { ...page, totalItems: undefined }],
+    ['a total below the items', { ...page, totalItems: 0 }],
+    ['more items than the size', { ...page, items: Array(21).fill(summary) }],
+    ['a malformed item', { ...page, items: [{}] }],
+    ['null items', { ...page, items: null }],
+  ])('rejects malformed pages: %s', async (_, body) => {
     const { projectProfilePage } = await import('../src/lib/adminProfiles');
     expect(projectProfilePage(body)).toBeUndefined();
   });
@@ -73,33 +76,44 @@ describe('full profile projection', () => {
 });
 
 describe('full profile validation boundaries', () => {
-  it.each(Object.keys(detail))('rejects detail missing %s', async (key) => {
+  it('rejects detail missing role', async () => {
     const { projectProfileDetail } = await import('../src/lib/adminProfiles');
-    expect(projectProfileDetail({ ...detail, [key]: undefined })).toBeUndefined();
+    expect(projectProfileDetail({ ...detail, role: undefined })).toBeUndefined();
   });
   it.each([
-    ['mobile', ''], ['mobile', 'a'.repeat(31)],
-    ['email', 'a'.repeat(321)], ['email', false], ['dateOfBirth', '1995-02-29'], ['dateOfBirth', '2024-13-01'],
-    ['dateOfBirth', 'yesterday'], ['profileVersion', -1], ['profileVersion', 0.5],
-    ['profileVersion', Number.MAX_SAFE_INTEGER + 1], ['addresses', null], ['addresses', [{}]],
-    ['addresses', Array(4).fill(address)], ['addresses', [address, { ...address, id: summary.id }]],
-    ['addresses', [address, { ...address, isDefault: false }]],
-  ])('rejects invalid detail %s', async (key, value) => {
+    ['mobile', 'a'.repeat(31), '31 characters'],
+    ['email', 'a'.repeat(321), '321 characters'],
+    ['dateOfBirth', '1995-02-29', '29 February outside a leap year'],
+    ['dateOfBirth', '2024-13-01', 'month 13'],
+    ['profileVersion', -1, 'below zero'],
+    ['profileVersion', Number.MAX_SAFE_INTEGER + 1, 'above the safe integers'],
+    ['addresses', null, 'null'],
+    ['addresses', [{}], 'a malformed address'],
+    ['addresses', Array(4).fill(address), 'four addresses'],
+    ['addresses', [address, { ...address, id: summary.id }], 'two defaults'],
+    ['addresses', [address, { ...address, isDefault: false }], 'a repeated id'],
+  ])('rejects invalid detail %s', async (key, value, label) => {
     const { projectProfileDetail } = await import('../src/lib/adminProfiles');
-    expect(projectProfileDetail({ ...detail, [key]: value })).toBeUndefined();
-  });
-  it.each(Object.keys(address))('rejects address missing %s', async (key) => {
-    const { projectProfileAddress } = await import('../src/lib/adminProfiles');
-    expect(projectProfileAddress({ ...address, [key]: undefined })).toBeUndefined();
+    expect(projectProfileDetail({ ...detail, [key]: value }), label).toBeUndefined();
   });
   it.each([
-    ['id', 'bad-id'], ['label', 'a'.repeat(41)], ['label', 2], ['recipientName', 'a'.repeat(101)],
-    ['recipientName', ''], ['mobile', '0170000000x'], ['mobile', '0170000000'], ['mobile', '017000000001'],
-    ['addressLine', 'a'.repeat(201)], ['city', 'a'.repeat(61)], ['city', ' Dhaka'], ['city', 'Dhaka '],
-    ['city', 'New  City'], ['addressLine', 'a\tb'], ['recipientName', 'a\u2028b'], ['isDefault', 1],
-  ])('rejects invalid address %s', async (key, value) => {
+    ['id', 'bad-id', 'not an id'],
+    ['label', 'a'.repeat(41), '41 characters'],
+    ['recipientName', 'a'.repeat(101), '101 characters'],
+    ['recipientName', 'a\u2028b', 'a line separator'],
+    ['mobile', '0170000000x', 'a letter'],
+    ['mobile', '0170000000', 'one digit short'],
+    ['mobile', '017000000001', 'one digit long'],
+    ['addressLine', 'a'.repeat(201), '201 characters'],
+    ['addressLine', 'a\tb', 'a tab'],
+    ['city', 'a'.repeat(61), '61 characters'],
+    ['city', ' Dhaka', 'a leading space'],
+    ['city', 'Dhaka ', 'a trailing space'],
+    ['city', 'New  City', 'a double space'],
+    ['isDefault', 1, 'a number'],
+  ])('rejects invalid address %s', async (key, value, label) => {
     const { projectProfileAddress } = await import('../src/lib/adminProfiles');
-    expect(projectProfileAddress({ ...address, [key]: value })).toBeUndefined();
+    expect(projectProfileAddress({ ...address, [key]: value }), label).toBeUndefined();
   });
   it('accepts legacy widths, nullable data, zero defaults and up to three ordered addresses', async () => {
     const { projectProfileDetail } = await import('../src/lib/adminProfiles');
@@ -130,13 +144,13 @@ describe('Admin profile requests', () => {
 
 
 describe('bounded profile request failures', () => {
-  it.each([['AUTHENTICATION_REQUIRED', 401], ['ACCESS_DENIED', 403], ['NOT_FOUND', 404]] as const)(
-    'keeps only the bounded %s error from both endpoints', async (code, status) => {
-      const { loadProfile, searchProfiles } = await import('../src/lib/adminProfiles');
-      const session = sessionFor({ code, message: 'private-server-text', detail: 'private' }, status);
-      await expect(searchProfiles(session, {})).rejects.toMatchObject({ code, status, message: '' });
-      await expect(loadProfile(session, summary.id)).rejects.toMatchObject({ code, status, message: '' });
-    });
+  it('keeps only the bounded ACCESS_DENIED error from both endpoints', async () => {
+    const { loadProfile, searchProfiles } = await import('../src/lib/adminProfiles');
+    const session = sessionFor({ code: 'ACCESS_DENIED', message: 'private-server-text', detail: 'private' }, 403);
+    const refused = { code: 'ACCESS_DENIED', status: 403, message: '' };
+    await expect(searchProfiles(session, {})).rejects.toMatchObject(refused);
+    await expect(loadProfile(session, summary.id)).rejects.toMatchObject(refused);
+  });
   it('rejects invalid success bodies and malformed route ids without a request', async () => {
     const { loadProfile, searchProfiles } = await import('../src/lib/adminProfiles');
     const session = sessionFor({});

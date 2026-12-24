@@ -6,4 +6,4 @@ Ticket 32 immediate send of a just-shown guest password to the checkout email st
 
 The provider call runs outside transactions: `Accepted` is `SENT`; `Rejected`, `Unavailable` or a render failure before the call is `FAILED`; `Unknown`, null or any exception is `UNKNOWN`. A failed finish leaves the row `SENDING` and the answer `UNKNOWN`. Nothing retries, and no code reads `SENDING` rows to resend. The recipient comes only from the Order; the password is never logged or stored.
 
-Covered by `GuestPasswordEmailServiceTest`, `GuestPasswordEmailIT` and `GuestPasswordEmailRegressionIT`.
+Covered by `GuestPasswordEmailServiceTest` and `GuestPasswordEmailIT`.

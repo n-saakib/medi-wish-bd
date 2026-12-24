@@ -21,8 +21,8 @@ import { apiUrl, checkedTarget, psql } from './testApi';
 
 // Ticket 43: coordinate cancellation after dispatch and record the real outcome. Test-owned contract of implementation
 // plan sections 4 and 10 (the two routes, their bodies, the copy of C16 read from `messages/en.json`), an API client,
-// the builder `requestedOrder`, the SQL reader `cancelRequestRows`, the R1 fingerprint, request matchers, the exact-key
-// check against the C1 fixture and the page objects of the request and note dialogs, the staff card, the queue chip, the
+// the builder `requestedOrder`, the SQL reader `cancelRequestRows`, the R1 fingerprint, request matchers, the forbidden
+// request keys and the page objects of the request and note dialogs, the staff card, the queue chip, the
 // DeliveryPerson card and the customer line (e2e plan section 5). Not a spec. Returned from Out uses Ticket 41's
 // `outcomeApi(...).returned` and `returnInPage`: no new call.
 //
@@ -32,22 +32,17 @@ import { apiUrl, checkedTarget, psql } from './testApi';
 // ───────────────────────────────────────────── Contract ─────────────────────────────────────────────
 
 /** The two commands (plan 4.1): Moderator and Admin only; both answer a staff detail at `version + 1`. */
-export const cancellationRequestRoutes = {
+const cancellationRequestRoutes = {
   request: (orderId: string) => `/api/staff/orders/${orderId}/cancellation-request`,
   note: (orderId: string) => `/api/staff/orders/${orderId}/cancellation-request/notes`,
 } as const;
 
-/** The note rule (D10, as Tickets 38 and 41): 1-500 UTF-16 units after strip, no control character but `\n`. */
-export const requestNoteMaxLength = 500;
-/** An open request holds at most 20 coordination notes (D19): `maxCoordinationNotes`. */
-export { cancellationReasons, maxCoordinationNotes, type CancellationReason } from './staffOrdersSupport';
-
 /** The exact body of the request command (plan 4.1). */
-export function requestBody(version: number, reason: CancellationReason, note: string): Record<string, unknown> {
+function requestBody(version: number, reason: CancellationReason, note: string): Record<string, unknown> {
   return { version, reason, note };
 }
 /** The exact body of the coordination-note command (plan 4.1). */
-export function noteBody(version: number, note: string): Record<string, unknown> {
+function noteBody(version: number, note: string): Record<string, unknown> {
   return { version, note };
 }
 
@@ -63,49 +58,6 @@ function translator(namespace: string): Translate {
     locale: 'en', messages: englishMessages as never, namespace: namespace as never,
     onError: (error) => { throw error; },
   }) as unknown as Translate;
-}
-
-/**
- * The `messages/en.json` keys these helpers read: implementation plan C16. The plan pins the key names, not the argument
- * names; these helpers assume the arguments of `sampleValues`, so a renamed argument shows up in U-T1 and nowhere else.
- */
-export const cancellationRequestCopyKeys = {
-  staffOrders: [
-    'cancellationRequest.button', 'cancellationRequest.title', 'cancellationRequest.intro',
-    'cancellationRequest.reasonLegend', 'cancellationRequest.reason.CUSTOMER_REQUEST',
-    'cancellationRequest.reason.STORE_CAUSED', 'cancellationRequest.noteLabel', 'cancellationRequest.notePlaceholder',
-    'cancellationRequest.noteCount', 'cancellationRequest.noteInvalid.required', 'cancellationRequest.noteInvalid.tooLong',
-    'cancellationRequest.noteInvalid.control', 'cancellationRequest.save', 'cancellationRequest.back',
-    'cancellationRequest.recorded', 'cancellationRequest.wentThrough', 'cancellationRequest.checkInput',
-    'cancellationRequest.cardTitle', 'cancellationRequest.open', 'cancellationRequest.openFailed',
-    'cancellationRequest.outcome.DELIVERED', 'cancellationRequest.outcome.RETURNED', 'cancellationRequest.coordinationTitle',
-    'cancellationRequest.addNote', 'cancellationRequest.noteTitle', 'cancellationRequest.coordinationNoteLabel',
-    'cancellationRequest.coordinationNotePlaceholder', 'cancellationRequest.saveNote', 'cancellationRequest.noteAdded',
-    'cancellationRequest.noteWentThrough', 'cancellationRequest.noteCheckInput', 'chip.cancelRequested', 'stale',
-  ],
-  delivery: ['cancelRequested', 'cancelRequestedWarning', 'status.OUT_FOR_DELIVERY', 'changed', 'alreadyUpdated'],
-  orders: ['cancel.requested'],
-} as const;
-
-/** Values for the keys that take arguments, so `missingCopyKeys` can format every key. */
-const sampleValues: Record<string, Record<string, string | number>> = {
-  'cancellationRequest.noteCount': { count: 0 },
-};
-
-/** The keys of `cancellationRequestCopyKeys` that `messages/en.json` lacks, as `namespace.key` (U-T1). */
-export function missingCopyKeys(): string[] {
-  const missing: string[] = [];
-  for (const [namespace, keys] of Object.entries(cancellationRequestCopyKeys)) {
-    const t = translator(namespace);
-    for (const key of keys) {
-      try {
-        t(key, sampleValues[key]);
-      } catch {
-        missing.push(`${namespace}.${key}`);
-      }
-    }
-  }
-  return missing;
 }
 
 const staffText = () => translator('staffOrders');
@@ -156,7 +108,7 @@ export const deliveryRequestCopy = {
 };
 
 /** The customer and guest information line (C16 `orders.cancel.requested`), shown while a request is open. */
-export function customerRequestLine(): string {
+function customerRequestLine(): string {
   return translator('orders')('cancel.requested');
 }
 
@@ -185,7 +137,7 @@ const json = { 'Content-Type': 'application/json' };
  * bodies of plan 4.1; `raw` sends any body and content type, and `token: null` sends no Authorization header (e2e plan
  * 8.2: every 401 and 403 request carries a valid JSON body, so the answer proves the authorization order).
  */
-export function cancellationRequestApi(session: ApiSession) {
+function cancellationRequestApi(session: ApiSession) {
   return {
     request: (order: Pick<FixtureOrder, 'orderId'>, version: number, reason: CancellationReason, note: string):
       Promise<APIResponse> => session.call('POST', cancellationRequestRoutes.request(order.orderId), {
@@ -199,18 +151,17 @@ export function cancellationRequestApi(session: ApiSession) {
       session.call('POST', path, { data, headers: { 'Content-Type': contentType }, ...(token === undefined ? {} : { token }) }),
   };
 }
-export type CancellationRequestApi = ReturnType<typeof cancellationRequestApi>;
 
 // ───────────────────────────────────────────── Database ─────────────────────────────────────────────
 
 /** The one `cancellation_requests` row of an Order; the note is the stored (stripped) text. */
-export type RequestRow = {
+type RequestRow = {
   reason: CancellationReason; note: string; orderVersion: number; actor: string | null; requestedAt: string;
   hasRequestId: boolean;
 };
 /** One `cancellation_request_notes` row, oldest first. */
-export type NoteRow = { note: string; orderVersion: number; actor: string | null; notedAt: string; hasRequestId: boolean };
-export type CancelRequestRows = { request: RequestRow | null; notes: NoteRow[] };
+type NoteRow = { note: string; orderVersion: number; actor: string | null; notedAt: string; hasRequestId: boolean };
+type CancelRequestRows = { request: RequestRow | null; notes: NoteRow[] };
 
 /** The request row and the note rows (oldest first, by `order_version`) of the Order with `trackingNumber`. */
 export function cancelRequestRows(trackingNumber: string): CancelRequestRows {
@@ -250,7 +201,7 @@ export function r1Fingerprint(trackingNumber: string): Record<string, unknown> {
 // ───────────────────────────────────────────── Builder ─────────────────────────────────────────────
 
 /** An Order a builder left with an open request: the version after the request, the reason and the stored note. */
-export type RequestedOrder = FixtureOrder & { version: number; reason: CancellationReason; note: string };
+type RequestedOrder = FixtureOrder & { version: number; reason: CancellationReason; note: string };
 
 /**
  * Records a request on `order` through the API as `staff` and asserts the end state as a positive control: `200`, a
@@ -301,52 +252,10 @@ export async function notedOrder(staff: ApiSession, order: RequestedOrder, previ
   return { ...order, version: before + 1, notes };
 }
 
-// ───────────────────────────────────────────── Contract fixture ─────────────────────────────────────────────
-
-/** The C1 examples of `tests/fixtures/cancellationRequestContract.json`, read once. */
-export type CancellationFixture = {
-  staffDetailOpen: StaffOrderDetail; staffDetailDelivered: StaffOrderDetail; staffDetailReturned: StaffOrderDetail;
-  queueItemOpen: Record<string, unknown>; queueItemClosed: Record<string, unknown>;
-  deliveryItemRequested: Record<string, unknown>; deliveryItemPlain: Record<string, unknown>;
-  deliveredAnswer: Record<string, unknown>; failedAnswer: Record<string, unknown>;
-  customerDetailRequested: Record<string, unknown>;
-  commandBodies: { request: Record<string, unknown>; note: Record<string, unknown>; returned: Record<string, unknown> };
-};
-let cachedFixture: CancellationFixture | undefined;
-export function cancellationFixture(): CancellationFixture {
-  cachedFixture ??= JSON.parse(readFileSync(path.join(import.meta.dirname, '../fixtures/cancellationRequestContract.json'),
-    'utf8')) as CancellationFixture;
-  return cachedFixture;
-}
+// ───────────────────────────────────────────── Detail and request keys ─────────────────────────────────────────────
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-/**
- * Asserts that `actual` has the shape of the C1 `example`: the same keys in the same order at every object, the same
- * primitive type at every leaf (a `null` on either side matches any leaf, because the examples show one state) and, for
- * a non-empty example array, every element in the shape of the example's first element. Returns the differences as
- * paths (never values); `[]` when the shapes agree. Pure.
- */
-export function shapeDifferences(actual: unknown, example: unknown, at = '$'): string[] {
-  if (example === null || actual === null) return [];
-  if (Array.isArray(example)) {
-    if (!Array.isArray(actual)) return [`${at} is not an array`];
-    return example.length === 0 ? [] : actual.flatMap((entry, index) => shapeDifferences(entry, example[0], `${at}[${index}]`));
-  }
-  if (isObject(example)) {
-    if (!isObject(actual)) return [`${at} is not an object`];
-    const [keys, exampleKeys] = [Object.keys(actual), Object.keys(example)];
-    if (JSON.stringify(keys) !== JSON.stringify(exampleKeys)) return [`${at} keys or key order differ`];
-    return exampleKeys.flatMap((key) => shapeDifferences(actual[key], example[key], `${at}.${key}`));
-  }
-  return typeof actual === typeof example ? [] : [`${at} has another type`];
-}
-
-/** Asserts that `body` has the shape of fixture example `name` (C1): exact keys, order and types, no value compared. */
-export function expectFixtureShape(body: unknown, name: Exclude<keyof CancellationFixture, 'commandBodies'>): void {
-  expect(shapeDifferences(body, cancellationFixture()[name]), `the answer has the shape of the ${name} example`).toEqual([]);
 }
 
 /**
@@ -368,7 +277,10 @@ export async function openRequestDetail(page: Page, order: { orderId: string; tr
  */
 export const forbiddenRequestKeys = ['cancellationRequest', 'reason', 'notes', 'actor', 'outcome'];
 
-/** The forbidden request keys at any depth of the JSON `text`; `[]` for non-JSON. Pure. */
+/**
+ * The forbidden request keys at any depth of the JSON `text`; `[]` for an empty answer. Any other text that is not JSON
+ * throws, so a scan never passes without looking. Pure.
+ */
 export function requestKeysIn(text: string): string[] {
   const found = new Set<string>();
   const walk = (value: unknown): void => {
@@ -380,7 +292,12 @@ export function requestKeysIn(text: string): string[] {
       }
     }
   };
-  try { walk(JSON.parse(text)); } catch { return []; }
+  if (text !== '') {
+    let answer: unknown;
+    // A fresh message: the parser's own quotes the answer, which may hold private data.
+    try { answer = JSON.parse(text); } catch { throw new Error('requestKeysIn: the answer is not JSON'); }
+    walk(answer);
+  }
   return [...found].sort();
 }
 
@@ -499,7 +416,6 @@ export function requestUi(page: Page) {
     noteBack: noteDialog.getByRole('button', { name: requestCopy.back, exact: true }),
   };
 }
-export type RequestUi = ReturnType<typeof requestUi>;
 
 /**
  * Opens the request dialog of the open staff detail, picks `reason`, fills `note`, and presses **Save request**. Returns
@@ -560,7 +476,6 @@ export function requestCardUi(page: Page) {
     },
   };
 }
-export type RequestCardUi = ReturnType<typeof requestCardUi>;
 
 /**
  * The customer and guest Order page while a request is open (plan 10.3): the information line once, no Cancel button, no

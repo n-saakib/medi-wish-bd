@@ -43,7 +43,7 @@ class CatalogVersionTest {
     private final TransactionTemplate transaction = new TransactionTemplate(new Transactions());
 
     @Test
-    void twoMarksInOneTransactionRegisterOneSynchronizationAndBumpOnceAfterFlushing() {
+    void eachTransactionBumpsOnceAfterFlushingHoweverOftenItMarks() {
         when(jdbc.update(CatalogVersion.BUMP)).thenReturn(1);
 
         transaction.executeWithoutResult(status -> {
@@ -57,50 +57,33 @@ class CatalogVersionTest {
         order.verify(entities).flush();
         order.verify(jdbc).update(CatalogVersion.BUMP);
         order.verifyNoMoreInteractions();
-    }
-
-    @Test
-    void eachTransactionBumpsOnce() {
-        when(jdbc.update(CatalogVersion.BUMP)).thenReturn(1);
 
         transaction.executeWithoutResult(status -> version.markChanged());
-        transaction.executeWithoutResult(status -> version.markChanged());
-
         verify(jdbc, org.mockito.Mockito.times(2)).update(CatalogVersion.BUMP);
     }
 
     @Test
-    void outsideATransactionMarkingIsAProgrammingError() {
-        assertThatThrownBy(version::markChanged).isInstanceOf(IllegalStateException.class)
-                .hasMessage("A catalog change must run inside a transaction with transaction synchronization active");
-        verifyNoInteractions(jdbc, entities);
-    }
+    void markingWhereTheBumpCouldNeverRunIsAProgrammingError() {
+        String notInTransaction = "A catalog change must run inside a transaction with transaction synchronization active";
+        assertThatThrownBy(version::markChanged).as("no transaction").isInstanceOf(IllegalStateException.class)
+                .hasMessage(notInTransaction);
 
-    @Test
-    void aTransactionWithoutSynchronizationCannotMarkBecauseTheBumpCouldNeverRun() {
-        var manager = new Transactions();
-        manager.setTransactionSynchronization(AbstractPlatformTransactionManager.SYNCHRONIZATION_NEVER);
-
-        assertThatThrownBy(() -> new TransactionTemplate(manager).executeWithoutResult(status -> {
+        var unsynchronized = new Transactions();
+        unsynchronized.setTransactionSynchronization(AbstractPlatformTransactionManager.SYNCHRONIZATION_NEVER);
+        assertThatThrownBy(() -> new TransactionTemplate(unsynchronized).executeWithoutResult(status -> {
             assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
             version.markChanged();
-        })).isInstanceOf(IllegalStateException.class)
-                .hasMessage("A catalog change must run inside a transaction with transaction synchronization active");
-        verifyNoInteractions(jdbc, entities);
-    }
+        })).as("no synchronization").isInstanceOf(IllegalStateException.class).hasMessage(notInTransaction);
 
-    @Test
-    void aReadOnlyTransactionCannotMarkAndRegistersNothing() {
         var readOnly = new TransactionTemplate(new Transactions());
         readOnly.setReadOnly(true);
-
         assertThatThrownBy(() -> readOnly.executeWithoutResult(status -> {
             try {
                 version.markChanged();
             } finally {
                 assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
             }
-        })).isInstanceOf(IllegalStateException.class)
+        })).as("read-only transaction").isInstanceOf(IllegalStateException.class)
                 .hasMessage("A catalog change cannot run inside a read-only transaction");
         verifyNoInteractions(jdbc, entities);
     }
@@ -135,45 +118,30 @@ class CatalogVersionTest {
     }
 
     @Test
-    void currentReadsTheRowOnEveryCall() {
+    void currentReadsTheRowOnEveryCallAndDatesItInDhaka() {
         UUID generation = UUID.fromString("7c0e6a52-3f0b-4d55-9a51-1b2f0c3d4e5f");
         var query = mock(Query.class);
         when(entities.createNativeQuery(CatalogVersion.READ)).thenReturn(query);
         when(query.getSingleResult()).thenReturn((Object) new Object[]{generation.toString(), 42L},
                 (Object) new Object[]{generation.toString(), 43L});
-
-        assertThat(version.current()).isEqualTo(new CatalogVersion.Current(generation, 42, LocalDate.of(2026, 12, 4)));
-        assertThat(version.current().version()).isEqualTo(43);
-    }
-
-    @Test
-    void currentTakesTheBusinessDateFromTheDhakaCalendarAtMidnight() {
-        var query = mock(Query.class);
-        when(entities.createNativeQuery(CatalogVersion.READ)).thenReturn(query);
-        when(query.getSingleResult()).thenAnswer(call -> new Object[]{UUID.randomUUID().toString(), 0L});
         ZoneId dhaka = ZoneId.of("+06:00");
 
         clock.set(LocalDate.of(2026, 12, 4).atTime(23, 59, 59).atZone(dhaka).toInstant());
-        assertThat(version.current().businessDate()).isEqualTo(LocalDate.of(2026, 12, 4));
+        assertThat(version.current()).isEqualTo(new CatalogVersion.Current(generation, 42, LocalDate.of(2026, 12, 4)));
         clock.set(LocalDate.of(2026, 12, 5).atStartOfDay(dhaka).toInstant());
-        assertThat(version.current().businessDate()).isEqualTo(LocalDate.of(2026, 12, 5));
-    }
-
-    @Test
-    void aMissingVersionRowIsADataAccessErrorSoTheRouteKeepsItsBounded500() {
-        var query = mock(Query.class);
-        when(entities.createNativeQuery(CatalogVersion.READ)).thenReturn(query);
-        when(query.getSingleResult()).thenThrow(new NoResultException("synthetic"));
-
-        assertThatThrownBy(version::current).isInstanceOf(EmptyResultDataAccessException.class)
-                .isInstanceOf(DataAccessException.class);
+        assertThat(version.current()).isEqualTo(new CatalogVersion.Current(generation, 43, LocalDate.of(2026, 12, 5)));
     }
 
     @Test
     void aFailedReadIsADataAccessError() {
-        when(entities.createNativeQuery(CatalogVersion.READ)).thenThrow(new PersistenceException("synthetic"));
+        var query = mock(Query.class);
+        when(entities.createNativeQuery(CatalogVersion.READ)).thenReturn(query)
+                .thenThrow(new PersistenceException("synthetic"));
+        when(query.getSingleResult()).thenThrow(new NoResultException("synthetic"));
 
-        assertThatThrownBy(version::current).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(version::current).as("missing version row")
+                .isInstanceOf(EmptyResultDataAccessException.class).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(version::current).as("failing read").isInstanceOf(DataAccessException.class);
     }
 
     /** Spring's own synchronization bookkeeping with no resource behind it. */

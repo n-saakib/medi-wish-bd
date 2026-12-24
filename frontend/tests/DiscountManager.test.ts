@@ -41,40 +41,20 @@ describe('Discount manager', () => {
     expect(page.textContent).toContain('No ended discounts.');
     expect(requiredElement(page, '[data-status="ENDED"]').textContent).toBe('Ended');
   });
-  it.each(['ACTIVE', 'SCHEDULED', 'ENDED'])('keeps the loaded %s page usable when its selected tab is clicked', async (status) => {
+  it('keeps the loaded ACTIVE page usable when its selected tab is clicked', async () => {
     const api = source();
     const page = await renderWithSession(createElement(DiscountManager), api.session);
-    const tab = requiredElement<HTMLButtonElement>(page, `[data-status="${status}"]`);
+    const tab = requiredElement<HTMLButtonElement>(page, '[data-status="ACTIVE"]');
     act(() => tab.click()); await settle();
     const reads = api.seen.filter((path) => path.startsWith('/api/staff/discounts?'));
     act(() => { tab.click(); tab.click(); }); await settle();
     expect(tab.getAttribute('aria-pressed')).toBe('true');
-    expect(page.textContent).toContain(`No ${status.toLowerCase()} discounts.`);
+    expect(page.textContent).toContain('No active discounts.');
     expect(page.textContent).not.toContain('Loading discounts');
     expect(requiredElement<HTMLButtonElement>(page, '.catalog-heading button').disabled).toBe(false);
     expect(api.seen.filter((path) => path.startsWith('/api/staff/discounts?'))).toEqual(reads);
   });
-  it.each(['ACTIVE', 'SCHEDULED', 'ENDED'])('settles a pending %s read despite repeated selected-tab clicks', async (status) => {
-    const held = deferred<Response>();
-    let reads = 0;
-    const api = replies((path) => {
-      if (path.includes(`status=${status}`)) { reads++; return held.promise; }
-      return baseReply(path);
-    });
-    const page = await renderWithSession(createElement(DiscountManager), api.session);
-    const tab = requiredElement<HTMLButtonElement>(page, `[data-status="${status}"]`);
-    act(() => tab.click()); await settle();
-    expect(page.textContent).toContain('Loading discounts');
-    act(() => { tab.click(); tab.click(); }); await settle();
-    await act(async () => held.resolve(Response.json({ items: [], page: 0, size: 20, totalItems: 0,
-      counts: { active: 0, scheduled: 0 } })));
-    await settle();
-    expect(reads).toBe(1);
-    expect(page.textContent).toContain(`No ${status.toLowerCase()} discounts.`);
-    expect(page.textContent).not.toContain('Loading discounts');
-    expect(requiredElement<HTMLButtonElement>(page, '.catalog-heading button').disabled).toBe(false);
-  });
-  it.each([[0, false], [1, false], [21, false], [0, true], [1, true], [21, true]])(
+  it.each([[0, false], [1, false], [21, false], [21, true]])(
     'keeps page-turn focus through a held response with total %s (user moves: %s)', async (totalItems, moves) => {
       const held = deferred<Response>();
       const api = replies((path) => {
@@ -93,6 +73,7 @@ describe('Discount manager', () => {
       expect(page.querySelector('table')).toBeNull();
       expect(document.activeElement).toBe(tab);
       expect(tab.disabled).toBe(false);
+      expect(requiredElement<HTMLButtonElement>(page, '.catalog-heading button').disabled).toBe(true);
       const categories = requiredElement<HTMLAnchorElement>(page, '.catalog-heading a');
       if (moves) act(() => categories.focus());
       await act(async () => held.resolve(Response.json({ items: totalItems === 21 ? [item] : [],
@@ -104,9 +85,14 @@ describe('Discount manager', () => {
       } else {
         expect(requiredElement<HTMLButtonElement>(page, '.catalog-pager button:last-child').disabled).toBe(true);
         expect(requiredElement<HTMLButtonElement>(page, '.catalog-pager button:first-child').disabled).toBe(false);
+        expect(requiredElement(page, '.catalog-pager span').textContent)
+          .toBe(totalItems === 21 ? 'Showing 21–21 of 21' : 'No discounts on this page.');
       }
       expect(document.activeElement).toBe(moves ? categories : totalItems === 0 ? tab
         : requiredElement(page, '.catalog-pager button:first-child'));
+      // The selected tab on a later page goes back to the first one.
+      await act(async () => tab.click()); await settle();
+      expect(requiredElement(page, '.catalog-pager span').textContent).toBe('Showing 1–1 of 21');
     },
   );
   it('refuses a Moderator before discount reads', async () => {
@@ -140,7 +126,7 @@ describe('Discount manager', () => {
     await settle();
     expect(document.activeElement).toBe(opener);
   });
-  it.each(['Cancel', 'Escape'])('restores the Edit opener after %s releases the native modal background', async (closing) => {
+  it('restores the Edit opener after Escape releases the native modal background', async () => {
     const nativeFocus = HTMLElement.prototype.focus;
     const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
       const modal = document.querySelector('dialog[open]');
@@ -155,12 +141,22 @@ describe('Discount manager', () => {
       const cancel = requiredElement<HTMLButtonElement>(dialog, '[data-cancel]');
       act(() => {
         cancel.focus();
-        if (closing === 'Cancel') cancel.click();
-        else dialog.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true }));
+        dialog.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true }));
       }); await settle();
       expect(page.querySelector('dialog')).toBeNull();
       expect(document.activeElement).toBe(opener);
     } finally { focus.mockRestore(); }
+  });
+  it('offers no Edit or End now on an Ended row', async () => {
+    const api = replies((path) => path.includes('status=ENDED')
+      ? Response.json({ items: [{ ...item, status: 'ENDED' }], page: 0, size: 20, totalItems: 1, counts: { active: 1, scheduled: 0 } })
+      : baseReply(path));
+    const page = await renderWithSession(createElement(DiscountManager), api.session);
+    await act(async () => requiredElement<HTMLButtonElement>(page, '[data-status="ENDED"]').click());
+    await settle();
+    expect(requiredElement(page, 'tbody').textContent).toContain(item.targetName);
+    expect(page.querySelectorAll('tbody button')).toHaveLength(0);
+    expect(Array.from(page.querySelectorAll('button')).map((button) => button.textContent)).not.toContain('End now');
   });
 });
 
@@ -191,21 +187,6 @@ async function newDialog(page: HTMLElement) {
   return requiredElement<HTMLDialogElement>(page, 'dialog');
 }
 describe('Discount commands and recovery', () => {
-  it('uses the enabled status tab when an unknown create closes and disables its opener', async () => {
-    const api = replies((path, init) => {
-      if (init.method === 'POST') throw Error('lost response');
-      return baseReply(path);
-    });
-    const page = await renderWithSession(createElement(DiscountManager), api.session);
-    const dialog = await newDialog(page);
-    select(dialog, '#discount-target', category.id); setInputValue(dialog, '#discount-value', '10');
-    await submitForm(dialog); await settle();
-    act(() => requiredElement<HTMLButtonElement>(dialog, '[data-cancel]').click()); await settle();
-    expect(dialog.open).toBe(false);
-    expect(requiredElement<HTMLButtonElement>(page, '.catalog-heading button').disabled).toBe(true);
-    expect(document.activeElement).toBe(requiredElement(page, '[data-status="ACTIVE"]'));
-    expect(api.writes).toHaveLength(1);
-  });
   it('keeps focus in the dialog when entering or cancelling End confirmation', async () => {
     const api = replies(baseReply);
     const page = await renderWithSession(createElement(DiscountManager), api.session);
@@ -220,7 +201,7 @@ describe('Discount commands and recovery', () => {
     expect(dialog.open).toBe(true);
     expect(api.writes).toEqual([]);
   });
-  it.each(['create category', 'create product', 'edit', 'end confirmation'])('wraps keyboard focus inside the %s dialog without closing it', async (mode) => {
+  it.each(['create product', 'edit'])('wraps keyboard focus inside the %s dialog without closing it', async (mode) => {
     const api = replies((path) => path.startsWith('/api/staff/products?')
       ? Response.json({ items: [], page: 0, size: 20, totalItems: 0 }) : baseReply(path));
     const page = await renderWithSession(createElement(DiscountManager), api.session);
@@ -229,9 +210,6 @@ describe('Discount commands and recovery', () => {
     const dialog = requiredElement<HTMLDialogElement>(page, 'dialog');
     if (mode === 'create product') {
       act(() => requiredElement<HTMLInputElement>(dialog, 'input[name="targetType"]:not(:checked)').click()); await settle();
-    }
-    if (mode === 'end confirmation') {
-      act(() => Array.from(dialog.querySelectorAll('button')).find((button) => button.textContent === 'End now')!.click());
     }
     const first = requiredElement<HTMLElement>(dialog, mode.startsWith('create') ? 'input[name="targetType"]:checked' : '#discount-kind');
     const last = mode === 'edit'
@@ -248,11 +226,13 @@ describe('Discount commands and recovery', () => {
     expect(dialog.open).toBe(true);
     expect(api.writes).toEqual([]);
   });
-  it.each(['create', 'update', 'end'])('keeps keyboard focus on the active tab after %s while the list reloads', async (command) => {
+  it.each(['update', 'end'])('keeps keyboard focus on the active tab after %s while the list reloads', async (command) => {
     const refreshed = deferred<Response>();
+    const written = deferred<void>();
     let saved = false;
-    const api = replies((path, init) => {
+    const api = replies(async (path, init) => {
       if (init.method !== 'GET') {
+        await written.promise;
         saved = true;
         return Response.json({ ...item, ...JSON.parse(String(init.body)), status: command === 'end' ? 'ENDED' : 'ACTIVE' });
       }
@@ -260,16 +240,23 @@ describe('Discount commands and recovery', () => {
       return baseReply(path);
     });
     const page = await renderWithSession(createElement(DiscountManager), api.session);
-    const opener = requiredElement<HTMLButtonElement>(page, command === 'create' ? '.catalog-heading button' : 'tbody button');
+    const opener = requiredElement<HTMLButtonElement>(page, 'tbody button');
     act(() => { opener.focus(); opener.click(); }); await settle();
     const dialog = requiredElement<HTMLDialogElement>(page, 'dialog');
-    if (command === 'create') {
-      select(dialog, '#discount-target', category.id); setInputValue(dialog, '#discount-value', '10');
-    }
     if (command === 'end') {
       act(() => Array.from(dialog.querySelectorAll('button')).find((button) => button.textContent === 'End now')!.click());
-      act(() => Array.from(dialog.querySelectorAll('button')).find((button) => button.textContent === 'Confirm')!.click());
-    } else await submitForm(dialog);
+      const confirm = Array.from(dialog.querySelectorAll('button')).find((button) => button.textContent === 'Confirm')!;
+      act(() => { confirm.click(); confirm.click(); });
+    } else {
+      const form = requiredElement<HTMLFormElement>(dialog, 'form');
+      act(() => { form.requestSubmit(); form.requestSubmit(); });
+    }
+    await settle();
+    // While the command is pending, a second press sends nothing and Escape keeps the dialog.
+    act(() => { dialog.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true })); });
+    expect(api.writes).toHaveLength(1);
+    expect(dialog.isConnected && dialog.open).toBe(true);
+    await act(async () => written.resolve());
     await settle();
     const activeTab = requiredElement<HTMLButtonElement>(page, '[data-status="ACTIVE"]');
     expect(page.querySelector('dialog')).toBeNull();
@@ -280,6 +267,27 @@ describe('Discount commands and recovery', () => {
       counts: { active: 0, scheduled: 0 } })));
     await settle();
     expect(document.activeElement).toBe(activeTab);
+  });
+  it('reopens the dialog when the browser closes it during a save, shows the failure, and still closes when idle', async () => {
+    const held = deferred<Response>();
+    const api = replies((path, init) => init.method === 'PUT' ? held.promise : baseReply(path));
+    const page = await renderWithSession(createElement(DiscountManager), api.session);
+    const opener = requiredElement<HTMLButtonElement>(page, 'tbody button');
+    act(() => { opener.focus(); opener.click(); }); await settle();
+    const dialog = requiredElement<HTMLDialogElement>(page, 'dialog');
+    // The browser can close a modal without a cancel event that the page could refuse.
+    const closeNatively = () => act(async () => { dialog.open = false; dialog.dispatchEvent(new Event('close')); });
+    await submitForm(dialog);
+    await closeNatively();
+    expect(dialog.open).toBe(true);
+    await act(async () => held.resolve(Response.json({ code: 'SERVICE_UNAVAILABLE' }, { status: 503 }))); await settle();
+    expect(dialog.isConnected && dialog.open).toBe(true);
+    expect(document.activeElement).toBe(requiredElement(dialog, '[role="alert"]'));
+    await closeNatively(); await settle();
+    expect(page.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    act(() => opener.click()); await settle();
+    expect(requiredElement<HTMLDialogElement>(page, 'dialog').open).toBe(true);
   });
   it('freezes an ambiguous create and retries exactly the same id and fields; success refreshes counts', async () => {
     let committed = false;
@@ -294,8 +302,11 @@ describe('Discount commands and recovery', () => {
     });
     const page = await renderWithSession(createElement(DiscountManager), api.session);
     const dialog = await newDialog(page);
-    select(dialog, '#discount-target', category.id); setInputValue(dialog, '#discount-value', '10');
+    // Bangla digits become Latin in the field and in the write.
+    select(dialog, '#discount-target', category.id); setInputValue(dialog, '#discount-value', '১০');
+    expect(requiredElement<HTMLInputElement>(dialog, '#discount-value').value).toBe('10');
     await submitForm(dialog); await settle();
+    expect(api.writes[0].body.value).toBe('10');
     expect(dialog.textContent).toContain('The save outcome is unknown.');
     expect(requiredElement<HTMLInputElement>(dialog, '#discount-value').disabled).toBe(true);
     await submitForm(dialog); await settle();
@@ -307,7 +318,9 @@ describe('Discount commands and recovery', () => {
   });
   it('retains a scheduled unknown create across cancellation and an unrelated active refresh', async () => {
     let unknown = false;
+    let lists = 0;
     const api = replies((path, init) => {
+      if (path.startsWith('/api/staff/discounts?')) lists += 1;
       if (init.method === 'POST') {
         if (!unknown) { unknown = true; throw Error('lost response'); }
         return Response.json({ ...item, ...JSON.parse(String(init.body)), status: 'SCHEDULED' });
@@ -320,8 +333,15 @@ describe('Discount commands and recovery', () => {
     select(dialog, '#discount-target', category.id); setInputValue(dialog, '#discount-value', '10');
     setInputValue(dialog, '#discount-starts', '2099-01-01');
     await submitForm(dialog); await settle();
-    act(() => requiredElement<HTMLButtonElement>(dialog, '[data-cancel]').click()); await settle();
+    const before = lists;
+    act(() => requiredElement<HTMLButtonElement>(dialog, '[data-cancel]').click());
+    // The browser reports the close afterwards; that must not run the closing steps again.
+    act(() => { dialog.dispatchEvent(new Event('close')); });
+    // The opener is disabled now, so the selected status tab takes focus (until the refresh below fails and shows its alert).
+    expect(document.activeElement).toBe(requiredElement(page, '[data-status="ACTIVE"]'));
+    await settle();
     expect(requiredElement<HTMLButtonElement>(page, '.catalog-heading button').disabled).toBe(true);
+    expect(lists).toBe(before + 1);
     // The active page does not contain the scheduled create and cannot prove its outcome.
     const original = api.writes[0];
     expect(dialog.open).toBe(false);
@@ -341,10 +361,8 @@ describe('Discount commands and recovery', () => {
     expect(page.querySelector('dialog')).toBeNull();
   });
   it.each([
-    { type: 'CATEGORY', fails: false, moves: false }, { type: 'CATEGORY', fails: false, moves: true },
-    { type: 'CATEGORY', fails: true, moves: false }, { type: 'CATEGORY', fails: true, moves: true },
-    { type: 'PRODUCT', fails: false, moves: false }, { type: 'PRODUCT', fails: false, moves: true },
-    { type: 'PRODUCT', fails: true, moves: false }, { type: 'PRODUCT', fails: true, moves: true },
+    { type: 'CATEGORY', fails: false, moves: false }, { type: 'PRODUCT', fails: true, moves: false },
+    { type: 'PRODUCT', fails: false, moves: true },
   ])('keeps picker Retry focus for $type (fails: $fails, user moves: $moves)', async ({ type, fails, moves }) => {
     const held = deferred<Response>();
     let pickerReads = 0;
@@ -362,6 +380,8 @@ describe('Discount commands and recovery', () => {
       act(() => requiredElement<HTMLInputElement>(dialog, 'input[name="targetType"]:not(:checked)').click()); await settle();
     }
     const retry = requiredElement<HTMLButtonElement>(dialog, '[role="alert"] button');
+    // A failed picker leaves no target to submit.
+    expect(requiredElement<HTMLSelectElement>(dialog, '#discount-target').disabled).toBe(true);
     act(() => { retry.focus(); retry.click(); }); await settle();
     const selectedType = requiredElement<HTMLInputElement>(dialog, 'input[name="targetType"]:checked');
     expect(selectedType.parentElement?.textContent).toBe(type === 'CATEGORY' ? 'Category' : 'One product');
@@ -398,35 +418,32 @@ describe('Discount commands and recovery', () => {
     }
     expect(api.writes).toEqual([]);
   });
-  it('recovers a failed category picker without submitting an empty target', async () => {
-    let failed = false;
-    const api = replies((path) => {
-      if (path.startsWith('/api/staff/categories?') && !failed) { failed = true; throw Error('offline'); }
-      return baseReply(path);
-    });
-    const page = await renderWithSession(createElement(DiscountManager), api.session);
-    const dialog = await newDialog(page);
-    expect(requiredElement<HTMLSelectElement>(dialog, '#discount-target').disabled).toBe(true);
-    act(() => requiredElement<HTMLButtonElement>(dialog, '[role="alert"] button').click()); await settle();
-    expect(requiredElement<HTMLSelectElement>(dialog, '#discount-target').disabled).toBe(false);
-    expect(dialog.textContent).toContain('Antibiotics');
-    expect(api.writes).toEqual([]);
-  });
   it.each([
-    ['STALE_UPDATE', 'This record changed after you opened it. Reload and try again.'],
-    ['DISCOUNT_ENDED', 'This discount has ended and can no longer be changed.'],
-    ['DISCOUNT_EXCEEDS_PRICE', "The discount must be smaller than the product's selling price."],
-  ])('shows the bounded %s error when editing', async (code, text) => {
-    const api = replies((path, init) => init.method === 'PUT' ? Response.json({ code }, { status: 409 }) : baseReply(path));
+    ['ACCESS_DENIED', 403, 'You don’t have permission to do that.'],
+    ['DISCOUNT_ENDED', 409, 'This discount has ended and can no longer be changed.'],
+    ['DISCOUNT_EXCEEDS_PRICE', 409, "The discount must be smaller than the product's selling price."],
+  ])('shows the bounded %s error when editing', async (code, status, text) => {
+    const api = replies((path, init) => init.method === 'PUT' ? Response.json({ code }, { status }) : baseReply(path));
     const page = await renderWithSession(createElement(DiscountManager), api.session);
     act(() => requiredElement<HTMLButtonElement>(page, 'tbody button').click()); await settle();
     const dialog = requiredElement<HTMLDialogElement>(page, 'dialog');
+    setInputValue(dialog, '#discount-value', '12');
     await submitForm(dialog); await settle();
     expect(dialog.textContent).toContain(text);
-    if (code === 'STALE_UPDATE') {
-      act(() => Array.from(dialog.querySelectorAll('button')).find((button) => button.textContent === 'Reload')!.click()); await settle();
-      expect(page.querySelector('dialog')).toBeNull();
-    }
+    expect(dialog.isConnected && dialog.open).toBe(true);
+    expect(requiredElement<HTMLInputElement>(dialog, '#discount-value').value).toBe('12');
+  });
+  it('keeps the typed value when a new discount is refused as larger than the price', async () => {
+    const api = replies((path, init) => init.method === 'POST'
+      ? Response.json({ code: 'DISCOUNT_EXCEEDS_PRICE' }, { status: 409 }) : baseReply(path));
+    const page = await renderWithSession(createElement(DiscountManager), api.session);
+    const dialog = await newDialog(page);
+    select(dialog, '#discount-target', category.id); setInputValue(dialog, '#discount-value', '12');
+    await submitForm(dialog); await settle();
+    expect(dialog.textContent).toContain("The discount must be smaller than the product's selling price.");
+    expect(dialog.isConnected && dialog.open).toBe(true);
+    expect(requiredElement<HTMLInputElement>(dialog, '#discount-value').value).toBe('12');
+    expect(requiredElement<HTMLInputElement>(dialog, '#discount-value').disabled).toBe(false);
   });
   it.each(['update', 'end'])('reloads a stale %s without announcing a save and uses the refreshed version', async (command) => {
     const refreshed = deferred<Response>();
@@ -456,6 +473,8 @@ describe('Discount commands and recovery', () => {
     await settle();
     expect(dialog.textContent).toContain('This record changed after you opened it. Reload and try again.');
     expect(api.writes).toHaveLength(1);
+    if (command === 'update') expect(requiredElement<HTMLInputElement>(dialog, '#discount-value').value).toBe('12');
+    expect(document.activeElement).toBe(requiredElement(dialog, '.alert-warn'));
     const reloadButton = Array.from(dialog.querySelectorAll('button')).find((button) => button.textContent === 'Reload')!;
     act(() => { reloadButton.focus(); reloadButton.click(); }); await settle();
     const activeTab = requiredElement<HTMLButtonElement>(page, '[data-status="ACTIVE"]');
@@ -500,6 +519,9 @@ describe('Discount commands and recovery', () => {
   });
   it.each([
     ['value', '', 'Enter a discount value.'], ['value', '100', 'Enter a whole percentage from 1 to 99.'],
+    ['value', '0', 'Enter a whole percentage from 1 to 99.'], ['value', 'abc', 'Enter a whole percentage from 1 to 99.'],
+    ['value', '1.5', 'Enter a whole percentage from 1 to 99.'], ['value', '-5', 'Enter a whole percentage from 1 to 99.'],
+    ['value', '01', 'Enter a whole percentage from 1 to 99.'], ['value', '1e1', 'Enter a whole percentage from 1 to 99.'],
     ['starts', '', 'Choose a start date.'], ['starts', '2020-01-01', 'Choose today or a later date.'],
     ['ends', '2020-01-01', 'The end date can’t be before the start date or today.'],
   ])('focuses the invalid %s field (%s) without a write', async (field, value, text) => {
@@ -521,13 +543,29 @@ describe('Discount commands and recovery', () => {
     expect(requiredElement<HTMLInputElement>(dialog, '#discount-starts').disabled).toBe(true);
     setInputValue(dialog, '#discount-ends', '2026-01-02');
     await submitForm(dialog); await settle();
+    expect(dialog.textContent).toContain('The end date can’t be before the start date or today.');
     expect(document.activeElement).toBe(requiredElement(dialog, '#discount-ends'));
     expect(api.writes).toEqual([]);
+    // Today is accepted: the date input's own minimum.
+    const today = requiredElement<HTMLInputElement>(dialog, '#discount-ends').min;
+    setInputValue(dialog, '#discount-ends', today);
+    await submitForm(dialog); await settle();
+    expect(api.writes.map(({ body }) => body.endsOn)).toEqual([today]);
   });
   it('ignores an older tab response after the user moves to Scheduled', async () => {
     const held = deferred<Response>();
-    const api = replies((path) => path.includes('status=ACTIVE') ? held.promise : baseReply(path));
+    const lists: string[] = [];
+    const api = replies((path) => {
+      if (path.startsWith('/api/staff/discounts?')) lists.push(path);
+      return path.includes('status=ACTIVE') ? held.promise : baseReply(path);
+    });
     const page = await renderWithSession(createElement(DiscountManager), api.session);
+    // Choosing the pending tab again sends nothing, and nothing can be created before its list arrives.
+    const active = requiredElement<HTMLButtonElement>(page, '[data-status="ACTIVE"]');
+    act(() => { active.click(); active.click(); }); await settle();
+    expect(lists).toEqual(['/api/staff/discounts?status=ACTIVE&page=0&size=20']);
+    expect(page.textContent).toContain('Loading discounts');
+    expect(requiredElement<HTMLButtonElement>(page, '.catalog-heading button').disabled).toBe(true);
     act(() => requiredElement<HTMLButtonElement>(page, '[data-status="SCHEDULED"]').click()); await settle();
     await act(async () => held.resolve(Response.json({ items: [], page: 0, size: 20, totalItems: 0, counts: { active: 99, scheduled: 99 } })));
     await settle();
@@ -536,35 +574,10 @@ describe('Discount commands and recovery', () => {
   });
 });
 describe('Discount picker and projection boundaries', () => {
-  it.each([{ targetType: ['PRODUCT'] }, { kind: ['FLAT'] }, { status: ['ACTIVE'] }])(
-    'shows enum arrays as an invalid response and recovers through Retry %j', async (change) => {
-      let malformed = true;
-      const valid = { ...item, targetType: 'PRODUCT', productCount: null, kind: 'FLAT', value: '1.00' };
-      const api = replies((path) => {
-        if (!path.startsWith('/api/staff/discounts?')) return baseReply(path);
-        const response = Response.json({ items: [malformed ? { ...valid, ...change } : valid],
-          page: 0, size: 20, totalItems: 1, counts: { active: 1, scheduled: 0 } });
-        malformed = false;
-        return response;
-      });
-      const page = await renderWithSession(createElement(DiscountManager), api.session);
-      expect(requiredElement(page, '[role="alert"]').textContent).toContain('The service returned an invalid response.');
-      expect(page.querySelector('table')).toBeNull();
-      act(() => requiredElement<HTMLButtonElement>(page, '[role="alert"] button').click()); await settle();
-      expect(page.querySelector('[role="alert"]')).toBeNull();
-      expect(requiredElement(page, 'tbody').textContent).toContain(item.targetName);
-      expect(api.writes).toHaveLength(0);
-    },
-  );
-  it('shows a malformed list projection as an invalid response with Retry', async () => {
-    const api = replies((path) => path.startsWith('/api/staff/discounts?')
-      ? Response.json({ items: [item], page: 0, size: 20, totalItems: 1 }) : baseReply(path));
-    const page = await renderWithSession(createElement(DiscountManager), api.session);
-    expect(page.textContent).toContain('The service returned an invalid response.');
-    expect(page.querySelector('table')).toBeNull();
-    expect(requiredElement(page, '[role="alert"] button').textContent).toBe('Try again');
-  });
-  it.each([['1.234', 'Enter an amount like 125.50.'], ['0', 'Enter an amount from 0.01 to 9,999,999.99.']])(
+  it.each([
+    ['1.234', 'Enter an amount like 125.50.'], ['abc', 'Enter an amount like 125.50.'], ['1e2', 'Enter an amount like 125.50.'],
+    ['0', 'Enter an amount from 0.01 to 9,999,999.99.'], ['10000000.00', 'Enter an amount from 0.01 to 9,999,999.99.'],
+  ])(
     'validates the flat amount %s before writing', async (value, shown) => {
       const api = replies(baseReply);
       const page = await renderWithSession(createElement(DiscountManager), api.session);

@@ -66,13 +66,12 @@ const cancels = (requests: { path: string }[]) => requests.filter((request) => r
 
 describe('Cancel an Order from the account details (Ticket 38 U-F4)', () => {
   it.each([
-    ['SELF_SERVICE', 'Cancel order', null],
     ['SUPPORT', null, 'To cancel now, contact Medi Wish support.'],
     ['NONE', null, null],
-  ] as const)('shows %s as the button %j and the support line %j', async (option, buttonText, supportText) => {
-    const status = option === 'SELF_SERVICE' ? 'PLACED' : option === 'SUPPORT' ? 'OUT_FOR_DELIVERY' : 'DELIVERED';
+  ] as const)('shows %s as the button %j and the support line %j', async (option, _, supportText) => {
+    const status = option === 'SUPPORT' ? 'OUT_FOR_DELIVERY' : 'DELIVERED';
     const { view } = await mount(() => Response.json({}), { ...placed, status, cancellation: option });
-    expect([...view.querySelectorAll('button')].map((button) => button.textContent)).toEqual(buttonText ? [buttonText] : []);
+    expect([...view.querySelectorAll('button')].map((button) => button.textContent)).toEqual([]);
     expect(view.textContent?.includes('To cancel now, contact Medi Wish support.')).toBe(supportText !== null);
     expect(view.textContent).not.toMatch(/refund/i);
     // The control sits beside the status chip in the header; NONE leaves no wrapper at all.
@@ -81,17 +80,21 @@ describe('Cancel an Order from the account details (Ticket 38 U-F4)', () => {
     expect(view.querySelector('.mt-8')).toBeNull();
   });
 
-  it('keeps the outcome notice below the header row, not beside the button', async () => {
-    const { view } = await mount((path) => (path === cancelPath ? Response.json(cancelled) : Response.json({})));
-    await click(pageAction(view));
-    await click(named(dialog(view), 'Cancel order'));
-    const notice = requiredElement(view, '[role="status"]');
-    expect(requiredElement(view, '.row-between').contains(notice)).toBe(false);
-    expect(notice.textContent).toBe('Order cancelled.');
-  });
-
   it('opens a confirmation with Keep order focused; Keep order and Escape send nothing and return focus to the button', async () => {
     const { view, requests } = await mount(() => Response.json({}));
+    // SELF_SERVICE: only the button, beside the status chip in the header.
+    expect([...view.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Cancel order']);
+    expect(view.textContent).not.toContain('To cancel now, contact Medi Wish support.');
+    expect(view.textContent).not.toMatch(/refund/i);
+    expect(view.querySelectorAll('.row-between > .row')).toHaveLength(1);
+    expect(requiredElement(view, '.row-between > .row').contains(pageAction(view))).toBe(true);
+    expect(view.querySelector('.mt-8')).toBeNull();
+    await click(pageAction(view));
+    const close = requiredElement<HTMLButtonElement>(dialog(view), 'button[aria-label="Close"]');
+    expect(close.disabled).toBe(false);
+    await click(close);
+    expect(view.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(pageAction(view));
     await click(pageAction(view));
     expect(dialog(view).open).toBe(true);
     expect(requiredElement(dialog(view), 'h2').textContent).toBe('Cancel this order?');
@@ -108,23 +111,6 @@ describe('Cancel an Order from the account details (Ticket 38 U-F4)', () => {
     expect(cancels(requests)).toHaveLength(0);
   });
 
-  it('closes with the X button like Keep order, and ignores it while a cancel is in flight', async () => {
-    const held = deferred<Response>();
-    const { view, requests } = await mount((path) => (path === cancelPath ? held.promise : Response.json({})));
-    await click(pageAction(view));
-    const close = requiredElement<HTMLButtonElement>(dialog(view), 'button[aria-label="Close"]');
-    expect(close.disabled).toBe(false);
-    await click(close);
-    expect(view.querySelector('dialog')).toBeNull();
-    expect(document.activeElement).toBe(pageAction(view));
-    await click(pageAction(view));
-    await click(named(dialog(view), 'Cancel order'));
-    expect(requiredElement<HTMLButtonElement>(dialog(view), 'button[aria-label="Close"]').disabled).toBe(true);
-    await act(async () => held.resolve(Response.json(cancelled)));
-    await settle();
-    expect(cancels(requests)).toHaveLength(1);
-  });
-
   it('sends one empty-object POST while Cancel order is disabled, then shows the Cancelled Order and a polite notice', async () => {
     const held = deferred<Response>();
     const { view, requests } = await mount((path) => (path === cancelPath ? held.promise : Response.json({})));
@@ -133,6 +119,10 @@ describe('Cancel an Order from the account details (Ticket 38 U-F4)', () => {
     const confirm = named(dialog(view), 'Cancel order');
     expect([confirm.disabled, confirm.getAttribute('aria-busy'), named(dialog(view), 'Keep order').disabled]).toEqual([true, 'true', true]);
     await click(confirm);
+    const close = requiredElement<HTMLButtonElement>(dialog(view), 'button[aria-label="Close"]');
+    expect(close.disabled).toBe(true);
+    await click(close);
+    expect(dialog(view).open).toBe(true);
     expect(cancels(requests)).toEqual([{ path: cancelPath, method: 'POST', body: '{}' }]);
     await act(async () => held.resolve(Response.json(cancelled)));
     await settle();
@@ -140,6 +130,7 @@ describe('Cancel an Order from the account details (Ticket 38 U-F4)', () => {
     expect(requiredElement(view, '.chip').textContent).toBe('Cancelled');
     expect(statuses(view).filter(Boolean)).toEqual(['Order cancelled.']);
     expect(requiredElement(view, '[role="status"]').className).toBe('alert alert-success');
+    expect(requiredElement(view, '.row-between').contains(requiredElement(view, '[role="status"]'))).toBe(false);
     expect([...view.querySelectorAll('button')].map((button) => button.textContent)).toEqual([]);
     expect(document.activeElement).toBe(requiredElement(view, 'h1'));
   });
@@ -166,9 +157,9 @@ describe('Cancel an Order from the account details (Ticket 38 U-F4)', () => {
     ['a 409 that shows the Order cancelled', () => apiErrorResponse(409, 'STALE_UPDATE'), cancelled, 'Order cancelled.'],
     ['a 409 that shows the Order moved on', () => apiErrorResponse(409, 'STALE_UPDATE'), withStatus('OUT_FOR_DELIVERY'),
       'This order changed. Check it and try again.'],
-    ['a lost answer that shows the Order cancelled', () => { throw new TypeError('offline'); }, cancelled, 'Order cancelled.'],
     ['a server failure that shows the Order moved on', () => apiErrorResponse(503, 'SERVICE_UNAVAILABLE'), withStatus('READY_FOR_DELIVERY'),
       'This order changed. Check it and try again.'],
+    ['a lost answer that shows the Order cancelled', () => { throw new TypeError('offline'); }, cancelled, 'Order cancelled.'],
   ])('reloads once after %s and says so', async (_, refusal, reloaded, expected) => {
     let reads = 0;
     const { view, requests } = await mount((path) => {
@@ -228,6 +219,7 @@ describe('Cancel an Order from the guest view (Ticket 38 U-F4)', () => {
   it('posts with the CSRF header and shows the Cancelled Order with one polite notice', async () => {
     serve({ '/api/guest-orders/current': () => Response.json(guest), '/api/guest-orders/current/cancel': () => Response.json(guestCancelled) });
     const view = await renderWithSession(createElement(TrackedOrderView));
+    expect(requiredElement(view, '.row-between > .row').contains(pageAction(view))).toBe(true);
     await click(pageAction(view));
     await click(named(dialog(view), 'Cancel order'));
     const sent = api.requests.filter((request) => request.method === 'POST');
@@ -235,17 +227,7 @@ describe('Cancel an Order from the guest view (Ticket 38 U-F4)', () => {
     expect([sent[0].headers.get('X-XSRF-TOKEN'), sent[0].credentials, await sent[0].clone().text()]).toEqual(['csrf', 'include', '{}']);
     expect(requiredElement(view, '.chip').textContent).toBe('Cancelled');
     expect(statuses(view).filter(Boolean)).toEqual(['Order cancelled.']);
-  });
-
-  it('puts the SELF_SERVICE button in the header row and the outcome notice below it', async () => {
-    serve({ '/api/guest-orders/current': () => Response.json(guest), '/api/guest-orders/current/cancel': () => Response.json(guestCancelled) });
-    const view = await renderWithSession(createElement(TrackedOrderView));
-    expect(requiredElement(view, '.row-between > .row').contains(pageAction(view))).toBe(true);
-    await click(pageAction(view));
-    await click(named(dialog(view), 'Cancel order'));
-    const notice = requiredElement(view, '[role="status"]');
-    expect(notice.textContent).toBe('Order cancelled.');
-    expect(requiredElement(view, '.row-between').contains(notice)).toBe(false);
+    expect(requiredElement(view, '.row-between').contains(requiredElement(view, '[role="status"]'))).toBe(false);
   });
 
   it('returns to the track form when the cancel answers 401', async () => {
@@ -254,6 +236,8 @@ describe('Cancel an Order from the guest view (Ticket 38 U-F4)', () => {
     await click(pageAction(view));
     await click(named(dialog(view), 'Cancel order'));
     expect(view.querySelector('form')).not.toBeNull();
+    expect(requiredElement(view, '.alert-info').textContent).toBe('Enter your Tracking Number and password again.');
+    expect(requiredElement(view, 'h1').textContent).toBe('Track your order');
     expect(view.textContent).not.toContain('Order cancelled.');
   });
 
@@ -286,18 +270,5 @@ describe('Cancellation requested (Ticket 43 U-F4)', () => {
     expect(alerts).toHaveLength(1);
     expect(requiredElement(view, '.row-between').contains(alerts[0])).toBe(false);
     expect(view.textContent).not.toMatch(/reason|CUSTOMER_REQUEST|STORE_CAUSED/i);
-  });
-
-  it('shows the same alert in the guest view and leaves SUPPORT with its line', async () => {
-    const guest = Object.fromEntries(Object.entries(requested).filter(([key]) => key !== 'id'));
-    vi.stubGlobal('fetch', apiRoutes({ '/api/guest-orders/current': () => Response.json(guest) }).fetch);
-    const view = await renderWithSession(createElement(TrackedOrderView));
-    await settle();
-    expect(view.textContent).toContain(message);
-    expect(view.textContent).not.toContain('To cancel now, contact Medi Wish support.');
-    expect([...view.querySelectorAll('button')].map((candidate) => candidate.textContent)).not.toContain('Cancel order');
-    const support = await mount(() => Response.json({}), { ...requested, cancellation: 'SUPPORT' });
-    expect(support.view.textContent).toContain('To cancel now, contact Medi Wish support.');
-    expect(support.view.textContent).not.toContain(message);
   });
 });

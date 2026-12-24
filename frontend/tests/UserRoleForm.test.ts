@@ -39,6 +39,9 @@ describe('UserRoleForm', () => {
     expect(requiredElement<HTMLButtonElement>(page, 'button[type="submit"]').disabled).toBe(true);
     expect(requiredElement<HTMLButtonElement>(page, 'button[type="submit"]').textContent).toBe('Saving…');
     expect(await api.requests.at(-1)?.json()).toEqual({ role: 'MODERATOR', rolesVersion: 0 });
+    // A second submit while the save is pending sends nothing.
+    await submitForm(page);
+    expect(api.requests.filter((request) => request.method === 'PUT')).toHaveLength(1);
     await act(async () => answer.resolve(Response.json(saved)));
     await settle();
     const status = requiredElement(page, '[role="status"]');
@@ -64,6 +67,14 @@ describe('UserRoleForm permissions and failures', () => {
     expect(requiredElement(page, `#${admin.getAttribute('aria-describedby')}`).textContent).toBe('Only the Super Admin can change the Admin role.');
     await submitForm(page);
     expect(api.paths().filter((path) => path.endsWith('/roles'))).toEqual([]);
+
+    await unmountAll();
+    const deleted = roleApi({ [`/api/admin/users/${detail.id}`]: () => Response.json({ ...detail,
+      roleChanges: [{ ...saved.roleChanges[0], actorUsername: null }] }) });
+    const history = await renderWithSession(createElement(UserRoleForm, { userId: detail.id }), createSessionClient({ fetch: deleted.fetch }));
+    await settle();
+    expect(requiredElement(history, '[aria-label="Change history"]').textContent)
+      .toMatch(/^Changed from Customer to Moderator by a deleted account · \d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} [ap]m$/);
   });
   it.each([
     ['self', true, true, 'You can’t change your own role.'],
@@ -145,38 +156,20 @@ describe('UserRoleForm permissions and failures', () => {
     expect(requiredElement(page, '[role="status"]').textContent).toContain('Role saved.');
     expect(page.querySelector('[role="alert"]')).toBeNull();
   });
-  it('blocks a second submit while the first save is pending', async () => {
-    const answer = deferred<Response>();
-    const api = roleApi({ [`/api/admin/users/${detail.id}/roles`]: () => answer.promise });
-    const page = await renderWithSession(createElement(UserRoleForm, { userId: detail.id }), createSessionClient({ fetch: api.fetch }));
-    await settle();
-    await choose(page);
-    await submitForm(page);
-    await submitForm(page);
-    expect(api.requests.filter((request) => request.method === 'PUT')).toHaveLength(1);
-    await act(async () => answer.resolve(Response.json(saved)));
-    await settle();
-  });
-  it('renders a change whose actor was deleted with the agreed fallback', async () => {
-    const api = roleApi({ [`/api/admin/users/${detail.id}`]: () => Response.json({ ...saved,
-      roleChanges: [{ ...saved.roleChanges[0], actorUsername: null }] }) });
-    const page = await renderWithSession(createElement(UserRoleForm, { userId: detail.id }), createSessionClient({ fetch: api.fetch }));
-    await settle();
-    expect(requiredElement(page, '[aria-label="Change history"]').textContent)
-      .toMatch(/^Changed from Customer to Moderator by a deleted account · \d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} [ap]m$/);
-  });
   it.each([
     ['NOT_FOUND', 404, 'This user could not be found.'],
     ['ACCESS_DENIED', 403, 'Only Admins can manage users.'],
     ['INTERNAL_ERROR', 500, 'The request could not be completed.'],
   ])('shows a focused %s detail error without a role form', async (code, status, copy) => {
     const api = roleApi({ [`/api/admin/users/${detail.id}`]: () => Response.json({ code, message: 'private' }, { status }) });
-    const page = await renderWithSession(createElement(UserRoleForm, { userId: detail.id }), createSessionClient({ fetch: api.fetch }));
+    const page = await renderWithSession(createElement(UserRoleForm, { userId: detail.id }, createElement('p', null, 'Profile slot')),
+      createSessionClient({ fetch: api.fetch }));
     await settle();
     const alert = requiredElement(page, '[role="alert"]');
     expect(alert.textContent).toBe(copy);
     expect(document.activeElement).toBe(alert);
     expect(page.querySelector('form')).toBeNull();
+    expect(page.textContent).not.toContain('Profile slot');
   });
   it('shows not-found for a malformed id without sending it to the API', async () => {
     const api = roleApi();

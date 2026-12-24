@@ -1,10 +1,11 @@
 /// <reference types="vite/client" />
 import { act, createElement, type ReactElement } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { NextIntlClientProvider } from 'next-intl';
 import { vi } from 'vitest';
 import messages from '../messages/en.json';
-import { SessionProvider, type SessionSource } from '../src/auth/SessionProvider';
+import { SessionProvider, useSession, type SessionSource } from '../src/auth/SessionProvider';
 import { ApiError } from '../src/lib/api';
 import type { SessionResponse } from '../src/lib/session';
 import { flushTasks, signedInUser } from './fakeApi';
@@ -69,6 +70,12 @@ export async function renderWithSession(
   return container;
 }
 
+/** A button outside the mounted container that starts a sign-out; a held `signOut` source keeps the session signing out. */
+export function SignOutProbe() {
+  const { signOut } = useSession();
+  return createPortal(createElement('button', { id: 'test-sign-out', onClick: () => void signOut() }), document.body);
+}
+
 export async function unmountAll(): Promise<void> {
   await act(async () => {
     for (const root of mountedRoots.splice(0)) root.unmount();
@@ -80,6 +87,12 @@ export function requiredElement<T extends Element>(container: ParentNode, select
   const element = container.querySelector<T>(selector);
   if (!element) throw new Error(`Expected element matching ${selector}`);
   return element;
+}
+
+/** Presses the mounted `SignOutProbe`. */
+export async function startSignOut(): Promise<void> {
+  await act(async () => requiredElement<HTMLButtonElement>(document.body, '#test-sign-out').click());
+  await settle();
 }
 
 export function setInputValue(container: ParentNode, selector: string, value: string): void {

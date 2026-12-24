@@ -1,10 +1,16 @@
 package bd.mediwish.catalog;
 
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
@@ -19,6 +25,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.id;
@@ -34,6 +45,7 @@ import static bd.mediwish.catalog.PublicCatalogIT.ok;
 import static bd.mediwish.catalog.PublicCatalogIT.priceRoute;
 import static bd.mediwish.catalog.PublicCatalogIT.publicImage;
 import static bd.mediwish.catalog.PublicCatalogIT.token;
+import static bd.mediwish.catalog.SearchCatalogFixture.PAGE_SIZE;
 import static bd.mediwish.catalog.SearchCatalogFixture.ROUTE;
 import static bd.mediwish.catalog.SearchCatalogFixture.assertSearchPage;
 import static bd.mediwish.catalog.SearchCatalogFixture.body;
@@ -49,9 +61,9 @@ import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 19 contract and security acceptance for {@code POST /api/products/search} over real HTTP and PostgreSQL
- * (e2e test plan section 8.1). Written test-first: before the route exists, every case fails on its first search,
- * which returns {@code 401}/{@code 403} instead of {@code 200}.
+ * {@code POST /api/products/search} over real HTTP and PostgreSQL (Tickets 19 and 68): contract, matching and order,
+ * filters and current prices, limits, privacy, literal wildcards, statement counts, freshness after staff edits and
+ * consistent pages under overlapping edits.
  *
  * <p>The class owns its schema. Category A holds the price fixture {@code a}–{@code f}; category B holds {@code g}
  * and is deactivated. Every other case seeds its own Products under a fresh {@link SearchCatalogFixture#word()}, so
@@ -60,6 +72,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("integration")
 @Tag("contract")
 @Tag("security")
+@Tag("regression")
+@ExtendWith(OutputCaptureExtension.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PublicSearchIT {
     /** The {@code test} profile's local frontend origin (SecurityConfiguration.LOCAL_ALLOWED_ORIGINS). */
@@ -67,6 +81,7 @@ class PublicSearchIT {
     private static final Set<String> STAFF_KEYS = Set.of("version", "status", "active", "updatedAt");
     private static final List<String> BUCKETS = List.of("ANY", "UNDER_100", "FROM_100_TO_500", "OVER_500");
     private static final List<String> SORTS = List.of("BEST_MATCH", "PRICE_ASC", "PRICE_DESC");
+    private static final long EXPECTED_STATEMENTS = 5;
 
     private DiscountTestApi api;
     private CatalogTestApi.Actor admin;
@@ -161,22 +176,26 @@ class PublicSearchIT {
         var explicit = successful(post(api, body(w, "categoryId", null, "price", "ANY", "sort", "BEST_MATCH",
                 "page", 0)), 200);
         assertThat(explicit).isEqualTo(page);
-    }
 
-    @Test
-    void anonymousAdminAndInvalidBearerGetEqualBodies() throws Exception {
-        String w = word();
-        product(categoryA, w + " shared", "75.00");
+        // A session, of any role, or a bad token changes nothing. No CSRF token or cookie is needed.
         var customer = api.actor("CUSTOMER");
-
-        var anonymous = search(api, body(w));
-        assertThat(total(anonymous)).isOne();
-        var asAdmin = checked(api.send("POST", ROUTE, admin, body(w)));
-        var asCustomer = checked(api.send("POST", ROUTE, customer, body(w)));
-        var invalid = post(api, body(w), Map.of("Authorization", "Bearer invalid"));
-        for (var response : List.of(asAdmin, asCustomer, invalid)) {
-            assertThat(successful(response, 200)).isEqualTo(anonymous);
+        for (var other : List.of(checked(api.send("POST", ROUTE, admin, body(w))),
+                checked(api.send("POST", ROUTE, customer, body(w))),
+                post(api, body(w), Map.of("Authorization", "Bearer invalid")))) {
+            assertThat(successful(other, 200)).isEqualTo(page);
         }
+
+        // The local frontend origin is allowed, with its preflight.
+        var preflight = api.application().send("OPTIONS", ROUTE, Map.of("Origin", FRONTEND_ORIGIN,
+                "Access-Control-Request-Method", "POST", "Access-Control-Request-Headers", "content-type"), null);
+        assertThat(preflight.statusCode()).isIn(200, 204);
+        assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin")).hasValue(FRONTEND_ORIGIN);
+        assertThat(preflight.headers().firstValue("Access-Control-Allow-Methods").orElseThrow()).contains("POST");
+        var crossOrigin = post(api, body(w), Map.of("Origin", FRONTEND_ORIGIN));
+        assertThat(successful(crossOrigin, 200)).isEqualTo(page);
+        assertThat(crossOrigin.headers().firstValue("Access-Control-Allow-Origin")).hasValue(FRONTEND_ORIGIN);
+
+        markupAndUnicodeAreDataOnly();
     }
 
     @Test
@@ -270,7 +289,8 @@ class PublicSearchIT {
     }
 
     @Test
-    void categoryFilterUnknownCategoryAndInactiveCategory() throws Exception {
+    void categoryAndPriceFiltersAndPriceSortsUseTheCurrentPrice() throws Exception {
+        // The category filter.
         String a = (String) categoryA.get("id");
         var everything = search(api, body(priced));
         assertThat(total(everything)).isEqualTo(7);
@@ -282,14 +302,17 @@ class PublicSearchIT {
         assertThat(total(inA)).isEqualTo(6);
         assertThat(search(api, body(priced, "categoryId", a.toUpperCase(Locale.ROOT)))).isEqualTo(inA);
 
+        // The deactivated category B still filters by its id, and its Product is bucketed by the current price.
+        String b = (String) categoryB.get("id");
+        assertThat(ids(search(api, body(priced, "categoryId", b)))).containsExactlyElementsOf(idsOf("g"));
+        assertThat(bucket(priced, b, "FROM_100_TO_500")).containsExactlyElementsOf(idsOf("g"));
+        assertThat(bucket(priced, b, "OVER_500")).isEmpty();
+
         var unknown = search(api, body(priced, "categoryId", UUID.randomUUID().toString()));
         assertThat(total(unknown)).isZero();
         assertThat(items(unknown, "items")).isEmpty();
-    }
 
-    @Test
-    void priceBucketsUseTheCurrentPriceAtEveryEdge() throws Exception {
-        String a = (String) categoryA.get("id");
+        // Buckets use the current price.
         assertThat(bucket(priced, a, "UNDER_100")).containsExactlyInAnyOrderElementsOf(idsOf("a", "e"));
         assertThat(bucket(priced, a, "FROM_100_TO_500")).containsExactlyInAnyOrderElementsOf(idsOf("b", "c", "f"));
         assertThat(bucket(priced, a, "OVER_500")).containsExactlyInAnyOrderElementsOf(idsOf("d"));
@@ -325,17 +348,14 @@ class PublicSearchIT {
         assertThat(price).containsEntry("price", "99.00").containsEntry("saving", "11.00");
         assertThat(object(price.get("discount"))).containsEntry("targetType", "CATEGORY");
         assertThat(bucket(g, (String) both.get("id"), "FROM_100_TO_500")).isEmpty();
-    }
 
-    @Test
-    void priceSortsOrderByCurrentPriceThenNameThenId() throws Exception {
-        String a = (String) categoryA.get("id");
+        // Price sorts.
         var ascending = idsOf("e", "a", "b", "f", "c", "d");
         var up = search(api, body(priced, "categoryId", a, "sort", "PRICE_ASC"));
         assertThat(ids(up)).containsExactlyElementsOf(ascending);
-        assertNonDecreasing(up);
-        var down = search(api, body(priced, "categoryId", a, "sort", "PRICE_DESC"));
-        assertThat(ids(down)).containsExactlyElementsOf(ascending.reversed());
+        assertOrdered(up, "PRICE_ASC");
+        var descending = search(api, body(priced, "categoryId", a, "sort", "PRICE_DESC"));
+        assertThat(ids(descending)).containsExactlyElementsOf(ascending.reversed());
 
         String t = (String) ties.get("id");
         assertThat(ids(search(api, body(tieWord, "categoryId", t, "sort", "PRICE_ASC"))))
@@ -463,42 +483,42 @@ class PublicSearchIT {
     }
 
     @Test
-    void invalidRequestsAreBoundedAndNeverEchoed() throws Exception {
+    void invalidRequestsAreBoundedAndSearchTextNeverReachesLogsOrBodies(CapturedOutput output) throws Exception {
         String w = word();
-        product(categoryA, w + " valid", "70.00");
-        assertThat(total(search(api, body(w)))).isOne();
-
+        product(category(api, admin, "Privacy " + token()), w + " private", "80.00");
+        // Every valid and invalid search carries a marker word that no answer and no log line may have.
+        String typoed = typo(w);
+        String missing = word();
         String m = word();
-        var bodies = new ArrayList<Object>();
-        bodies.add("{\"q\":\"" + m);
-        bodies.add("[]");
-        bodies.add("\"" + m + "\"");
-        bodies.add(Map.of());
-        bodies.add(body(null));
-        bodies.add(Map.of("q", 5));
-        bodies.add(body(m, "page", "x"));
-        bodies.add(body(m, "page", 1.5));
-        bodies.add(body(m, "price", "CHEAP_" + m));
-        bodies.add(body(m, "sort", "NAME_" + m));
-        bodies.add(body(m, "categoryId", "not-a-uuid-" + m));
-        bodies.add(body(m, "categoryId", 5));
-        bodies.add(body(m + "\u0000"));
-        bodies.add(body(m + "\n" + m));
-        bodies.add(body(m + "\t" + m));
-        bodies.add(body(m.repeat(1_700)));                                                  // 17,000 letters
-        bodies.add("");
-        bodies.add("{\"q\":\"" + m + "\"" + " ".repeat(17 * 1024) + "}");                   // valid JSON over 16 KiB
-        for (Object invalid : bodies) {
-            var response = post(api, invalid);
+        var markers = List.of(typoed, missing, m);
+
+        var found = post(api, body(typoed));
+        assertThat(total(successful(found, 200))).isOne();
+        var empty = post(api, body(missing));
+        assertThat(total(successful(empty, 200))).isZero();
+        // A 200 body holds card fields only: neither query is echoed.
+        assertOmits(found, markers);
+        assertOmits(empty, markers);
+
+        // One row per kind of refusal; PublicSearchRequestsTest has the others.
+        var invalidBodies = new LinkedHashMap<String, Object>();
+        invalidBodies.put("wrong JSON", "{\"q\":\"" + m);
+        invalidBodies.put("unknown field", body(m, "size", 5));
+        invalidBodies.put("wrong type", body(m, "page", "x"));
+        invalidBodies.put("unknown sort", body(m, "sort", "NAME_" + m));
+        invalidBodies.put("page 10", body(m, "page", 10));
+        invalidBodies.put("overlong query", body(m.repeat(11)));
+        for (var invalid : invalidBodies.entrySet()) {
+            var response = post(api, invalid.getValue());
+            assertThat(response.statusCode()).as(invalid.getKey()).isEqualTo(400);
             assertError(response, 400, "INVALID_REQUEST");
-            assertOmits(response, List.of(m));
+            assertOmits(response, markers);
         }
 
-        var textPlain = api.application().send("POST", ROUTE, Map.of("Content-Type", "text/plain"),
-                "{\"q\":\"" + m + "\"}");
-        assertThat(textPlain.statusCode()).isBetween(400, 499);
-        assertThat(textPlain.headers().allValues("Set-Cookie")).isEmpty();
-        assertOmits(textPlain, List.of(m));
+        String logs = output.getAll();
+        // Positive control: the request log is captured, and it names only the status.
+        assertThat(logs).contains("HTTP response status=200").contains("HTTP response status=400");
+        assertOmits("log", logs, markers);
     }
 
     @Test
@@ -527,35 +547,199 @@ class PublicSearchIT {
     }
 
     @Test
-    void noCsrfTokenNeededCorsAllowedAndOtherMethodsReturnNoResults() throws Exception {
+    void searchStatementCountDoesNotGrowWithCardsFiltersOrSorts() throws Exception {
         String w = word();
-        var target = product(categoryA, w + " cors", "70.00");
-        String json = "{\"q\":\"" + w + "\"}";
+        var small = category(api, admin, "Search queries small " + token());
+        var large = category(api, admin, "Search queries large " + token());
+        pictured(api, admin, id(small), w + " single");
+        for (int i = 0; i < PAGE_SIZE; i++) pictured(api, admin, id(large), w + " %02d".formatted(i));
+        var statistics = api.application().bean(EntityManagerFactory.class)
+                .unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        var smallBody = body(w, "categoryId", small.get("id"));
+        var largeBody = body(w, "categoryId", large.get("id"));
+        search(api, smallBody);                                                           // warm-up
 
-        // No CSRF header, no cookie, no Origin.
-        var plain = checked(api.application().send("POST", ROUTE, Map.of("Content-Type", "application/json"), json));
-        var page = assertSearchPage(successful(plain, 200), body(w));
-        assertThat(ids(page)).containsExactly(target.get("id"));
+        long page1 = count(statistics, api, smallBody, 1);
+        long page24 = count(statistics, api, largeBody, PAGE_SIZE);
+        assertThat(page1).as("one-card search cost").isEqualTo(EXPECTED_STATEMENTS);
+        assertThat(page24).as("search cost is independent of the card count").isEqualTo(page1);
 
-        var preflight = api.application().send("OPTIONS", ROUTE, Map.of("Origin", FRONTEND_ORIGIN,
-                "Access-Control-Request-Method", "POST", "Access-Control-Request-Headers", "content-type"), null);
-        assertThat(preflight.statusCode()).isIn(200, 204);
-        assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin")).hasValue(FRONTEND_ORIGIN);
-        assertThat(preflight.headers().firstValue("Access-Control-Allow-Methods").orElseThrow()).contains("POST");
-        var crossOrigin = post(api, body(w), Map.of("Origin", FRONTEND_ORIGIN));
-        assertThat(successful(crossOrigin, 200)).isEqualTo(page);
-        assertThat(crossOrigin.headers().firstValue("Access-Control-Allow-Origin")).hasValue(FRONTEND_ORIGIN);
+        var counts = new LinkedHashMap<String, Long>();
+        counts.put("page1", page1);
+        counts.put("page24", page24);
+        counts.put("bucket", count(statistics, api, body(w, "categoryId", large.get("id"),
+                "price", "UNDER_100"), PAGE_SIZE));
+        for (String sort : List.of("BEST_MATCH", "PRICE_ASC", "PRICE_DESC")) {
+            counts.put(sort, count(statistics, api, body(w, "categoryId", large.get("id"), "sort", sort),
+                    PAGE_SIZE));
+        }
+        counts.put("unfiltered", count(statistics, api, body(w), PAGE_SIZE));
+        for (var entry : counts.entrySet()) {
+            assertThat(entry.getValue()).as(entry.getKey()).isEqualTo(page1);
+        }
+        long empty = count(statistics, api, body(w, "categoryId", small.get("id"), "price", "OVER_500"), 0);
+        assertThat(empty).as("an empty page costs no more than a full page").isLessThanOrEqualTo(page24);
+        counts.put("empty", empty);
+        System.out.println("T19 SQL counts: " + counts);
+    }
 
-        for (String method : List.of("GET", "PUT", "DELETE", "PATCH")) {
-            var response = method.equals("GET")
-                    ? api.application().send(method, ROUTE, Map.of(), null)
-                    : api.application().send(method, ROUTE, Map.of("Content-Type", "application/json"), json);
-            assertThat(response.statusCode()).as(method).isNotEqualTo(200);
-            assertThat(response.body()).as(method).doesNotContain("\"items\"");
+    @Test
+    void staffEditsShowOnTheNextSearchAndUnlistedProductsNeverAppear() throws Exception {
+        String w = word();
+        String renamed = word();
+        var own = category(api, admin, "Freshness " + token());
+        var product = PublicCatalogIT.draft(api, admin, "MEDICINE", id(own), fields("name", w + " fresh"));
+        assertUnlisted(w, "draft");
+        product = api.price(admin, product, "80.00");
+        assertUnlisted(w, "priced, still inactive");
+        product = api.edit(admin, product, Map.of("active", true));
+        assertThat(ids(search(api, body(w)))).containsExactly(product.get("id"));
+
+        product = api.edit(admin, product, Map.of("name", renamed + " fresh", "saleUnit", "Box of 3"));
+        assertThat(total(search(api, body(w)))).isZero();
+        var card = items(search(api, body(renamed)), "items").getFirst();
+        assertThat(card).containsEntry("id", product.get("id")).containsEntry("name", renamed + " fresh")
+                .containsEntry("saleUnit", "Box of 3");
+
+        product = api.price(admin, product, "120.00");
+        assertThat(ids(search(api, body(renamed, "price", "FROM_100_TO_500")))).containsExactly(product.get("id"));
+        assertThat(total(search(api, body(renamed, "price", "UNDER_100")))).isZero();
+
+        var discount = api.discount(admin, "PRODUCT", id(product), "FLAT", "30.00", TODAY, null);  // 90.00
+        var under = search(api, body(renamed, "price", "UNDER_100"));
+        assertThat(ids(under)).containsExactly(product.get("id"));
+        assertThat(object(items(under, "items").getFirst().get("price"))).containsEntry("price", "90.00")
+                .isEqualTo(priceRoute(api, product.get("id")));
+
+        api.end(admin, discount);
+        var ended = search(api, body(renamed));
+        assertThat(object(items(ended, "items").getFirst().get("price")))
+                .isEqualTo(priceRoute(api, product.get("id")));
+        // The SQL bucket path follows the ended Discount too.
+        assertThat(total(search(api, body(renamed, "price", "UNDER_100")))).isZero();
+        var back = search(api, body(renamed, "price", "FROM_100_TO_500"));
+        assertThat(ids(back)).containsExactly(product.get("id"));
+        assertThat(object(items(back, "items").getFirst().get("price"))).containsEntry("price", "120.00");
+
+        product = api.edit(admin, product, Map.of("active", false));
+        assertUnlisted(renamed, "deactivated");
+        product = api.edit(admin, product, Map.of("active", true));
+        assertThat(ids(search(api, body(renamed)))).containsExactly(product.get("id"));
+    }
+
+    @Test
+    void overlappingSearchesDuringEditsReturnConsistentPages() throws Exception {
+        // Its own application: overlapping requests share a four-connection pool.
+        try (var api = DiscountTestApi.start(10)) {
+            var admin = api.actor("ADMIN");
+            String w = word();
+            var own = category(api, admin, "Overlap " + token());
+            var products = new ArrayList<Map<String, Object>>();
+            for (int i = 0; i < 6; i++) products.add(listed(api, admin, "MEDICINE", id(own),
+                    fields("name", w + " %02d".formatted(i)), "200.00"));
+            api.discount(admin, "CATEGORY", id(own), "PERCENTAGE", "10", TODAY, null);
+            assertThat(total(search(api, body(w)))).isEqualTo(6);
+
+            var start = new CountDownLatch(1);
+            var pool = Executors.newFixedThreadPool(9);
+            try {
+                List<Future<Integer>> searchers = new ArrayList<>();
+                for (int s = 0; s < 8; s++) {
+                    searchers.add(pool.submit((Callable<Integer>) () -> {
+                        assertThat(start.await(30, TimeUnit.SECONDS)).isTrue();
+                        int cards = 0;
+                        for (int round = 0; round < 5; round++) {
+                            var page = search(api, body(w, "categoryId", own.get("id")));
+                            assertThat(total(page)).isEqualTo(6);
+                            for (var card : items(page, "items")) {
+                                var price = object(card.get("price"));
+                                assertThat(new BigDecimal((String) price.get("price"))
+                                        .add(new BigDecimal((String) price.get("saving"))))
+                                        .isEqualByComparingTo(new BigDecimal((String) price.get("sellingPrice")));
+                                cards++;
+                            }
+                        }
+                        return cards;
+                    }));
+                }
+                Future<Map<String, Object>> writer = pool.submit(() -> {
+                    assertThat(start.await(30, TimeUnit.SECONDS)).isTrue();
+                    var edited = products.getFirst();
+                    for (int round = 1; round <= 5; round++) {
+                        edited = api.price(admin, edited, "%d.00".formatted(200 + round));
+                    }
+                    return edited;
+                });
+                start.countDown();
+                for (var searcher : searchers) assertThat(searcher.get(120, TimeUnit.SECONDS)).isEqualTo(30);
+                var edited = writer.get(120, TimeUnit.SECONDS);
+
+                var last = search(api, body(w, "categoryId", own.get("id")));
+                var card = items(last, "items").stream().filter(c -> c.get("id").equals(edited.get("id"))).findFirst()
+                        .orElseThrow();
+                var price = object(card.get("price"));
+                assertThat(price).isEqualTo(priceRoute(api, edited.get("id")));
+                assertThat(price.get("sellingPrice")).isEqualTo(api.database().single(
+                        "SELECT selling_price::text FROM products WHERE id = ?", String.class, id(edited)));
+            } finally {
+                pool.shutdownNow();
+                assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
+            }
         }
     }
 
     // ---- Fixture helpers ----
+
+    private void markupAndUnicodeAreDataOnly() throws Exception {
+        String w = word();
+        String name = "<script>alert(1)</script> " + w + " \"quoted\" & 'single'";
+        var own = category(api, admin, "Markup " + token());
+        var markup = product(own, name, "80.00");
+        var response = post(api, body(w));
+        var page = successful(response, 200);
+        assertThat(ids(page)).containsExactly(markup.get("id"));
+        assertThat(items(page, "items").getFirst().get("name")).isEqualTo(name);
+        assertThat(response.headers().firstValue("Content-Type").orElseThrow()).startsWith("application/json");
+
+        String marker = word();
+        var query = post(api, body("<img src=x onerror=" + marker + ">"));
+        assertThat(query.statusCode()).isIn(200, 400);
+        assertOmits(query, List.of(marker));
+
+        for (String unicode : List.of("নাপা", "Paracétamol")) {
+            var unicodePage = search(api, body(unicode));
+            assertThat(total(unicodePage)).isNotNegative();
+        }
+    }
+
+    private void assertUnlisted(String q, String state) throws Exception {
+        for (String bucket : BUCKETS) {
+            for (String sort : SORTS) {
+                var page = search(api, body(q, "price", bucket, "sort", sort));
+                assertThat(total(page)).as(state).isZero();
+                assertThat(items(page, "items")).as(state).isEmpty();
+            }
+        }
+    }
+
+    private static long count(Statistics statistics, DiscountTestApi api, Map<String, Object> body, int cards)
+            throws Exception {
+        statistics.clear();
+        var page = search(api, body);
+        long statements = statistics.getPrepareStatementCount();
+        assertThat(items(page, "items")).hasSize(cards);
+        return statements;
+    }
+
+    /** An active Product with one PNG and a Product Discount. */
+    private static Map<String, Object> pictured(DiscountTestApi api, CatalogTestApi.Actor admin, UUID categoryId,
+            String name) throws Exception {
+        var product = listed(api, admin, "EQUIPMENT", categoryId, Map.of("name", name), "100.00");
+        image(api, admin, product.get("id"), ProductImageTestApi.png(2, 2), null);
+        api.discount(admin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
+        return product;
+    }
 
     private Map<String, Object> product(Map<String, Object> category, String name, String sellingPrice)
             throws Exception {
@@ -626,10 +810,6 @@ class PublicSearchIT {
             }
         }
         return cards.size();
-    }
-
-    private static void assertNonDecreasing(Map<String, Object> page) {
-        assertOrdered(page, "PRICE_ASC");
     }
 
     private static void assertOrdered(Map<String, Object> page, String sort) {

@@ -2,40 +2,36 @@
 
 Written on 2026-10-11 for branch `ticket-12-delivery-addresses`, baseline revision `7555e2d0654c9ade2edff9d44465553f565b3413`. Reviewed the complete accepted implementation plan, parent AC1–AC7, every child 12.T1–12.T8, shared TESTING/WORKFLOW, specification, decision amendments, ADR-0009, account lifecycle, delivered-feature handoffs and address page design. Three bounded sub-agents wrote API, browser and database tests; their combined result was reviewed before verification.
 
-These tests specify the accepted contract before Ticket 12’s production routes, UI and migration exist. They intentionally run and fail when feature behavior is absent. Only the optional screenshot demo skips without its explicitly requested artifact directory. A discovered test is not passing acceptance evidence; no story or sub-ticket is closed by this change.
+These tests were written before Ticket 12’s production routes, UI and migration existed, and failed while the feature was absent. Ticket 71 later merged the browser cases into [`addresses.spec.ts`](tests/browser/addresses.spec.ts.md) and removed the optional screenshot demo. A discovered test is not passing acceptance evidence; no story or sub-ticket is closed by this change.
 
-The subsequent five-round critical review and its corrections, current discovery counts and verification limits are recorded in [ticket-12-e2e-review.md](ticket-12-e2e-review.md). A fresh five-round follow-up is recorded separately in [ticket-12-e2e-review-fresh.md](ticket-12-e2e-review-fresh.md). The third five-cycle review is recorded in [ticket-12-e2e-review-third.md](ticket-12-e2e-review-third.md). The current coverage additions and verification are recorded in [ticket-12-e2e-current.md](ticket-12-e2e-current.md). The original execution record below remains historical evidence for the pre-review tests.
+The subsequent five-round critical review and its corrections, current discovery counts and verification limits are recorded in [ticket-12-e2e-review.md](ticket-12-e2e-review.md). A fresh five-round follow-up is recorded separately in [ticket-12-e2e-review-fresh.md](ticket-12-e2e-review-fresh.md). The third five-cycle review is recorded in [ticket-12-e2e-review-third.md](ticket-12-e2e-review-third.md). Later coverage additions and verification are recorded in [ticket-12-e2e-current.md](ticket-12-e2e-current.md). The original execution record below remains historical evidence for the pre-review tests.
 
 ## Coverage
 
-| Criterion / decision | Automated checks |
-| --- | --- |
-| AC1 / A2 own CRUD, exactly one default, cap | Browser add/edit/delete/reload, API strict success projection, default/version matrix, six-way fourth-address race and PostgreSQL default uniqueness/composite ownership keys |
-| AC2 / A1 default deletion | Oldest remaining `(created_at, id)` selection, promotion versions, status naming successor, stale promotion conflict, delete last and non-default |
-| AC3 / A4 checkout boundary | No incoming foreign key to `saved_addresses`; API save obeys capacity/change/closure constraints. Actual manual checkout and post-order save are Ticket 25 work |
-| AC4 / A9 closure and immutable destination boundary | Own GET stays readable, every mutation refuses closure including open stale dialogs; all-table write fingerprints and profile/mobile staging independence; actual Order snapshots assigned to Ticket 25 |
-| AC5 real browser / API | Customer journeys and direct authenticated HTTP requests over the existing jar/PostgreSQL harness; response-loss hooks forward to real API before discarding responses |
-| AC6 security/regression/nonfunctional | Four roles, restricted MFA, absent/revoked credentials, ownership/field authorization, canonical IDs/versions, strict JSON/byte limits, log/URL/console/storage privacy, keyboard/focus/error labels, 375/1280 layouts, smoke and optional demo |
-| AC7 / A7–A8 limits and notice | Fifth-change concurrency, sixth refusal with zero writes, per-user isolation, exact advisory allowance, create/edit/default counting; delete/promotion/replay/identical/refused zero counts; notice on every Add/Edit, zero leaves Save enabled, reload updates allowance |
-| A3 safe validation / A6 Unicode | Null/blank/max/over-max, trim-before-length and collapsed spaces, controls/line separators, ASCII mobile formats, Bengali round trips and literal rendering of HTML/script-looking text; UTF8 real browser test cluster |
-| A10 accepted retry limitation | Same create ID after its row was deleted creates again and counts twice |
-| Recovery | Stale reload, removed-record 404, lost responses for add/edit/delete, stable create ID and changed-payload conflict, Cancel/Escape after uncertain save, single-flight and late old-session replies |
-| Cross-story | `@cross-11-12` profile/mobile/closure independence; `@cross-08-12` staff own-book/ownership with Ticket 06 MFA |
+| Case (`addresses.spec.ts`) | Covers | Tags (plus `@t12`) | Projects |
+| --- | --- | --- | --- |
+| E2E-12-01, 05, 50 | Add, edit, default, removal and reload; invalid mobile (AC1, AC2, AC5) | `@t12-T5`, `@t12-smoke`, `@smoke` | both |
+| E2E-12-16 | Keyboard, modal focus, default promotion, return focus | `@t12-T7` | both |
+| E2E-12-17 | 375 and 1280 px, maximum-length and Bengali text, 44 px targets | `@t12-T7` | both |
+| E2E-12-06, 55 | `STALE_UPDATE` on save and removal, then Reload | `@t12-T5`, `@t12-T6`, `@regression` | Chrome |
+| E2E-12-08 | A closing account keeps a readable book (AC4) | `@t12-T5`, `@t12-T6`, `@regression`, `@cross-11-12` | Chrome |
+| E2E-12-20 | Change allowance used up; removal still works (AC7) | `@t12-T5` | Chrome |
+| E2E-12-60, 54, 57 | Lost create, edit and delete responses retried safely | `@t12-T6`, `@regression` | Chrome |
+| E2E-12-75, 68 | A revoked session saves nothing and shows nothing to the next account | `@t12-T6`, `@regression` | Chrome |
+| E2E-12-67 | Address values stay out of URLs, console, storage and logs (AC6) | `@t12-T6`, `@regression` | both |
 
-Plan IDs E2E-12-01–22 are retained. Additional API cases use 23–49 and 90–92, UI cases use 50–78 and 93–94, and database cases use 80–83. Parameterized variants include their operation in the full title. Each acceptance test has exactly one task tag identifying its earliest delivery gate; security/regression labels do not add a second task gate. Demo uses `@t12-demo` as prescribed by T8.
+API rules, authorization, limits and schema checks (E2E-12-09 to 13, 21 to 49 and 80 to 92) are proved by backend tests, and form states by `tests/AddressBook.test.tsx`.
 
 ## Run
 
-Use the supported native Windows Node 24/JDK 25, installed stable Chrome and Edge and PostgreSQL 18 UTF8. Install `npm ci` in `frontend`; package the backend with `.\mvnw.cmd -o -q package -DskipTests` first. Set `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55433` and the test-cluster administrator settings from `testApi.ts`. The harness creates and cleans a unique role/schema on `medi_wish_test`; never use development data. Browser runs serialize across worktrees on 18080/3100.
+Use the supported native Windows Node 24/JDK 25, installed stable Chrome and Edge and PostgreSQL 18 UTF8. Install `npm ci` in `frontend`; package the backend with `.\mvnw.cmd -o -q package -DskipTests` first. Set `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55433` and the test-cluster administrator settings from `testApi.ts`. The harness creates and cleans a unique role/schema on `medi_wish_test`; never use development data. Browser runs serialize across worktrees on 18115/3115.
 
 - `npm run verify`: lint, strict types, cumulative units, production build.
-- `npm run test:browser -- --grep @t12 --list`: inspect acceptance discovery without starting servers.
-- `npm run test:browser -- --grep @t12-T2`: installed database contract.
-- `npm run test:browser -- --grep @t12-T5`: browser/API integration acceptance.
-- `npm run test:browser -- --grep @t12-T6`: recovery/security/regression.
-- `npm run test:browser -- --grep @t12-T7`: smoke/accessibility/layout.
-- `npm run test:browser -- --grep @t12`: entire acceptance suite (demo skips unless configured).
-- Set an absolute `MEDI_WISH_DEMO_DIR`, then `npm run test:browser -- --grep @t12-demo`: screenshots and private-value-free reviewer step log.
+- `npm run test:browser -- --grep "@t12" --list`: inspect acceptance discovery without starting servers.
+- `npm run test:browser -- --grep "@t12-T5"`: browser/API integration acceptance.
+- `npm run test:browser -- --grep "@t12-T6"`: recovery/security/regression.
+- `npm run test:browser -- --grep "@t12-T7"`: accessibility/layout.
+- `npm run test:browser -- --grep "@t12"`: entire acceptance suite.
 
 AC7 real-clock browser checks throw a clear setup error within five minutes of Dhaka Monday/month-start midnight. They do not silently skip and do not invent a test-only HTTP clock endpoint.
 
@@ -43,7 +39,7 @@ AC7 real-clock browser checks throw a clear setup error within five minutes of D
 
 Fixed-calendar backend `AddressChangeLimitIT` must prove the monthly tenth/eleventh change, exact half-open Dhaka week/month/year transitions, weeks spanning months, microsecond timestamps, pruning/GET non-pruning, configuration override and calendar isolation from auth and address timestamps. Browser weekly checks cannot replace those.
 
-Backend deterministic service-lock gates, default/delete/closure races, forced commit rollback and process restart remain mandatory. Installed-schema SQL probes do not prove empty/preceding-schema migration upgrade; `AddressMigrationIT` owns that evidence. Backend units, frontend production units/projector tests, query statement counts, compatibility verify and actual recorded demo remain implementation gates. Repeat live integration/probe and cumulative delivered-feature browser/API suites after feature implementation; their current passing baseline is recorded below. No fabricated latency target is introduced; Ticket 59 owns load acceptance.
+Backend deterministic service-lock gates, default/delete/closure races, forced commit rollback and process restart remain mandatory. Installed-schema SQL probes do not prove empty/preceding-schema migration upgrade; `ChangelogMigrationIT` owns that evidence. Backend units, frontend production units/projector tests, query statement counts and compatibility verify remain implementation gates. Repeat live integration/probe and cumulative delivered-feature browser/API suites after feature implementation; their current passing baseline is recorded below. No fabricated latency target is introduced; Ticket 59 owns load acceptance.
 
 Ticket 25 must prove manual checkout independent of saving, default preselection, immutable Order copies and post-order save in a separate transaction (refusal cannot roll back an accepted Order). Ticket 13 owns Admin full-profile views; Tickets 46/47 own the complete closure permission set and terminal-row cleanup. Hosting must use UTF8.
 

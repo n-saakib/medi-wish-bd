@@ -22,7 +22,7 @@ export const apiMessages = {
   CATEGORY_NAME_TAKEN: 'A category with this name already exists.',
   ID_CONFLICT: 'This id is already used by a different record.',
 } as const;
-export type ApiErrorCode = keyof typeof apiMessages;
+type ApiErrorCode = keyof typeof apiMessages;
 
 /** The English page copy the catalog screens must show (plan §10 contract strings). */
 export const copy = {
@@ -51,9 +51,9 @@ export const copy = {
   saleUnitHint: 'Customers buy this exact unit. No pack conversions are calculated. To sell singles and strips, create two products.',
 } as const;
 
-export type ProductKind = 'MEDICINE' | 'EQUIPMENT';
-export type ProductStatus = 'ACTIVE' | 'INACTIVE' | 'NEEDS_PRICE';
-export type ChangeType =
+type ProductKind = 'MEDICINE' | 'EQUIPMENT';
+type ProductStatus = 'ACTIVE' | 'INACTIVE' | 'NEEDS_PRICE';
+type ChangeType =
   'CREATED' | 'CATALOG_UPDATED' | 'PRICE_CHANGED' | 'REQUIRE_VALIDATION_CHANGED' | 'ACTIVATED' | 'DEACTIVATED'
   | 'DISCOUNT_STARTED' | 'DISCOUNT_ENDED';
 
@@ -101,15 +101,10 @@ export type Product = ProductSummary & {
   history: ProductChange[];
 };
 
-export type ProductPage = { items: ProductSummary[]; page: number; size: number; totalItems: number };
-export type CategoryPage = { items: Category[]; page: number; size: number; totalItems: number };
+type ProductPage = { items: ProductSummary[]; page: number; size: number; totalItems: number };
+type CategoryPage = { items: Category[]; page: number; size: number; totalItems: number };
 
-/** The exact keys of a list page, for products and categories alike. */
-export const pageKeys = ['items', 'page', 'size', 'totalItems'];
-
-/** The exact response keys of §4.2; no stock, quantity or other private field may appear. */
-export const categoryKeys = ['active', 'id', 'name', 'productCount', 'version'];
-export const productSummaryKeys = [
+const productSummaryKeys = [
   'active', 'appliedDiscount', 'brandName', 'categoryId', 'categoryName', 'dosageForm', 'effectivePrice',
   'genericName', 'id', 'kind', 'manufacturer', 'mrp',
   'name', 'requireValidation', 'saleUnit', 'sellingPrice', 'status',
@@ -163,7 +158,7 @@ export function equipmentDraft(categoryId: string, overrides: Record<string, unk
 }
 
 /** The full catalog `PUT` body for `product` as loaded, with `changes` applied; never any money field or `kind`. */
-export function catalogBody(product: Product, changes: Record<string, unknown> = {}): Record<string, unknown> {
+function catalogBody(product: Product, changes: Record<string, unknown> = {}): Record<string, unknown> {
   const { name, brandName, genericName, manufacturer, dosageForm, saleUnit, description, categoryId } = product;
   return {
     name, brandName, genericName, manufacturer, dosageForm, saleUnit, description, categoryId,
@@ -183,15 +178,14 @@ const roleOf: Record<ActorKind, GrantableRole | null> = {
   deliveryPerson: 'DELIVERY_PERSON',
 };
 
-export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 /**
  * Keeps one session's access token fresh. Once the token is older than 60% of its lifetime, the next call starts one
  * renewal and every concurrent call awaits that same renewal, because a replayed refresh cookie would revoke the
- * session. A failed renewal fails every call waiting on it, and the next call starts a new one. The refresh call and
- * the clock are injected, so `tests/catalogSupport.test.ts` controls both.
+ * session. A failed renewal fails every call waiting on it, and the next call starts a new one.
  */
-export class TokenRenewal {
+class TokenRenewal {
   private accessToken = '';
   private issuedAt = 0;
   private renewal: Promise<void> | null = null;
@@ -323,7 +317,7 @@ export async function updateCategory(actor: ApiActor, category: Category, change
 }
 
 /** One page of the category list; `query` holds `includeInactive`, `page` and `size` as the caller sets them. */
-export async function listCategories(actor: ApiActor, query: Record<string, string | number | boolean> = {}):
+async function listCategories(actor: ApiActor, query: Record<string, string | number | boolean> = {}):
   Promise<CategoryPage> {
   const search = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]));
   return expectJson<CategoryPage>(await actor.get(`/api/staff/categories?${search}`), 200);
@@ -333,7 +327,7 @@ export async function listCategories(actor: ApiActor, query: Record<string, stri
  * Every category, in list order, read page by page at the largest size: the run's schema is shared, so a test's own
  * category may be on any page.
  */
-export async function allCategories(actor: ApiActor, includeInactive = true): Promise<Category[]> {
+async function allCategories(actor: ApiActor, includeInactive = true): Promise<Category[]> {
   const items: Category[] = [];
   for (let page = 0; page < 200; page += 1) {
     const listed = await listCategories(actor, { includeInactive, page, size: 50 });

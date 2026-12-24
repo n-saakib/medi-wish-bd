@@ -43,14 +43,14 @@ export function closureSweepSettings(value: string | undefined): Record<string, 
 }
 
 /** Ticket 65: the test-only knob for the language of the test API's error messages (`en` by default, or `bn`). */
-export const apiLocaleVariable = 'MEDI_WISH_TEST_API_LOCALE';
+const apiLocaleVariable = 'MEDI_WISH_TEST_API_LOCALE';
 
 /**
  * Ticket 65 (plan 4.2): the `APP_I18N_DEFAULT_LOCALE` pin of the test API for `MEDI_WISH_TEST_API_LOCALE`. Unset or empty
  * keeps every existing suite on English API text; `bn` starts the jar with the packaged Bangla default (N-65-01, S-65-03).
  * `apiEnvironment` drops an inherited `APP_*`, so this is the only source. Any other value stops the run.
  */
-export function apiLocaleSettings(value: string | undefined): Record<string, string> {
+function apiLocaleSettings(value: string | undefined): Record<string, string> {
   if (value === undefined || value === '' || value === 'en') return { APP_I18N_DEFAULT_LOCALE: 'en' };
   if (value === 'bn') return { APP_I18N_DEFAULT_LOCALE: 'bn' };
   throw new Error(`${apiLocaleVariable} must be en or bn`);
@@ -66,8 +66,6 @@ export const homeOffersOutagePort = 3117 + shift;
 /** Ticket 20's cached second site; the API's CORS list includes it. */
 export const cachedSitePort = 3118 + shift;
 export const cachedSiteUrl = `http://127.0.0.1:${cachedSitePort}`;
-/** Ticket 49's Most Sold outage site: a second `next start` reading a stand-in API (`mostSoldOutage.spec.ts`). */
-export const mostSoldOutagePort = 3119 + shift;
 export const accessTokenLifetimeMs = 10_000;
 /**
  * Ticket 25's unmistakably illustrative Delivery Fee (user decision O8, 2026-12-06), set as `APP_CHECKOUT_DELIVERY_FEE`
@@ -222,7 +220,7 @@ export function tableFingerprints(excluded: readonly string[]): Record<string, s
 }
 
 /** What `rolledBackSql` printed, and the error text when PostgreSQL refused a statement (empty when it did not). */
-export type SqlOutcome = { output: string; error: string };
+type SqlOutcome = { output: string; error: string };
 
 /**
  * Runs test-written SQL in this run's schema inside a transaction that is always rolled back, so it can probe the

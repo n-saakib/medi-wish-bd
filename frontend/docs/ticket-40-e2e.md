@@ -6,26 +6,19 @@ Assign a DeliveryPerson and dispatch only reviewed contents. Worktree `worktrees
 
 ## Cases and specs
 
-| Case | Spec | Tags (all also `@t40`) | Proves |
-| --- | --- | --- | --- |
-| API-40-01 | [`dispatchApi.spec.ts`](tests/browser/dispatchApi.spec.ts.md) | `@t40-T5 @cross-34-40` | delivery people, ready, list, pickup and detail shapes on the packaged jar; reads write nothing |
-| API-40-02 | `dispatchApi.spec.ts` | `@t40-T5 @security` | visibility without leaks: identical `404`s, empty lists, `403`/`401` |
-| API-40-03 | `dispatchApi.spec.ts` | `@t40-T5 @security` | refusal matrix (`409` one cause each at the current version, `400`, `415`); positive control |
-| E2E-40-01 | [`dispatchPages.spec.ts`](tests/browser/dispatchPages.spec.ts.md) | `@t40-T5 @cross-25-40 @cross-30-40 @cross-33-40 @cross-34-40 @cross-44-40` | Mark ready, Ready tab, pickup; Customer, guest and staff views after reload |
-| E2E-40-02 | `dispatchPages.spec.ts` | `@t40-T5 @cross-37-40` | a flagged Order is not ready for pickup until approved |
-| E2E-40-03 | `dispatchPages.spec.ts` | `@t40-T5 @security @cross-08-40 @cross-03-40` | another DeliveryPerson, a Moderator, a Customer and anonymous see nothing |
-| E2E-40-04 | `dispatchPages.spec.ts` | `@t40-T5 @cross-34-40 @cross-08-40` | Mark ready only on Confirmed; the picker by inclusion/exclusion; a choice is required |
-| E2E-40-11 | [`dispatchRegression.spec.ts`](tests/browser/dispatchRegression.spec.ts.md) | `@t40-T6 @regression` | reassigned while the old page is open |
-| E2E-40-12 | `dispatchRegression.spec.ts` | `@t40-T6 @security @cross-08-40 @cross-03-40` | assignee demoted with the page open |
-| E2E-40-13 | `dispatchRegression.spec.ts` | `@t40-T6 @recovery @cross-37-40` | double press, lost answer, rejection while open, stale change |
-| E2E-40-14 | `dispatchRegression.spec.ts` | `@t40-T6 @security` | private data out of URLs, titles, storage, console and logs |
-| E2E-40-15 | `dispatchRegression.spec.ts` | `@t40-T6 @regression @cross-37-40` | an old approval cannot authorize dispatch |
-| E2E-40-20 | [`dispatchSmoke.spec.ts`](tests/browser/dispatchSmoke.spec.ts.md) | `@t40-T7 @smoke` | smoke (Sanity) |
-| E2E-40-21 | [`dispatchA11y.spec.ts`](tests/browser/dispatchA11y.spec.ts.md) | `@t40-T7 @a11y @compat` | keyboard, labels, announcements, 44 px targets, 375/1280 px |
-| E2E-40-30 | [`dispatchDemo.spec.ts`](tests/browser/dispatchDemo.spec.ts.md) | `@t40-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-40-01 | [`deliveryOrders.integration.test.ts`](tests/deliveryOrders.integration.test.ts.md) | Vitest `integration` | anonymous `401`, Customer `403`; under the harness the gated pickup |
+Ticket 71 merged the browser specs. These are the present cases for this ticket; the Ticket 71 coverage map (`71-coverage-map.md`, ticket-drafts folder) says where each earlier case is proved now.
 
-Helpers: [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), unit-checked by [`dispatchSupport.test.ts`](tests/dispatchSupport.test.ts.md). Edited for Ticket 40 (plan section 11): [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md), [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md), their unit tests, and E2E-34-05 in [`staffOrdersPages.spec.ts`](tests/browser/staffOrdersPages.spec.ts.md). `manualReviewSupport.ts`, `guestTrackingSupport.ts` and `guestOrdersSupport.ts` needed no edit: they read the edited lists.
+| Case | Spec | Browsers | Tags (all also `@t40`) | Proves |
+| --- | --- | --- | --- | --- |
+| E2E-40-01 | [`dispatch.spec.ts`](tests/browser/dispatch.spec.ts.md) | Chrome, Edge | `@t40-T5 @t40-T7 @smoke @cross-25-40 @cross-30-40 @cross-33-40 @cross-34-40 @cross-44-40` | staff mark an Order ready with a delivery person, that person picks it up, and Customer, guest and staff see it |
+| E2E-40-02 | `dispatch.spec.ts` | Chrome | `@t40-T5 @t40-T6 @regression @cross-37-40` | an unapproved Order cannot be picked up, and new contents need a new approval |
+| E2E-40-03 | `dispatch.spec.ts` | Chrome | `@t40-T5 @security @cross-08-40 @cross-03-40 @cross-08-41 @cross-40-41` | only the assignee sees a delivery, and delivery people stay out of the staff pages |
+| E2E-40-11 | `dispatch.spec.ts` | Chrome | `@t40-T6 @regression` | the old assignee presses Picked up on a page opened before the reassignment |
+| E2E-40-21 | `dispatch.spec.ts` | Chrome, Edge | `@t40-T7 @a11y @compat` | Mark ready, the assignee card and My deliveries by keyboard at 375 px, laid out at 375 and 1280 px |
+| E2E-41-15 | [`deliveryOutcome.spec.ts`](tests/browser/deliveryOutcome.spec.ts.md) | Chrome, Edge | `@t41 @t41-T6 @t40-T6 @security` | delivery notes, addresses and mobiles stay on the page that needs them |
+| N-40-01 | [`delivery.integration.test.ts`](tests/delivery.integration.test.ts.md) | Vitest `integration` |  | under the harness the gated pickup (the anonymous `401` and Customer `403` are now `RouteAccessIT`) |
+
+Helpers: [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), unit-checked by [`deliveryHelpers.test.ts`](tests/deliveryHelpers.test.ts.md). Edited for Ticket 40 (plan section 11): [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md), [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md) and their unit tests. `manualReviewSupport.ts`, `guestTrackingSupport.ts` and `guestOrdersSupport.ts` needed no edit: they read the edited lists.
 
 ## Isolation rules (plan section 4)
 
@@ -38,7 +31,7 @@ Helpers: [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), unit-check
 ## Running (focused, from `frontend`)
 
 ```powershell
-npx vitest run --project unit tests/dispatchSupport.test.ts tests/staffOrdersSupport.test.ts tests/orderHistorySupport.test.ts tests/manualReviewSupport.test.ts tests/guestOrdersSupport.test.ts tests/guestTrackingSupport.test.ts
+npx vitest run --project unit tests/deliveryHelpers.test.ts tests/staffOrdersSupport.test.ts tests/orderHelpers.test.ts tests/guestHelpers.test.ts
 npx playwright test --project=chrome --grep "@t40-T5"
 npx playwright test --grep "@t40"
 npx playwright test --grep "@t37|@t34"
@@ -48,7 +41,7 @@ The SQL-reader unit rows need `TEST_DB_HOST`/`TEST_DB_PORT` set (`psql` itself i
 
 ## Sanity (post-merge into `dev`)
 
-Exactly **E2E-40-20** (Chrome and Edge), **N-40-01** (both halves) and **`npm run probe`**; nothing else after the merge.
+Exactly **E2E-40-01** (the `@smoke` case, Chrome and Edge), **N-40-01** (both halves) and **`npm run probe`**; nothing else after the merge.
 
 ## Deviations while writing the specs
 
@@ -95,4 +88,4 @@ Record each run with revision, date, commands and counts per file and browser; k
 | Command (from `frontend`) | Result |
 | --- | --- |
 | `npx playwright test tests/browser/dispatchSmoke.spec.ts` (E2E-40-20, Chrome and Edge) | 2 passed |
-| N-40-01 through the `testApi.ts` harness: `npx vitest run --project integration tests/deliveryOrders.integration.test.ts && npm run probe` | 2 passed; `{"liveness":"up","readiness":"up"}` |
+| N-40-01 through the `testApi.ts` harness: the Node test (now `tests/delivery.integration.test.ts`), then `npm run probe` | 2 passed; `{"liveness":"up","readiness":"up"}` |

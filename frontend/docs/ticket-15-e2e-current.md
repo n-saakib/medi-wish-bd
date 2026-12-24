@@ -27,21 +27,21 @@ Tests follow D1–D13 and the user's 2026-10-10/11 amendments: local provider, b
 
 ## Executable coverage
 
-| Plan IDs | File | Observable cases |
+Ticket 71 merged the image specs into [`productImages.spec.ts`](tests/browser/productImages.spec.ts.md). API rules, races and storage faults are now backend tests, and component states are component tests.
+
+| Case (`productImages.spec.ts`) | Tags (plus `@t15`) | Projects |
 | --- | --- | --- |
-| 01–08, 10–13 | `tests/browser/productImagesApi.spec.ts` | Migrated key ownership; all protected verbs and actors/MFA; upload/replay/conflict; byte/type/extension/decode/size/pixel boundaries; strict multipart and JSON; no arbitrary URL fetch; limit; alt and stale order; anonymous bytes/HEAD/security/cache headers; replace/remove/retire; namespace; CORS; cross-Product isolation. |
-| 14–24 | `tests/browser/productImagesUi.spec.ts` | Moderator smoke and reload; server validation focus; client prechecks with zero requests; catalog edit/pricing/history/inactive-image integration; persisted alt/fallback; main/replace/remove confirmation; keyboard focus/labels/ring/44px targets; 375px/1280px grids; placeholder; role demotion; pending guard, same-id 503 retry and actual token expiry with large-body refresh. |
-| 09, 25–41 and deletion faults | `tests/browser/productImagesRecovery.spec.ts` | Optimizer WebP/SSRF allowlist; repeated MISS and exact 60-second header; next-request takedown; last-slot/id/order/alt/remove/replace races; retired ids; cross-Product race/object invariants; real write failure; missing object; actual upload/replacement HTTP response loss; conflicting intent at capacity; create-only orphan collision; replacement write outage; remove/replace deletion failure with private orphans; planted production-namespace fallback refusal. |
-| Additional named API cases | API spec | Exactly 3 MiB acceptance; PNG metadata/polyglot and JPEG EXIF stripping; no binary image columns; success/replay/error log privacy; restricted Moderator, cookie-only and genuinely revoked sessions on every image route; metadata-equivalent replay; retired-target replacement replay; missing-object HEAD; invalid bearer large-body refusal; strict JSON type and malformed-route cases. |
-| Additional named UI cases | UI spec | Loading/empty/retry/new-product exclusion; at-limit replacement and freed-slot upload; before-send failures and committed-but-lost responses for upload/replace; same file chosen twice and fresh ids; stale alt/main/removal; typed dialog-error preservation; raced limit and terminal conflicts; stored alt HTML/XSS confinement; navigation discards retained uploads; pending-description guards and actual network abort; externally removed description/main targets; dialog closure at dispatch; rendered optimizer identity/order after reload; keyboard main/cancel/removal. |
-| Resource evidence | `tests/browser/productImagesResources.spec.ts` | Near-limit real RGB uploads, stored/output/list sizes, repeated uncached 640/3840 timings and a 16-request burst with settled requests and sanitized network/5xx evidence; no latency SLA. Native peak working-set sampling passed the dated T7 resource gate linked above; it is local evidence, not a capacity SLA. |
-| Fixture-free probes | `tests/productImages.integration.test.ts` | Anonymous public unknown-image GET/HEAD contract and protected multipart upload authorization precedence. |
+| E2E-15-14, 17, 18, 19: upload, main, replace, describe, remove | `@t15-T7`, `@smoke`, `@cross-14-15` | both |
+| E2E-15-15, 16: refused files and the exact size limit | `@t15-T5` | both |
+| E2E-15-20, 21: keyboard; 375 and 1280 px | `@t15-T7` | both |
+| E2E-15-23: role lost on an open page | `@t15-T6`, `@cross-08-15`, `@regression` | Chrome |
+| E2E-15-24: expired token upload | `@t15-T6` | both |
+| Pending commands; changes from another session | `@t15-T6` | Chrome |
+| E2E-15-39: lost upload and replacement answers | `@t15-T6`, `@regression` | Chrome |
+| E2E-15-09: optimizer allowlist | `@t15-T5`, `@security` | Chrome |
+| E2E-15-25: removed or replaced image is `404` | `@t15-T5`, `@regression` | Chrome |
 
-Fixed IDs and their exactly-one owning sub-ticket tags follow plan §5.2. `@t15` runs the whole ticket; T5/T6/T7 tags select the planned gates. `@smoke` is 14, `@regression` retains 13 and the recovery cases, and `@cross-14-15` / `@cross-08-15` select 17 / 23. All cases are unconditional; controlled browser routes only delay a real request or inject a documented failure, then real API/database reads establish persistence. No successful feature behavior is fulfilled from mocks.
-
-Synthetic PNG fixtures independently pass CRC/chunk/inflate checks; noisy large PNG is 2,701,788 input bytes and JDK 25 ImageIO re-encodes it to 2,702,772 bytes (below 3 MiB), so large-body tests exercise actual image data rather than padding. JDK 25 also decoded/re-encoded PNG metadata (32x24) and EXIF JPEG (8x6); synthetic markers disappear. EXIF orientation remains an accepted limitation, not an auto-rotation expectation.
-
-The dedicated lock fixture requires the current run schema, canonical UUIDs and an explicit loopback PostgreSQL test port 55432/55433. It holds real Product row locks, waits for queued blockers, releases/reaps its own psql child and settles every pending request on failure. Storage helpers bind the exact worktree storage root/current namespace and refuse symlinks before mutation. Setup creates and removes only its role/schema/namespace; directory/log/spawn/startup/teardown failure paths have unit coverage.
+The fixture-free probes are in `tests/catalog.integration.test.ts`. Synthetic images come from [`imageFixtures.ts`](tests/browser/imageFixtures.ts.md), and each case makes its own category and Product.
 
 ## All eight children: current delivered work and closure
 

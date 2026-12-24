@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -24,21 +25,53 @@ class DiscountControllerTest {
             {"id":"%s","targetType":"CATEGORY","targetId":"%s","kind":"PERCENTAGE",
              "value":"10","startsOn":"2030-01-15","endsOn":null}
             """.formatted(ID, TARGET);
+    private static final String UPDATE = """
+            {"kind":"PERCENTAGE","value":"10","startsOn":"2030-01-15","endsOn":null,"version":7}""";
+    private static final String END = "{\"version\":7}";
     private final DiscountService discounts = mock(DiscountService.class);
     private final MockMvc mvc = WebTestFixtures.catalogMvc(new DiscountController(discounts));
 
     @ParameterizedTest
-    @ValueSource(strings = {"extra", "number", "array"})
+    @ValueSource(strings = {"extra", "number", "array", "kind", "targetType", "year", "day", "no id", "no targetType",
+            "no targetId", "no kind", "no value", "no startsOn", "update id", "end id", "update extra",
+            "short id", "string version", "spelled percent"})
     void rejectsUnknownKeysAndNonStringValuesBeforeCallingService(String failure) throws Exception {
-        String body = failure.equals("extra") ? CREATE.replace("\"endsOn\":null", "\"extra\":true,\"endsOn\":null")
-                : failure.equals("number") ? CREATE.replace("\"value\":\"10\"", "\"value\":10") : "[]";
-        mvc.perform(post("/api/staff/discounts").contentType(MediaType.APPLICATION_JSON).content(body))
+        var request = switch (failure) {
+            case "update id" -> put("/api/staff/discounts/not-a-uuid");
+            case "end id" -> post("/api/staff/discounts/not-a-uuid/end");
+            case "update extra" -> put("/api/staff/discounts/" + ID);
+            case "short id" -> put("/api/staff/discounts/1-1-1-1-1");
+            case "string version" -> post("/api/staff/discounts/" + ID + "/end");
+            default -> post("/api/staff/discounts");
+        };
+        String body = switch (failure) {
+            case "no id", "no targetType", "no targetId", "no kind", "no value", "no startsOn" -> {
+                var create = (ObjectNode) JsonMapper.builder().build().readTree(CREATE);
+                assertThat(create.remove(failure.substring(3))).isNotNull();
+                yield create.toString();
+            }
+            case "update id", "short id" -> UPDATE;
+            case "string version" -> END.replace("7", "\"7\"");
+            case "spelled percent" -> CREATE.replace("\"value\":\"10\"", "\"value\":\"10.0\"");
+            case "end id" -> END;
+            case "update extra" -> UPDATE.replace("\"version\":7", "\"extra\":true,\"version\":7");
+            case "extra" -> CREATE.replace("\"endsOn\":null", "\"extra\":true,\"endsOn\":null");
+            case "number" -> CREATE.replace("\"value\":\"10\"", "\"value\":10");
+            case "array" -> "[]";
+            case "kind" -> CREATE.replace("PERCENTAGE", "BONUS");
+            case "targetType" -> CREATE.replace("CATEGORY", "BRAND");
+            // LocalDate.parse accepts a signed five-digit year; only the date pattern refuses it.
+            case "year" -> CREATE.replace("2030-01-15", "+12030-01-15");
+            default -> CREATE.replace("2030-01-15", "2030-02-30");
+        };
+        mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         verifyNoInteractions(discounts);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "?status=unknown", "?status=ACTIVE&size=0", "?status=ACTIVE&size=51"})
+    @ValueSource(strings = {"", "?status=unknown", "?status=ACTIVE&size=0", "?status=ACTIVE&size=51",
+            "?status=ACTIVE&page=-1", "?status=active", "?status=ACTIVE&page=abc"})
     void rejectsMissingStatusUnknownStatusAndOutOfRangePageSize(String query) throws Exception {
         mvc.perform(get("/api/staff/discounts" + query)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
@@ -75,9 +108,9 @@ class DiscountControllerTest {
         when(discounts.update(eq(ID), any(), isNull())).thenReturn(view());
         when(discounts.end(ID, 7, null)).thenReturn(view());
         mvc.perform(put("/api/staff/discounts/" + ID).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"kind\":\"PERCENTAGE\",\"value\":\"10\",\"startsOn\":\"2030-01-15\",\"endsOn\":null,\"version\":7}"))
+                .content(UPDATE))
                 .andExpect(status().isOk());
-        mvc.perform(post("/api/staff/discounts/" + ID + "/end").contentType(MediaType.APPLICATION_JSON).content("{\"version\":7}"))
+        mvc.perform(post("/api/staff/discounts/" + ID + "/end").contentType(MediaType.APPLICATION_JSON).content(END))
                 .andExpect(status().isOk());
         verify(discounts).end(ID, 7, null);
     }

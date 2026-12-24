@@ -8,15 +8,13 @@ Show failed customer notifications in staff Order workflows. Worktree `worktrees
 
 | Case | Spec | Proves |
 | --- | --- | --- |
-| API-52-01 to API-52-05 | [`notificationFailuresApi.spec.ts`](tests/browser/notificationFailuresApi.spec.ts.md) | read and list shapes, refusals without leaks, no mutation or payload, the Bearer-only acknowledge and (after Ticket 41) the 200-triple and 16 KiB follow-up bounds on the packaged jar (Chrome only) |
-| E2E-52-01 to E2E-52-09 | [`notificationFailuresPages.spec.ts`](tests/browser/notificationFailuresPages.spec.ts.md) | the Failed messages tab, alert and section; a failed read with Try again; pending, uncertain, no-contact and other events; the optional real retry (E2E-52-04); wrong actors; Mark followed up; after Ticket 41 the largest Order in two clicks (07), repeated notices per occurrence (08) and the Delivered, Delivery failed and Returned notices (09) |
-| E2E-52-11 to E2E-52-14 | [`notificationFailuresRegression.spec.ts`](tests/browser/notificationFailuresRegression.spec.ts.md) | no replay control or payload; private data out of every client and log surface; freshness across a refresh and a version change; a demoted Moderator |
-| E2E-52-20 | [`notificationFailuresSmoke.spec.ts`](tests/browser/notificationFailuresSmoke.spec.ts.md) | smoke (Sanity) |
-| E2E-52-21 | [`notificationFailuresA11y.spec.ts`](tests/browser/notificationFailuresA11y.spec.ts.md) | keyboard, a named polite alert, 44 px targets, 375/1280 px |
-| E2E-52-30 | [`notificationFailuresDemo.spec.ts`](tests/browser/notificationFailuresDemo.spec.ts.md) | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-52-01 | [`notificationFailures.integration.test.ts`](tests/notificationFailures.integration.test.ts.md) | both halves of the failure path under the harness |
+| E2E-52-01 (`@smoke`) | [`notificationFailures.spec.ts`](tests/browser/notificationFailures.spec.ts.md) | a Moderator finds a failed message, follows it up once, and a newer failure brings the Order back |
+| E2E-52-21 | [`notificationFailures.spec.ts`](tests/browser/notificationFailures.spec.ts.md) | the Failed messages tab, alert and follow-up by keyboard at 375 and 1280 px |
+| N-52-01 | [`customerMessages.integration.test.ts`](tests/customerMessages.integration.test.ts.md) | the failure path under the harness; the Customer's `403` is now in [`refusals.integration.test.ts`](tests/refusals.integration.test.ts.md), the anonymous `401` and the DeliveryPerson's `403` are `RouteAccessIT` |
 
-Helpers: [`notificationFailuresSupport.ts`](tests/browser/notificationFailuresSupport.ts.md) and [`notificationFailureSeeds.ts`](tests/browser/notificationFailureSeeds.ts.md), unit-checked by [`notificationFailuresSupport.test.ts`](tests/notificationFailuresSupport.test.ts.md) and [`notificationFailureSeeds.test.ts`](tests/notificationFailureSeeds.test.ts.md). Edited for Ticket 52: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (the Failed messages tab), [`apiSession.ts`](tests/browser/apiSession.ts.md) (`PATCH` and `DELETE`), and the Ticket 34 and 37 private-data checks ([`staffOrdersRegression.spec.ts`](tests/browser/staffOrdersRegression.spec.ts.md), [`manualReviewRegression.spec.ts`](tests/browser/manualReviewRegression.spec.ts.md)), which now allow the customer-messages path as an Order id segment.
+Helpers: [`notificationFailuresSupport.ts`](tests/browser/notificationFailuresSupport.ts.md) and [`notificationFailureSeeds.ts`](tests/browser/notificationFailureSeeds.ts.md), unit-checked by [`notificationHelpers.test.ts`](tests/notificationHelpers.test.ts.md). Edited for Ticket 52: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (the Failed messages tab), [`apiSession.ts`](tests/browser/apiSession.ts.md) (`PATCH` and `DELETE`), and the Ticket 34 and 37 private-data checks (now in [`staffOrders.spec.ts`](tests/browser/staffOrders.spec.ts.md) and [`manualReview.spec.ts`](tests/browser/manualReview.spec.ts.md)), which allow the customer-messages path as an Order id segment.
+
+Ticket 71 merged the earlier notification failure specs into `notificationFailures.spec.ts`; the other API-52 and E2E-52 cases are proved by backend and component tests.
 
 ## Verification after the Ticket 41 amendment (2026-12-11 and 2026-12-12)
 
@@ -45,7 +43,7 @@ Revision `df02a02` (frontend and backend; the jar `backend/target/medi-wish.jar`
 Ticket 52 was merged into `dev` as `95685b2` (dev had not moved since Ticket 41's `c830a68`). The jar was rebuilt (`mvnw -o -DskipTests package`, exit 0), with `TEST_DB_PORT=55433` and default ports 3115/18115 free:
 
 - E2E-52-20 (`npx playwright test --project=chrome --project=msedge --grep E2E-52-20`): 2 passed (Chrome, Edge).
-- N-52-01 (`vitest --project integration tests/notificationFailures.integration.test.ts -t N-52-01` against the started test API): 2 passed.
+- N-52-01 (the then `notificationFailures` integration file with `-t N-52-01` against the started test API): 2 passed.
 - `npm run probe`: exit 0.
 
 Only the sanity set ran after the merge, as the loop requires. The full cumulative suite was not run.

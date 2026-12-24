@@ -6,17 +6,19 @@ Cancel an eligible Order under the current Admin cutoff. Worktree `worktrees\tic
 
 ## Cases and specs
 
-| Case | Spec | Proves |
-| --- | --- | --- |
-| API-38-01 to API-38-03 | [`cancellationApi.spec.ts`](tests/browser/cancellationApi.spec.ts.md) | exact projections, denied paths, the single-cause refusal matrix (Chrome only) |
-| E2E-38-01 to E2E-38-07 | [`cancellationPages.spec.ts`](tests/browser/cancellationPages.spec.ts.md) | customer and guest cancels, the Admin cutoff and its history, staff support cancellation, stale pages, invalid reasons, wrong actors |
-| E2E-38-11 to E2E-38-15 | [`cancellationRegression.spec.ts`](tests/browser/cancellationRegression.spec.ts.md) | cutoff changes move no Order, cancel × pickup, double submit and lost answers, private data, guest access ended by regeneration |
-| E2E-38-20 | [`cancellationSmoke.spec.ts`](tests/browser/cancellationSmoke.spec.ts.md) | smoke (Sanity) |
-| E2E-38-21 | [`cancellationA11y.spec.ts`](tests/browser/cancellationA11y.spec.ts.md) | keyboard, labels, announcements, 44 px targets, 375/1280 px |
-| E2E-38-30 | [`cancellationDemo.spec.ts`](tests/browser/cancellationDemo.spec.ts.md) | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-38-01 | [`cancellation.integration.test.ts`](tests/cancellation.integration.test.ts.md) | both halves of the Node failure path |
+Ticket 71 merged the browser specs. These are the present cases for this ticket; the Ticket 71 coverage map (`71-coverage-map.md`, ticket-drafts folder) says where each earlier case is proved now.
 
-Helpers: [`cancellationSupport.ts`](tests/browser/cancellationSupport.ts.md), unit-checked by [`cancellationSupport.test.ts`](tests/cancellationSupport.test.ts.md). Edited for Ticket 38: [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md) (`cancellation` key), [`guestTrackingSupport.ts`](tests/browser/guestTrackingSupport.ts.md), [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (`byCustomer` and the cancel note), their unit tests, and E2E-32-04 in [`guestPasswordEmailPages.spec.ts`](tests/browser/guestPasswordEmailPages.spec.ts.md) (two settings cards, cutoff first).
+| Case | Spec | Browsers | Tags (all also `@t38`) | Proves |
+| --- | --- | --- | --- | --- |
+| E2E-38-01 | [`cancellation.spec.ts`](tests/browser/cancellation.spec.ts.md) | Chrome, Edge | `@t38-T5 @t38-T7 @smoke @regression @cross-25-38 @cross-33-38 @cross-34-38` | a Customer cancels an Order once and it stays cancelled |
+| E2E-38-02 | `cancellation.spec.ts` | Chrome, Edge | `@t38-T5 @t34 @t34-T6 @regression @cross-30-38 @cross-40-38 @cross-44-38 @cross-30-34` | a guest sees Confirmed without a staff name, cancels, and is sent to support once Ready |
+| E2E-38-03 | `cancellation.spec.ts` | Chrome, Edge | `@t38-T5 @t38-T6 @regression @cross-32-38 @cross-33-38 @cross-40-38 @cross-41-38` | an Admin changes the cutoff and open Orders follow at once without being changed |
+| E2E-38-04 | `cancellation.spec.ts` | Chrome, Edge | `@t38-T5 @t38-T6 @security @cross-26-38 @cross-34-38 @cross-40-38` | staff cancel a Ready Order with a reason that only staff can read |
+| E2E-38-05 | `cancellation.spec.ts` | Chrome | `@t38-T5 @regression` | a Customer cancels on a page opened before the Order passed the cutoff |
+| E2E-38-21 | `cancellation.spec.ts` | Chrome, Edge | `@t38-T7 @a11y @compat` | customer, guest and staff cancel and the cutoff card by keyboard, laid out at 375 and 1280 px |
+| N-38-01 | [`cancellation.integration.test.ts`](tests/cancellation.integration.test.ts.md) | Vitest `integration` |  | the owner-only cancel and the cutoff change; the anonymous `401` is now `RouteAccessIT`, the Customer `403` is `refusals.integration.test.ts` |
+
+Helpers: [`cancellationSupport.ts`](tests/browser/cancellationSupport.ts.md), unit-checked by [`orderHelpers.test.ts`](tests/orderHelpers.test.ts.md). Edited for Ticket 38: [`orderHistorySupport.ts`](tests/browser/orderHistorySupport.ts.md) (`cancellation` key), [`guestTrackingSupport.ts`](tests/browser/guestTrackingSupport.ts.md), [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (`byCustomer` and the cancel note), their unit tests, and E2E-32-04 in [`guestOrderAccess.spec.ts`](tests/browser/guestOrderAccess.spec.ts.md) (two settings cards, cutoff first).
 
 ## Isolation
 
@@ -24,9 +26,9 @@ The cutoff is global: every test that changes it runs inside `withCutoff`, which
 
 ## Deviations from the plan
 
-- The staff copy namespace is `staffOrders.cancelOrder.*`, not `staffOrders.cancel.*`: `staffOrders.cancel` is already the string "Cancel" used by existing dialogs. Implementation plan C20 now lists the leaf keys of `cancellationCopyKeys` as the T3 contract.
-- E2E-38-06 requires a visible element named by the reason's `aria-describedby` whose text is `staffOrders.cancelOrder.reasonInvalid.required` (the `noteProblem('')` message), so the `{count}/500` counter alone cannot satisfy it; E2E-38-21 checks `aria-invalid` and a non-empty description.
-- A DeliveryPerson's refusal on `/admin/settings` and a staff Order URL is the existing redirect to `/account` (`useSessionRedirect('staff')`); E2E-38-07 asserts it before the absences.
+- The staff copy namespace is `staffOrders.cancelOrder.*`, not `staffOrders.cancel.*`: `staffOrders.cancel` is already the string "Cancel" used by existing dialogs. Implementation plan C20 now lists the leaf keys of the cancel copy as the T3 contract.
+- The reason's `aria-describedby` names a visible element with `staffOrders.cancelOrder.reasonInvalid.required` (the `noteProblem('')` message), so the `{count}/500` counter alone cannot satisfy it (E2E-38-04); E2E-38-21 checks `aria-invalid` and a non-empty description.
+- A DeliveryPerson's refusal on a staff Order URL is the existing redirect to `/account` (`useSessionRedirect('staff')`), covered by `staffOrders.spec.ts` E2E-34-11.
 - A deleted Admin's Change history cell shows the existing `staffOrders.formerStaff` copy.
 
 ## Verification

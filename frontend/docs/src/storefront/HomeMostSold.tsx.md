@@ -6,4 +6,4 @@ Ticket 49 request-time homepage section, rendered after [`HomeOffers`](HomeOffer
 
 The design's `data-limit="5"` is replaced by the API's limit of ten (ADR 12, 8–12). The read is server-only, so the browser makes no extra API call on `/`; the card's Add control is the only control besides the links.
 
-Verification: [`HomeMostSold.test.tsx`](../../tests/HomeMostSold.test.tsx.md); the page placement and real API join are in `tests/browser/mostSold*.spec.ts` ([ticket-49-e2e.md](../../ticket-49-e2e.md)).
+Verification: [`homeSections.test.tsx`](../../tests/homeSections.test.tsx.md); the page placement and real API join are in `tests/browser/mostSold*.spec.ts` ([ticket-49-e2e.md](../../ticket-49-e2e.md)).

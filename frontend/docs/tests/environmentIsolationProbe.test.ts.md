@@ -8,7 +8,7 @@ Ticket 54 **U-54-04**: unit tests for the 54.T3 consumer [`tools/environment-iso
 
 ## Cases covered
 
-- **Arguments:** two loopback origins (`127.0.0.1`, `localhost`, `[::1]`, `http` or `https`) are accepted and normalized; zero, one or three arguments give the usage line; a non-URL, a `file:` URL, a remote or deceptive host, credentials, a path, a query or a fragment in either position give the fixed URL rule without echoing the value.
+- **Arguments:** two loopback origins (`127.0.0.1`, `localhost`, `[::1]`, `http` or `https`) are accepted and normalized; a wrong number of arguments gives the usage line; a non-URL, a `file:` URL, a remote or deceptive host, credentials, a path, a query or a fragment in either position give the fixed URL rule without echoing the value.
 - **Isolated instances:** 12 rows (bearer, refresh, guest-order; both foreign directions refused with `401`, both own ones accepted with `200`) all pass; one Customer is registered per instance; the refresh replays reach the receiving instance in the order foreign, then own.
 - **Missing guest-order cookie:** only the instance that has one gets guest-order rows.
 - **Leaks:** an instance that accepts a foreign Bearer token, refresh cookie or guest-order cookie produces exactly one failing row (`status 200`, `expected refused`) and `isolationHeld` is false.

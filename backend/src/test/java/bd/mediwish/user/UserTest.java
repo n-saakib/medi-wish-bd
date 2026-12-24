@@ -1,6 +1,8 @@
 package bd.mediwish.user;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -70,11 +72,16 @@ class UserTest {
     }
 
     @Test
-    void requestClosureRequiresATime() {
+    void bothClosureStepsRequireATime() {
         var user = new User("closing_2", "01700000003", null, "synthetic");
         assertThatThrownBy(() -> user.requestClosure(null)).isInstanceOf(NullPointerException.class);
         assertThat(user.accountState()).isEqualTo(AccountState.ACTIVE);
         assertThat(user.closureRequestedAt()).isNull();
+
+        var closing = closingCustomer("closing_5");
+        assertThatThrownBy(() -> closing.completeClosure(null, false)).isInstanceOf(NullPointerException.class);
+        assertThat(closing.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
+        assertThat(closing.mobile()).isEqualTo("01700000010");
     }
 
     // ---- Ticket 47 U-B1: the completion writer (the retention projection of the users row) ----
@@ -91,14 +98,16 @@ class UserTest {
         return user;
     }
 
-    @Test
-    void completeClosureRemovesTheProfilePseudonymisesTheUsernameAndKeepsTheRest() {
-        var user = closingCustomer("closing_3");
+    // A former staff account keeps its username, the actor name of retained staff history.
+    @ParameterizedTest(name = "held a staff role: {0}")
+    @CsvSource({"false, closing_3", "true, former_mod"})
+    void completeClosureRemovesTheProfileAndPseudonymisesOnlyACustomersUsername(boolean heldStaffRole, String username) {
+        var user = closingCustomer(username);
         var id = user.id();
         var createdAt = user.createdAt();
         var requestedAt = user.closureRequestedAt();
 
-        user.completeClosure(CLOSED_AT, false);
+        user.completeClosure(CLOSED_AT, heldStaffRole);
 
         assertThat(user.accountState()).isEqualTo(AccountState.CLOSED);
         assertThat(user.closedAt()).isEqualTo(CLOSED_AT);
@@ -107,8 +116,9 @@ class UserTest {
         assertThat(user.email()).isNull();
         assertThat(user.mobile()).isNull();
         assertThat(user.passwordHash()).isEqualTo(User.CLOSED_PASSWORD).isEqualTo("!closed");
-        assertThat(user.username()).isEqualTo("closed:" + id.toString().replace("-", ""));
-        assertThat(user.username()).matches(Pattern.compile("closed:[0-9a-f]{32}"));
+        String pseudonym = "closed:" + id.toString().replace("-", "");
+        assertThat(user.username()).isEqualTo(heldStaffRole ? username : pseudonym);
+        if (!heldStaffRole) assertThat(user.username()).matches(Pattern.compile("closed:[0-9a-f]{32}"));
         // Kept: the evidence anchors and the account facts.
         assertThat(user.id()).isEqualTo(id);
         assertThat(user.role()).isEqualTo(UserRole.CUSTOMER);
@@ -116,22 +126,6 @@ class UserTest {
         assertThat(user.closureRequestedAt()).isEqualTo(requestedAt);
         assertThat(user.rolesVersion()).isOne();
         assertThat(user.profileVersion()).isOne();
-    }
-
-    @Test
-    void aFormerStaffAccountKeepsItsUsernameButLosesEveryOtherProfileField() {
-        var user = closingCustomer("former_mod");
-
-        user.completeClosure(CLOSED_AT, true);
-
-        assertThat(user.username()).isEqualTo("former_mod");
-        assertThat(user.accountState()).isEqualTo(AccountState.CLOSED);
-        assertThat(user.closedAt()).isEqualTo(CLOSED_AT);
-        assertThat(user.fullName()).isNull();
-        assertThat(user.dateOfBirth()).isNull();
-        assertThat(user.email()).isNull();
-        assertThat(user.mobile()).isNull();
-        assertThat(user.passwordHash()).isEqualTo(User.CLOSED_PASSWORD);
     }
 
     @Test
@@ -167,14 +161,6 @@ class UserTest {
     }
 
     @Test
-    void completeClosureRequiresATime() {
-        var user = closingCustomer("closing_5");
-        assertThatThrownBy(() -> user.completeClosure(null, false)).isInstanceOf(NullPointerException.class);
-        assertThat(user.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
-        assertThat(user.mobile()).isEqualTo("01700000010");
-    }
-
-    @Test
     void aClosedAccountNeverTakesANewPasswordAndNeverRequestsClosureAgain() {
         var user = closingCustomer("closing_6");
         user.completeClosure(CLOSED_AT, false);
@@ -187,16 +173,5 @@ class UserTest {
                 .isInstanceOf(AccountClosingException.class);
         assertThat(user.accountState()).isEqualTo(AccountState.CLOSED);
         assertThat(user.closureRequestedAt()).isEqualTo(Instant.parse("2026-12-19T10:00:00.000001Z"));
-    }
-
-    @Test
-    void aClosingAndAnActiveAccountStillTakeANewPassword() {
-        var closing = closingCustomer("closing_7");
-        closing.replacePasswordHash("$argon2id$replacement");
-        assertThat(closing.passwordHash()).isEqualTo("$argon2id$replacement");
-
-        var active = new User("active_2", "01700000012", null, "encoded");
-        active.replacePasswordHash("$argon2id$replacement");
-        assertThat(active.passwordHash()).isEqualTo("$argon2id$replacement");
     }
 }

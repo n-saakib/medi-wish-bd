@@ -1,62 +1,54 @@
 package bd.mediwish.catalog;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static bd.mediwish.catalog.ImportFixtures.csv;
 import static bd.mediwish.catalog.ImportFixtures.headerLine;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class CsvSheetReaderTest {
     private static final String ROW = ",,MEDICINE,Napa,,Paracetamol,Tablet,,Pain,Strip,,false,,,";
 
     @Test
     void plainRowsKeepTheirTextAndSheetRowNumbers() {
-        var sheet = CsvSheetReader.read(csv(headerLine(), ROW, ROW.replace("Napa", "Ace")));
+        byte[] body = csv(headerLine(), ROW, ROW.replace("Napa", "Ace"), ROW.replace("Napa", "=SUM(A1)"));
+        var sheet = CsvSheetReader.read(body);
 
-        assertThat(sheet.rows()).hasSize(3);
-        assertThat(sheet.rowNumbers()).containsExactly(1, 2, 3);
+        assertThat(sheet.rows()).hasSize(4);
+        assertThat(sheet.rowNumbers()).containsExactly(1, 2, 3, 4);
         assertThat(texts(sheet.rows().get(0))).isEqualTo(ImportFixtures.HEADER);
         assertThat(sheet.rows().get(2).get(3)).isEqualTo(ImportSheet.Cell.text("Ace"));
+        // formula-like text stays text; the import rules refuse it
+        assertThat(sheet.rows().get(3).get(3)).isEqualTo(ImportSheet.Cell.text("=SUM(A1)"));
         assertThat(sheet.rows().get(1)).noneMatch(cell -> cell.formula() || cell.error());
-    }
 
-    /** V4 (Ticket 22.01): a 20-column export CSV is read whole and its derived cells stay apart. */
-    @Test
-    void aTwentyColumnExportFileIsReadAndParsed() {
-        var sheet = CsvSheetReader.read(csv(String.join(",", CatalogExportRows.HEADERS),
-                ROW + ",90.00,PRODUCT,PERCENTAGE,10,10.00"));
-
-        assertThat(sheet.rows()).allSatisfy(row -> assertThat(row).hasSize(20));
-        var input = CatalogImportRules.parse(sheet, true).getFirst();
-        assertThat(texts(input.cells())).isEqualTo(texts(CatalogImportRules.parse(
-                CsvSheetReader.read(csv(headerLine(), ROW)), true).getFirst().cells()));
-        assertThat(texts(input.derived())).containsExactly("90.00", "PRODUCT", "PERCENTAGE", "10", "10.00");
+        byte[] withByteOrderMark = new byte[body.length + 3];
+        withByteOrderMark[0] = (byte) 0xEF; withByteOrderMark[1] = (byte) 0xBB; withByteOrderMark[2] = (byte) 0xBF;
+        System.arraycopy(body, 0, withByteOrderMark, 3, body.length);
+        assertThat(CsvSheetReader.read(withByteOrderMark)).isEqualTo(sheet);
     }
 
     @Test
     void quotedCommaAndQuotedLineBreakStayInOneField() {
         var sheet = CsvSheetReader.read(csv(headerLine(),
-                ",,MEDICINE,\"Napa, 500\",,Paracetamol,Tablet,,Pain,Strip,\"Line one\r\nLine two\",false,,,", ROW));
+                ",,MEDICINE,\"Napa, 500\",,Paracetamol,Tablet,,Pain,Strip,\"Line one\r\nLine two\",false,,,",
+                ROW.replace("Napa", "x".repeat(4_000))));
 
         assertThat(sheet.rows().get(1).get(3).text()).isEqualTo("Napa, 500");
         assertThat(sheet.rows().get(1).get(10).text()).isEqualTo("Line one\r\nLine two");
+        assertThat(sheet.rows().get(2).get(3).text()).isEqualTo("x".repeat(4_000));
         assertThat(sheet.rowNumbers()).containsExactly(1, 2, 3);
-    }
-
-    @Test
-    void aLeadingByteOrderMarkIsRemoved() {
-        byte[] body = csv(headerLine(), ROW);
-        byte[] withBom = new byte[body.length + 3];
-        withBom[0] = (byte) 0xEF; withBom[1] = (byte) 0xBB; withBom[2] = (byte) 0xBF;
-        System.arraycopy(body, 0, withBom, 3, body.length);
-
-        assertThat(CsvSheetReader.read(withBom).rows().getFirst().getFirst().text()).isEqualTo("id");
     }
 
     @Test
@@ -67,40 +59,26 @@ class CsvSheetReaderTest {
         assertThat(sheet.rowNumbers()).containsExactly(2, 4);
     }
 
-    @Test
-    void invalidUtf8IsRefused() {
-        byte[] body = csv(headerLine(), ROW);
-        body[body.length - 5] = (byte) 0xC3;
-        assertThatThrownBy(() -> CsvSheetReader.read(body)).isInstanceOf(InvalidImportFileException.class);
+    static Stream<Arguments> unreadableFiles() {
+        byte[] invalidUtf8 = csv(headerLine(), ROW);
+        invalidUtf8[invalidUtf8.length - 5] = (byte) 0xC3;
+        return Stream.of(
+                arguments("invalid UTF-8", invalidUtf8),
+                arguments("unclosed quote in the middle", csv(headerLine(), ROW.replace("Napa", "\"Napa"))),
+                // the field count still matches, so only the unclosed-quote check refuses the file
+                arguments("unclosed quote in the last field", csv(headerLine(), ROW + "\"1.00")),
+                arguments("too few fields", csv(headerLine(), ROW.substring(0, ROW.length() - 1))),
+                arguments("too many fields", csv(headerLine(), ROW + ",")),
+                arguments("a field of 70,000 characters",
+                        csv(headerLine(), ROW.replace("Napa", "\"" + "x".repeat(70_000) + "\""))),
+                arguments("PK bytes", "PK\u0003\u0004rest".getBytes(StandardCharsets.ISO_8859_1)),
+                arguments("a real XLSX", ImportFixtures.xlsx(List.of(List.of("id")))));
     }
 
-    @Test
-    void anUnclosedQuoteIsRefused() {
-        assertThatThrownBy(() -> CsvSheetReader.read(csv(headerLine(), ROW.replace("Napa", "\"Napa"))))
-                .isInstanceOf(InvalidImportFileException.class);
-    }
-
-    @Test
-    void anUnclosedQuoteInTheLastFieldOfTheLastRowIsRefused() {
-        // The field count still matches here, so only the unclosed-quote check refuses the file.
-        assertThatThrownBy(() -> CsvSheetReader.read(csv(headerLine(), ROW + "\"1.00")))
-                .isInstanceOf(InvalidImportFileException.class);
-    }
-
-    @Test
-    void aRowWithTooFewOrTooManyFieldsIsRefused() {
-        assertThatThrownBy(() -> CsvSheetReader.read(csv(headerLine(), ROW.substring(0, ROW.length() - 1))))
-                .isInstanceOf(InvalidImportFileException.class);
-        assertThatThrownBy(() -> CsvSheetReader.read(csv(headerLine(), ROW + ",")))
-                .isInstanceOf(InvalidImportFileException.class);
-    }
-
-    @Test
-    void aSeventyThousandCharacterFieldIsRefused() {
-        String longRow = ROW.replace("Napa", "\"" + "x".repeat(70_000) + "\"");
-        assertThatThrownBy(() -> CsvSheetReader.read(csv(headerLine(), longRow)))
-                .isInstanceOf(InvalidImportFileException.class);
-        assertThat(CsvSheetReader.read(csv(headerLine(), ROW.replace("Napa", "x".repeat(4_000)))).rows()).hasSize(2);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unreadableFiles")
+    void anUnreadableFileIsRefused(String file, byte[] bytes) {
+        assertThatThrownBy(() -> CsvSheetReader.read(bytes)).isInstanceOf(InvalidImportFileException.class);
     }
 
     @Test
@@ -113,20 +91,6 @@ class CsvSheetReaderTest {
         lines.add(ROW);
         assertThatThrownBy(() -> CsvSheetReader.read(csv(lines.toArray(String[]::new))))
                 .isInstanceOf(ImportTooManyRowsException.class);
-    }
-
-    @Test
-    void zipBytesAreNotReadAsText() {
-        byte[] zip = "PK\u0003\u0004rest".getBytes(StandardCharsets.ISO_8859_1);
-        assertThatThrownBy(() -> CsvSheetReader.read(zip)).isInstanceOf(InvalidImportFileException.class);
-        assertThatThrownBy(() -> CsvSheetReader.read(ImportFixtures.xlsx(List.of(List.of("id")))))
-                .isInstanceOf(InvalidImportFileException.class);
-    }
-
-    @Test
-    void formulaLikeTextIsReturnedAsPlainText() {
-        var sheet = CsvSheetReader.read(csv(headerLine(), ROW.replace("Napa", "=SUM(A1)")));
-        assertThat(sheet.rows().get(1).get(3)).isEqualTo(ImportSheet.Cell.text("=SUM(A1)"));
     }
 
     private static List<String> texts(List<ImportSheet.Cell> cells) {

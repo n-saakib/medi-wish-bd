@@ -11,14 +11,12 @@ import {
 } from './checkoutSupport';
 import { discountApi, discountDraft, type Discount } from './discountSupport';
 import { answeredWhere } from './dispatchSupport';
-import {
-  approveResponseWhere, reviewLines, reviewUi, type FixtureOrder, type ReviewProducts,
-} from './manualReviewSupport';
+import { approveResponseWhere, reviewUi, type FixtureOrder } from './manualReviewSupport';
 import { detailUi, revisedFigures, type RevisedFigures } from './orderHistorySupport';
 import { word } from './searchSupport';
 import {
-  checkedTrackingNumber, expectStaffDetailResponse, expectStaffError, expectStaffJson, orderIdSql, orderVersion,
-  staffDetailUi, staffOrdersApi, storedOrderOf, type DetailExpectation, type ReviewState, type StaffOrderDetail,
+  checkedTrackingNumber, expectStaffDetailResponse, expectStaffError, orderIdSql, orderVersion, staffDetailUi,
+  staffOrdersApi, storedOrderOf, type DetailExpectation, type ReviewState,
 } from './staffOrdersSupport';
 import type { Customer } from './support';
 import { apiUrl, checkedTarget, psql } from './testApi';
@@ -34,19 +32,12 @@ import { apiUrl, checkedTarget, psql } from './testApi';
 // ───────────────────────────────────────────── Contract ─────────────────────────────────────────────
 
 /** The revision command (plan 4.1): Moderator and Admin, body `{version, changes: [{line, quantity}], note}`. */
-export const revisionRoutes = {
+const revisionRoutes = {
   revise: (orderId: string) => `/api/staff/orders/${orderId}/revise`,
 } as const;
 
-/** The note rule (D10, as Ticket 41's note): 1-500 UTF-16 units after strip. */
-export const noteMaxLength = 500;
-/** One request carries 1-50 changes, each for a different Order line (plan 4.5). */
-export const maxChangesPerRequest = 50;
-/** An Order holds at most 20 revisions (D12), so `revision` runs from 1 to 21. */
-export const revisionLimit = 20;
-
 /** One requested change: the Order's `line` number (1..50) and its new `quantity` (0..98, below the current one). */
-export type RevisionChange = { line: number; quantity: number };
+type RevisionChange = { line: number; quantity: number };
 
 /** The totals oracle of plan 3 (D5): `revisedFigures` over the accepted snapshot, re-exported under the plan's name. */
 export function expectedRevisedTotals(stored: Parameters<typeof revisedFigures>[0], quantities: number[]): RevisedFigures {
@@ -54,7 +45,7 @@ export function expectedRevisedTotals(stored: Parameters<typeof revisedFigures>[
 }
 
 /** The `revised` expectation of `expectStaffOrderDetail` for an Order revised `revisions` times, now at `quantities`. */
-export type RevisionState = { revisions: number; quantities: number[] };
+type RevisionState = { revisions: number; quantities: number[] };
 
 // ───────────────────────────────────────────── Copy ─────────────────────────────────────────────
 
@@ -71,64 +62,6 @@ function translator(namespace: string): Translate {
     locale: 'en', messages: englishMessages as never, namespace: namespace as never,
     onError: (error) => { throw error; },
   }) as unknown as Translate;
-}
-
-/**
- * The `messages/en.json` keys these helpers read: implementation plan C17 (T3 copy contract). The plan pins the key
- * names, not the argument names; these helpers assume the arguments of `sampleValues`, so a renamed argument shows up
- * in U-T1 as a missing key and nowhere else.
- */
-export const revisionCopyKeys = {
-  staffOrders: [
-    'revise.button', 'revise.title', 'revise.intro', 'revise.product', 'revise.now', 'revise.newQuantity',
-    'revise.newQuantityLabel', 'revise.noteLabel', 'revise.notePlaceholder', 'revise.noteCount',
-    'revise.noteInvalid.required', 'revise.noteInvalid.tooLong', 'revise.noteInvalid.control', 'revise.quantityInvalid',
-    'revise.newTotal', 'revise.reviewAgain', 'revise.removeAll', 'revise.save', 'revise.keep', 'revise.close',
-    'revise.revised', 'revise.wentThrough', 'revise.checkInput', 'contents.current', 'contents.original',
-    'contents.originalValue', 'contents.deliveryFeeFixed', 'contents.currentTotal', 'contents.removed', 'contents.change',
-    'historyEntry.revision', 'historyEntry.agreement', 'historyEntry.reducedChange', 'historyEntry.removedChange',
-    'historyEntry.changeSeparator', 'stale', 'history', 'historyEntry.CANCELLED_NOTE',
-    'historyEntry.CANCELLED_BY_CUSTOMER',
-  ],
-  manualReview: ['approveContents'],
-  orders: ['lines.removed', 'lines.reduced', 'originally', 'totalToPay'],
-  customerMessages: ['events.ORDER_REVISED'],
-  delivery: ['changed', 'notReady'],
-} as const;
-
-/** Values for the keys that take arguments, so `missingCopyKeys` can format every key. */
-const sampleValues: Record<string, Record<string, string | number>> = {
-  'revise.newQuantityLabel': { product: 'x' },
-  'revise.noteCount': { count: 0 },
-  'revise.newTotal': { total: 'x', was: 'x' },
-  'revise.save': { revision: 2 },
-  'contents.current': { revision: 2 },
-  'contents.change': { from: 3, to: 2 },
-  'historyEntry.revision': { revision: 2, changes: 'x', time: 'x', actor: 'x' },
-  'historyEntry.agreement': { note: 'x' },
-  'historyEntry.reducedChange': { name: 'x', change: 'x' },
-  'historyEntry.removedChange': { name: 'x' },
-  'historyEntry.CANCELLED_NOTE': { time: 'x', actor: 'x', note: 'x' },
-  'historyEntry.CANCELLED_BY_CUSTOMER': { time: 'x' },
-  approveContents: { revision: 2 },
-  'lines.reduced': { original: 3 },
-  originally: { total: 'x' },
-};
-
-/** The keys of `revisionCopyKeys` that `messages/en.json` lacks, as `namespace.key` (U-T1). */
-export function missingCopyKeys(): string[] {
-  const missing: string[] = [];
-  for (const [namespace, keys] of Object.entries(revisionCopyKeys)) {
-    const t = translator(namespace);
-    for (const key of keys) {
-      try {
-        t(key, sampleValues[key]);
-      } catch {
-        missing.push(`${namespace}.${key}`);
-      }
-    }
-  }
-  return missing;
 }
 
 const staffText = () => translator('staffOrders');
@@ -175,7 +108,7 @@ export const contentsCopy = {
 };
 
 /** The History lines of a revision and of the agreement note (C17 `staffOrders.historyEntry.*`). */
-export const revisionHistoryCopy = {
+const revisionHistoryCopy = {
   revision: (revision: number, changes: string, time: string, actor: string) =>
     staffText()('historyEntry.revision', { revision, changes, time, actor }),
   agreement: (note: string) => staffText()('historyEntry.agreement', { note }),
@@ -186,31 +119,17 @@ export const revisionHistoryCopy = {
 };
 
 /** The Manual review card's Approve button once the Order was revised (D20): "Approve contents v{revision}". */
-export function approveContentsLabel(revision: number): string {
+function approveContentsLabel(revision: number): string {
   return translator('manualReview')('approveContents', { revision });
 }
 
 /** The customer and guest views' markers (C17 `orders.*`, plan 10.2). */
-export const customerRevisionCopy = {
+const customerRevisionCopy = {
   get removed() { return ordersText()('lines.removed'); },
   reduced: (original: number) => ordersText()('lines.reduced', { original }),
   originally: (total: string) => ordersText()('originally', { total }),
   get totalToPay() { return ordersText()('totalToPay'); },
 };
-
-/** The Ticket 52 label of the new event type. */
-export function revisedEventLabel(): string {
-  return translator('customerMessages')('events.ORDER_REVISED');
-}
-
-/** Ticket 41's delivery-card copy this ticket's cases read: the changed notice and the not-ready line (plan 10.3). */
-export const deliveryRevisionCopy = {
-  get changed() { return translator('delivery')('changed'); },
-  get notReady() { return translator('delivery')('notReady'); },
-};
-
-/** No refund wording anywhere a customer or Moderator looks (COD, release 1: nothing was collected before dispatch). */
-export const refundWording = /refund/i;
 
 // ───────────────────────────────────────────── Text helpers ─────────────────────────────────────────────
 
@@ -247,16 +166,16 @@ function templatePattern(template: string, fills: Record<string, string> = {}): 
 const marks = ['\u0001', '\u0002', '\u0003', '\u0004'] as const;
 
 /** The pattern of the staff dialog's new-total line for `total` (was `was`), whatever spacing the taka sign gets. */
-export function newTotalPattern(total: string, was: string): RegExp {
+function newTotalPattern(total: string, was: string): RegExp {
   return templatePattern(staffText()('revise.newTotal', { total: marks[0], was: marks[1] }),
     { [marks[0]]: takaPattern(total), [marks[1]]: takaPattern(was) });
 }
 /** The pattern of the customer's "Originally ..." line for `total`. */
-export function originallyPattern(total: string): RegExp {
+function originallyPattern(total: string): RegExp {
   return templatePattern(ordersText()('originally', { total: marks[0] }), { [marks[0]]: takaPattern(total) });
 }
 /** The pattern of any save button name: "Save revision v{n}". */
-export function savePattern(): RegExp {
+function savePattern(): RegExp {
   return templatePattern(staffText()('revise.save', { revision: marks[0] }), { [marks[0]]: '\\d+' });
 }
 
@@ -290,7 +209,7 @@ export async function seedRevisionProducts(admin: ApiActor, label = 'Revision'):
 }
 
 /** The placement lines of the three fixture Orders (e2e plan section 4). Pure. */
-export type RevisionKind = 'threePack' | 'twoPackOnePlain' | 'flaggedTwoPackTwo' | 'plainThree';
+type RevisionKind = 'threePack' | 'twoPackOnePlain' | 'flaggedTwoPackTwo' | 'plainThree';
 export function revisionLines(kind: RevisionKind, products: RevisionProducts): QuoteRequestLine[] {
   const pack = (quantity: number) => ({ productId: products.pack.id, quantity });
   const plain = (quantity: number) => ({ productId: products.plain.id, quantity });
@@ -302,32 +221,11 @@ export function revisionLines(kind: RevisionKind, products: RevisionProducts): Q
     case 'plainThree': return [plain(3)];
   }
 }
-/** The line numbers (1-based, placement order) of each kind's Products. */
-export const lineOf = { first: 1, second: 2 } as const;
 
 /** An account fixture Order of `kind` for `customer` through the real placement API. */
 export async function accountRevisionOrder(http: Parameters<typeof placeAccountOrderThroughApi>[0], customer: Customer,
   kind: RevisionKind, products: RevisionProducts, recipient: Recipient = syntheticRecipient()): Promise<FixtureOrder> {
   const placed = await placeAccountOrderThroughApi(http, customer, revisionLines(kind, products), recipient);
-  return {
-    trackingNumber: placed.order.trackingNumber, orderId: orderIdOf(placed.order.trackingNumber),
-    placedAt: placed.order.placedAt,
-  };
-}
-
-/** `pack` x 3 and `plain` x 1 for `customer` (E2E-39-01, 11, 15 and the API cases). */
-export function threePackOrder(http: Parameters<typeof placeAccountOrderThroughApi>[0], customer: Customer,
-  products: RevisionProducts, recipient?: Recipient): Promise<FixtureOrder> {
-  return accountRevisionOrder(http, customer, 'threePack', products, recipient);
-}
-
-/**
- * `plain` x 3 for `customer` from a plain Product that has no Discount (the Sanity fixture, e2e plan section 4): the
- * Products come from `seedReviewProducts`, so no Discount is seeded and the oracle is `unitPrice` x quantity.
- */
-export async function plainThreeOrder(http: Parameters<typeof placeAccountOrderThroughApi>[0], customer: Customer,
-  products: Pick<ReviewProducts, 'flagged' | 'plain'>, recipient: Recipient = syntheticRecipient()): Promise<FixtureOrder> {
-  const placed = await placeAccountOrderThroughApi(http, customer, reviewLines('plain', products, 3), recipient);
   return {
     trackingNumber: placed.order.trackingNumber, orderId: orderIdOf(placed.order.trackingNumber),
     placedAt: placed.order.placedAt,
@@ -346,7 +244,7 @@ export async function guestRevisionOrder(playwright: Parameters<typeof placeGues
 const json = { 'Content-Type': 'application/json' };
 
 /** The body of a revision request, exactly as plan 4.1 words it. */
-export function revisionBody(version: number, changes: RevisionChange[], note: string): Record<string, unknown> {
+function revisionBody(version: number, changes: RevisionChange[], note: string): Record<string, unknown> {
   return { version, changes, note };
 }
 
@@ -355,7 +253,7 @@ export function revisionBody(version: number, changes: RevisionChange[], note: s
  * plan 4.1; `raw` sends any body and content type, and `token: null` sends no Authorization header (e2e plan 8.2: every
  * 401 and 403 request carries a valid JSON body, so the answer proves the authorization order).
  */
-export function revisionApi(session: ApiSession) {
+function revisionApi(session: ApiSession) {
   return {
     revise: (order: Pick<FixtureOrder, 'orderId'>, version: number, changes: RevisionChange[], note: string):
       Promise<APIResponse> => session.call('POST', revisionRoutes.revise(order.orderId), {
@@ -365,15 +263,14 @@ export function revisionApi(session: ApiSession) {
       session.call('POST', path, { data, headers: { 'Content-Type': contentType }, ...(token === undefined ? {} : { token }) }),
   };
 }
-export type RevisionApi = ReturnType<typeof revisionApi>;
 
 // ───────────────────────────────────────────── Builders ─────────────────────────────────────────────
 
 /** An Order a builder left revised: its stored `version`, the revision state and the last note. */
-export type RevisedOrder = FixtureOrder & RevisionState & { version: number; note: string };
+type RevisedOrder = FixtureOrder & RevisionState & { version: number; note: string };
 
 /** The starting state of an Order never revised: its placed quantities. */
-export function placedState(trackingNumber: string): RevisionState {
+function placedState(trackingNumber: string): RevisionState {
   return { revisions: 0, quantities: storedOrderOf(trackingNumber).lines.map((line) => line.quantity) };
 }
 
@@ -420,9 +317,9 @@ export async function revisedOrder(staff: ApiSession, order: FixtureOrder, targe
 // ───────────────────────────────────────────── Database ─────────────────────────────────────────────
 
 /** One `order_revision_lines` row of a revision record. */
-export type RevisionLineRow = { line: number; previousQuantity: number; quantity: number; lineTotal: string };
+type RevisionLineRow = { line: number; previousQuantity: number; quantity: number; lineTotal: string };
 /** One `order_revisions` record, oldest first; `actor` is a username, the note is read as its length only. */
-export type RevisionRow = {
+type RevisionRow = {
   revision: number; orderVersion: number; items: string; saving: string; deliveryFee: string; total: string;
   noteLength: number; actor: string | null; occurredAt: string; hasRequestId: boolean; lines: RevisionLineRow[];
 };
@@ -474,18 +371,6 @@ export async function expectRevisionRefusal(response: APIResponse | Response): P
   const rest = { ...body };
   delete rest.requestId;
   return rest;
-}
-
-/** Asserts a `400 INVALID_REQUEST` refusal with the bounded envelope. */
-export async function expectInvalidRevision(response: APIResponse | Response): Promise<void> {
-  await expectStaffError(response, 400, 'INVALID_REQUEST');
-}
-
-/** Asserts the History expectation of a revised Order's detail: the revision numbers and the (unchanged) status chain. */
-export function expectRevisionChain(detail: StaffOrderDetail, revisions: number): void {
-  expect(detail.revisions.map((entry) => entry.revision), 'the revision numbers').toEqual(
-    Array.from({ length: revisions }, (_, index) => index + 2));
-  expect(detail.revision, 'revision').toBe(revisions + 1);
 }
 
 // ───────────────────────────────────────────── Requests ─────────────────────────────────────────────
@@ -578,7 +463,6 @@ export function reviseUi(page: Page) {
     agreementLine: (note: string) => detail.history.getByText(exactly(revisionHistoryCopy.agreement(note))),
   };
 }
-export type ReviseUi = ReturnType<typeof reviseUi>;
 
 /**
  * Opens the dialog, sets each input labelled for a product name in `quantities`, fills the note, and presses the save
@@ -639,7 +523,6 @@ export function contentsUi(page: Page) {
     totals: main.locator(':is(.totals, dl, table)').filter({ hasText: contentsCopy.currentTotal }),
   };
 }
-export type ContentsUi = ReturnType<typeof contentsUi>;
 
 /** Asserts a totals line of the contents card: `label` followed by `amount` in the card's totals. */
 export async function expectTotalsLine(page: Page, label: string, amount: string): Promise<void> {
@@ -666,7 +549,6 @@ export function revisedLinesUi(page: Page) {
     anyOriginally: main.getByText(templatePattern(ordersText()('originally', { total: marks[0] }))),
   };
 }
-export type RevisedLinesUi = ReturnType<typeof revisedLinesUi>;
 
 /**
  * Asserts the revised customer or guest page: each line (by product name, in `names` order) is the right shape for its
@@ -696,6 +578,3 @@ export async function expectRevisedCustomerView(page: Page, expected: {
 function main(page: Page): Locator {
   return page.getByRole('main');
 }
-
-/** Re-exported for the specs: the pure checks and the staff detail's JSON reader. */
-export { expectStaffJson };

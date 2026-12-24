@@ -18,23 +18,6 @@ function listApi(search: Parameters<typeof apiRoutes>[0][string]) {
   return apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
     '/api/admin/users/search': search });
 }
-describe('UserList', () => {
-  it('loads bounded rows with one role and UUID links, without rendering profile data', async () => {
-    const api = listApi(() => Response.json({ ...firstPage, items: [{ ...user, mobile: 'private-mobile' }] }));
-    const page = await renderWithSession(createElement(UserList), createSessionClient({ fetch: api.fetch }));
-    await settle();
-    expect(requiredElement(page, 'h1').textContent).toBe('Users and roles');
-    expect([...page.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual(['User', 'Role', 'Joined', 'Open']);
-    expect(requiredElement(page, 'table').getAttribute('aria-label')).toBe('Users');
-    expect(requiredElement(page, 'tbody').textContent).toContain('demo.mod');
-    expect(requiredElement(page, 'tbody a').getAttribute('href')).toBe(`/admin/users/${user.id}`);
-    expect(page.textContent).not.toContain('private-mobile');
-    expect([...page.querySelectorAll('button')].find((button) => button.textContent === 'Next')?.disabled).toBe(true);
-  });
-});
-
-
-
 describe('UserList states and filters', () => {
   it('shows loading, then an empty state without a table', async () => {
     const answer = deferred<Response>();
@@ -101,14 +84,28 @@ describe('UserList states and filters', () => {
     expect(await api.requests.at(-1)?.clone().json()).toEqual({ username: 'other', role: 'MODERATOR', page: 0 });
     expect(api.requests.every((request) => !request.url.includes('demo'))).toBe(true);
   });
+  it('marks only the Super Admin with a chip in the list', async () => {
+    const items = [{ ...user, username: 'owner.admin', role: 'ADMIN', superAdmin: true }, user];
+    const api = listApi(() => Response.json({ ...firstPage, items, totalItems: 2 }));
+    const page = await renderWithSession(createElement(UserList), createSessionClient({ fetch: api.fetch }));
+    await settle();
+    expect([...page.querySelectorAll('tbody tr')].map((row) => row.querySelector('td:first-child .chip')?.textContent ?? null))
+      .toEqual(['Super Admin', null]);
+  });
   it('keeps the page and keyboard focus in the pager while Next loads the last page', async () => {
     const next = deferred<Response>();
     const api = listApi(async (request) => {
       const body = await request.clone().json() as { page?: number };
-      return body.page ? next.promise : Response.json({ ...firstPage, totalItems: 21 });
+      return body.page ? next.promise : Response.json({ ...firstPage, items: [{ ...user, mobile: 'private-mobile' }], totalItems: 21 });
     });
     const page = await renderWithSession(createElement(UserList), createSessionClient({ fetch: api.fetch }));
     await settle();
+    expect(requiredElement(page, 'h1').textContent).toBe('Users and roles');
+    expect([...page.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual(['User', 'Role', 'Joined', 'Open']);
+    expect(requiredElement(page, 'table').getAttribute('aria-label')).toBe('Users');
+    expect(requiredElement(page, 'tbody a').getAttribute('href')).toBe(`/admin/users/${user.id}`);
+    // Profile data in a row is never rendered.
+    expect(page.textContent).not.toContain('private-mobile');
     const button = (label: string) => [...page.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent === label)!;
     button('Next').focus();
     await act(async () => button('Next').click());

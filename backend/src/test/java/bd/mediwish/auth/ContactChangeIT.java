@@ -1,11 +1,17 @@
 package bd.mediwish.auth;
 
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import java.sql.SQLException;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 import static bd.mediwish.testsupport.ApiAssertions.*;
@@ -17,184 +23,143 @@ import static org.assertj.core.api.Assertions.*;
  */
 @Tag("integration")
 @Tag("security")
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@ExtendWith(OutputCaptureExtension.class)
+@Tag("regression")
+@ExtendWith({OutputCaptureExtension.class, AuthApi.Shared.class})
 class ContactChangeIT {
-    private final AuthApi api = AuthApi.start();
-    @AfterAll void close() throws Exception { api.close(); }
+    private final AuthApi api;
+
+    ContactChangeIT(AuthApi api) {
+        this.api = api;
+    }
+
     @AfterEach void logsOmitSecrets(CapturedOutput output) { api.assertLogsOmitSecrets(output); }
 
-    @Test
-    void aRefusedEmailChangeKeepsSessionsButASuccessEndsOnlyTheOtherSessions() throws Exception {
-        var user = api.registered();
-        var first = api.signIn(user);
-        var second = api.signIn(user);
-        String email = api.track("replacement." + UUID.randomUUID() + "@example.test");
-        String wrongPassword = wrong();
-        assertError(api.putProfileWithPassword(first.accessToken(), 0, "Must Not Save", email, user.mobile(), null,
-                wrongPassword), 400, "CURRENT_PASSWORD_INVALID");
-        assertThat(json(api.profileOf(first.accessToken()))).containsEntry("email", user.email())
-                .containsEntry("fullName", null).containsEntry("version", 0);
-        assertThat(api.attemptLimits(user)).extracting(AuthApi.AttemptLimit::attempts).containsExactly(1);
-        assertThat(audits(user, "CURRENT_PASSWORD_FAILED")).isOne();
-        assertThat(api.profile(second.accessToken()).statusCode()).isEqualTo(200);
-        assertThat(api.revoked(user, RevocationReason.EMAIL_CHANGED)).isZero();
-
-        var changed = api.putProfileWithPassword(first.accessToken(), 0, null, email, user.mobile(), null,
-                user.password());
-
-        assertThat(changed.statusCode()).isEqualTo(200);
-        assertThat(json(changed)).containsEntry("email", email).containsEntry("version", 1);
-        assertThat(api.attemptLimits(user)).isEmpty();
-        assertThat(audits(user, "EMAIL_CHANGED")).isOne();
-        assertThat(audits(user, "MOBILE_CHANGED")).isZero();
-        assertError(api.profile(second.accessToken()), 401, "AUTHENTICATION_REQUIRED");
-        assertError(api.refresh(second.refreshToken()), 401, "AUTHENTICATION_REQUIRED");
-        assertThat(api.revoked(user, RevocationReason.EMAIL_CHANGED)).isOne();
-        assertThat(json(api.profileOf(first.accessToken()))).containsEntry("email", email);
-        api.session(api.refresh(first.refreshToken()));
-    }
-
-    @Test
-    void clearingTheEmailNeedsThePasswordAndIsAudited() throws Exception {
-        var user = api.registered();
-        String token = api.signIn(user).accessToken();
-        assertError(api.putProfile(token, AuthApi.profileBody(0, null, null, user.mobile(), null)),
-                400, "CURRENT_PASSWORD_INVALID");
-
-        var cleared = api.putProfileWithPassword(token, 0, null, null, user.mobile(), null, user.password());
-
-        assertThat(cleared.statusCode()).isEqualTo(200);
-        assertThat(json(cleared)).containsEntry("email", null).containsEntry("version", 1);
-        assertThat(audits(user, "EMAIL_CHANGED")).isOne();
-        assertThat(json(api.profileOf(token))).containsEntry("email", null);
-    }
-
-    @Test
-    void aMobileChangeWithThePasswordAppliesEndsOtherSessionsAndMovesSignIn() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"new email", "new mobile", "email cleared"})
+    void aContactChangeWithThePasswordAppliesAndEndsOnlyTheOtherSessions(String change) throws Exception {
         var user = api.registered();
         var current = api.signIn(user);
         var other = api.signIn(user);
-        String mobile = api.newUser().mobile();
+        boolean movesMobile = change.equals("new mobile");
+        String email = switch (change) {
+            case "new email" -> api.track("replacement." + UUID.randomUUID() + "@example.test");
+            case "email cleared" -> null;
+            default -> user.email();
+        };
+        String mobile = movesMobile ? api.newUser().mobile() : user.mobile();
+        String audited = movesMobile ? "MOBILE_CHANGED" : "EMAIL_CHANGED";
 
-        var changed = api.putProfileWithPassword(current.accessToken(), 0, null, user.email(), mobile, null,
-                user.password());
+        var changed = api.putProfileWithPassword(current.accessToken(), 0, null, email, mobile, null, user.password());
 
         assertThat(changed.statusCode()).isEqualTo(200);
         assertThat(json(changed)).containsOnlyKeys("username", "fullName", "mobile", "email", "dateOfBirth",
                         "accountState", "version")
-                .containsEntry("mobile", mobile).containsEntry("username", user.username()).containsEntry("version", 1);
-        var moved = new AuthApi.User(user.username(), mobile, user.email(), user.password());
-        assertThat(audits(user, "MOBILE_CHANGED")).isOne();
-        assertThat(audits(user, "EMAIL_CHANGED")).isZero();
-        assertThat(api.revoked(moved, RevocationReason.MOBILE_CHANGED)).isOne();
+                .containsEntry("email", email).containsEntry("mobile", mobile)
+                .containsEntry("username", user.username()).containsEntry("version", 1);
+        var moved = new AuthApi.User(user.username(), mobile, email, user.password());
+        assertThat(audits(user, audited)).isOne();
+        assertThat(audits(user, movesMobile ? "EMAIL_CHANGED" : "MOBILE_CHANGED")).isZero();
+        assertThat(api.revoked(moved, movesMobile ? RevocationReason.MOBILE_CHANGED : RevocationReason.EMAIL_CHANGED))
+                .isOne();
         assertError(api.profile(other.accessToken()), 401, "AUTHENTICATION_REQUIRED");
         assertError(api.refresh(other.refreshToken()), 401, "AUTHENTICATION_REQUIRED");
-        assertThat(json(api.profile(current.accessToken()))).containsEntry("mobile", mobile);
+        assertThat(json(api.profileOf(current.accessToken()))).containsEntry("email", email)
+                .containsEntry("mobile", mobile);
         api.session(api.refresh(current.refreshToken()));
-        assertThat(api.login(mobile, user.password()).statusCode()).isEqualTo(200);
-        assertError(api.login(user.mobile(), user.password()), 401, "AUTHENTICATION_FAILED");
         assertThat(api.attemptLimits(user)).isEmpty();
+        if (movesMobile) {
+            assertThat(api.login(mobile, user.password()).statusCode()).isEqualTo(200);
+            assertError(api.login(user.mobile(), user.password()), 401, "AUTHENTICATION_FAILED");
+        }
+        if (change.equals("new email")) {
+            assertThat(api.login(email.toUpperCase(), user.password()).statusCode()).isEqualTo(200);
+            assertError(api.login(user.email(), user.password()), 401, "AUTHENTICATION_FAILED");
+        }
+        assertProtectedRows(user, java.util.stream.Stream.of(user.email(), email, user.mobile(), mobile,
+                user.password()).filter(java.util.Objects::nonNull).toList());
     }
 
     @Test
-    void aWrongBlankOrMissingPasswordRefusesAMobileChangeAndCountsEachAttempt() throws Exception {
+    void aWrongBlankOrMissingPasswordRefusesAContactChangeAndCountsEachAttempt() throws Exception {
         var user = api.registered();
         var current = api.signIn(user);
         var other = api.signIn(user);
         String mobile = api.newUser().mobile();
+        String wrong = wrong();
 
-        assertError(api.putProfileWithPassword(current.accessToken(), 0, null, user.email(), mobile, null, wrong()),
+        assertError(api.putProfileWithPassword(current.accessToken(), 0, null, user.email(), mobile, null, wrong),
                 400, "CURRENT_PASSWORD_INVALID");
         assertError(api.putProfile(current.accessToken(), AuthApi.profileBody(0, null, user.email(), mobile, null, " ")),
                 400, "CURRENT_PASSWORD_INVALID");
-        assertError(api.putProfile(current.accessToken(), AuthApi.profileBody(0, null, user.email(), mobile, null)),
+        // Clearing the email is a contact change and needs the password too.
+        assertError(api.putProfile(current.accessToken(), AuthApi.profileBody(0, null, null, user.mobile(), null)),
                 400, "CURRENT_PASSWORD_INVALID");
         assertError(api.putProfileWithPassword(current.accessToken(), 0, null, user.email(), mobile, null, null),
                 400, "INVALID_REQUEST");
 
         assertThat(api.attemptLimits(user)).extracting(AuthApi.AttemptLimit::attempts).containsExactly(3);
         assertThat(audits(user, "CURRENT_PASSWORD_FAILED")).isEqualTo(3);
-        assertThat(audits(user, "MOBILE_CHANGED")).isZero();
-        assertThat(json(api.profileOf(current.accessToken()))).containsEntry("mobile", user.mobile())
-                .containsEntry("version", 0);
-        assertThat(api.profile(other.accessToken()).statusCode()).isEqualTo(200);
-        assertThat(api.revoked(user, RevocationReason.MOBILE_CHANGED)).isZero();
-        assertError(api.login(mobile, user.password()), 401, "AUTHENTICATION_FAILED");
-    }
-
-    @Test
-    void aDuplicateMobileIsRefusedWithoutChangingEitherUser() throws Exception {
-        var user = api.registered();
-        var taken = api.registered();
-        var current = api.signIn(user);
-        var other = api.signIn(user);
-
-        assertError(api.putProfileWithPassword(current.accessToken(), 0, null, user.email(), taken.mobile(), null,
-                user.password()), 409, "DUPLICATE_USER");
-
-        assertThat(json(api.profileOf(current.accessToken()))).containsEntry("mobile", user.mobile())
-                .containsEntry("version", 0);
-        assertThat(api.storedMobile(taken)).isEqualTo(taken.mobile());
-        assertThat(api.profile(other.accessToken()).statusCode()).isEqualTo(200);
-        assertThat(audits(user, "MOBILE_CHANGED")).isZero();
-        assertThat(api.revoked(user, RevocationReason.MOBILE_CHANGED)).isZero();
-    }
-
-    @Test
-    void anInvalidOrNonStringMobileIsRejectedBeforeThePasswordIsChecked() throws Exception {
-        var user = api.registered();
-        String token = api.signIn(user).accessToken();
-        for (String mobile : new String[]{"12345", "0171234567x", "", "019123456789"}) {
-            assertError(api.putProfileWithPassword(token, 0, null, user.email(), mobile, null, wrong()),
-                    400, "INVALID_REQUEST");
-        }
-        assertError(api.putProfile(token, AuthApi.profileBody(0, null, user.email(), null, null, user.password())),
-                400, "INVALID_REQUEST");
-        assertError(api.putProfile(token, "{\"fullName\":null,\"email\":null,\"mobile\":1712345678,"
-                + "\"dateOfBirth\":null,\"version\":0}"), 400, "INVALID_REQUEST");
-        assertThat(api.attemptLimits(user)).isEmpty();
-        assertThat(json(api.profileOf(token))).containsEntry("mobile", user.mobile()).containsEntry("version", 0);
-    }
-
-    @Test
-    void aStaleMobileChangeIsRefusedBeforeThePasswordIsChecked() throws Exception {
-        var user = api.registered();
-        String token = api.signIn(user).accessToken();
-        assertThat(api.putProfile(token, api.profileEdit(user, 0, "Newer Edit", null)).statusCode()).isEqualTo(200);
-        String mobile = api.newUser().mobile();
-
-        assertError(api.putProfileWithPassword(token, 0, "Newer Edit", user.email(), mobile, null, wrong()),
-                409, "STALE_UPDATE");
-        assertError(api.putProfileWithPassword(token, 0, "Newer Edit", user.email(), mobile, null, user.password()),
-                409, "STALE_UPDATE");
-
-        assertThat(api.attemptLimits(user)).isEmpty();
-        assertThat(json(api.profileOf(token))).containsEntry("mobile", user.mobile()).containsEntry("version", 1);
-        assertThat(audits(user, "MOBILE_CHANGED")).isZero();
-    }
-
-    @Test
-    void anUnchangedMobileAndEmailNeedNoPasswordAndKeepOtherSessions() throws Exception {
-        var user = api.registered();
-        var current = api.signIn(user);
-        var other = api.signIn(user);
-
-        var saved = api.putProfile(current.accessToken(),
-                AuthApi.profileBody(0, "Name Only", user.email(), user.mobile(), "1990-01-02"));
-
-        assertThat(saved.statusCode()).isEqualTo(200);
-        assertThat(json(saved)).containsEntry("fullName", "Name Only").containsEntry("mobile", user.mobile())
-                .containsEntry("version", 1);
-        assertThat(api.profile(other.accessToken()).statusCode()).isEqualTo(200);
         assertThat(audits(user, "MOBILE_CHANGED") + audits(user, "EMAIL_CHANGED")).isZero();
+        assertThat(json(api.profileOf(current.accessToken()))).containsEntry("mobile", user.mobile())
+                .containsEntry("email", user.email()).containsEntry("version", 0);
+        assertThat(api.profile(other.accessToken()).statusCode()).isEqualTo(200);
+        assertThat(api.revoked(user, RevocationReason.MOBILE_CHANGED)
+                + api.revoked(user, RevocationReason.EMAIL_CHANGED)).isZero();
+        assertError(api.login(mobile, user.password()), 401, "AUTHENTICATION_FAILED");
+        // The rows of the counted attempts hold neither the attempted password nor a contact value.
+        assertProtectedRows(user, List.of(user.email(), user.mobile(), mobile, user.password(), wrong));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid mobile", "number instead of text", "stale version", "closing account"})
+    void anInvalidStaleOrClosingChangeIsRefusedBeforeThePasswordIsChecked(String refusal) throws Exception {
+        var user = api.registered();
+        String token = api.signIn(user).accessToken();
+        String mobile = api.newUser().mobile();
+        long version = 0;
+        switch (refusal) {
+            case "invalid mobile" -> {
+                for (String invalid : new String[]{"12345", "0171234567x", "", "019123456789", null}) {
+                    assertError(api.putProfileWithPassword(token, 0, null, user.email(), invalid, null, wrong()),
+                            400, "INVALID_REQUEST");
+                }
+            }
+            case "number instead of text" -> assertError(api.putProfile(token, "{\"fullName\":null,\"email\":null,"
+                    + "\"mobile\":1712345678,\"dateOfBirth\":null,\"version\":0,\"currentPassword\":\"" + wrong()
+                    + "\"}"), 400, "INVALID_REQUEST");
+            case "stale version" -> {
+                assertThat(api.putProfile(token, api.profileEdit(user, 0, "Newer Edit", null)).statusCode())
+                        .isEqualTo(200);
+                version = 1;
+                assertError(api.putProfileWithPassword(token, 0, "Newer Edit", user.email(), mobile, null, wrong()),
+                        409, "STALE_UPDATE");
+                assertError(api.putProfileWithPassword(token, 0, "Newer Edit", user.email(), mobile, null,
+                        user.password()), 409, "STALE_UPDATE");
+            }
+            case "closing account" -> {
+                api.accountState(user, "CLOSURE_REQUESTED");
+                String email = api.track("closing." + UUID.randomUUID() + "@example.test");
+                for (String password : List.of(wrong(), user.password())) {
+                    assertError(api.putProfileWithPassword(token, 0, null, email, user.mobile(), null, password),
+                            409, "ACCOUNT_CLOSING");
+                    assertError(api.putProfileWithPassword(token, 0, null, user.email(), mobile, null, password),
+                            409, "ACCOUNT_CLOSING");
+                }
+            }
+            default -> throw new IllegalArgumentException("Unknown refusal");
+        }
+
         assertThat(api.attemptLimits(user)).isEmpty();
+        assertThat(api.database().single("SELECT count(*) FROM security_audit_events WHERE subject_user_id = ?",
+                Long.class, api.userId(user))).isZero();
+        assertThat(json(api.profileOf(token))).containsEntry("mobile", user.mobile())
+                .containsEntry("email", user.email()).containsEntry("version", (int) version);
     }
 
     @Test
     void aCorrectPasswordOnADuplicateSaveKeepsPriorFailuresUntilAChangeCommits() throws Exception {
         var user = api.registered();
-        var other = api.registered();
+        var taken = api.registered();
         var first = api.signIn(user);
         var second = api.signIn(user);
         String available = api.track("available." + UUID.randomUUID() + "@example.test");
@@ -205,15 +170,16 @@ class ContactChangeIT {
         }
         assertThat(api.attemptLimits(user)).extracting(AuthApi.AttemptLimit::attempts).containsExactly(2);
 
-        assertError(api.putProfileWithPassword(first.accessToken(), 0, null, other.email(), user.mobile(), null,
+        assertError(api.putProfileWithPassword(first.accessToken(), 0, null, user.email(), taken.mobile(), null,
                 user.password()), 409, "DUPLICATE_USER");
 
         assertThat(api.attemptLimits(user)).extracting(AuthApi.AttemptLimit::attempts).containsExactly(2);
-        assertThat(json(api.profileOf(first.accessToken()))).containsEntry("email", user.email())
+        assertThat(json(api.profileOf(first.accessToken()))).containsEntry("mobile", user.mobile())
                 .containsEntry("version", 0);
+        assertThat(api.storedMobile(taken)).isEqualTo(taken.mobile());
         assertThat(api.profile(second.accessToken()).statusCode()).isEqualTo(200);
-        assertThat(api.revoked(user, RevocationReason.EMAIL_CHANGED)).isZero();
-        assertThat(audits(user, "EMAIL_CHANGED")).isZero();
+        assertThat(api.revoked(user, RevocationReason.MOBILE_CHANGED)).isZero();
+        assertThat(audits(user, "MOBILE_CHANGED")).isZero();
 
         assertThat(api.putProfileWithPassword(first.accessToken(), 0, null, available, user.mobile(), null,
                 user.password()).statusCode()).isEqualTo(200);
@@ -252,5 +218,16 @@ class ContactChangeIT {
     private long audits(AuthApi.User user, String type) throws Exception {
         return api.database().single("SELECT count(*) FROM security_audit_events WHERE subject_user_id = ? "
                 + "AND event_type = ?", Long.class, api.userId(user), type);
+    }
+
+    private void assertProtectedRows(AuthApi.User user, List<String> secrets) throws SQLException {
+        UUID id = api.userId(user);
+        String rows = api.database().single("SELECT coalesce(string_agg(value, '|'), '') FROM ("
+                        + "SELECT s::text AS value FROM user_sessions s WHERE s.user_id = ? UNION ALL "
+                        + "SELECT a::text FROM security_audit_events a WHERE a.subject_user_id = ? UNION ALL "
+                        + "SELECT l::text FROM current_password_attempt_limits l WHERE l.user_id = ?) protected",
+                String.class, id, id, id);
+        assertThat(rows).isNotEmpty();
+        assertOmits("audit/session/attempt rows", rows, secrets);
     }
 }

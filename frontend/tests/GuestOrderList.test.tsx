@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuestOrderList } from '../src/staffOrders/GuestOrderList';
 import { apiErrorResponse, deferred, restoredCustomer, restoredStaff } from './fakeApi';
-import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
+import { createSessionSource, renderWithSession, requiredElement, settle, SignOutProbe, startSignOut, unmountAll } from './renderWithSession';
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/staff/guest-orders' }));
@@ -24,10 +24,11 @@ type Body = { mobile?: string; trackingNumber?: string; page: number };
 type Answer = (body: Body) => Response | Promise<Response>;
 
 /** Answers each search from `answer(body)`; `bodies` records every request body. */
-async function mount(answer: Answer, restored: unknown = restoredStaff) {
+async function mount(answer: Answer, restored: unknown = restoredStaff, signOut?: () => Promise<void>) {
   const bodies: Body[] = [];
   const source = createSessionSource({
     restoreSession: vi.fn().mockResolvedValue(restored),
+    ...(signOut ? { signOut } : {}),
     authenticatedFetch: async (path, init, read) => {
       expect(path).toBe('/api/staff/guest-orders/search');
       expect(init.method).toBe('POST');
@@ -36,7 +37,8 @@ async function mount(answer: Answer, restored: unknown = restoredStaff) {
       return read(await answer(body));
     },
   });
-  const view = await renderWithSession(createElement(GuestOrderList), source);
+  const view = await renderWithSession(createElement(Fragment, null,
+    signOut ? createElement(SignOutProbe) : null, createElement(GuestOrderList)), source);
   await settle();
   return { view, bodies };
 }
@@ -63,14 +65,10 @@ const type = async (input: HTMLInputElement, value: string) => {
 const range = (view: HTMLElement) => requiredElement(view, '.pager [aria-live]').textContent;
 
 describe('Guest order lookup (U-F2)', () => {
-  it('shows a rejected guest Order as Cancelled (Ticket 37 U-F4)', async () => {
-    const { view } = await mount(list([{ ...guest(1), status: 'CANCELLED' }]));
-    const chip = requiredElement(view, 'tbody .chip');
-    expect([chip.textContent, chip.className]).toEqual(['Cancelled', 'chip chip-danger']);
-  });
-
   it('opens on the unfiltered page 1 with the table, notes and range', async () => {
-    const { view, bodies } = await mount(list(orders));
+    const logout = deferred<void>();
+    const withRejected = orders.map((order, index) => index === 1 ? { ...order, status: 'CANCELLED' } : order);
+    const { view, bodies } = await mount(list(withRejected), restoredStaff, () => logout.promise);
     expect(bodies).toEqual([{ page: 0 }]);
     expect(requiredElement(view, 'h1').textContent).toBe('Guest orders');
     expect(view.textContent).toContain('Finding an order doesn\'t prove the caller owns it.');
@@ -88,13 +86,18 @@ describe('Guest order lookup (U-F2)', () => {
     expect(range(view)).toBe('Showing 1–20 of 23');
     expect(button(view, 'Previous').disabled).toBe(true);
     expect(requiredElement(view, '.table-wrap')).toBeTruthy();
-  });
-
-  it('turns autofill off on both inputs and labels them', async () => {
-    const { view } = await mount(list(orders));
+    // A rejected guest Order shows as Cancelled.
+    const rejected = requiredElement(rows[1], '.chip');
+    expect([rejected.textContent, rejected.className]).toEqual(['Cancelled', 'chip chip-danger']);
+    // Customer data is not offered back by the browser.
     for (const label of ['Checkout mobile', 'Tracking Number']) {
       expect(field(view, label).getAttribute('autocomplete')).toBe('off');
     }
+    // Nothing of the list stays on screen while the session signs out.
+    await startSignOut();
+    expect(view.innerHTML).toBe('');
+    await act(async () => logout.resolve());
+    await settle();
   });
 
   it('sends the normalized filters on Filter, and the pager uses the last applied ones', async () => {
@@ -164,7 +167,7 @@ describe('Guest order lookup (U-F2)', () => {
 
   it('shows a failed load as one focused alert with Try again that reads the same filters again', async () => {
     let reads = 0;
-    const { view, bodies } = await mount((body) => ++reads === 1 ? apiErrorResponse(503, 'INTERNAL_ERROR') : list(orders)(body));
+    const { view, bodies } = await mount((body) => [1, 3].includes(++reads) ? apiErrorResponse(503, 'INTERNAL_ERROR') : list(orders)(body));
     const alert = requiredElement(view, '[role="alert"]');
     expect(alert.textContent).toBe('The request could not be completed.');
     expect(document.activeElement).toBe(alert);
@@ -173,6 +176,12 @@ describe('Guest order lookup (U-F2)', () => {
     expect(bodies).toEqual([{ page: 0 }, { page: 0 }]);
     expect(view.querySelectorAll('tbody tr')).toHaveLength(20);
     expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+
+    await type(field(view, 'Checkout mobile'), '01822222222');
+    await click(button(view, 'Filter'));
+    await click(button(view, 'Try again'));
+    expect(bodies.at(-1)).toEqual({ mobile: '01822222222', page: 0 });
+    expect(view.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('shows only the answer for the last request', async () => {

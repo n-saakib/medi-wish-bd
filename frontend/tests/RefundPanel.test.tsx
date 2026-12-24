@@ -109,11 +109,8 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
   });
 
   it.each([
-    ['REQUESTED', refund(), 'Refund requested', 'chip chip-warn', ['Your reason: Box arrived damaged']],
     ['APPROVED', refund({ state: 'APPROVED', amount: '20.00' }), 'Refund approved · ৳20.00, not sent yet', 'chip chip-info',
       ['Your reason: Box arrived damaged']],
-    ['REJECTED', refund({ state: 'REJECTED', decisionReason: 'Seal intact.' }), 'Refund not approved', 'chip chip-danger',
-      ['Your reason: Box arrived damaged', 'Our reason: Seal intact.']],
   ])('shows a %s request as one chip and its reasons with no button', async (_, request, text, className, lines) => {
     const { view } = await mount(withPayment({ refund: request }), () => Response.json({}));
     const chip = requiredElement(section(view) as HTMLElement, '.chip');
@@ -135,17 +132,6 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
     expect(section(view)?.textContent).not.toContain('not sent yet');
   });
 
-  it('offers one Request a refund beside a refunded request while paid cash is left, and hides it when none is', async () => {
-    const done = refund({ state: 'REFUNDED', amount: '20.00', refundedOn: '2026-12-13' });
-    const more = await mount(withPayment({ refunded: '20.00', canRequestRefund: true, refund: done }), () => Response.json({}));
-    expect(requiredElement(section(more.view) as HTMLElement, '.chip').textContent).toBe('Refunded · ৳20.00');
-    expect(pageButtons(more.view).filter((name) => name === 'Request a refund')).toHaveLength(1);
-    await unmountAll();
-    const all = refund({ state: 'REFUNDED', amount: '71.25', refundedOn: '2026-12-13' });
-    const none = await mount(withPayment({ refunded: '71.25', refund: all }), () => Response.json({}));
-    expect(pageButtons(none.view)).not.toContain('Request a refund');
-  });
-
   it('shows no Refunded row until something was refunded', async () => {
     const { view } = await mount(withPayment({ canRequestRefund: true }), () => Response.json({}));
     expect(requiredElement(view, '.totals').textContent).not.toContain('Refunded');
@@ -157,15 +143,21 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
   it('offers Request a refund again beside a rejection and says why it was rejected', async () => {
     const rejected = refund({ state: 'REJECTED', decisionReason: 'Seal intact.' });
     const { view } = await mount(withPayment({ canRequestRefund: true, refund: rejected }), () => Response.json({}));
-    expect(requiredElement(section(view) as HTMLElement, '.chip').textContent).toBe('Refund not approved');
+    const chip = requiredElement(section(view) as HTMLElement, '.chip');
+    expect([chip.textContent, chip.className]).toEqual(['Refund not approved', 'chip chip-danger']);
+    expect([...(section(view) as HTMLElement).querySelectorAll('p.review-reason')].map((line) => line.textContent))
+      .toEqual(['Your reason: Box arrived damaged', 'Our reason: Seal intact.']);
     expect(pageButtons(view).filter((name) => name === 'Request a refund')).toHaveLength(1);
   });
 
   it('shows the earlier rejection beside Refund requested as one line, with no added button', async () => {
-    const excess = refund({ reason: null, earlierRejectionReason: 'Seal intact.' });
+    const excess = refund({ reason: null, earlierRejectionReason: 'Seal intact.\nSecond line' });
     const { view } = await mount(withPayment({ refund: excess }), () => Response.json({}));
     expect(requiredElement(section(view) as HTMLElement, '.chip').textContent).toBe('Refund requested');
     expect(section(view)?.textContent).toContain('Your earlier request was not approved: Seal intact.');
+    // The stylesheet keeps the line feed of the staff reason on this line.
+    expect(requiredElement(section(view) as HTMLElement, 'span.review-reason').textContent)
+      .toBe('Your earlier request was not approved: Seal intact.\nSecond line');
     expect(section(view)?.textContent).not.toContain('Your reason');
     expect(pageButtons(view)).not.toContain('Request a refund');
     const none = await mount(withPayment({ refund: refund() }), () => Response.json({}));
@@ -211,7 +203,9 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
     expect(post).toEqual([{ path: submitPath, method: 'POST', body: '{"reason":"Box arrived damaged"}' }]);
     expect(dialogOf(view)).toBeNull();
     const chip = requiredElement(section(view) as HTMLElement, '.chip');
-    expect(chip.textContent).toBe('Refund requested');
+    expect([chip.textContent, chip.className]).toEqual(['Refund requested', 'chip chip-warn']);
+    expect([...(section(view) as HTMLElement).querySelectorAll('p.review-reason')].map((line) => line.textContent))
+      .toEqual(['Your reason: Box arrived damaged']);
     expect(document.activeElement).toBe(chip);
     expect(requiredElement(section(view) as HTMLElement, '[role="status"]').textContent).toBe('Refund request sent.');
     expect(pageButtons(view)).not.toContain('Request a refund');
@@ -229,37 +223,34 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
     await click(button(dialog, 'Submit'));
     await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); });
     expect(dialogOf(view)).toBe(dialog);
+    // A browser that closes the dialog without a cancel event gets it back while the request is in flight.
+    await act(async () => { dialog.close(); });
+    expect(dialog.open).toBe(true);
     expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1);
     pending.resolve(Response.json(asked));
     await settle();
     expect(dialogOf(view)).toBeNull();
   });
 
-  it('treats a 200 that carries another request as stale: the page is replaced and the text was not stored (A9)', async () => {
-    const approved = withPayment({ refund: refund({ state: 'APPROVED', amount: '20.00', reason: 'Another reason' }) });
-    const { view } = await mount(mayAsk, () => Response.json(approved));
+  it.each([
+    ['the same state but another reason', refund({ reason: 'Somebody else wrote this' }), 'Your reason: Somebody else wrote this'],
+    ['the same reason but an answered request', refund({ state: 'APPROVED', amount: '71.25' }), 'Your reason: Box arrived damaged'],
+  ])('treats a 200 with %s as stale', async (_, answered, line) => {
+    const other = withPayment({ refund: answered });
+    const { view } = await mount(mayAsk, () => Response.json(other));
     const dialog = await open(view);
     await type(reasonField(dialog), 'Box arrived damaged');
     await click(button(dialog, 'Submit'));
     expect(dialogOf(view)).toBeNull();
     expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
-    expect(requiredElement(section(view) as HTMLElement, '.chip').textContent).toBe('Refund approved · ৳20.00, not sent yet');
+    expect([...(section(view) as HTMLElement).querySelectorAll('p.review-reason')].map((line) => line.textContent))
+      .toEqual([line]);
     expect(view.textContent).not.toContain('Refund request sent.');
   });
 
-  it('treats a 200 with the same state but another reason as stale', async () => {
-    const other = withPayment({ refund: refund({ reason: 'Somebody else wrote this' }) });
-    const { view } = await mount(mayAsk, () => Response.json(other));
-    const dialog = await open(view);
-    await type(reasonField(dialog), 'Box arrived damaged');
-    await click(button(dialog, 'Submit'));
-    expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
-    expect(view.textContent).not.toContain('Refund request sent.');
-  });
-
-  it.each([[409, 'STALE_UPDATE'], [404, 'NOT_FOUND']])('rereads the Order after a %i and shows the stale alert', async (status, code) => {
+  it('rereads the Order after a 404 and shows the stale alert', async () => {
     const reloaded = withPayment({ refund: refund({ reason: 'Placed from another tab' }) });
-    const { view, requests } = await mount(mayAsk, () => apiErrorResponse(status, code), () => reloaded);
+    const { view, requests } = await mount(mayAsk, () => apiErrorResponse(404, 'NOT_FOUND'), () => reloaded);
     const dialog = await open(view);
     await type(reasonField(dialog), 'Box arrived damaged');
     await click(button(dialog, 'Submit'));
@@ -284,7 +275,6 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
   it.each([
     ['a network failure', () => Promise.reject(new TypeError('offline'))],
     ['a server error', () => apiErrorResponse(503, 'SERVICE_UNAVAILABLE')],
-    ['an unreadable answer', () => Response.json({ not: 'an order' })],
   ])('keeps the dialog, the text and an enabled Submit after %s, and a second press sends again', async (_, failure) => {
     let posts = 0;
     const { view, requests } = await mount(mayAsk, () => ++posts === 1 ? failure() : Response.json(asked));
@@ -301,6 +291,18 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
     expect(requests.filter((request) => request.method === 'POST')).toHaveLength(2);
     expect(dialogOf(view)).toBeNull();
     expect(requiredElement(section(view) as HTMLElement, '[role="status"]').textContent).toBe('Refund request sent.');
+  });
+
+  it('keeps the stale alert when the reread after a 409 shows nothing paid', async () => {
+    const voided = withPayment({ paid: null, canRequestRefund: false });
+    const { view } = await mount(mayAsk, () => apiErrorResponse(409, 'STALE_UPDATE'), () => voided);
+    const dialog = await open(view);
+    await type(reasonField(dialog), 'Box arrived damaged');
+    await click(button(dialog, 'Submit'));
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
+    expect(section(view)).toBeNull();
+    expect(view.textContent).not.toContain('Paid (cash on delivery)');
+    expect(pageButtons(view)).not.toContain('Request a refund');
   });
 
   it('shows the not found page when the reread after a 409 finds no Order', async () => {

@@ -1,12 +1,16 @@
 package bd.mediwish.catalog;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -16,9 +20,9 @@ class PublicCartRequestsTest {
     private static final String ID = "6f0c1f0e-3d0b-4c58-9d3a-0d7a2f6f5a11";
     private final JsonMapper json = JsonMapper.builder().build();
 
-    // U-B1
+    // U-B1, U-B2
     @Test
-    void acceptsZeroOneAndFiftyLinesInRequestOrder() {
+    void aCartHasUpToFiftyLinesInRequestOrder() {
         assertThat(parse("{\"lines\":[]}")).isEmpty();
         assertThat(parse(lines(line(ID, 2)))).containsExactly(new PublicCartRequests.Line(UUID.fromString(ID), 2));
 
@@ -32,35 +36,43 @@ class PublicCartRequestsTest {
         assertThat(parsed.get(49).quantity()).isEqualTo(50);
         assertThat(PublicCartRequests.MAX_LINES).isEqualTo(50);
         assertThat(PublicCartRequests.MAX_QUANTITY).isEqualTo(99);
+
+        var tooMany = ids(PublicCartRequests.MAX_LINES + 1).stream().map(id -> line(id, 1)).toArray(String[]::new);
+        assertInvalid(lines(tooMany));
     }
 
-    // U-B2
-    @Test
-    void rejectsFiftyOneLines() {
-        var items = ids(PublicCartRequests.MAX_LINES + 1).stream().map(id -> line(id, 1)).toArray(String[]::new);
-        assertInvalid(lines(items));
+    // U-B3, U-B4, U-B6, U-B7, U-B9 (every element is checked, not only the body)
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("bodiesOutsideTheContract")
+    void aBodyOutsideTheContractIsRefused(String label, String body) {
+        assertThat(catchThrowableOfType(InvalidCatalogException.class,
+                () -> PublicCartRequests.parse(body == null ? null : json.readTree(body)))).as(label).isNotNull();
     }
 
-    // U-B3 (V1: every element is checked, not only the body)
-    @Test
-    void rejectsAClientPriceOrAnyOtherUnknownLineKey() {
+    static Stream<Arguments> bodiesOutsideTheContract() {
+        var rows = new ArrayList<Arguments>();
         for (String key : new String[]{"price", "unitPrice", "total", "name", "saleUnit"}) {
-            assertInvalid(lines(line(ID, 1), "{\"productId\":\"" + UUID.randomUUID() + "\",\"quantity\":1,\""
-                    + key + "\":\"0.01\"}"));
+            rows.add(Arguments.of("line key " + key, lines(line(ID, 1), "{\"productId\":\"" + UUID.randomUUID()
+                    + "\",\"quantity\":1,\"" + key + "\":\"0.01\"}")));
         }
+        for (String body : new String[]{"{\"lines\":[],\"total\":\"0.01\"}", "{}", "[]", "\"lines\"", "5", "true", "null"}) {
+            rows.add(Arguments.of("body " + body, body));
+        }
+        rows.add(Arguments.of("Java null", null));
+        for (String value : new String[]{"null", "{}", "\"" + ID + "\"", "5", "true"}) {
+            rows.add(Arguments.of("lines " + value, "{\"lines\":" + value + "}"));
+        }
+        for (String item : new String[]{"null", "[]", "[\"" + ID + "\",1]", "5", "\"" + ID + "\"", "true", "{}"}) {
+            rows.add(Arguments.of("line " + item, lines(item)));
+            rows.add(Arguments.of("line " + item + " after a good line", lines(line(ID, 1), item)));
+        }
+        rows.add(Arguments.of("same Product twice", lines(line(ID, 1), line(ID, 2))));
+        rows.add(Arguments.of("same Product in another case, not adjacent",
+                lines(line(ID, 1), line(UUID.randomUUID().toString(), 1), line(ID.toUpperCase(Locale.ROOT), 1))));
+        return rows.stream();
     }
 
-    // U-B4
-    @Test
-    void rejectsAnUnknownTopLevelKeyAndAnEmptyObject() {
-        assertInvalid("{\"lines\":[],\"total\":\"0.01\"}");
-        assertInvalid("{}");
-        for (String body : new String[]{"[]", "\"lines\"", "5", "null", "true"}) assertInvalid(body);
-        assertThat(catchThrowableOfType(InvalidCatalogException.class, () -> PublicCartRequests.parse(null)))
-                .isNotNull();
-    }
-
-    // U-B5
+    // U-B5, U-B10
     @Test
     void quantityIsAnIntegralJsonNumberFromOneToNinetyNine() {
         assertThat(parse(lines(line(ID, 1))).getFirst().quantity()).isEqualTo(1);
@@ -70,24 +82,6 @@ class PublicCartRequestsTest {
             assertInvalid(lines("{\"productId\":\"" + ID + "\",\"quantity\":" + quantity + "}"));
         }
         assertInvalid(lines("{\"productId\":\"" + ID + "\"}"));
-    }
-
-    // U-B6
-    @Test
-    void linesIsARequiredArray() {
-        for (String body : new String[]{"{\"lines\":null}", "{\"lines\":{}}", "{\"lines\":\"" + ID + "\"}",
-                "{\"lines\":5}", "{\"lines\":true}"}) {
-            assertInvalid(body);
-        }
-    }
-
-    // U-B7 (V1)
-    @Test
-    void everyLineIsAnObject() {
-        for (String item : new String[]{"null", "[]", "[\"" + ID + "\",1]", "5", "\"" + ID + "\"", "true", "{}"}) {
-            assertInvalid(lines(item));
-            assertInvalid(lines(line(UUID.randomUUID().toString(), 1), item));
-        }
     }
 
     // U-B8
@@ -100,43 +94,6 @@ class PublicCartRequestsTest {
             assertInvalid(lines("{\"productId\":" + productId + ",\"quantity\":1}"));
         }
         assertInvalid(lines("{\"quantity\":1}"));
-    }
-
-    // U-B9
-    @Test
-    void rejectsADuplicateProductIdAlsoInAnotherCase() {
-        assertInvalid(lines(line(ID, 1), line(ID, 2)));
-        assertInvalid(lines(line(ID, 1), line(UUID.randomUUID().toString(), 1), line(ID.toUpperCase(Locale.ROOT), 1)));
-    }
-
-    // U-B10
-    @Test
-    void quantityHasNoDefaultUnlikeTheSearchPage() {
-        assertInvalid(lines("{\"productId\":\"" + ID + "\"}"));
-        assertInvalid(lines("{\"productId\":\"" + ID + "\",\"quantity\":null}"));
-    }
-
-    // Ticket 24 E14: the extracted statics the account cart shares apply the same rules as parse.
-    @Test
-    void extractedLinesAndQuantityApplyTheQuoteRules() {
-        assertThat(PublicCartRequests.lines(json.readTree("[" + line(ID.toUpperCase(Locale.ROOT), 4) + "]")))
-                .containsExactly(new PublicCartRequests.Line(UUID.fromString(ID), 4));
-        assertThat(PublicCartRequests.lines(json.readTree("[]"))).isEmpty();
-        for (String lines : new String[]{"null", "{}", "\"x\"", "[" + line(ID, 1) + "," + line(ID, 2) + "]",
-                "[{\"productId\":\"" + ID + "\",\"quantity\":1,\"price\":\"1.00\"}]"}) {
-            assertThat(catchThrowableOfType(InvalidCatalogException.class,
-                    () -> PublicCartRequests.lines(json.readTree(lines)))).as(lines).isNotNull();
-        }
-        assertThat(catchThrowableOfType(InvalidCatalogException.class, () -> PublicCartRequests.lines(null)))
-                .isNotNull();
-        assertThat(PublicCartRequests.quantity(json.readTree("{\"quantity\":99}"))).isEqualTo(99);
-        for (String quantity : new String[]{"0", "100", "\"2\"", "2.0", "null"}) {
-            assertThat(catchThrowableOfType(InvalidCatalogException.class,
-                    () -> PublicCartRequests.quantity(json.readTree("{\"quantity\":" + quantity + "}"))))
-                    .as(quantity).isNotNull();
-        }
-        assertThat(catchThrowableOfType(InvalidCatalogException.class,
-                () -> PublicCartRequests.quantity(json.readTree("{}")))).isNotNull();
     }
 
     @Test

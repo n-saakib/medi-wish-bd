@@ -80,8 +80,10 @@ class CheckoutControllerTest {
         when(checkout.placeForGuest(eq(GuestCheckoutCookie.hash(BINDING)), any()))
                 .thenReturn(PlacementOutcome.createdForGuest(ORDER, "H4F7-PQ2M-X9QZ", true),
                         PlacementOutcome.replayed(ORDER), PlacementOutcome.createdForGuest(ORDER, "H4F7-PQ2M-X9QZ", false));
+        var cancelled = new PlacementOutcome.OrderSummary(ORDER.trackingNumber(), "CANCELLED", "COD", ORDER.placedAt(),
+                ORDER.items(), ORDER.saving(), ORDER.deliveryFee(), ORDER.total());
         when(checkout.placeForAccount(eq(owner), any()))
-                .thenReturn(PlacementOutcome.created(ORDER), PlacementOutcome.replayed(ORDER));
+                .thenReturn(PlacementOutcome.created(ORDER), PlacementOutcome.replayed(cancelled));
 
         JsonNode created = json(perform(guest(body())), 201, false);
         assertThat(created.propertyNames()).containsExactly("order", "replayed", "guestPassword", "passwordEmail");
@@ -100,15 +102,7 @@ class CheckoutControllerTest {
         JsonNode account = json(perform(account(body())), 201, false);
         assertThat(account.propertyNames()).containsExactly("order", "replayed");
         assertThat(account.get("order")).isEqualTo(created.get("order"));
-        assertThat(json(perform(account(body())), 200, false).get("replayed").booleanValue()).isTrue();
-    }
-
-    // Ticket 38 U-B9 (D18): a replay reports the Order as stored now, not as placed.
-    @Test
-    void aReplayAnswersTheStoredStatusAndPaymentMethod() throws Exception {
-        var cancelled = new PlacementOutcome.OrderSummary(ORDER.trackingNumber(), "CANCELLED", "COD", ORDER.placedAt(),
-                ORDER.items(), ORDER.saving(), ORDER.deliveryFee(), ORDER.total());
-        when(checkout.placeForAccount(eq(owner), any())).thenReturn(PlacementOutcome.replayed(cancelled));
+        // Ticket 38 U-B9 (D18): a replay reports the Order as stored now, not as placed.
         JsonNode replay = json(perform(account(body())), 200, false);
         assertThat(replay.get("replayed").booleanValue()).isTrue();
         assertThat(replay.get("order").get("status").asString()).isEqualTo("CANCELLED");

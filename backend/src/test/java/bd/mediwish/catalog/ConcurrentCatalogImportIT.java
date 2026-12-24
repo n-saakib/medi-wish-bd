@@ -4,18 +4,23 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static bd.mediwish.catalog.CatalogImportTestApi.createRow;
 import static bd.mediwish.catalog.CatalogImportTestApi.csv;
 import static bd.mediwish.catalog.CatalogImportTestApi.report;
 import static bd.mediwish.catalog.CatalogImportTestApi.updateRow;
+import static bd.mediwish.catalog.CatalogVersionIT.version;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,8 +32,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("recovery")
 class ConcurrentCatalogImportIT {
     private static final int ROUNDS = 5;
+    private static final String LOCK_CATEGORY = "SELECT id FROM product_categories WHERE id = ? FOR UPDATE";
     /** Well above the 3 s datasource socket timeout, well below the default two minutes. */
-    private static final java.time.Duration RACE_TIMEOUT = java.time.Duration.ofSeconds(15);
+    private static final Duration RACE_TIMEOUT = Duration.ofSeconds(15);
 
     @Test
     void sameIdAndFileTwiceGiveOneImportAndTheSameReport() throws Exception {
@@ -138,6 +144,72 @@ class ConcurrentCatalogImportIT {
                 assertThat(api.get(moderator, b.get("id"))).containsEntry("name", prefix + " B " + round)
                         .containsEntry("version", 1);
             }
+        }
+    }
+
+    /**
+     * The import updates its first Product, then waits on a held lock its later create row needs (the Category
+     * foreign-key check). A bump at {@code markChanged()} would hold the counter through that wait and stall the
+     * outside edit past the 10 s socket timeout; a bump at commit lets the edit commit and bump first (Ticket 20 V-8).
+     * The 10 s datasource socket timeout is headroom for a slow machine while the import waits.
+     */
+    @Test
+    void anEditOutsideAnImportPausedAfterItsFirstWriteCommitsAndBumpsWhileTheImportWaits() throws Exception {
+        try (var imports = CatalogImportTestApi.start(10).requestTimeout(Duration.ofSeconds(15))) {
+            var api = imports.catalog;
+            var admin = api.actor("ADMIN");
+            UUID categoryId = UUID.fromString(
+                    (String) api.category(admin, "Version race " + UUID.randomUUID()).get("id"));
+            for (int round = 0; round < ROUNDS; round++) {
+                var held = api.category(admin, "Held " + UUID.randomUUID());
+                var imported = api.equipment(admin, categoryId);
+                var edited = api.equipment(admin, categoryId);
+                byte[] file = csv(List.of(
+                        updateRow(imported, Map.of("name", "Imported " + round + " " + UUID.randomUUID())),
+                        createRow("EQUIPMENT", "Created " + round + " " + UUID.randomUUID(),
+                                (String) held.get("name"))));
+                var edit = CatalogTestApi.catalogBody(edited, Map.of("name", "Edited " + round + " " + UUID.randomUUID()));
+                long before = version(api.application());
+
+                Future<HttpResponse<String>> importing;
+                try (Connection blocker = api.database().connect();
+                     var executor = Executors.newSingleThreadExecutor()) {
+                    blocker.setAutoCommit(false);
+                    int blockerPid = lock(blocker, UUID.fromString((String) held.get("id")));
+                    try {
+                        importing = executor.submit(() -> imports.apply(admin, UUID.randomUUID(), "paused.csv", file));
+                        ConcurrentCatalogIT.awaitBlocked(api, blockerPid, 1);
+                        assertThat(api.database().single("SELECT count(*) FROM pg_stat_activity "
+                                + "WHERE datname = current_database() AND usename = current_user "
+                                + "AND wait_event_type = 'Lock' AND ? = ANY(pg_blocking_pids(pid)) "
+                                + "AND query ILIKE 'insert into products%'", Long.class, blockerPid))
+                                .as("the import waits on its create row, after its update row was written").isOne();
+
+                        var reply = api.send("PUT", "/api/staff/products/" + edited.get("id"), admin, edit);
+
+                        assertThat(reply.statusCode()).as("edit while the import waits: %s", reply.body())
+                                .isEqualTo(200);
+                        assertThat(version(api.application())).isEqualTo(before + 1);
+                    } finally {
+                        blocker.rollback();
+                    }
+                    assertThat(report(importing.get(12, TimeUnit.SECONDS))).containsEntry("applied", true)
+                            .containsEntry("updated", 1).containsEntry("created", 1);
+                }
+                assertThat(api.get(admin, edited.get("id"))).containsEntry("name", edit.get("name"));
+                assertThat(version(api.application())).isEqualTo(before + 2);
+            }
+        }
+    }
+
+    private static int lock(Connection blocker, UUID categoryId) throws Exception {
+        try (PreparedStatement statement = blocker.prepareStatement(LOCK_CATEGORY)) {
+            statement.setObject(1, categoryId);
+            statement.execute();
+        }
+        try (var statement = blocker.createStatement(); var result = statement.executeQuery("SELECT pg_backend_pid()")) {
+            result.next();
+            return result.getInt(1);
         }
     }
 

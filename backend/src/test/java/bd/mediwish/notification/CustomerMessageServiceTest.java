@@ -28,34 +28,19 @@ class CustomerMessageServiceTest {
             new CustomerMessageService(repository, Clock.fixed(NOW, ZoneOffset.UTC));
     private final UUID order = UUID.randomUUID();
     private final UUID actor = UUID.randomUUID();
-    private final List<CustomerMessageViews.CustomerMessage> items = List.of(CustomerMessageViews.message(
-            "ORDER_PLACED", "SMS", 1, "FAILED", "REJECTED", 1, STORED, STORED, "moderator.m"));
+    private final List<CustomerMessageViews.CustomerMessage> items = List.of(
+            CustomerMessageViews.message("ORDER_PLACED", "SMS", 1, "FAILED", "REJECTED", 1, STORED, STORED,
+                    "moderator.m"),
+            CustomerMessageViews.message("ORDER_PLACED", "EMAIL", 1, "SENT", null, 1, STORED, null, null));
 
     @Test
     void theReadChecksTheOrderThenReadsItsMessages() {
         when(repository.orderExists(order)).thenReturn(true);
         when(repository.customerMessages(order)).thenReturn(items);
-        assertThat(service.messages(order)).isEqualTo(new CustomerMessageViews.CustomerMessages(items, 1));
+        assertThat(service.messages(order)).isEqualTo(new CustomerMessageViews.CustomerMessages(items, 2));
 
         when(repository.orderExists(order)).thenReturn(false);
         assertThatThrownBy(() -> service.messages(order)).isInstanceOf(OrderNotFoundException.class);
-    }
-
-    @Test
-    void aFollowUpMarksEachListedTripleAtTheClockTruncatedToMicrosThenRereads() {
-        var placed = key(NotificationEventType.ORDER_PLACED, NotificationChannel.SMS, 1);
-        var confirmed = key(NotificationEventType.ORDER_CONFIRMED, NotificationChannel.EMAIL, 1);
-        when(repository.orderExists(order)).thenReturn(true);
-        when(repository.customerMessages(order)).thenReturn(items);
-
-        assertThat(service.followUp(order, List.of(placed, confirmed), actor))
-                .isEqualTo(new CustomerMessageViews.CustomerMessages(items, 1));
-        InOrder sequence = inOrder(repository);
-        sequence.verify(repository).orderExists(order);
-        sequence.verify(repository).followUp(order, placed, actor, STORED);
-        sequence.verify(repository).followUp(order, confirmed, actor, STORED);
-        sequence.verify(repository).customerMessages(order);
-        verifyNoMoreInteractions(repository);
     }
 
     @Test
@@ -72,8 +57,10 @@ class CustomerMessageServiceTest {
         when(repository.orderExists(order)).thenReturn(true);
         when(repository.customerMessages(order)).thenReturn(items);
 
-        service.followUp(order, List.of(returnedSms, outEmail1, failedSms2, outSms10, confirmedEmail, outSms2,
-                placedEmail, outSms1, placedSms), actor);
+        assertThat(service.followUp(order, List.of(returnedSms, outEmail1, failedSms2, outSms10, confirmedEmail,
+                outSms2, placedEmail, outSms1, placedSms), actor))
+                .isEqualTo(new CustomerMessageViews.CustomerMessages(items, 2));
+        // Every update carries the clock instant truncated to microseconds and the actor; the answer is read last.
         InOrder sequence = inOrder(repository);
         sequence.verify(repository).orderExists(order);
         for (var expected : List.of(placedSms, placedEmail, confirmedEmail, outSms1, outSms2, outSms10, outEmail1,

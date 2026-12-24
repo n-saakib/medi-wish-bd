@@ -6,14 +6,13 @@ Ticket 21 adds the staff Import page (`/staff/products/import`) and the two mult
 
 | File | What it covers |
 | --- | --- |
-| [`tests/browser/catalogImportFixtures.ts`](tests/browser/catalogImportFixtures.ts.md) | CSV and XLSX builders (template header, RFC 4180 quoting, inline/shared strings, formulas, hidden columns) and hazardous files (macro workbook, zip bomb, too many entries, duplicate entries, DOCTYPE, legacy XLS, PNG). Not a spec. |
-| [`tests/catalogImportFixtures.test.ts`](tests/catalogImportFixtures.test.ts.md) | Unit checks of those builders (runs in `npm run test:unit`). |
-| [`tests/browser/catalogImportSupport.ts`](tests/browser/catalogImportSupport.ts.md) | Routes, report and problem key lists, the four `IMPORT_*` messages, the page copy (`importCopy`), API helpers, database reads (`importCounts`, `catalogImportRow`) and the page locators (`importPage`). Not a spec. |
-| [`tests/browser/catalogImportDatabase.spec.ts`](tests/browser/catalogImportDatabase.spec.ts.md) | E2E-21-13: the `catalog_imports` table, its checks and partial unique index (`@t21-T2`). |
-| [`tests/browser/catalogImportApi.spec.ts`](tests/browser/catalogImportApi.spec.ts.md) | E2E-21-01 … 12 and 24: authorization, strict parts, CSV/XLSX previews, all-or-nothing problems, file refusals, Moderator price cells, formulas, retry/replay, stale rows and audit, hazards, parity with single edits, role changes (`@t21-T4`, `@t21-T6`). |
-| [`tests/browser/catalogImportUi.spec.ts`](tests/browser/catalogImportUi.spec.ts.md) | E2E-21-14 … 23 and 25: the Import page (access and template, browser pre-checks, Moderator and Admin imports, problems table, file refusals, cross-ticket pricing and Discounts, "already imported", double click and lost response, keyboard and phone) (`@t21-T3`, `@t21-T5`, `@t21-T6`, `@t21-T7`). |
-| [`tests/browser/catalogImportDemo.spec.ts`](tests/browser/catalogImportDemo.spec.ts.md) | E2E-21-26: the recorded eight-step demonstration (`@t21-demo`, Chrome only, runs only with `MEDI_WISH_DEMO_DIR`). |
-| [`tests/browser/catalogExchange.spec.ts`](tests/browser/catalogExchange.spec.ts.md) | E2E-22-30 … 32 (with Ticket 22): an exported CSV or XLSX previews and applies with every row unchanged for an Admin and a Moderator, from the Products page Export dialog too; formula-like text is still refused. |
+| [`tests/browser/catalogImportFixtures.ts`](tests/browser/catalogImportFixtures.ts.md) | CSV and XLSX builders (template header, RFC 4180 quoting, inline/shared strings, formulas, hidden columns, a second sheet). Not a spec. |
+| [`tests/catalogHelpers.test.ts`](tests/catalogHelpers.test.ts.md) | Unit checks of those builders (runs in `npm run test:unit`). |
+| [`tests/browser/catalogImportSupport.ts`](tests/browser/catalogImportSupport.ts.md) | Routes, report and problem key lists, the page copy (`importCopy`), API helpers, database reads (`importCounts`, `catalogImportRow`) and the page locators (`importPage`). Not a spec. |
+| [`tests/browser/catalogExchange.spec.ts`](tests/browser/catalogExchange.spec.ts.md) | E2E-21-16 (`@smoke`), 18 and 23 (Chrome only), 25: a Moderator's import, problems then the corrected file, a double click and lost response, keyboard and phone (`@t21`). E2E-2201-23: an exported file imports unchanged (`@t21 @t22`). |
+| [`tests/browser/catalogAdmin.spec.ts`](tests/browser/catalogAdmin.spec.ts.md) | E2E-21-14: only staff reach the Import page (`@t21`, Chrome only). |
+
+Ticket 71 merged the import browser specs into these two and removed the demo. API rules, file refusals and hazards, and database constraints are backend tests.
 
 The page itself is covered without a browser by [`tests/CatalogImport.test.tsx`](tests/CatalogImport.test.tsx.md) and its client by [`tests/catalogImport.test.ts`](tests/catalogImport.test.ts.md).
 
@@ -27,13 +26,8 @@ The harness starts the API jar on port 18115 and the frontend on port 3115; run 
 
 ```powershell
 $env:TEST_DB_HOST = '127.0.0.1'; $env:TEST_DB_PORT = '55433'; $env:PSQL = 'C:\Program Files\PostgreSQL\18\bin\psql.exe'
-npm run test:browser -- --grep "@t21-T3"     # the Import page gate of sub-ticket T3
 npm run test:browser -- --grep "@t21"        # every Ticket 21 case
-$env:MEDI_WISH_DEMO_DIR = '<evidence folder>'
-npm run test:browser -- --grep "@t21-demo"   # the recorded demonstration
 ```
-
-The unit tests (`npm run test:unit`) need `TEST_DB_HOST`/`TEST_DB_PORT` set to a loopback test cluster for the existing guarded support tests, as before.
 
 ## Status
 

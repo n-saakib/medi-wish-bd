@@ -2,4 +2,4 @@
 
 Source: [StaffAccessPolicyTest.java](../../../../../../../src/test/java/bd/mediwish/auth/StaffAccessPolicyTest.java)
 
-Tests of the single-role decision: every role receives exactly its own role authority, and the bootstrap identity plus ADMIN marks the Super Admin. SecurityConfigurationTest covers lower-role hierarchy expansion separately.
+The bootstrap identity plus `ADMIN` marks the Super Admin. Authorities per role are proved in [`CurrentUserAuthenticationTest`](CurrentUserAuthenticationTest.java.md); the role hierarchy at route authorization is proved in the web security tests.

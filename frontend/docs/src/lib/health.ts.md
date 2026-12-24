@@ -44,7 +44,7 @@ The module supports local probes, CI/deployment checks, and a future non-sensiti
 
 ## Verification
 
-[`tests/health.test.ts`](../../tests/health.test.ts.md) covers recognized statuses, independent readiness failure, network failure, timeout cancellation, malformed JSON, wrong status codes, unknown statuses, and diagnostic-field rejection. [`tests/health.integration.test.ts`](../../tests/health.integration.test.ts.md) checks the real backend contract when configured.
+[`tests/health.test.ts`](../../tests/health.test.ts.md) covers recognized statuses, independent readiness failure, network failure, timeout cancellation, malformed JSON, wrong status codes, unknown statuses, and diagnostic-field rejection. [`tests/smoke.integration.test.ts`](../../tests/smoke.integration.test.ts.md) checks the real backend contract when configured.
 
 ## Waiting for startup
 

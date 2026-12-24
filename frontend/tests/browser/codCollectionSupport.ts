@@ -8,9 +8,9 @@ import {
 import { deliveredOrder, type OutcomeOrder } from './deliveryOutcomeSupport';
 import type { FixtureOrder } from './manualReviewSupport';
 import {
-  checkedTrackingNumber, expectPayment, expectStaffDetailResponse, expectStaffError, expectStaffJson, isStaffDetailRequest,
-  leadingText, minorUnits, orderIdSql, orderVersion, staffDetailUi, staffOrderRoutes, staffOrdersApi, staffOrdersCopy,
-  storedOrderOf, type PaymentExpectation, type PaymentState, type StaffOrderDetail,
+  checkedTrackingNumber, expectPayment, expectStaffDetailResponse, isStaffDetailRequest, leadingText, minorUnits,
+  orderIdSql, orderVersion, staffDetailUi, staffOrderRoutes, staffOrdersApi, staffOrdersCopy, storedOrderOf,
+  type PaymentExpectation, type PaymentState, type StaffOrderDetail,
 } from './staffOrdersSupport';
 import { taka } from './storefrontSupport';
 import { apiUrl, checkedTarget, psql } from './testApi';
@@ -29,13 +29,12 @@ import { apiUrl, checkedTarget, psql } from './testApi';
  * Privacy: assertion and error messages name the step or the key, never an amount, note, reason or Tracking Number.
  */
 
-export { expectPayment, minorUnits };
-export type { PaymentExpectation, PaymentState };
+export { expectPayment };
 
 // ───────────────────────────────────────────── Contract ─────────────────────────────────────────────
 
 /** The two collection routes of implementation plan C1 and C2; every path carries the Order UUID. */
-export const collectionRoutes = {
+const collectionRoutes = {
   record: (orderId: string) => `/api/staff/orders/${orderId}/collection`,
   void: (orderId: string) => `/api/staff/orders/${orderId}/collection/void`,
 } as const;
@@ -99,9 +98,9 @@ export const queueTabOrder = [
 ] as const;
 
 /** A request body of C1: exactly `{version, amount, collectedAt, note}`, the note `null` when none. */
-export type RecordBody = { version: number; amount: string; collectedAt: string; note: string | null };
+type RecordBody = { version: number; amount: string; collectedAt: string; note: string | null };
 /** A request body of C2: exactly `{version, reason}`. */
-export type VoidBody = { version: number; reason: string };
+type VoidBody = { version: number; reason: string };
 
 /** The record body with all four keys, `note` `null` unless given. */
 export function recordBody(fields: { version: number; amount: string; collectedAt: string; note?: string | null }): RecordBody {
@@ -133,16 +132,6 @@ export function expectRecordRequestBody(text: string | null): RecordBody {
     .toBe(true);
   expect(body.note === null || typeof body.note === 'string', 'note is null or text').toBe(true);
   return body as RecordBody;
-}
-
-/** Asserts a browser void request's body: exactly `version` (a non-negative integer) and a non-empty `reason`. Pure. */
-export function expectVoidRequestBody(text: string | null): VoidBody {
-  expect(text !== null, 'the void request has a body').toBe(true);
-  const body = JSON.parse(text!) as Record<string, unknown>;
-  expect(Object.keys(body).sort(), 'void body keys').toEqual(['reason', 'version']);
-  expect(Number.isInteger(body.version) && (body.version as number) >= 0, 'version is an integer').toBe(true);
-  expect(typeof body.reason === 'string' && body.reason.trim() !== '', 'reason is text').toBe(true);
-  return body as VoidBody;
 }
 
 /** An amount such as `316`, `316.5` or `316.50` as whole minor units (cents). */
@@ -186,22 +175,11 @@ export function dhakaInput(instant: string | number | Date): string {
   return new Date(ms + dhakaOffsetMs).toISOString().slice(0, 16);
 }
 
-/** The UTC `YYYY-MM-DDTHH:mm:00Z` the client sends for the `datetime-local` value `local` read as Dhaka time. Pure. */
-export function collectedAtOf(local: string): string {
-  expect(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(local), 'a datetime-local value').toBe(true);
-  return new Date(Date.parse(`${local}:00Z`) - dhakaOffsetMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
-}
-
 /** `instant` floored to its minute as `YYYY-MM-DDTHH:mm:00Z` (the clock rules of plan §3). Pure. */
 export function minuteFloor(instant: string | number | Date): string {
   const ms = new Date(instant).getTime();
   if (Number.isNaN(ms)) throw new Error('minuteFloor needs a valid instant');
   return new Date(ms - (((ms % 60_000) + 60_000) % 60_000)).toISOString().replace(/\.\d{3}Z$/, 'Z');
-}
-
-/** `instant` shifted by `minutes`, as a whole-second UTC instant. Pure. */
-export function shiftMinutes(instant: string | number | Date, minutes: number): string {
-  return new Date(new Date(instant).getTime() + minutes * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
 /** A synthetic collection note with a random suffix, so one test's note never matches another's. */
@@ -232,7 +210,6 @@ export function collectionApi(session: ApiSession) {
     due: (page = 0) => session.call('GET', `${staffOrderRoutes.queue}?collection=DUE&page=${page}`),
   };
 }
-export type CollectionApi = ReturnType<typeof collectionApi>;
 
 /** The `payment` expectation after one active entry: collected `amount`, excess over `payable`, the entry counts. */
 export function collectedExpectation(payable: string, amount: string, options: {
@@ -292,9 +269,6 @@ export async function expectCollectionAnswer(response: APIResponse | Response, o
     { id: order.orderId, version: orderVersion(order.trackingNumber), payment, ...(revised ? { revised } : {}) });
 }
 
-/** The bounded answers of a refused or accepted staff command, re-exported for the collection specs. */
-export { expectStaffError, expectStaffJson };
-
 // ───────────────────────────────────────────── SQL readers ─────────────────────────────────────────────
 
 /** `column` as a UTC ISO instant with microseconds and `Z`, as SQL text. */
@@ -302,7 +276,7 @@ function instantSql(column: string): string {
   return `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 }
 
-export type CollectionRow = {
+type CollectionRow = {
   amount: string; collectedAt: string; recordedAt: string; actor: string | null; hasRequestId: boolean;
   orderVersion: number; hasNote: boolean; voided: boolean; voidedBy: string | null; hasVoidReason: boolean;
   voidOrderVersion: number | null;
@@ -329,7 +303,7 @@ export function collectionRows(trackingNumber: string): CollectionRow[] {
   return JSON.parse(rows) as CollectionRow[];
 }
 
-export type CollectionTotal = { rows: number; sum: string };
+type CollectionTotal = { rows: number; sum: string };
 
 /**
  * The count and the sum of the active (not voided) collections in this run's schema, or of one Order's when
@@ -394,8 +368,6 @@ export const isCollectionRequest: RequestMatch = (url, method) => method === 'PO
 /** `POST /api/staff/orders/{orderId}/collection/void` on the API origin. */
 export const isVoidRequest: RequestMatch = (url, method) => method === 'POST' && url.origin === apiUrl
   && voidPath.test(url.pathname);
-/** Either collection command. */
-export const isCollectionCommand: RequestMatch = (url, method) => isCollectionRequest(url, method) || isVoidRequest(url, method);
 
 /** The next answered (not `401`) record response of the page; start it before the action. */
 export function collectionResponseWhere(page: Page): Promise<Response> {
@@ -424,7 +396,7 @@ function textPattern(text: string, whole = false): RegExp {
 }
 
 /** What a spec types into the record dialog; a field left out keeps its prefilled value. */
-export type RecordInput = { amount?: string; receivedAt?: string; note?: string };
+type RecordInput = { amount?: string; receivedAt?: string; note?: string };
 
 /**
  * The Ticket 42 parts of `/staff/orders/{orderId}` (implementation plan §8.1): the header **Record cash collected**,
@@ -544,4 +516,3 @@ export function collectionUi(page: Page) {
   };
   return ui;
 }
-export type CollectionUi = ReturnType<typeof collectionUi>;

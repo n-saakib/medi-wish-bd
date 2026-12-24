@@ -132,6 +132,18 @@ class GuestLookupLimiterTest {
         assertThat(tight.tryAcquire(A, "10.0.0.2")).isTrue();
         assertThat(tight.size()).isEqualTo(2);
         assertThat(tight.tryAcquire(A, "10.0.0.2")).isFalse();
+
+        // The caller's own window is the oldest one: it is kept, or a client would clear its own count and go on.
+        var ownClient = new GuestLookupLimiter(clock, WINDOW, 2, 1, 2);
+        assertThat(ownClient.tryAcquire(A, "10.0.0.1")).isTrue();
+        assertThat(ownClient.tryAcquire(B, "10.0.0.1")).isTrue();
+        assertThat(ownClient.tryAcquire("MW-9N5S-14ZF", "10.0.0.1")).as("the client count survived").isFalse();
+
+        var ownPair = new GuestLookupLimiter(clock, WINDOW, 5, 2, 3);
+        assertThat(ownPair.tryAcquire(A, "10.0.0.1")).isTrue();
+        assertThat(ownPair.tryAcquire(A, "10.0.0.2")).isTrue();
+        assertThat(ownPair.tryAcquire(A, "10.0.0.1")).isTrue();
+        assertThat(ownPair.tryAcquire(A, "10.0.0.1")).as("the Tracking Number count survived").isFalse();
     }
 
     @Test
@@ -140,7 +152,7 @@ class GuestLookupLimiterTest {
         for (int i = 0; i < 60_000; i++) {
             assertThat(limiter.tryAcquire(A, "10." + (i >> 16) + "." + ((i >> 8) & 255) + "." + (i & 255))).isTrue();
         }
-        assertThat(limiter.size()).isEqualTo(GuestLookupLimiter.MAX_ENTRIES);
+        assertThat(limiter.size()).isEqualTo(100_000);
     }
 
     // U-B2: configuration

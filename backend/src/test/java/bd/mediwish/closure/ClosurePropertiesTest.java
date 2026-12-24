@@ -3,6 +3,7 @@ package bd.mediwish.closure;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
 
 import java.time.Duration;
 import java.util.Map;
@@ -22,45 +23,39 @@ class ClosurePropertiesTest {
     }
 
     @Test
-    void theDefaultsAreAnEnabledSweepEveryMinute() {
-        var properties = bind(Map.of());
+    void theSettingsDefaultToAnEnabledSweepEveryMinuteAndCanBeOverridden() {
+        var defaults = bind(Map.of());
 
-        assertThat(properties.sweepEnabled()).isTrue();
-        assertThat(properties.sweepInterval()).isEqualTo(Duration.ofMinutes(1));
-    }
+        assertThat(defaults.sweepEnabled()).isTrue();
+        assertThat(defaults.sweepInterval()).isEqualTo(Duration.ofMinutes(1));
 
-    @Test
-    void bothSettingsCanBeOverridden() {
-        var properties = bind(Map.of("app.closure.sweep-enabled", "false", "app.closure.sweep-interval", "PT0.2S"));
+        var given = bind(Map.of("app.closure.sweep-enabled", "false", "app.closure.sweep-interval", "PT0.2S"));
 
-        assertThat(properties.sweepEnabled()).isFalse();
-        assertThat(properties.sweepInterval()).isEqualTo(Duration.ofMillis(200));
+        assertThat(given.sweepEnabled()).isFalse();
+        assertThat(given.sweepInterval()).isEqualTo(Duration.ofMillis(200));
     }
 
     @Test
     void aZeroOrNegativeIntervalIsRefusedWithAConstantMessageThatEchoesNoValue() {
-        for (String invalid : new String[] {"PT0S", "-PT5S", "PT-7S"}) {
-            assertThatThrownBy(() -> new ClosureProperties(true, Duration.parse(invalid)).validate())
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage(ClosureProperties.INTERVAL_RULE)
-                    .hasMessageNotContainingAny(invalid, "5", "7");
+        String rule = "app.closure.sweep-interval must be positive";
+        for (Duration interval : new Duration[] {null, Duration.ZERO, Duration.ofSeconds(-5)}) {
+            assertThatThrownBy(() -> new ClosureProperties(true, interval).validate()).as("interval %s", interval)
+                    .isInstanceOf(IllegalStateException.class).hasMessage(rule);
         }
         // The rule applies whether or not this process runs the sweep: a bad interval is a bad configuration.
         assertThatThrownBy(() -> new ClosureProperties(false, Duration.ZERO).validate())
-                .isInstanceOf(IllegalStateException.class).hasMessage(ClosureProperties.INTERVAL_RULE);
-        assertThatThrownBy(() -> new ClosureProperties(true, null).validate())
-                .isInstanceOf(IllegalStateException.class).hasMessage(ClosureProperties.INTERVAL_RULE);
-    }
+                .isInstanceOf(IllegalStateException.class).hasMessage(rule);
+        var smallest = new ClosureProperties(true, Duration.ofNanos(1));
+        smallest.validate();
+        assertThat(smallest.sweepInterval()).isEqualTo(Duration.ofNanos(1));
 
-    @Test
-    void theRuleNamesTheSettingAndNotItsValue() {
-        assertThat(ClosureProperties.INTERVAL_RULE).contains("app.closure.sweep-interval").contains("positive");
-    }
-
-    @Test
-    void aPositiveIntervalIsAccepted() {
-        var properties = new ClosureProperties(true, Duration.ofNanos(1));
-        properties.validate();
-        assertThat(properties.sweepInterval()).isEqualTo(Duration.ofNanos(1));
+        // The start check applies the rule before the web server starts.
+        var invalid = new ClosureConfiguration.StartCheck(new ClosureProperties(true, Duration.ZERO));
+        assertThat(invalid.getPhase()).isEqualTo(WebServerApplicationContext.START_STOP_LIFECYCLE_PHASE - 1);
+        assertThatThrownBy(invalid::start).isInstanceOf(IllegalStateException.class).hasMessage(rule);
+        assertThat(invalid.isRunning()).isFalse();
+        var valid = new ClosureConfiguration.StartCheck(smallest);
+        valid.start();
+        assertThat(valid.isRunning()).isTrue();
     }
 }

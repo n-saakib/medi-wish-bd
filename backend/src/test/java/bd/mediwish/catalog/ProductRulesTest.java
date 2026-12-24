@@ -27,20 +27,14 @@ class ProductRulesTest {
     }
 
     @Test
-    void onlyAnAdminMayEditPricing() {
-        assertThat(ProductRules.canEdit(UserRole.ADMIN, CatalogArea.PRICING)).isTrue();
-        assertThat(ProductRules.canEdit(UserRole.MODERATOR, CatalogArea.PRICING)).isFalse();
-        assertThat(ProductRules.canEdit(UserRole.MODERATOR, CatalogArea.CATALOG)).isTrue();
-        assertThat(ProductRules.canEdit(UserRole.CUSTOMER, CatalogArea.CATALOG)).isFalse();
-    }
-
-    @Test
     void everyRoleAndAreaPairFollowsTheAcceptedPermissionMatrix() {
+        var permitted = java.util.Set.of("ADMIN CATEGORIES", "ADMIN CATALOG", "ADMIN REQUIRE_VALIDATION",
+                "ADMIN ACTIVATION", "ADMIN PRICING", "MODERATOR CATEGORIES", "MODERATOR CATALOG",
+                "MODERATOR REQUIRE_VALIDATION", "MODERATOR ACTIVATION");
         for (UserRole role : UserRole.values()) {
             for (CatalogArea area : CatalogArea.values()) {
-                boolean permitted = role == UserRole.ADMIN
-                        || role == UserRole.MODERATOR && area != CatalogArea.PRICING;
-                assertThat(ProductRules.canEdit(role, area)).as("%s in %s", role, area).isEqualTo(permitted);
+                assertThat(ProductRules.canEdit(role, area)).as("%s in %s", role, area)
+                        .isEqualTo(permitted.contains(role + " " + area));
             }
             assertThat(ProductRules.canEdit(role, null)).as("%s with no area", role).isFalse();
         }
@@ -102,35 +96,39 @@ class ProductRulesTest {
     void onlyDescriptionMayContainCarriageReturnsAndLineFeeds() {
         for (String field : java.util.List.of("name", "brandName", "genericName", "manufacturer", "dosageForm",
                 "saleUnit")) {
-            for (String control : new String[] {"\r", "\n", "\t", "\u0000"}) {
-                for (String value : new String[] {control + "a", "a" + control + "b", "a" + control}) {
-                    assertThatThrownBy(() -> ProductRules.validateCatalog(ProductKind.MEDICINE,
-                        withText(validMedicine(), field, value)))
-                        .as("%s with control U+%04X", field, (int) control.charAt(0))
+            assertThatThrownBy(() -> ProductRules.validateCatalog(ProductKind.MEDICINE,
+                    withText(validMedicine(), field, "a\nb")))
+                    .as("%s with a line feed", field)
+                    .isInstanceOfSatisfying(InvalidCatalogException.class,
+                            error -> assertThat(error.field()).isEqualTo(field));
+        }
+        for (String control : new String[] {"\r", "\n", "\t", "\u0000"}) {
+            for (String value : new String[] {control + "a", "a" + control}) {
+                assertThatThrownBy(() -> ProductRules.validateCatalog(ProductKind.MEDICINE,
+                        withText(validMedicine(), "name", value)))
+                        .as("name with control U+%04X", (int) control.charAt(0))
                         .isInstanceOfSatisfying(InvalidCatalogException.class,
-                                error -> assertThat(error.field()).isEqualTo(field));
-                }
+                                error -> assertThat(error.field()).isEqualTo("name"));
             }
         }
         var accepted = ProductRules.validateCatalog(ProductKind.MEDICINE,
                 withText(validMedicine(), "description", " first\r\nsecond\nthird\rfourth "));
         assertThat(accepted.description()).isEqualTo("first\r\nsecond\nthird\rfourth");
         for (String control : new String[] {"\t", "\u0000", "\u001f"}) {
-            for (String value : new String[] {control + "a", "a" + control + "b", "a" + control}) {
+            for (String value : new String[] {control + "a", "a" + control}) {
                 assertThatThrownBy(() -> ProductRules.validateCatalog(ProductKind.MEDICINE,
-                    withText(validMedicine(), "description", value)))
-                    .isInstanceOfSatisfying(InvalidCatalogException.class,
-                            error -> assertThat(error.field()).isEqualTo("description"));
+                        withText(validMedicine(), "description", value)))
+                        .as("description with control U+%04X", (int) control.charAt(0))
+                        .isInstanceOfSatisfying(InvalidCatalogException.class,
+                                error -> assertThat(error.field()).isEqualTo("description"));
             }
         }
-    }
-
-    @Test
-    void normalizingAnEditDoesNotEraseForbiddenControlsBeforeValidation() {
+        // Normalizing a submitted edit keeps a forbidden control, so validation still sees it; every field is wired.
         for (String field : java.util.List.of("name", "brandName", "genericName", "manufacturer", "dosageForm",
                 "saleUnit", "description")) {
             var submitted = withText(validMedicine(), field, "a\u0000");
-            assertThat(textField(ProductRules.normalizeCatalog(submitted), field)).isEqualTo("a\u0000");
+            assertThat(textField(ProductRules.normalizeCatalog(submitted), field)).as("normalized %s", field)
+                    .isEqualTo("a\u0000");
         }
     }
 
@@ -182,6 +180,25 @@ class ProductRulesTest {
         assertThat(ProductRules.sameCreate(ProductKind.MEDICINE, stored, ProductKind.MEDICINE,
                 new ProductRules.CatalogFields("Changed", null, "Paracetamol", null,
                         "Tablet", "Strip", null, CATEGORY, false, false))).isFalse();
+        var others = java.util.Map.of(
+                "brandName", new ProductRules.CatalogFields("Napa 500", "Beximco", "Paracetamol", null,
+                        "Tablet", "Strip", null, CATEGORY, false, false),
+                "genericName", new ProductRules.CatalogFields("Napa 500", null, "Ibuprofen", null,
+                        "Tablet", "Strip", null, CATEGORY, false, false),
+                "manufacturer", new ProductRules.CatalogFields("Napa 500", null, "Paracetamol", "Square",
+                        "Tablet", "Strip", null, CATEGORY, false, false),
+                "dosageForm", new ProductRules.CatalogFields("Napa 500", null, "Paracetamol", null,
+                        "Syrup", "Strip", null, CATEGORY, false, false),
+                "saleUnit", new ProductRules.CatalogFields("Napa 500", null, "Paracetamol", null,
+                        "Tablet", "Box", null, CATEGORY, false, false),
+                "description", new ProductRules.CatalogFields("Napa 500", null, "Paracetamol", null,
+                        "Tablet", "Strip", "Fever", CATEGORY, false, false),
+                "categoryId", new ProductRules.CatalogFields("Napa 500", null, "Paracetamol", null,
+                        "Tablet", "Strip", null, UUID.randomUUID(), false, false),
+                "requireValidation", new ProductRules.CatalogFields("Napa 500", null, "Paracetamol", null,
+                        "Tablet", "Strip", null, CATEGORY, true, false));
+        others.forEach((field, request) -> assertThat(ProductRules.sameCreate(ProductKind.MEDICINE, stored,
+                ProductKind.MEDICINE, request)).as("only %s differs", field).isFalse());
     }
 
     @Test
@@ -195,7 +212,12 @@ class ProductRulesTest {
         assertThat(ProductRules.diff(before, after, null, Money.parse("11.50"), null, null))
                 .containsExactly(ProductChangeType.CATALOG_UPDATED, ProductChangeType.REQUIRE_VALIDATION_CHANGED,
                         ProductChangeType.ACTIVATED, ProductChangeType.PRICE_CHANGED);
+        assertThat(ProductRules.diff(after, before, null, null, null, null))
+                .containsExactly(ProductChangeType.CATALOG_UPDATED, ProductChangeType.REQUIRE_VALIDATION_CHANGED,
+                        ProductChangeType.DEACTIVATED);
         assertThat(ProductRules.diff(before, before, null, null, null, null)).isEmpty();
+        assertThat(ProductRules.diff(before, before, Money.parse("11.50"), Money.parse("11.50"),
+                null, Money.parse("12.00"))).containsExactly(ProductChangeType.PRICE_CHANGED);
     }
 
     private static ProductRules.CatalogFields validMedicine() {

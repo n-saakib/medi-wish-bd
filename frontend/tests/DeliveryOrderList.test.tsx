@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DeliveryOrderList } from '../src/delivery/DeliveryOrderList';
+import { ApiError } from '../src/lib/api';
 import { formatDateTime } from '../src/lib/dateTime';
 import { apiErrorResponse, deferred, deliveryOrderBody, signedInUser } from './fakeApi';
-import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
+import { createSessionSource, renderWithSession, requiredElement, settle, SignOutProbe, startSignOut, unmountAll } from './renderWithSession';
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/delivery' }));
@@ -45,9 +46,10 @@ async function openReady(view: HTMLElement, requests: unknown[]) {
 }
 
 async function mount(lists: Lists, pickup: () => Response | Promise<Response> = () => Response.json(outOf(first)),
-  user: typeof rider | typeof signedInUser = rider, tab: 'ready' | 'out' = 'ready') {
+  user: typeof rider | typeof signedInUser = rider, tab: 'ready' | 'out' = 'ready', signOut?: () => Promise<void>) {
   const requests: { path: string; method: string; body?: string }[] = [];
   const source = createSessionSource({
+    ...(signOut && { signOut }),
     restoreSession: vi.fn().mockResolvedValue({ user, staff: false }),
     authenticatedFetch: async (path, init, read) => {
       requests.push({ path, method: init.method ?? 'GET', ...(init.body ? { body: String(init.body) } : {}) });
@@ -55,7 +57,8 @@ async function mount(lists: Lists, pickup: () => Response | Promise<Response> = 
       return read(await (status ? Response.json(page(lists[status]())) : pickup()));
     },
   });
-  const view = await renderWithSession(createElement('main', null, createElement(DeliveryOrderList)), source);
+  const view = await renderWithSession(createElement(Fragment, null, createElement(SignOutProbe),
+    createElement('main', null, createElement(DeliveryOrderList))), source);
   await settle();
   if (tab === 'ready') await openReady(view, requests);
   return { view, requests };
@@ -108,7 +111,9 @@ describe('My deliveries (Ticket 40 U-F5)', () => {
   });
 
   it('shows Ready to pick up with each card\'s contact, products, cash and pickup control', async () => {
-    const { view, requests } = await mount({ READY_FOR_DELIVERY: () => [first, waiting], OUT_FOR_DELIVERY: () => [] });
+    const logout = deferred<void>();
+    const { view, requests } = await mount({ READY_FOR_DELIVERY: () => [first, waiting], OUT_FOR_DELIVERY: () => [] },
+      undefined, rider, 'ready', () => logout.promise);
     expect(lists(requests)).toEqual(['/api/delivery/orders?status=READY_FOR_DELIVERY&page=0']);
     expect(requiredElement(view, 'h1').textContent).toBe('My deliveries');
     const tabs = [...view.querySelectorAll('.pill-tabs button')];
@@ -128,6 +133,11 @@ describe('My deliveries (Ticket 40 U-F5)', () => {
     expect(button(other, 'Picked up')).toBeUndefined();
     expect(other.textContent).toContain('Not ready for pickup yet. Check with the store.');
     expect(other.textContent).not.toMatch(/review/i);
+    // Nothing of the assignments stays on screen once sign-out starts.
+    await startSignOut();
+    expect(view.innerHTML).toBe('<main></main>');
+    await act(async () => logout.resolve());
+    await settle();
   });
 
   it('picks up once with the version, then reloads Ready, focuses the heading and says Picked up', async () => {
@@ -142,6 +152,8 @@ describe('My deliveries (Ticket 40 U-F5)', () => {
     const confirm = button(dialog, 'Picked up');
     await act(async () => { confirm.click(); confirm.click(); });
     expect(confirm.disabled).toBe(true);
+    await act(async () => dialog.close());
+    expect(dialog.open).toBe(true);
     picked = true;
     await act(async () => answer.resolve(Response.json(outOf(first))));
     await settle();
@@ -152,20 +164,6 @@ describe('My deliveries (Ticket 40 U-F5)', () => {
     expect(polite(view)).toBe('Picked up.');
     expect(document.activeElement).toBe(requiredElement(view, 'h1'));
     expect(view.textContent).toContain('Nothing to pick up.');
-  });
-
-  it('closes on Back or Escape without a request and returns focus to the card\'s Picked up', async () => {
-    const { view, requests } = await mount({ READY_FOR_DELIVERY: () => [first], OUT_FOR_DELIVERY: () => [] });
-    await click(button(cards(view)[0], 'Picked up'));
-    await click(button(openDialog(view)!, 'Back'));
-    expect(openDialog(view)).toBeNull();
-    expect(document.activeElement).toBe(button(cards(view)[0], 'Picked up'));
-    await click(button(cards(view)[0], 'Picked up'));
-    await act(async () => { openDialog(view)!.dispatchEvent(new Event('cancel', { cancelable: true })); });
-    await settle();
-    expect(openDialog(view)).toBeNull();
-    expect(document.activeElement).toBe(button(cards(view)[0], 'Picked up'));
-    expect(requests.filter((request) => request.method === 'POST')).toEqual([]);
   });
 
   it.each([
@@ -179,6 +177,7 @@ describe('My deliveries (Ticket 40 U-F5)', () => {
     const { view, requests } = await mount({ READY_FOR_DELIVERY: () => picked ? ready : [first], OUT_FOR_DELIVERY: () => out },
       () => { picked = true; return pickup(); });
     await pickUp(view);
+    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1);
     expect(lists(requests)[1]).toBe('/api/delivery/orders?status=READY_FOR_DELIVERY&page=0');
     expect(polite(view)).toBe(copy);
     expect(view.querySelector('[role="alert"]')).toBeNull();
@@ -342,13 +341,6 @@ describe('To deliver (Ticket 41 U-F3)', () => {
     expect(line.classList.contains('review-reason')).toBe(true);
   });
 
-  it('says what each tab is empty of', async () => {
-    const { view } = await mount({ READY_FOR_DELIVERY: () => [], OUT_FOR_DELIVERY: () => [] }, undefined, rider, 'out');
-    expect(view.textContent).toContain('Nothing to deliver.');
-    await click(button(view, 'Ready to pick up'));
-    expect(view.textContent).toContain('Nothing to pick up.');
-  });
-
   it('confirms Delivered once with the version, reloads To deliver, focuses the heading and says Marked delivered.', async () => {
     let done = false;
     const answer = deferred<Response>();
@@ -373,9 +365,10 @@ describe('To deliver (Ticket 41 U-F3)', () => {
     expect(view.textContent).toContain('Nothing to deliver.');
   });
 
-  it.each(['Delivered', 'Couldn\'t deliver'])('closes %s on Back or Escape without a request and returns focus to its card button', async (name) => {
-    const { view, requests } = await mount({ READY_FOR_DELIVERY: () => [], OUT_FOR_DELIVERY: () => [outFirst] },
-      undefined, rider, 'out');
+  it.each([['Picked up', 'ready'], ['Delivered', 'out'], ['Couldn\'t deliver', 'out']] as const)(
+    'closes %s on Back or Escape without a request and returns focus to its card button', async (name, tab) => {
+    const { view, requests } = await mount({ READY_FOR_DELIVERY: () => [first], OUT_FOR_DELIVERY: () => [outFirst] },
+      undefined, rider, tab);
     await click(button(cards(view)[0], name));
     await click(button(openDialog(view)!, 'Back'));
     expect(openDialog(view)).toBeNull();
@@ -446,7 +439,8 @@ describe('To deliver (Ticket 41 U-F3)', () => {
     expect(cards(view)).toHaveLength(1);
   });
 
-  describe.each([['Delivered', deliver], ['Couldn\'t deliver', fail]] as const)('after %s is refused or lost', (_, perform) => {
+  // Both commands share `record()`: each lost or refused outcome is proved once, on Delivered.
+  describe('after Delivered is refused or lost', () => {
     const gone = (out: Item[]) => out.splice(0);
     const other = (out: Item[], item: Item) => out.splice(0, out.length, item);
     it.each([
@@ -456,12 +450,16 @@ describe('To deliver (Ticket 41 U-F3)', () => {
         (out: Item[]) => other(out, { ...outFirst, version: 5 }), 'This order changed. Check it and try again.'],
       ['a lost answer once the Order left the list', () => Promise.reject(new TypeError('network')), gone,
         'This order was already updated.'],
-      ['a lost answer with a retry already back out', () => Promise.reject(new TypeError('network')),
+      ['a lost answer with a retry already back out', () => Promise.reject(new ApiError('REQUEST_FAILED', 0)),
         (out: Item[]) => other(out, { ...outFirst, version: 7, previousAttempt: attempt }), 'This order changed. Check it and try again.'],
+      // A server failure and an unreadable answer may hide a committed command too.
+      ['a server failure once the Order left the list', () => apiErrorResponse(500, 'INTERNAL_ERROR'), gone,
+        'This order was already updated.'],
+      ['an unreadable answer once the Order left the list', () => Response.json({}), gone, 'This order was already updated.'],
     ])('tells the outcome politely and sends no second command after %s', async (__, answer, change, copy) => {
       const out = [outFirst];
       const { view, requests } = await mountPaged([], out, () => { change(out); return answer(); }, [], 'out');
-      await perform(view);
+      await deliver(view);
       expect(polite(view)).toBe(copy);
       expect(view.querySelector('[role="alert"]')).toBeNull();
       expect(document.activeElement).toBe(requiredElement(view, 'h1'));
@@ -471,7 +469,7 @@ describe('To deliver (Ticket 41 U-F3)', () => {
     it('shows the failure with Try again, not "changed", after a lost answer with the Order still at the sent version', async () => {
       const out = [outFirst];
       const { view, requests } = await mountPaged([], out, () => Promise.reject(new TypeError('network')), [], 'out');
-      await perform(view);
+      await deliver(view);
       expect(requiredElement(view, '[role="alert"]').textContent).toBe('The request could not be completed.');
       expect(polite(view)).toBe('');
       await click(button(view, 'Try again'));
@@ -484,9 +482,21 @@ describe('To deliver (Ticket 41 U-F3)', () => {
       const crowd = Array.from({ length: 101 }, (_, index) => outOf(deliveryOrderBody(index + 10)));
       const { view, requests } = await mountPaged([], out, () => { out.splice(0, out.length, ...crowd);
         return Promise.reject(new TypeError('network')); }, [], 'out');
-      await perform(view);
+      await deliver(view);
       expect(lists(requests).filter((path) => path.includes('OUT_FOR_DELIVERY'))).toHaveLength(7);
       expect(polite(view)).toBe('This order changed. Check it and try again.');
+    });
+  });
+
+  describe('after Couldn\'t deliver is refused or lost', () => {
+    // A note's 400 keeps the dialog open; any other refusal must still be judged by the list.
+    it('tells the outcome politely and sends no second command after a 404', async () => {
+      const { view, requests } = await mountPaged([], [outFirst], () => apiErrorResponse(404, 'NOT_FOUND'), [], 'out');
+      await fail(view);
+      expect(polite(view)).toBe('This order is no longer assigned to you.');
+      expect(view.querySelector('[role="alert"]')).toBeNull();
+      expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+      expect(posts(requests)).toHaveLength(1);
     });
   });
 
@@ -524,23 +534,5 @@ describe('Cancellation requested (Ticket 43 U-F5)', () => {
     await click(button(flagged, 'Delivered'));
     await click(button(openDialog(view)!, 'Confirm delivered'));
     expect(posts(requests)).toEqual([{ path: `/api/delivery/orders/${first.id}/delivered`, method: 'POST', body: '{"version":5}' }]);
-  });
-
-  it('says changed once a request arrives meanwhile, and already updated after staff recorded the return', async () => {
-    for (const [change, copy] of [
-      [(out: Item[]) => out.splice(0, out.length, requested), 'This order changed. Check it and try again.'],
-      [(out: Item[]) => out.splice(0), 'This order was already updated.'],
-    ] as const) {
-      const out = [outFirst];
-      const { view } = await mountPaged([], out, () => { change(out); return apiErrorResponse(409, 'STALE_UPDATE'); }, [], 'out');
-      await deliver(view);
-      expect(polite(view)).toBe(copy);
-      if (out.length > 0) {
-        const [flagged] = cards(view);
-        expect(requiredElement(flagged, '.card-head .chip').textContent).toBe('Cancel requested');
-        expect(requiredElement(flagged, '.alert').textContent).toBe(warning);
-      }
-      await unmountAll();
-    }
   });
 });

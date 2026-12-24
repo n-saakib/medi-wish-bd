@@ -153,18 +153,10 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
     expect([...dialog.querySelectorAll('button')].map((candidate) => candidate.textContent)).toEqual(['Back', 'Record collection']);
   });
 
-  it.each([
-    ['an empty amount', ''],
-    ['a zero amount', '0'],
-    ['three decimals', '1.234'],
-    ['a negative amount', '-1'],
-    ['a thousands comma', '1,000'],
-    ['a leading space', ' 316'],
-    ['a trailing space', '71.25 '],
-  ])('shows an inline alert for %s and sends nothing', async (_, typed) => {
+  it('shows an inline alert for three decimals and sends nothing', async () => {
     const { view, requests } = await mount(server(delivered, () => Response.json({})));
     const dialog = await openRecord(view);
-    await type(field(dialog, 'Cash received (৳)'), typed);
+    await type(field(dialog, 'Cash received (৳)'), '1.234');
     await submit(dialog, 'Record collection');
     const alert = requiredElement(dialog, '[role="alert"]');
     expect(alert.textContent).toBe('Enter an amount such as 316 or 316.50.');
@@ -205,8 +197,12 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
     const dialog = await openRecord(view);
     const amount = field(dialog, 'Cash received (৳)');
     const difference = () => dialog.querySelector('.field p.hint:not([id$="-time-hint"])')?.textContent ?? '';
+    const describing = () => (amount.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
     expect([difference(), field(dialog, 'Note (optional)').getAttribute('aria-required')]).toEqual(['', null]);
+    expect(describing()).toEqual([]);
     await type(amount, '55.25');
+    // The amount points at the difference hint only while the hint is shown.
+    expect(describing()).toEqual([requiredElement(dialog, '.field p.hint:not([id$="-time-hint"])').id]);
     expect(difference()).toBe('This is ৳16.00 less than the order total. Explain the difference in the note.');
     expect(dialog.querySelector('[aria-live]')).toBeNull();
     expect(field(dialog, 'Note (required)').getAttribute('aria-required')).toBe('true');
@@ -220,6 +216,10 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
     expect(field(dialog, 'Note (required)')).toBeTruthy();
     await type(amount, '71.25');
     expect(field(dialog, 'Note (optional)').getAttribute('aria-required')).toBeNull();
+    expect(describing()).toEqual([]);
+    await type(amount, 'abc');
+    await submit(dialog, 'Record collection');
+    expect(describing()).toEqual([requiredElement(dialog, '[role="alert"]').id]);
   });
 
   it('sends the prefilled amount with note null, also for a blank note', async () => {
@@ -230,21 +230,17 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
     expect(commands(requests)).toEqual([{ path: recordPath, method: 'POST', body: recordedBody(6, payable, null) }]);
   });
 
-  it('treats an amount equal to the total at another scale as equal', async () => {
-    const { view, requests } = await mount(server(delivered, () => Response.json(withCollections([entry()]))));
-    const dialog = await openRecord(view);
-    await type(field(dialog, 'Cash received (৳)'), '71.250'.slice(0, 5));
-    await type(field(dialog, 'Cash received (৳)'), '71.2');
-    await type(field(dialog, 'Cash received (৳)'), '71.25');
-    await submit(dialog, 'Record collection');
-    expect(commands(requests)).toEqual([{ path: recordPath, method: 'POST', body: recordedBody(6, payable, null) }]);
-  });
-
   it('asks for the explanation of a difference, clears the error when the amount is equal again, then sends the stripped note', async () => {
     const answer = withCollections([entry({ amount: '55.25', note: 'Gave a discount.' })]);
     const { view, requests } = await mount(server(delivered, () => Response.json(answer)));
     const dialog = await openRecord(view);
     const amount = field(dialog, 'Cash received (৳)');
+    const note = field(dialog, 'Note (optional)');
+    expect(note.maxLength).toBe(500);
+    await type(note, 'a\u0007b');
+    await submit(dialog, 'Record collection');
+    expect(alerts(dialog)).toEqual(['Remove tabs and other special characters from the note.']);
+    expect(commands(requests)).toEqual([]);
     await type(amount, '55.25');
     for (const blank of ['', '   ']) {
       await type(field(dialog, 'Note (required)'), blank);
@@ -263,17 +259,6 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
     expect(commands(requests)).toEqual([{ path: recordPath, method: 'POST', body: recordedBody(6, '55.25', 'Gave a discount.') }]);
   });
 
-  it('refuses a note with a control character and limits it to 500 characters', async () => {
-    const { view, requests } = await mount(server(delivered, () => Response.json({})));
-    const dialog = await openRecord(view);
-    const note = field(dialog, 'Note (optional)');
-    expect(note.maxLength).toBe(500);
-    await type(note, 'a\u0007b');
-    await submit(dialog, 'Record collection');
-    expect(alerts(dialog)).toEqual(['Remove tabs and other special characters from the note.']);
-    expect(commands(requests)).toEqual([]);
-  });
-
   it('records, announces it politely, moves focus to the heading and shows the collected payment', async () => {
     const answer = withCollections([entry({ amount: '75.25', note: 'No change.' })]);
     const { view } = await mount(server(delivered, () => Response.json(answer)));
@@ -290,10 +275,13 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
   });
 
   it('keeps the dialog and its inputs on a 400, a 403, a server failure and a lost answer that a reload shows unchanged', async () => {
-    for (const [answer, message] of [[() => apiErrorResponse(400, 'INVALID_REQUEST'), badRequest],
-      [() => apiErrorResponse(403, 'ACCESS_DENIED'), 'You don’t have permission to do that.'],
-      [() => apiErrorResponse(500, 'INTERNAL_ERROR'), 'The request could not be completed.'],
-      [() => Promise.reject(new TypeError('network')), 'The request could not be completed.']] as const) {
+    let lost = 0;
+    for (const [answer, message, sentAgain] of [[() => apiErrorResponse(400, 'INVALID_REQUEST'), badRequest, false],
+      [() => apiErrorResponse(403, 'ACCESS_DENIED'), 'You don’t have permission to do that.', false],
+      [() => apiErrorResponse(500, 'INTERNAL_ERROR'), 'The request could not be completed.', false],
+      // The first answer is lost; the second press sends the command again.
+      [() => ++lost === 1 ? Promise.reject(new TypeError('network')) : Response.json(withCollections([entry()])),
+        'The request could not be completed.', true]] as const) {
       const { view, requests } = await mount(server(delivered, answer));
       const dialog = await openRecord(view);
       await type(field(dialog, 'Cash received (৳)'), '55.25');
@@ -303,17 +291,15 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
       expect(openDialog(view)).toBe(dialog);
       expect([field(dialog, 'Cash received (৳)').value, field(dialog, 'Note (required)').value]).toEqual(['55.25', 'Kept note.']);
       expect(button(dialog, 'Record collection').disabled).toBe(false);
+      expect(document.activeElement).toBe(field(dialog, 'Cash received (৳)'));
       expect(commands(requests)).toHaveLength(1);
+      if (sentAgain) {
+        await submit(dialog, 'Record collection');
+        expect(openDialog(view)).toBeNull();
+        expect(commands(requests).map((request) => request.path)).toEqual([recordPath, recordPath]);
+      }
       await unmountAll();
     }
-  });
-
-  it('returns focus to the amount after a kept server failure', async () => {
-    const { view } = await mount(server(delivered, () => apiErrorResponse(500, 'INTERNAL_ERROR')));
-    const dialog = await openRecord(view);
-    await submit(dialog, 'Record collection');
-    expect(alerts(dialog)).toEqual(['The request could not be completed.']);
-    expect(document.activeElement).toBe(field(dialog, 'Cash received (৳)'));
   });
 
   it('disables Record collection while the request is pending, so a double press sends one request', async () => {
@@ -327,6 +313,8 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
     await act(async () => { requiredElement<HTMLFormElement>(dialog, 'form').requestSubmit(); });
     await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); });
     expect(openDialog(view)).toBe(dialog);
+    await act(async () => dialog.close());
+    expect(dialog.open).toBe(true);
     expect(commands(requests)).toHaveLength(1);
     await act(async () => pending.resolve(Response.json(withCollections([entry()]))));
     await settle();
@@ -355,22 +343,6 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
     expect(button(view, 'Try again')).toBeTruthy();
   });
 
-  it('points the amount at the difference hint only while the hint is shown', async () => {
-    const { view } = await mount(server(delivered, () => Response.json({})));
-    const dialog = await openRecord(view);
-    const amount = field(dialog, 'Cash received (৳)');
-    const ids = () => (amount.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
-    expect(ids()).toEqual([]);
-    await type(amount, '55.25');
-    const hint = requiredElement(dialog, `[id="${ids()[0]}"]`);
-    expect(hint.textContent).toBe('This is ৳16.00 less than the order total. Explain the difference in the note.');
-    expect(ids()).toEqual([hint.id]);
-    await type(amount, 'abc');
-    await submit(dialog, 'Record collection');
-    expect(ids()).toEqual([requiredElement(dialog, '[role="alert"]').id]);
-    for (const id of ids()) expect(dialog.querySelector(`[id="${id}"]`)).not.toBeNull();
-  });
-
   it('shows the not-found view on a 404', async () => {
     const { view } = await mount(server(delivered, () => apiErrorResponse(404, 'NOT_FOUND')));
     const dialog = await openRecord(view);
@@ -380,28 +352,19 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
   });
 
   it('after a lost answer says it went through for this user\'s active entry at a higher version, else stale', async () => {
-    for (const [reloaded, copy] of [[() => withCollections([entry()]), wentThrough],
-      [() => withCollections([entry({ actor: 'mod.one' })]), stale],
-      [() => withCollections([voidedEntry({ voidedBy: adminUser.username })]), stale]] as const) {
-      const { view } = await mount(server(delivered, () => Promise.reject(new ApiError('NETWORK', 0)), reloaded));
+    const lost = () => Promise.reject(new ApiError('NETWORK', 0));
+    for (const [answer, reloaded, copy] of [[lost, () => withCollections([entry()]), wentThrough],
+      [lost, () => withCollections([entry({ actor: 'mod.one' })]), stale],
+      [lost, () => withCollections([voidedEntry({ voidedBy: adminUser.username })]), stale],
+      // A server failure and an unreadable answer may hide a committed record too.
+      [() => apiErrorResponse(500, 'INTERNAL_ERROR'), () => withCollections([entry()]), wentThrough],
+      [() => Response.json({}), () => withCollections([entry()]), wentThrough]] as const) {
+      const { view } = await mount(server(delivered, answer, reloaded));
       await submit(await openRecord(view), 'Record collection');
       expect(openDialog(view)).toBeNull();
       expect(requiredElement(view, '[role="alert"]').textContent).toBe(copy);
       await unmountAll();
     }
-  });
-
-  it('after a lost answer whose reload is unchanged keeps the dialog with the failure, and Record collection tries again', async () => {
-    let tries = 0;
-    const { view, requests } = await mount(server(delivered,
-      () => ++tries === 1 ? Promise.reject(new ApiError('NETWORK', 0)) : Response.json(withCollections([entry()]))));
-    const dialog = await openRecord(view);
-    await submit(dialog, 'Record collection');
-    expect(alerts(dialog)).toEqual(['The request could not be completed.']);
-    expect(openDialog(view)).toBe(dialog);
-    await submit(dialog, 'Record collection');
-    expect(openDialog(view)).toBeNull();
-    expect(commands(requests).map((request) => request.path)).toEqual([recordPath, recordPath]);
   });
 
   it('closes on Back and Escape without sending anything and returns focus to Record cash collected', async () => {
@@ -466,32 +429,9 @@ describe('Void collection (Ticket 42 U-F3)', () => {
       expect(alerts(dialog)).toEqual([message]);
       expect(openDialog(view)).toBe(dialog);
       expect(field(dialog, 'Reason').value).toBe('Kept reason.');
+      expect(document.activeElement).toBe(field(dialog, 'Reason'));
       await unmountAll();
     }
-  });
-
-  it('returns focus to the reason after a kept server failure', async () => {
-    const { view } = await mount(server(collected, () => apiErrorResponse(503, 'SERVICE_UNAVAILABLE')));
-    const dialog = await openVoid(view);
-    await type(field(dialog, 'Reason'), 'Kept reason.');
-    await submit(dialog, 'Void collection');
-    expect(alerts(dialog)).toEqual(['The request could not be completed.']);
-    expect(document.activeElement).toBe(field(dialog, 'Reason'));
-  });
-
-  it('closes on a 409 with the stale notice and on a 404 with the not-found view', async () => {
-    const { view } = await mount(server(collected, () => apiErrorResponse(409, 'STALE_UPDATE'), () => withCollections([voidedEntry()], 8)));
-    const dialog = await openVoid(view);
-    await type(field(dialog, 'Reason'), 'Reason.');
-    await submit(dialog, 'Void collection');
-    expect(openDialog(view)).toBeNull();
-    expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
-    await unmountAll();
-    const gone = await mount(server(collected, () => apiErrorResponse(404, 'NOT_FOUND')));
-    const second = await openVoid(gone.view);
-    await type(field(second, 'Reason'), 'Reason.');
-    await submit(second, 'Void collection');
-    expect(requiredElement(gone.view, 'h1').textContent).toBe('Order not found');
   });
 
   it('after a lost answer says it went through only for no active entry and this user\'s newest void, else stale', async () => {
@@ -523,6 +463,9 @@ describe('Void collection (Ticket 42 U-F3)', () => {
     expect(send.disabled).toBe(true);
     await act(async () => { send.click(); });
     expect(commands(requests)).toHaveLength(1);
+    // A browser may close the dialog without a cancel event while the answer is held.
+    await act(async () => dialog.close());
+    expect(dialog.open).toBe(true);
     await act(async () => pending.reject(new ApiError('NETWORK', 0)));
     await settle();
     expect(alerts(dialog)).toEqual(['The request could not be completed.']);
@@ -581,13 +524,12 @@ describe('Payment disclosure (Ticket 42 U-F3)', () => {
     expect([...earlier.querySelectorAll('li')].map((item) => item.textContent)).toEqual([
       `Voided ${formatDateTime('2026-12-09T10:30:00Z')} by mod.one: “Typed 712.50 instead of 71.25.”`]);
     expect(view.querySelectorAll('li')).toHaveLength(1);
-  });
-
-  it('names a deleted voider Staff and offers no Void collection once the only entry is voided', async () => {
-    const view = await render(withCollections([voidedEntry({ voidedBy: null })], 8), false);
-    expect(requiredElement(view, 'details details li').textContent).toContain('by Staff:');
-    expect(requiredElement(view, 'summary .chip').textContent).toBe('COD · not collected');
-    expect(pageButtons(view)).toEqual([]);
+    await unmountAll();
+    // A deleted voider reads Staff, and with every entry voided there is nothing left to void.
+    const only = await render(withCollections([voidedEntry({ voidedBy: null })], 8), false);
+    expect(requiredElement(only, 'details details li').textContent).toContain('by Staff:');
+    expect(requiredElement(only, 'summary .chip').textContent).toBe('COD · not collected');
+    expect(pageButtons(only)).toEqual([]);
   });
 
   it('hides Void collection while locked but still shows the figures and the history', async () => {

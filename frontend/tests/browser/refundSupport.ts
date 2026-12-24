@@ -54,16 +54,14 @@ export const refundRoutes = {
   tabToSendQuery: (page = 0) => `?refund=APPROVED&page=${page}`,
 } as const;
 
-export const refundStaffStates = ['PENDING_REVIEW', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'COMPLETED'] as const;
-export type RefundState = (typeof refundStaffStates)[number];
-export const refundCustomerStates = ['REQUESTED', 'APPROVED', 'REJECTED', 'REFUNDED'] as const;
-export type CustomerRefundState = (typeof refundCustomerStates)[number];
-export const refundSources = ['CUSTOMER', 'COLLECTION_EXCESS'] as const;
-export type RefundSource = (typeof refundSources)[number];
-export const refundOutcomes = ['APPROVE', 'REJECT'] as const;
-export type RefundOutcome = (typeof refundOutcomes)[number];
-export const refundEventTypes = ['REFUND_REQUESTED', 'REFUND_APPROVED', 'REFUND_REJECTED', 'REFUND_COMPLETED'] as const;
-export type RefundEventType = (typeof refundEventTypes)[number];
+const refundStaffStates = ['PENDING_REVIEW', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'COMPLETED'] as const;
+type RefundState = (typeof refundStaffStates)[number];
+const refundCustomerStates = ['REQUESTED', 'APPROVED', 'REJECTED', 'REFUNDED'] as const;
+type CustomerRefundState = (typeof refundCustomerStates)[number];
+const refundSources = ['CUSTOMER', 'COLLECTION_EXCESS'] as const;
+type RefundSource = (typeof refundSources)[number];
+type RefundOutcome = 'APPROVE' | 'REJECT';
+type RefundEventType = 'REFUND_REQUESTED' | 'REFUND_APPROVED' | 'REFUND_REJECTED' | 'REFUND_COMPLETED';
 
 /** The English strings of implementation plan section 8 as the specs read them. */
 export const refundCopy = {
@@ -156,32 +154,32 @@ export const refundCopy = {
 export const refundReasonLimit = 500;
 
 /** Customer `payment` (A6): keys in this order, and the keys of its `refund` (no id, actor or source). */
-export const customerPaymentKeyOrder = ['paid', 'refunded', 'canRequestRefund', 'refund'];
-export const customerRefundKeyOrder = [
+const customerPaymentKeyOrder = ['paid', 'refunded', 'canRequestRefund', 'refund'];
+const customerRefundKeyOrder = [
   'state', 'amount', 'reason', 'decisionReason', 'requestedAt', 'earlierRejectionReason', 'refundedOn',
 ];
 /** One staff `refunds[]` entry (A5), in key order; the trailing `refund` is `null` unless `COMPLETED`. */
-export const staffRefundEntryKeyOrder = [
+const staffRefundEntryKeyOrder = [
   'id', 'source', 'state', 'requestedAmount', 'customerReason', 'requestedAt', 'approvedAmount', 'decisionReason', 'decidedBy',
   'decidedAt', 'refund',
 ];
 /** The staff entry's `refund` object (A5) in key order: the evidence a recorded Refund carries. */
-export const refundRecordKeyOrder = ['amount', 'refundedOn', 'reference', 'note', 'recordedBy', 'recordedAt'];
+const refundRecordKeyOrder = ['amount', 'refundedOn', 'reference', 'note', 'recordedBy', 'recordedAt'];
 /** Keys that never appear under a customer `payment`, at any depth: ids, actors, sources and evidence of the staff side. */
-export const forbiddenCustomerRefundKeys = [
+const forbiddenCustomerRefundKeys = [
   'id', 'source', 'decidedBy', 'decidedAt', 'requestedAmount', 'approvedAmount', 'customerReason', 'requestedBy',
   'actor', 'username', 'orderVersion', 'reference', 'note', 'recordedBy', 'recordedAt',
 ];
 
 // ───────────────────────────────────────────── Bodies ─────────────────────────────────────────────
 
-export type SubmitBody = { reason: string };
-export type ReviewBody = { version: number; outcome: RefundOutcome; amount?: string; reason: string };
+type SubmitBody = { reason: string };
+type ReviewBody = { version: number; outcome: RefundOutcome; amount?: string; reason: string };
 /** The record body (A2): exactly `{version, amount, refundedOn, reference, note}`, `note` `null` when none. */
-export type RefundRecordBody = { version: number; amount: string; refundedOn: string; reference: string; note: string | null };
+type RefundRecordBody = { version: number; amount: string; refundedOn: string; reference: string; note: string | null };
 
 /** The submit body: exactly `{"reason"}` (Q1, Q3: the customer names no amount). The only place that shape lives. */
-export function submitBody(fields: { reason: string }): SubmitBody {
+function submitBody(fields: { reason: string }): SubmitBody {
   return { reason: fields.reason };
 }
 
@@ -226,8 +224,8 @@ export function syntheticRefundNote(): string {
 }
 
 /** The longest reference and note, in UTF-16 units after strip (A2). */
-export const refundReferenceLimit = 100;
-export const refundNoteLimit = 500;
+const refundReferenceLimit = 100;
+const refundNoteLimit = 500;
 
 const dhakaOffsetMs = 6 * 60 * 60 * 1000;
 
@@ -239,10 +237,10 @@ export function dhakaDateOf(instant: string | number | Date): string {
 }
 
 /** The message of a Dhaka-midnight crossing (e2e plan section 3): an environment block, not a test failure. */
-export const dhakaMidnightCrossed = 'crossed Asia/Dhaka midnight; rerun';
+const dhakaMidnightCrossed = 'crossed Asia/Dhaka midnight; rerun';
 
 /** The Asia/Dhaka day a test started on, and the check that it still is that day. */
-export type DhakaDay = { today: string; assertSameDay: (later?: Date) => void };
+type DhakaDay = { today: string; assertSameDay: (later?: Date) => void };
 
 /**
  * Refuses a start within five minutes of Asia/Dhaka midnight and reads Dhaka today; `assertSameDay` (called last, in a
@@ -303,13 +301,12 @@ export function refundApi(session: ApiSession) {
       token?: string | null) => session.call(method, path, { data, headers, ...(token === undefined ? {} : { token }) }),
   };
 }
-export type RefundApi = ReturnType<typeof refundApi>;
 
 /**
  * The guest submit over `http`, whose cookie jar holds the `MW_GUEST_ORDER` cookie a lookup set (Ticket 30) and whose
  * CSRF token it sends in `X-XSRF-TOKEN`, as `trackingApi`; `csrf: false` leaves the header out.
  */
-export function guestRefundApi(http: APIRequestContext) {
+function guestRefundApi(http: APIRequestContext) {
   return {
     submit: async (body: unknown, { csrf = true, contentType = 'application/json' } = {}): Promise<APIResponse> =>
       http.fetch(`${apiUrl}${refundRoutes.guestSubmit}`, {
@@ -326,7 +323,7 @@ export function findRefund(session: ApiSession, trackingNumber: string): Promise
 }
 
 /** Where the Refunds to send tab lists an Order (`findInQueue` on `REFUNDS_TO_SEND`), or `null`. Global: never assume a page. */
-export function findRefundToSend(session: ApiSession, trackingNumber: string): Promise<QueueHit | null> {
+function findRefundToSend(session: ApiSession, trackingNumber: string): Promise<QueueHit | null> {
   return findInQueue(session, trackingNumber, 'REFUNDS_TO_SEND');
 }
 
@@ -357,7 +354,7 @@ function allKeys(value: unknown): string[] {
   return Object.entries(value).flatMap(([key, inner]) => [key, ...allKeys(inner)]);
 }
 
-export type CustomerRefundExpectation = {
+type CustomerRefundExpectation = {
   state: CustomerRefundState;
   /** The approved amount when `APPROVED`, the Refund amount when `REFUNDED`, else `null`. */
   amount?: string | null;
@@ -369,16 +366,16 @@ export type CustomerRefundExpectation = {
   /** Ticket 36: the money date, `null` (the default) unless `REFUNDED`. */
   refundedOn?: string | null;
 };
-export type CustomerPaymentExpectation = {
+type CustomerPaymentExpectation = {
   paid: string | null; canRequestRefund: boolean; refund?: CustomerRefundExpectation | null;
   /** Ticket 36: the money handed back so far, default `0.00`. */
   refunded?: string;
 };
-export type CustomerRefund = {
+type CustomerRefund = {
   state: CustomerRefundState; amount: string | null; reason: string | null; decisionReason: string | null;
   requestedAt: string; earlierRejectionReason: string | null; refundedOn: string | null;
 };
-export type CustomerPayment = { paid: string | null; refunded: string; canRequestRefund: boolean; refund: CustomerRefund | null };
+type CustomerPayment = { paid: string | null; refunded: string; canRequestRefund: boolean; refund: CustomerRefund | null };
 
 const datePattern = /^\d{4}-\d\d-\d\d$/;
 
@@ -457,7 +454,7 @@ export function expectCustomerPayment(payment: unknown, expected: CustomerPaymen
 }
 
 /** `expectOrderDetail` (whose keys include `payment`) for an account detail; `payment` (A6) is checked by `expectCustomerPayment`. */
-export function expectCustomerDetail(body: unknown, stored: ReturnType<typeof storedOrderOf>,
+function expectCustomerDetail(body: unknown, stored: ReturnType<typeof storedOrderOf>,
   options: { id: string; placedAt: string }, payment: CustomerPaymentExpectation): CustomerPayment {
   expect(isObject(body), 'the detail is a JSON object').toBe(true);
   expectOrderDetail(body, stored, options);
@@ -465,7 +462,7 @@ export function expectCustomerDetail(body: unknown, stored: ReturnType<typeof st
 }
 
 /** `expectTrackedOrder` for a guest `current` body whose `payment` is checked by `expectCustomerPayment`. */
-export function expectTrackedDetail(body: unknown, stored: ReturnType<typeof storedOrderOf>,
+function expectTrackedDetail(body: unknown, stored: ReturnType<typeof storedOrderOf>,
   options: { placedAt: string }, payment: CustomerPaymentExpectation): CustomerPayment {
   expect(isObject(body), 'the tracked Order is a JSON object').toBe(true);
   expectTrackedOrder(body, stored, options);
@@ -473,7 +470,7 @@ export function expectTrackedDetail(body: unknown, stored: ReturnType<typeof sto
 }
 
 /** A `200` customer answer: `no-store`, a correlated `X-Request-ID` and no cookie; returns the parsed body. */
-export async function expectCustomerJson(response: APIResponse | Response, status = 200): Promise<unknown> {
+async function expectCustomerJson(response: APIResponse | Response, status = 200): Promise<unknown> {
   expect(response.status(), 'customer refund answer status').toBe(status);
   const headers = response.headers();
   expect(headers['cache-control'] ?? '', 'Cache-Control').toMatch(/(^|[\s,])no-store($|[\s,])/);
@@ -496,16 +493,16 @@ export async function expectGuestRefundAnswer(response: APIResponse | Response, 
 }
 
 /** The evidence a recorded Refund carries (A5): `recordedBy` is a username, `null` once the recorder is deleted. */
-export type StaffRefundRecord = {
+type StaffRefundRecord = {
   amount: string; refundedOn: string; reference: string; note: string | null; recordedBy: string | null; recordedAt: string;
 };
-export type StaffRefundEntry = {
+type StaffRefundEntry = {
   id: string; source: RefundSource; state: RefundState; requestedAmount: string; customerReason: string | null;
   requestedAt: string; approvedAmount: string | null; decisionReason: string | null; decidedBy: string | null;
   decidedAt: string | null; refund: StaffRefundRecord | null;
 };
 /** What a spec expects of a `COMPLETED` entry's `refund`; a field left out is only checked for shape. */
-export type RefundRecordExpectation = {
+type RefundRecordExpectation = {
   amount: string; refundedOn?: string; reference?: string; note?: string | null; recordedBy?: string | null;
 };
 export type RefundEntryExpectation = {
@@ -516,7 +513,7 @@ export type RefundEntryExpectation = {
   /** Ticket 36: the evidence of a `COMPLETED` entry; the entry's `refund` is `null` when this is left out. */
   refund?: RefundRecordExpectation | null;
 };
-export type StaffRefundExpectation = {
+type StaffRefundExpectation = {
   /** Default: the sum of the expected `COMPLETED` entries' `refund.amount`, else `0.00`. */
   refunded?: string;
   /** Default `0.00`; a spec with an open request passes it (5.2: pending `min(requested, max(0, C - R))`, approved the amount). */
@@ -736,9 +733,6 @@ export function collectedPaymentExpectation(payable: string, amount: string, act
   };
 }
 
-/** The staff `payment` of an Order nothing was collected for and nobody asked a refund of (Ticket 42's default plus the keys). */
-export const uncollectedPaymentExpectation: PaymentExpectation = { refund: refundCheck({ refundable: '0.00' }) };
-
 /** A pending `CUSTOMER` request for `amount` (the whole collected cash, Q3) with the customer's `reason`. */
 export function pendingCustomer(amount: string, reason: string): RefundEntryExpectation {
   return {
@@ -755,8 +749,6 @@ export function pendingExcess(amount: string): RefundEntryExpectation {
   };
 }
 
-export { moneyDifference, moneySum };
-
 // ───────────────────────────────────────────── SQL readers ─────────────────────────────────────────────
 
 /** `column` as a UTC ISO instant with microseconds and `Z`, as SQL text. */
@@ -764,7 +756,7 @@ function instantSql(column: string): string {
   return `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 }
 
-export type RefundRow = {
+type RefundRow = {
   id: string; state: RefundState; source: RefundSource; requestedAmount: string; approvedAmount: string | null;
   customerReasonLength: number | null; decisionReasonLength: number | null; decidedBy: string | null; requestedAt: string;
   orderVersion: number; decidedOrderVersion: number | null;
@@ -789,13 +781,7 @@ export function refundRows(trackingNumber: string): RefundRow[] {
   return JSON.parse(rows) as RefundRow[];
 }
 
-/** The number of `refund_requests` rows in this run's schema (a spec compares it before and after a refused step). */
-export function refundRowTotal(): number {
-  const schema = checkedTarget('refundRowTotal');
-  return Number(psql(`SELECT count(*) FROM ${schema}.refund_requests;`));
-}
-
-export type RefundEvent = { type: RefundEventType; refundRequestId: string };
+type RefundEvent = { type: RefundEventType; refundRequestId: string };
 
 /** The refund outbox rows of the Order with `trackingNumber`: event type and the request each links to, sorted. */
 export function outboxRefundEvents(trackingNumber: string): RefundEvent[] {
@@ -808,7 +794,7 @@ export function outboxRefundEvents(trackingNumber: string): RefundEvent[] {
   return JSON.parse(rows) as RefundEvent[];
 }
 
-export type RecordedRow = {
+type RecordedRow = {
   id: string; refundRequestId: string; amount: string; refundedOn: string; referenceLength: number; noteLength: number | null;
   recordedBy: string | null; recordedAt: string; orderVersion: number; hasRequestId: boolean;
 };
@@ -816,7 +802,7 @@ export type RecordedRow = {
 /**
  * Every `refunds` row of the Order with `trackingNumber` (Ticket 36's insert-only table), oldest first: id, the request it
  * completes, the amount (text), `refunded_on` as `YYYY-MM-DD`, the reference and note lengths (never the text, so a
- * failure never prints one; `recordedEvidence` reads the text for a boolean comparison), the recorder's username,
+ * failure never prints one), the recorder's username,
  * `recorded_at` as a UTC instant, the Order version it was recorded at and whether a request id is stored. Not
  * `refundRows`, which reads the requests.
  */
@@ -832,25 +818,6 @@ export function recordedRows(trackingNumber: string): RecordedRow[] {
     + ` WHERE f.order_id = ${order};`);
   if (!rows) throw new Error('recordedRows returned no database projection');
   return JSON.parse(rows) as RecordedRow[];
-}
-
-/**
- * The stored reference and note of the Order's Refunds, oldest first, for a comparison that reports a boolean (`expect(
- * stored.reference === typed, step)`); never pass the result to a matcher that prints its operands.
- */
-export function recordedEvidence(trackingNumber: string): { reference: string; note: string | null }[] {
-  const schema = checkedTarget('recordedEvidence');
-  const order = orderIdSql(schema, checkedTrackingNumber('recordedEvidence', trackingNumber));
-  const rows = psql(`SELECT coalesce(json_agg(json_build_object('reference', f.reference, 'note', f.note)`
-    + ` ORDER BY f.order_version, f.recorded_at), '[]'::json) FROM ${schema}.refunds f WHERE f.order_id = ${order};`);
-  if (!rows) throw new Error('recordedEvidence returned no database projection');
-  return JSON.parse(rows) as { reference: string; note: string | null }[];
-}
-
-/** The number of `refunds` rows in this run's schema (a spec compares it before and after a refused step). */
-export function recordedTotal(): number {
-  const schema = checkedTarget('recordedTotal');
-  return Number(psql(`SELECT count(*) FROM ${schema}.refunds;`));
 }
 
 /**
@@ -871,7 +838,7 @@ export function moveCollectionBack(trackingNumber: string, days: number): string
 }
 
 /** The Asia/Dhaka date of the Order's active collection (the lower bound of a Refund's `refundedOn`). */
-export function collectionDhakaDate(trackingNumber: string): string {
+function collectionDhakaDate(trackingNumber: string): string {
   const active = collectionRows(trackingNumber).filter((row) => !row.voided);
   expect(active.length, 'one active collection').toBe(1);
   return dhakaDateOf(active[0].collectedAt);
@@ -925,7 +892,7 @@ export function reviewResponseWhere(page: Page): Promise<Response> {
 }
 
 /** The next answered (not `401`) record response of the page; start it before the action. */
-export function recordResponseWhere(page: Page): Promise<Response> {
+function recordResponseWhere(page: Page): Promise<Response> {
   return answeredWhere(page, isRefundRecordRequest);
 }
 
@@ -1013,10 +980,9 @@ export function refundRequestUi(page: Page) {
   };
   return ui;
 }
-export type RefundRequestUi = ReturnType<typeof refundRequestUi>;
 
 /** What a spec chooses in the review dialog. */
-export type ReviewInput = { outcome: RefundOutcome; amount?: string; reason: string };
+type ReviewInput = { outcome: RefundOutcome; amount?: string; reason: string };
 
 /**
  * The staff Refund section of `/staff/orders/{orderId}`, its **Review refund** dialog and the Refunds tab (plan 8.2,
@@ -1099,7 +1065,6 @@ export function staffRefundUi(page: Page) {
   };
   return ui;
 }
-export type StaffRefundUi = ReturnType<typeof staffRefundUi>;
 
 /**
  * Opens (or reloads) the account detail of `order` after the network is idle, with its answer awaited around the
@@ -1141,7 +1106,7 @@ export async function trackWithRefund(page: Page, order: FixtureOrder & { passwo
 }
 
 /** Sends a customer submit (account or guest) for `order` and checks its `200` answer against `expected`. */
-export type Sender = (order: FixtureOrder, reason: string, expected: CustomerPaymentExpectation) => Promise<CustomerPayment>;
+type Sender = (order: FixtureOrder, reason: string, expected: CustomerPaymentExpectation) => Promise<CustomerPayment>;
 
 /** The account submit of `session`'s Customer, checked as `expectAccountRefundAnswer`. */
 export const accountSender = (session: ApiSession): Sender => async (order, reason, expected) =>
@@ -1203,9 +1168,6 @@ export async function absentFromRefunds(session: ApiSession, trackingNumber: str
   return (await findRefund(session, trackingNumber)) === null;
 }
 
-/** An order total plus an excess, for the specs that record more than P. */
-export const excessOver = (payable: string, excess: string): string => moneySum(payable, excess);
-
 // ───────────────────────────────────────────── Ticket 36: record ─────────────────────────────────────────────
 
 /**
@@ -1239,15 +1201,6 @@ export function approvedEntry(requested: string, approved: string, decidedBy: st
   };
 }
 
-/** A `COMPLETED` staff entry expectation: approved at `approved`, its evidence `refund`. */
-export function completedEntry(requested: string, approved: string, decidedBy: string, refund: RefundRecordExpectation,
-  source: RefundSource = 'CUSTOMER', customerReason?: string | null): RefundEntryExpectation {
-  return {
-    source, state: 'COMPLETED', requestedAmount: requested, approvedAmount: approved, decidedBy, refund,
-    ...(customerReason === undefined ? {} : { customerReason }),
-  };
-}
-
 /**
  * The expectation of a staff `payment` of an Order collected at `amount` against `payable` whose refund keys are `refund`
  * (`expectPayment` with the refund check), for the page-object detail checks. Like `collectedPaymentExpectation` but
@@ -1263,7 +1216,7 @@ export function refundedPaymentExpectation(payable: string, amount: string, refu
 }
 
 /** What `approvedRefund` returns: the request as the customer sent it and the approval staff gave. */
-export type ApprovedRefund = {
+type ApprovedRefund = {
   /** The customer's reason and the request's `requestedAt`. */
   reason: string; requestedAt: string;
   /** The staff reason, the approved amount and the approval's `decidedAt` (the record dialog's summary time). */
@@ -1404,7 +1357,7 @@ export function refundDateLabel(isoDate: string): string {
 }
 
 /** What a spec types into the record dialog; a field left out keeps its prefilled value. */
-export type RecordRefundInput = { amount?: string; date?: string; reference?: string; note?: string };
+type RecordRefundInput = { amount?: string; date?: string; reference?: string; note?: string };
 
 /**
  * The staff **Record refund sent** parts of `/staff/orders/{orderId}` (implementation plan 8.2): the page's button
@@ -1500,4 +1453,3 @@ export function recordRefundUi(page: Page) {
   };
   return ui;
 }
-export type RecordRefundUi = ReturnType<typeof recordRefundUi>;

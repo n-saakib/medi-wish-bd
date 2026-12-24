@@ -38,7 +38,8 @@ class DiagnosticsPrivacyIT {
     void resetProviders() { ControlledNotificationProviders.reset(); }
 
     @Test
-    @DisplayName("IT-53-09 @cross-19-53 @cross-26-53 health, metrics, alert emails and logs hold no synthetic secret")
+    @DisplayName("IT-53-09 IT-53-10 @cross-19-53 @cross-26-53 @cross-03-53 health, metrics, alert emails, logs and a "
+            + "duplicate-email answer hold no synthetic secret")
     void diagnosticsHoldNoSyntheticSecret(CapturedOutput output) throws Exception {
         try (var m = MonitoringTestApi.start(Map.of("app.monitoring.alert-recipients", OPS_A,
                 "app.notifications.max-attempts", "2", "app.monitoring.http-server-errors-alert", "1"))) {
@@ -59,6 +60,15 @@ class DiagnosticsPrivacyIT {
             String refresh = login.headers().allValues("Set-Cookie").stream().filter(c -> c.startsWith("MW_REFRESH="))
                     .map(c -> c.substring("MW_REFRESH=".length(), c.indexOf(';'))).findFirst().orElseThrow();
 
+            // IT-53-10: a database unique violation answers the bounded envelope and leaks no detail.
+            String upperEmail = customer.email().toUpperCase(Locale.ROOT);
+            String takenMobile = NotificationTestApi.mobile("018");
+            var duplicate = m.api.application().send("POST", "/api/auth/register",
+                    Map.of("Content-Type", "application/json"),
+                    registration("dup_" + PublicCatalogIT.token(), takenMobile, upperEmail));
+            assertError(duplicate, 409, "DUPLICATE_USER");
+            assertThat(duplicate.body()).as("duplicate email answer").doesNotContain(customer.email(), upperEmail);
+
             m.underPoolPressure();                                              // HTTP_SERVER_ERRORS
             m.awaitServerErrors(1);
             Instant at = m.eventCreatedAt(account.tracking()).plus(m.monitoring().pendingAgeAlert());
@@ -72,8 +82,8 @@ class DiagnosticsPrivacyIT {
                 secrets.addAll(List.of(order.tracking(), (String) address.get("recipientName"),
                         (String) address.get("addressLine"), (String) address.get("mobile")));
             }
-            secrets.addAll(List.of(customer.password(), customer.mobile(), customer.email(),
-                    customer.email().toUpperCase(Locale.ROOT), SEARCH_TERM, customer.actor().token(),
+            secrets.addAll(List.of(customer.password(), customer.mobile(), customer.email(), upperEmail, takenMobile,
+                    SEARCH_TERM, customer.actor().token(),
                     (String) json(login).get("accessToken"), refresh));
 
             var exports = new StringBuilder(m.health().body());
@@ -102,25 +112,6 @@ class DiagnosticsPrivacyIT {
             assertThat(uris).contains(CheckoutApi.GUEST_LOOKUP, MonitoringTestApi.SEARCH)
                     .noneMatch(uri -> uri.matches(".*MW-[0-9A-Z]{4}-[0-9A-Z]{4}.*"))
                     .noneMatch(uri -> uri.matches(".*/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}.*"));
-        }
-    }
-
-    @Test
-    @DisplayName("IT-53-10 @cross-03-53 a duplicate email answers the bounded envelope and leaks no database detail")
-    void aDuplicateEmailLeaksNoDatabaseDetail(CapturedOutput output) throws Exception {
-        try (var api = CatalogTestApi.start()) {
-            String email = "dup." + PublicCatalogIT.token() + "@example.test";
-            var headers = Map.of("Content-Type", "application/json");
-            assertThat(api.application().send("POST", "/api/auth/register", headers, registration("dup_a_"
-                    + PublicCatalogIT.token(), NotificationTestApi.mobile("017"), email)).statusCode()).isEqualTo(201);
-
-            var duplicate = api.application().send("POST", "/api/auth/register", headers, registration("dup_b_"
-                    + PublicCatalogIT.token(), NotificationTestApi.mobile("018"), email));
-
-            assertError(duplicate, 409, "DUPLICATE_USER");
-            String upper = email.toUpperCase(Locale.ROOT);
-            assertThat(duplicate.body()).doesNotContain(email, upper);
-            assertThat(output.getAll()).doesNotContain(email, upper);
         }
     }
 

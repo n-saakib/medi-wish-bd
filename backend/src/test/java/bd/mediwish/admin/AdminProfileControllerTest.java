@@ -27,14 +27,6 @@ class AdminProfileControllerTest {
             Set.of(UserRole.ADMIN), Set.of("ROLE_ADMIN"));
 
     @Test
-    void invalidBodyIsRefusedBeforeTheService() {
-        var controller = new AdminProfileController(service);
-        assertThatThrownBy(() -> controller.search(ADMIN, json.readTree("{\"unknown\":true}")))
-                .isInstanceOf(InvalidRequestException.class);
-        verifyNoInteractions(service);
-    }
-
-    @Test
     void malformedIdsAreRefusedBeforeTheService() {
         var controller = new AdminProfileController(service);
         for (String id : new String[]{"not-a-uuid", "1-1-1-1-1", ""}) {
@@ -44,8 +36,12 @@ class AdminProfileControllerTest {
     }
 
     @Test
-    void theNormalizedSearchAndExactActorAreForwarded() {
+    void onlyAValidSearchReachesTheServiceNormalizedAndWithTheActor() {
         var controller = new AdminProfileController(service);
+        assertThatThrownBy(() -> controller.search(ADMIN, json.readTree("{\"unknown\":true}")))
+                .isInstanceOf(InvalidRequestException.class);
+        verifyNoInteractions(service);
+
         controller.search(ADMIN, json.readTree("{\"email\":\" DEMO@EXAMPLE.TEST \",\"page\":2,\"size\":50}"));
         verify(service).search(ADMIN.userId(), new ProfileFilter(AdminProfileAccess.FilterKind.EMAIL,
                 "demo@example.test"), 2, 50);

@@ -6,27 +6,18 @@ Submit and review refund obligations without sending money. Worktree `worktrees\
 
 ## Cases and specs
 
-| Case | Spec | Tags (all also `@t35`) | Proves |
-| --- | --- | --- | --- |
-| API-35-01 | [`refundsApi.spec.ts`](tests/browser/refundsApi.spec.ts.md) (Chrome only) | `@t35-T5 @cross-33-35 @cross-34-35 @cross-42-35` | exact customer and staff refund shapes through request, repeat, approval and an excess; versions, notices and collected money as planned; reads change no table |
-| API-35-02 | `refundsApi.spec.ts` | `@t35-T5 @cross-30-35 @security` | a guest asks with the cookie and CSRF; no cookie `401`, no CSRF `403`; no password in an answer or the log |
-| API-35-03 | `refundsApi.spec.ts` | `@t35-T5 @security` | the refusal matrix: uncollected, other owner, bad bodies and bounds, stale, wrong roles, self-review, void after approval |
-| E2E-35-01 | [`refundsPages.spec.ts`](tests/browser/refundsPages.spec.ts.md) | `@t35-T5 @cross-26-35 @cross-33-35 @cross-34-35 @cross-42-35` | a Customer asks; M approves part of it from the Refunds tab; both see it after a reload; money and version as planned; no "Refunded" |
-| E2E-35-02 | `refundsPages.spec.ts` | `@t35-T5 @cross-08-35 @cross-30-35` | a guest asks through tracking; an Admin rejects with a reason; the guest asks again |
-| E2E-35-03 | `refundsPages.spec.ts` | `@t35-T5 @cross-30-35 @cross-34-35 @cross-41-35` | nothing to refund shows no controls; an empty or long reason sends nothing; the API answers `409` |
-| E2E-35-04 | `refundsPages.spec.ts` | `@t35-T5 @regression @cross-42-35` | recording excess opens a pending excess request |
-| E2E-35-05 | `refundsPages.spec.ts` | `@t35-T5 @cross-42-35` | voiding a mistaken excess withdraws its request |
-| E2E-35-16 | `refundsPages.spec.ts` | `@t35-T5 @cross-30-35 @cross-42-35` | the earlier-rejection line |
-| E2E-35-10 | [`refundsRegression.spec.ts`](tests/browser/refundsRegression.spec.ts.md) | `@t35-T6 @regression @cross-25-35` | two tabs and repeats give one request; nothing moves collected money |
-| E2E-35-11 | `refundsRegression.spec.ts` | `@t35-T6 @security @cross-03-35 @cross-08-35 @cross-45-35` | wrong owners and roles, a regenerated guest password and a demoted Moderator decide nothing |
-| E2E-35-12 | `refundsRegression.spec.ts` | `@t35-T6 @concurrency` | the stale second staff page cannot decide again |
-| E2E-35-13 | `refundsRegression.spec.ts` | `@t35-T6 @recovery` | double submit, lost answers and a stale page |
-| E2E-35-14 | `refundsRegression.spec.ts` | `@t35-T6 @security` | reasons and amounts stay out of URLs, titles, storage, console and logs |
-| E2E-35-15 | `refundsRegression.spec.ts` | `@t35-T6 @security @cross-08-35 @cross-34-35` | no self-review (`403`, the muted line) |
-| E2E-35-20 | [`refundsSmoke.spec.ts`](tests/browser/refundsSmoke.spec.ts.md) | `@t35-T7 @smoke` | smoke (Sanity) |
-| E2E-35-21 | [`refundsA11y.spec.ts`](tests/browser/refundsA11y.spec.ts.md) | `@t35-T7 @a11y @compat` | keyboard, labels, announcements, 44 px targets, 375/1280 px |
-| E2E-35-30 | [`refundsDemo.spec.ts`](tests/browser/refundsDemo.spec.ts.md) | `@t35-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
-| N-35-01 | [`refund.integration.test.ts`](tests/refund.integration.test.ts.md) | Vitest `integration` | anonymous `401`, the Customer `404` and `403`; under the harness the account request and approval, the guest request with its CSRF refusal, and the excess request and its withdrawal |
+Ticket 71 merged the browser specs. These are the present cases for this ticket; the Ticket 71 coverage map (`71-coverage-map.md`, ticket-drafts folder) says where each earlier case is proved now.
+
+| Case | Spec | Browsers | Tags (all also `@t35`) | Proves |
+| --- | --- | --- | --- | --- |
+| E2E-35-01 | [`refunds.spec.ts`](tests/browser/refunds.spec.ts.md) | Chrome, Edge | `@t35-T5 @t35-T6 @t35-T7 @smoke @security @cross-26-35 @cross-33-35 @cross-34-35 @cross-42-35` | K asks for a refund, M approves less from the Refunds tab, K sees it; reasons stay private |
+| E2E-35-02 | `refunds.spec.ts` | Chrome, Edge | `@t35-T5 @t35-T6 @security @cross-08-35 @cross-30-35` | the guest asks, A rejects with a reason, the guest reads it after a reload and asks again |
+| E2E-35-04 | `refunds.spec.ts` | Chrome | `@t35-T5 @regression @cross-42-35` | the cash changes while the refund dialog of K is open; K gets the excess request, not a second one |
+| E2E-35-12 | `refunds.spec.ts` | Chrome | `@t35-T6 @concurrency @cross-34-35` | two staff members review one request; the second decision is refused and the first stays |
+| E2E-35-11 | `refunds.spec.ts` | Chrome | `@t36 @t42 @t35-T6 @t36-T6 @security @cross-03-35 @cross-45-35 @cross-08-42` | a Moderator demoted with refund dialogs open is refused and writes nothing (also E2E-36-11 and E2E-42-14) |
+| E2E-35-15 | `refunds.spec.ts` | Chrome | `@t36 @t35-T6 @t36-T6 @security @cross-08-35 @cross-34-35 @cross-08-36` | a staff member can neither review nor record the refund of their own Order; another one can |
+| E2E-35-21 | `refunds.spec.ts` | Chrome, Edge | `@t35-T7 @a11y @compat` | request, approve and reject work by keyboard, with labels, announcements, 44 px targets and no overflow |
+| N-35-01 | [`refund.integration.test.ts`](tests/refund.integration.test.ts.md) | Vitest `integration` |  | under the harness the account refund from request to sent, the guest request with its CSRF refusal, and the excess request and its withdrawal; the anonymous `401` and the role refusals are now `RouteAccessIT` |
 
 Helpers: [`refundSupport.ts`](tests/browser/refundSupport.ts.md), unit-checked by [`refundSupport.test.ts`](tests/refundSupport.test.ts.md). Edited for Ticket 35: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (the Refunds tab, `?refund=PENDING`, the refund keys on every staff `payment` with a no-request default), [`codCollectionSupport.ts`](tests/browser/codCollectionSupport.ts.md) (an optional `refund` check) and [`staffOrdersSupport.test.ts`](tests/staffOrdersSupport.test.ts.md).
 
@@ -34,7 +25,7 @@ Helpers: [`refundSupport.ts`](tests/browser/refundSupport.ts.md), unit-checked b
 
 - Every DeliveryPerson is fresh (`deliveryPerson`) and staff queues are global, so Orders are found by Tracking Number; the Refunds tab is paged and global, so `findRefund` reports the page and `showRefundRow` selects it. Every refusal has a positive control and is sent at the current version with one cause.
 - No bare `page.reload()` or `page.goto()`: `settledGoto`, `openCustomerOrder`, `reloadGuestOrder`, `openCollectionDetail` and `queueUi` wait for the network first.
-- No Tracking Number, id, password, mobile, address, name, amount or reason in a title, assertion message or demo line. Amounts and reasons are compared as booleans; reasons are `Synthetic: ... <6 hex>`. E2E-35-14 uses amounts with at least three integer digits so a log match cannot be a coincidence.
+- No Tracking Number, id, password, mobile, address, name, amount or reason in a title, assertion message or demo line. Amounts and reasons are compared as booleans; reasons are `Synthetic: ... <6 hex>`.
 - E2E-35-11 demotes a fresh Moderator, never the shared one.
 
 ## Running (focused, from `frontend`)
@@ -42,16 +33,15 @@ Helpers: [`refundSupport.ts`](tests/browser/refundSupport.ts.md), unit-checked b
 ```powershell
 npx vitest run --project unit tests/refundSupport.test.ts tests/staffOrdersSupport.test.ts
 npx playwright test --project=chrome --grep "@t35-T5"
-npx playwright test --project=chrome tests/browser/refundsApi.spec.ts
 npx playwright test --grep "@t35"
 npx playwright test --grep "@t42|@t41|@t34"
 ```
 
-The SQL-reader unit rows need `TEST_DB_HOST`/`TEST_DB_PORT` set (`psql` itself is mocked). N-35-01 runs under the harness command in [`browser/testApi.ts`](tests/browser/testApi.ts.md#running-the-other-live-checks). Demo: set `MEDI_WISH_DEMO_DIR` to an absolute path outside the repository.
+The SQL-reader unit rows need `TEST_DB_HOST`/`TEST_DB_PORT` set (`psql` itself is mocked). N-35-01 runs under the harness command in [`browser/testApi.ts`](tests/browser/testApi.ts.md#running-the-other-live-checks).
 
 ## Sanity (post-merge into `dev`)
 
-Exactly **E2E-35-20** (Chrome and Edge), **N-35-01** (all cases) and **`npm run probe`**; nothing else after the merge.
+Exactly **E2E-35-01** (the `@smoke` case, Chrome and Edge), **N-35-01** (all cases) and **`npm run probe`**; nothing else after the merge.
 
 **Post-merge sanity, 2026-12-14, `dev` at `0ec53ac4`** (tree identical to the branch; jar current; test API on cluster 55433, ports 18115/3115 unshifted; harness roles and schemas dropped at teardown):
 

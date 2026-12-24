@@ -11,7 +11,7 @@ import { apiUrl, checkedTarget, psql } from './testApi';
 
 /**
  * Ticket 19 (public typo-tolerant search) end-to-end helpers: the test-owned search contract (E2E plan §6), its response
- * guards, a raw anonymous search client, synthetic fixtures, request recorders and barriers, and page locators for the
+ * guards, a raw anonymous search client, synthetic fixtures, request recorders, a failure route, and page locators for the
  * header search box and `/search`. Independent of production code, so a drift fails here. Not a spec.
  *
  * Privacy: search text is synthetic and never goes into a title, screenshot name, log line or URL built here.
@@ -20,11 +20,11 @@ import { apiUrl, checkedTarget, psql } from './testApi';
 export const searchRoute = '/api/products/search';
 export const searchStorageKey = 'mediwish.search';
 const searchPageKeys = ['items', 'page', 'size', 'totalItems'];
-export type PriceBucket = 'ANY' | 'UNDER_100' | 'FROM_100_TO_500' | 'OVER_500';
-export type SearchSort = 'BEST_MATCH' | 'PRICE_ASC' | 'PRICE_DESC';
-export type SearchRequest = { q: string; categoryId?: string | null; price?: PriceBucket; sort?: SearchSort; page?: number };
-export type SearchPage = { items: PublicCard[]; page: number; size: number; totalItems: number };
-export type StoredSearch = { q: string; categoryId: string | null; price: PriceBucket; sort: SearchSort; page: number };
+type PriceBucket = 'ANY' | 'UNDER_100' | 'FROM_100_TO_500' | 'OVER_500';
+type SearchSort = 'BEST_MATCH' | 'PRICE_ASC' | 'PRICE_DESC';
+type SearchRequest = { q: string; categoryId?: string | null; price?: PriceBucket; sort?: SearchSort; page?: number };
+type SearchPage = { items: PublicCard[]; page: number; size: number; totalItems: number };
+type StoredSearch = { q: string; categoryId: string | null; price: PriceBucket; sort: SearchSort; page: number };
 
 /** The request body the pages send for a query with every default (E2E-19-09). */
 export function defaultSearch(q: string, changes: Partial<StoredSearch> = {}): StoredSearch {
@@ -71,12 +71,6 @@ const wordLetters = 'abcdefghijklmnoprstuvwy';
 /** Ten random letters without `q`, `x` or `z`, unique to one test: the only kind of text a browser test searches for. */
 export function word(): string {
   return Array.from({ length: 10 }, () => wordLetters[randomInt(wordLetters.length)]).join('');
-}
-
-/** `text` with its 5th letter replaced by `x` (`z` if it already is `x`): exactly one wrong letter. */
-export function typo(text: string): string {
-  if (text.length < 5) throw new Error('typo needs at least 5 characters');
-  return `${text.slice(0, 4)}${text[4] === 'x' ? 'z' : 'x'}${text.slice(5)}`;
 }
 
 /**
@@ -213,7 +207,6 @@ export function searchUi(page: Page) {
     tryAgain: main.getByRole('button', { name: searchCopy.tryAgain, exact: true }),
   };
 }
-export type SearchUi = ReturnType<typeof searchUi>;
 
 /**
  * Opens `path`, asserts the header search box is visible (E2E plan §2 rule 5: the predictable red reason), then the
@@ -242,7 +235,7 @@ function isSearchPost(request: Request): boolean {
 }
 
 /** The JSON body of a search request, or `null` when it has none or it is not JSON. */
-export function searchBody(request: Request): Record<string, unknown> | null {
+function searchBody(request: Request): Record<string, unknown> | null {
   try {
     const body: unknown = request.postDataJSON();
     return body !== null && typeof body === 'object' ? body as Record<string, unknown> : null;
@@ -265,7 +258,7 @@ export function searchResponse(page: Page, q: string): Promise<Response> {
   return searchResponseWhere(page, (body) => body.q === q);
 }
 
-export type RecordedSearch = { url: string; body: Record<string, unknown> | null; headers: Record<string, string> };
+type RecordedSearch = { url: string; body: Record<string, unknown> | null; headers: Record<string, string> };
 
 /** Records every search POST the page sends (preflights excluded). */
 export function recordSearches(page: Page): { requests: RecordedSearch[]; bodies: () => (Record<string, unknown> | null)[] } {
@@ -276,39 +269,6 @@ export function recordSearches(page: Page): { requests: RecordedSearch[]; bodies
     }
   });
   return { requests, bodies: () => requests.map((request) => request.body) };
-}
-
-export type SearchBarrier = { held: Promise<void>; release: () => void; settled: Promise<void> };
-
-/**
- * Holds every search POST whose body `q` is `q` until `release()`, then forwards it and fulfils the page with the real
- * response if the page still wants it. `held` resolves when such a request reached the barrier, `settled` when its
- * handler finished. Other requests continue untouched. Call `release()` in `finally`.
- */
-export async function holdSearch(page: Page, q: string): Promise<SearchBarrier> {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  let reached!: () => void;
-  const held = new Promise<void>((resolve) => { reached = resolve; });
-  let finished!: () => void;
-  const settled = new Promise<void>((resolve) => { finished = resolve; });
-  await page.route(apiUrl + searchRoute, async (route) => {
-    const request = route.request();
-    if (request.method() !== 'POST' || searchBody(request)?.q !== q) {
-      await route.continue();
-      return;
-    }
-    reached();
-    await gate;
-    try {
-      const response = await route.fetch();
-      await route.fulfill({ response });
-    } catch {
-      // The page cancelled the request while it was held.
-    }
-    finished();
-  });
-  return { held, release, settled };
 }
 
 /**

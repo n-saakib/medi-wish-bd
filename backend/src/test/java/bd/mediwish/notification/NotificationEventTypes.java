@@ -6,7 +6,7 @@ import java.util.stream.Collectors;
 /**
  * Ticket 35 (W21): the notification event types for tests outside this package, built from
  * {@link NotificationEventType#values()} so a new type needs no edit to the hard-coded SQL lists in
- * {@code NotificationTestApi}, {@code NotificationFailureViewIT} and {@code GuestPasswordEmailRegressionIT}.
+ * {@code NotificationTestApi} and {@code NotificationFailureViewIT}.
  */
 public final class NotificationEventTypes {
     private NotificationEventTypes() {}

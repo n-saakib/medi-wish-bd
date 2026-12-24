@@ -4,12 +4,13 @@ Source: [source](../../tests/refundSupport.test.ts).
 
 ## Purpose
 
-Unit checks of [`browser/refundSupport.ts`](browser/refundSupport.ts.md) for Ticket 35 ([`ticket-35-e2e.md`](../ticket-35-e2e.md)): the contract constants, the request bodies, the request matchers, the API clients, `expectCustomerPayment`, `expectStaffRefunds` with `expectPayment` and `afterRecord`, and the SQL readers with a mocked `execFileSync` and stubbed `TEST_DB_HOST` and `TEST_DB_PORT`. A failure names the field and prints no amount or reason.
+Unit checks of [`browser/refundSupport.ts`](browser/refundSupport.ts.md) for Tickets 35 and 36 ([`ticket-35-e2e.md`](../ticket-35-e2e.md)), with a mocked `execFileSync` and stubbed run schema and database variables:
 
-Written test-first on 2026-12-13; 24 tests.
+- **Matchers:** a submit, a review and a record are told apart from each other, from other methods and paths, and from another origin.
+- **`expectCustomerPayment`:** the accepted states, and one refusal per check of the helper; each row names the message of the check that must refuse it. An expectation mismatch names the field, never a value.
+- **`expectStaffRefunds` with `expectPayment` and `afterRecord`:** the 5.2 figures, the approval floor, the recorded Refund rules (A5) and the expectation builders, in the same one-row-per-check form. An evidence mismatch never prints a reference, a note or an amount.
+- **SQL readers:** the refund readers stay on one Order and return lengths, never text; `moveCollectionBack` moves exactly one active collection.
 
 ## Running
 
 From `frontend/`: `npx vitest run --project unit tests/refundSupport.test.ts`.
-
-Ticket 36 (written test-first on 2026-12-14): pins the record route, `refundRecordBody` and key orders, the new copy, the record request matcher, the Refunds-to-send readers, `moveCollectionBack` and `collectionDhakaDate` SQL, the `REFUNDED` customer and `COMPLETED` staff expectations, and the pure fixtures `refundDateLabel`, `expectedRecord`, `approvedPayment`, `recordedPayment`, `approvedCustomer` and `refundedCustomer`, and `dhakaDay` (Dhaka day, the start guard edges and the "crossed Asia/Dhaka midnight; rerun" crossing). The file holds 52 tests.

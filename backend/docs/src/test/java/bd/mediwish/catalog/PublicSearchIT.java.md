@@ -4,14 +4,16 @@ Source: [`src/test/java/bd/mediwish/catalog/PublicSearchIT.java`](../../../../..
 
 ## Purpose
 
-Ticket 19 contract and security acceptance for `POST /api/products/search` (e2e test plan 8.1). Tags: `integration`, `contract`, `security`. Thirteen cases cover the exact page shape and headers, defaults, equal bodies for every caller, searched and unsearched fields, typo and short-query rules, best-match tiers (fuzzy scores read with SQL), category filter, price buckets and sorts at the edges with Discounts and a moved calendar, card prices equal to the price route (including Category vs Product Discounts, half-up rounding and an ignored Category FLAT Discount), pagination and caps, bounded `400 INVALID_REQUEST` errors that never echo input, literal wildcard and quote characters, and CSRF, CORS and other methods. Each case seeds its own Products under a random word.
+`POST /api/products/search` over real HTTP and PostgreSQL (Tickets 19 and 68). Tags: `integration`, `contract`, `security`, `regression`. Twelve tests:
 
-## Running it alone
+- page shape, headers, defaults, the same body for any session or a bad token, the allowed origin and its preflight, markup and Unicode as data only;
+- searched and unsearched fields; typo, partial and short queries; best-match order by tier, score, name and id;
+- the category filter (a deactivated Category still filters by its id), price buckets and price sorts use the current price;
+- every card price equals the price route's; pagination and caps;
+- refusals are bounded and no search text reaches logs or bodies;
+- wildcard and quote characters match literally;
+- five statements whatever the cards, filters or sort;
+- staff edits show on the next search, and unlisted Products never appear;
+- overlapping searches during edits return consistent pages (its own application with a longer timeout).
 
-```powershell
-.\mvnw.cmd -o verify "-Dit.test=PublicSearchIT" "-Dtest=NONE" "-Dsurefire.failIfNoSpecifiedTests=false"
-```
-
-## Verification
-
-Written test-first on 2026-12-01 at `00accb4` with uncommitted test files; it compiles against today's code and is expected to fail until the Ticket 19 route and changeset `021` exist. See [Ticket 19 acceptance tests](../../../../../../ticket-19-e2e.md).
+The class owns its schema; each case seeds its own Products under a fresh word, so no case depends on method order. More refusal rows are in `PublicSearchRequestsTest`; relevance is in `PublicSearchRelevanceIT`.

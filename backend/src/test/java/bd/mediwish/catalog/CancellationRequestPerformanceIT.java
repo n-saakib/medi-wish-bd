@@ -22,17 +22,22 @@ import static bd.mediwish.catalog.CancellationRequestTestApi.CUSTOMER_REQUEST;
 import static bd.mediwish.catalog.CancellationRequestTestApi.MAX_NOTES;
 import static bd.mediwish.catalog.CancellationRequestTestApi.NON_STAFF_FORBIDDEN_KEYS;
 import static bd.mediwish.catalog.CancellationRequestTestApi.REQUESTED;
+import static bd.mediwish.catalog.CancellationRequestTestApi.STORE_CAUSED;
+import static bd.mediwish.catalog.CancellationRequestTestApi.cancellationRequest;
 import static bd.mediwish.catalog.CancellationRequestTestApi.syntheticCoordinationNote;
 import static bd.mediwish.catalog.CancellationRequestTestApi.syntheticRequestNote;
+import static bd.mediwish.catalog.CancellationTestApi.accountDetail;
+import static bd.mediwish.catalog.CancellationTestApi.tracked;
 import static bd.mediwish.catalog.DiscountTestApi.items;
-import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.DispatchTestApi.OUT;
 import static bd.mediwish.catalog.DispatchTestApi.deliveryPage;
+import static bd.mediwish.catalog.DispatchTestApi.keys;
+import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 43 IT-43-09 (K14; no SLA, Ticket 59 owns load): whole-request prepared-statement counts, as
- * {@code DeliveryOutcomePerformanceIT} and {@code CodCollectionPerformanceIT}, and the staff detail payload bound.
+ * {@code DeliveryOrderViewIT} and {@code CodCollectionQueueIT}, and the staff detail payload bound.
  * The request and note commands cost the same whatever the Order and however many notes it holds; the queue page, the
  * delivery page of 20 Out items and the customer and guest detail cost the same with and without a request (the flag
  * is read in the same statement, D9 to D11); the staff detail costs exactly one statement more with a request and the
@@ -113,6 +118,18 @@ class CancellationRequestPerformanceIT {
         long secondNote = statements("first note on another Order", () -> requests.note(moderator, second.id(),
                 review.version(second.id()), syntheticCoordinationNote()));
         assertThat(secondNote).isEqualTo(firstNote);
+
+        // Returned costs one statement more from Out than from Failed: both answers read the request's notes once, so
+        // only D7's request read differs.
+        var fromFailedOrder = requests.failedOrder(null, moderator, d1);
+        var fromOutOrder = requests.outOrder(null, moderator, d1);
+        requests.requestedOrder(moderator, fromFailedOrder, CUSTOMER_REQUEST);
+        requests.requestedOrder(moderator, fromOutOrder, CUSTOMER_REQUEST);
+        long fromFailed = statements("Returned from Failed with a request", () -> outcomes.returned(moderator,
+                fromFailedOrder.id(), review.version(fromFailedOrder.id())));
+        long fromOut = statements("Returned from Out with a request", () -> outcomes.returned(moderator,
+                fromOutOrder.id(), review.version(fromOutOrder.id())));
+        assertThat(fromOut).as("only the request read is added").isEqualTo(fromFailed + 1);
     }
 
     // IT-43-09: the staff queue and the delivery page
@@ -150,114 +167,63 @@ class CancellationRequestPerformanceIT {
         }
     }
 
-    // IT-43-09: the customer and guest detail
+    // IT-43-09: the staff, account and guest details
     @Test
-    @DisplayName("IT-43-09c The customer and guest detail cost the same with and without a request and hold no note")
-    void theCustomerAndGuestDetailCostTheSameWithAndWithoutARequest() throws Exception {
+    @DisplayName("IT-43-09d The staff detail costs one statement more with a request, the same for 0, 1 and 20 notes")
+    void theStaffDetailCostsOneStatementMoreWithARequestAndTheSameForAnyNumberOfNotes() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = api.actor("CUSTOMER");
+        var plain = requests.outOrder(null, moderator, d1);
         var account = requests.outOrder(k, moderator, d1);
         var guest = requests.outOrder(null, moderator, d1);
         String cookie = cancels.open(guest);
+        statements("warm-up", () -> checkout.staffDetail(moderator, account.id()));
         statements("warm-up account", () -> checkout.detail(k, account.id()));
         statements("warm-up guest", () -> checkout.trackedOrder(cookie));
+        long none = statements("detail, no request", () -> checkout.staffDetail(moderator, account.id()));
+        long other = statements("detail of another Order, no request",
+                () -> checkout.staffDetail(moderator, plain.id()));
+        assertThat(other).as("an Order without a request costs the same as any other").isEqualTo(none);
         long accountWithout = statements("account detail, no request", () -> checkout.detail(k, account.id()));
         long guestWithout = statements("guest detail, no request", () -> checkout.trackedOrder(cookie));
 
-        requests.requestedOrder(moderator, account, CUSTOMER_REQUEST);
+        requests.requestedOrder(moderator, account, CUSTOMER_REQUEST, text(0));
         requests.requestedOrder(moderator, guest, CUSTOMER_REQUEST);
-        requests.noted(moderator, account.id(), syntheticCoordinationNote());
+        long request = statements("detail, request, 0 notes", () -> checkout.staffDetail(moderator, account.id()));
+        requests.noted(moderator, account.id(), text(1));
+        long one = statements("detail, request, 1 note", () -> checkout.staffDetail(moderator, account.id()));
+        for (int i = 2; i <= MAX_NOTES; i++) requests.noted(moderator, account.id(), text(i));
+        assertThat(requests.noteRows(account.id())).hasSize(MAX_NOTES);
+        long twenty = statements("detail, request, 20 notes", () -> checkout.staffDetail(moderator, account.id()));
+        assertThat(request).as("a request adds exactly the notes statement").isEqualTo(none + 1);
+        assertThat(one).as("one note costs as none").isEqualTo(request);
+        assertThat(twenty).as("20 notes cost as none").isEqualTo(request);
+
+        var response = checkout.staffDetail(moderator, account.id());
+        assertThat(items(cancellationRequest(requests.staffDetail(response)), "notes")).hasSize(MAX_NOTES);
+        assertThat(response.body().getBytes(StandardCharsets.UTF_8).length).as("the largest staff detail, in bytes")
+                .isLessThan(MAX_DETAIL_BYTES);
 
         long accountWith = statements("account detail, request", () -> checkout.detail(k, account.id()));
         long guestWith = statements("guest detail, request", () -> checkout.trackedOrder(cookie));
         assertThat(accountWith).as("the account flag is read in the detail statement").isEqualTo(accountWithout);
         assertThat(guestWith).as("the guest flag is read in the detail statement").isEqualTo(guestWithout);
         for (var raw : List.of(checkout.detail(k, account.id()), checkout.trackedOrder(cookie))) {
-            var view = DispatchTestApi.keys(bd.mediwish.testsupport.ApiAssertions.json(raw));
-            assertThat(view).as("no note, actor or request id").doesNotContainAnyElementsOf(NON_STAFF_FORBIDDEN_KEYS);
+            assertThat(keys(json(raw))).as("no note, actor or request id")
+                    .doesNotContainAnyElementsOf(NON_STAFF_FORBIDDEN_KEYS);
         }
-        assertThat(CancellationTestApi.accountDetail(checkout.detail(k, account.id())))
-                .containsEntry("cancellation", REQUESTED);
-        assertThat(CancellationTestApi.tracked(checkout.trackedOrder(cookie))).containsEntry("cancellation", REQUESTED);
-    }
-
-    // IT-43-09: the staff detail
-    @Test
-    @DisplayName("IT-43-09d The staff detail costs one statement more with a request, the same for 0, 1 and 20 "
-            + "notes")
-    void theStaffDetailCostsOneStatementMoreWithARequestAndTheSameForAnyNumberOfNotes() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var plain = requests.outOrder(null, moderator, d1);
-        var order = requests.outOrder(null, moderator, d1);
-        statements("warm-up", () -> checkout.staffDetail(moderator, order.id()));
-        long none = statements("detail, no request", () -> checkout.staffDetail(moderator, order.id()));
-        long other = statements("detail of another Order, no request",
-                () -> checkout.staffDetail(moderator, plain.id()));
-        assertThat(other).as("an Order without a request costs the same as any other").isEqualTo(none);
-
-        requests.requestedOrder(moderator, order, CUSTOMER_REQUEST);
-        long request = statements("detail, request, 0 notes", () -> checkout.staffDetail(moderator, order.id()));
-        requests.noted(moderator, order.id(), syntheticCoordinationNote());
-        long one = statements("detail, request, 1 note", () -> checkout.staffDetail(moderator, order.id()));
-        for (int i = 1; i < MAX_NOTES; i++) requests.noted(moderator, order.id(), syntheticCoordinationNote());
-        assertThat(requests.noteRows(order.id())).hasSize(MAX_NOTES);
-        long twenty = statements("detail, request, 20 notes", () -> checkout.staffDetail(moderator, order.id()));
-
-        assertThat(request).as("a request adds exactly the notes statement").isEqualTo(none + 1);
-        assertThat(one).as("one note costs as none").isEqualTo(request);
-        assertThat(twenty).as("20 notes cost as none").isEqualTo(request);
-    }
-
-    // IT-43-09: Returned
-    @Test
-    @DisplayName("IT-43-09e Returned costs one statement more from Out than from Failed")
-    void returnedCostsOneStatementMoreOnlyFromOut() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var failed = requests.failedOrder(null, moderator, d1);
-        var out = requests.outOrder(null, moderator, d1);
-        // Both answers are staff details of an Order with a request (one notes read each): only D7's read differs.
-        requests.requestedOrder(moderator, failed, CUSTOMER_REQUEST);
-        requests.requestedOrder(moderator, out, CUSTOMER_REQUEST);
-        long fromFailed = statements("Returned from Failed with a request", () -> outcomes.returned(moderator, failed.id(),
-                review.version(failed.id())));
-        long fromOut = statements("Returned from Out with a request", () -> outcomes.returned(moderator, out.id(),
-                review.version(out.id())));
-        assertThat(fromOut).as("only the request read is added").isEqualTo(fromFailed + 1);
-    }
-
-    // IT-43-09: payload bounds
-    @Test
-    @DisplayName("IT-43-09f A staff detail with a 500-unit request note and 20 notes of 500 units stays under 512 KiB")
-    void theLargestStaffDetailStaysUnderTheClientBound() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var order = requests.outOrder(null, moderator, d1);
-        long version = review.version(order.id());
-        assertThat(requests.request(moderator, order.id(), version, CUSTOMER_REQUEST, text(0)).statusCode())
-                .isEqualTo(200);
-        for (int i = 1; i <= MAX_NOTES; i++) {
-            assertThat(requests.note(moderator, order.id(), review.version(order.id()), text(i)).statusCode())
-                    .as("note %d", i).isEqualTo(200);
-        }
-        var response = checkout.staffDetail(moderator, order.id());
-        var detail = requests.staffDetail(response);
-        assertThat(items(object(detail.get("cancellationRequest")), "notes")).hasSize(MAX_NOTES);
-        int bytes = response.body().getBytes(StandardCharsets.UTF_8).length;
-        System.out.printf("Ticket 43 IT-43-09 largest staff detail: %d bytes%n", bytes);
-        assertThat(bytes).as("staff detail bytes").isLessThan(MAX_DETAIL_BYTES);
+        assertThat(accountDetail(checkout.detail(k, account.id()))).containsEntry("cancellation", REQUESTED);
+        assertThat(tracked(checkout.trackedOrder(cookie))).containsEntry("cancellation", REQUESTED);
     }
 
     /** A 500-unit note, distinct per {@code n}. */
     private static String text(int n) { return "c".repeat(495) + "%05d".formatted(n); }
 
-    /** Statements prepared while one request is answered {@code 200}; prints the count and time. */
+    /** Statements prepared while one request is answered {@code 200}. */
     private long statements(String label, Callable<HttpResponse<String>> request) throws Exception {
         statistics.clear();
-        long started = System.nanoTime();
         var response = request.call();
-        long millis = (System.nanoTime() - started) / 1_000_000;
         assertThat(response.statusCode()).as(label).isEqualTo(200);
-        long count = statistics.getPrepareStatementCount();
-        System.out.printf("Ticket 43 IT-43-09 %s: %d statements, %d ms%n", label, count, millis);
-        return count;
+        return statistics.getPrepareStatementCount();
     }
 }

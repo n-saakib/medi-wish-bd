@@ -1,5 +1,5 @@
-# DiscountControllerTest.java
+# `DiscountControllerTest.java`
 
-MockMvc exercises strict body allow-lists, string discount values, required status and bounded sizes. It pins the complete DiscountView JSON projection, create/replay status codes, list counts and forwarding of update/end versions. Uses the real JSON parser, exception advice and correlation filter; service rules remain covered by their own unit and real-PostgreSQL suites.
+Source: [`src/test/java/bd/mediwish/catalog/DiscountControllerTest.java`](../../../../../../../src/test/java/bd/mediwish/catalog/DiscountControllerTest.java)
 
-Verification is recorded in the Ticket 16 evidence; preparation and discovery alone are not acceptance.
+MockMvc with the real request parser, exception advice and correlation filter. Unknown keys, a number for the value, a non-object body, an unknown `kind` or `targetType` and a date outside `YYYY-MM-DD` or the calendar are 400 before the service; so are a create without any required key, a malformed path ID or extra key on update and end, a missing or unknown status, a negative page and a page size outside 1 to 50. Spellings are exact: a lower-case status, a non-numeric page, a short ID, a text version and a percent-spelled value are refused too. It pins the whole `DiscountView` JSON, 201 on create and 200 on replay, the list counts and the forwarded update and end versions.

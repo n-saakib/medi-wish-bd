@@ -2,8 +2,4 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/RefundRequestIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/RefundRequestIT.java)
 
-Ticket 35 IT-35-01 rows a to o (tag `contract`, written test-first): account and guest submit, repeats, nothing refundable, bounds and partial approvals, rejection then a new request, the Refunds tab ordering and refused filter combinations, and self-review refused with the wrong-role body.
-
-The lone-surrogate customer reason is sent as raw JSON text (`\uD800` escape), since a Java string would reach the server as `?`. The plan sets no rule for `request_id` on a submit, so the row's request id is not asserted.
-
-Ticket 36 W20: `minApproval` after an approval is "0.01" (the record floor with no unreturned excess), no longer null; `?refund=APPROVED` is now a valid queue filter, so the refused-filter list uses `?refund=COMPLETED` instead.
+Ticket 35 IT-35-01, IT-35-03b and IT-35-05 on real PostgreSQL: the account and guest submit with the staff read, a repeat, the cookie of a replaced guest password, nothing refundable, approve all and part with the bounds, reject and ask again, no collected money moved, customer bodies without id, actor or source and staff bodies without a guest secret, the reason rules with one wrong body of each kind and literal markup, no time limit and a pending account closure, the check order with one 404 body, the Refunds tab, no pending request (also after a rejection or withdrawal) and no self-review. The denied-path matrix, body limits, media types and path forms are in [`RouteAccessIT`](RouteAccessIT.java.md), the other body shapes in the request unit tests, the refund log check in [`RefundRecordIT`](RefundRecordIT.java.md).

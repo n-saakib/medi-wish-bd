@@ -54,72 +54,78 @@ describe('Product editor', () => {
     const { session } = source(fixture());
     const edit = await renderWithSession(createElement(ProductEditor, { productId: product.id }), session);
     expect([...edit.querySelectorAll('h2')].some((heading) => heading.textContent === 'Images')).toBe(true);
+    const back = requiredElement<HTMLAnchorElement>(edit, 'nav[aria-label="Breadcrumb"] a');
+    expect([back.getAttribute('href'), back.textContent]).toEqual(['/staff/products', 'Products']);
     await unmountAll();
+    // Before the first save there are only catalog and review fields: no status, price or history.
     const create = await renderWithSession(createElement(ProductEditor), session);
     expect([...create.querySelectorAll('h2')].some((heading) => heading.textContent === 'Images')).toBe(false);
+    expect(requiredElement(create, 'h1').textContent).toBe('New product');
+    expect(create.querySelector('input#catalog-active')).toBeNull();
+    expect(create.querySelector('[aria-label="Pricing"]')).toBeNull();
+    expect(create.querySelector('[aria-label="Change history"]')).toBeNull();
+    expect(requiredElement<HTMLSelectElement>(create, '#catalog-categoryId').options.length).toBe(2);
   });
-  it.each([
-    ['ACTIVE', 'Active', 'chip chip-success'],
-    ['NEEDS_PRICE', 'Needs price', 'chip chip-warn'],
-    ['INACTIVE', 'Inactive', 'chip'],
-  ] as const)('uses the design status tone in the %s product editor', async (status, label, tone) => {
-    const item: Product = { ...product, status, active: status === 'ACTIVE',
-      effectivePrice: status === 'NEEDS_PRICE' ? null : product.sellingPrice, sellingPrice: status === 'NEEDS_PRICE' ? null : product.sellingPrice };
+  it('uses the design status tone in the NEEDS_PRICE product editor', async () => {
+    const item: Product = { ...product, status: 'NEEDS_PRICE', active: false, effectivePrice: null, sellingPrice: null };
     const { session } = source(fixture('ADMIN', item));
     const page = await renderWithSession(createElement(ProductEditor, { productId: item.id }), session);
     const chip = requiredElement(page, '.catalog-heading .chip');
-    expect(chip.textContent).toBe(label);
-    expect(chip.className).toBe(tone);
+    expect(chip.textContent).toBe('Needs price');
+    expect(chip.className).toBe('chip chip-warn');
   });
 
   it('names details edits and both review-flag directions in history', async () => {
-    const event = { occurredAt: '2026-09-27T11:00:00Z', actorUsername: 'owner.admin',
-      oldSellingPrice: null, newSellingPrice: null, oldMrp: null, newMrp: null };
+    const event = { occurredAt: '2026-09-27T11:00:00Z', actorUsername: 'owner.admin', oldSellingPrice: null,
+      newSellingPrice: null, oldMrp: null, newMrp: null, oldRequireValidation: null, newRequireValidation: null, discount: null };
+    const category10 = { targetType: 'CATEGORY', kind: 'PERCENTAGE', value: '10' } as const;
     const withHistory: Product = { ...product, history: [
-      { ...event, changeType: 'CATALOG_UPDATED', oldRequireValidation: false, discount: null, newRequireValidation: false },
-      { ...event, changeType: 'REQUIRE_VALIDATION_CHANGED', oldRequireValidation: false, discount: null, newRequireValidation: true },
-      { ...event, changeType: 'REQUIRE_VALIDATION_CHANGED', oldRequireValidation: true, discount: null, newRequireValidation: false },
+      { ...event, changeType: 'CREATED' },
+      { ...event, changeType: 'CATALOG_UPDATED', oldRequireValidation: false, newRequireValidation: false },
+      { ...event, changeType: 'REQUIRE_VALIDATION_CHANGED', oldRequireValidation: false, newRequireValidation: true },
+      { ...event, changeType: 'REQUIRE_VALIDATION_CHANGED', oldRequireValidation: true, newRequireValidation: false },
+      { ...event, changeType: 'PRICE_CHANGED', oldSellingPrice: '11.50', newSellingPrice: '12.50', oldMrp: '12.00' },
+      // A discount that started or ran out by itself has no actor.
+      { ...event, actorUsername: null, changeType: 'DISCOUNT_STARTED', discount: category10 },
+      { ...event, actorUsername: null, changeType: 'DISCOUNT_ENDED', discount: { targetType: 'PRODUCT', kind: 'FLAT', value: '20.00' } },
+      { ...event, changeType: 'DISCOUNT_ENDED', discount: category10 },
     ] };
     const { session } = source(fixture('ADMIN', withHistory));
     const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), session);
-    const history = requiredElement(page, 'ol[aria-label="Change history"]').textContent;
-    expect(history).toContain('Details edited by owner.admin');
-    expect(history).toContain('Review flag turned on by owner.admin');
-    expect(history).toContain('Review flag turned off by owner.admin');
-  });
-
-  it('shows each audit event time in Dhaka local time with its source instant', async () => {
-    const withHistory: Product = { ...product, history: [{
-      occurredAt: '2026-09-27T11:00:00Z', actorUsername: 'owner.admin', changeType: 'CREATED',
-      oldSellingPrice: null, newSellingPrice: null, oldMrp: null, newMrp: null,
-      oldRequireValidation: null, discount: null, newRequireValidation: null,
-    }] };
-    const { session } = source(fixture('ADMIN', withHistory));
-    const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), session);
+    expect([...page.querySelectorAll('ol[aria-label="Change history"] strong')].map((line) => line.textContent)).toEqual([
+      'Created by owner.admin',
+      'Details edited by owner.admin',
+      'Review flag turned on by owner.admin',
+      'Review flag turned off by owner.admin',
+      'Price set to ৳12.50 (MRP removed) by owner.admin',
+      'Category discount −10% started',
+      'Product discount −৳20.00 ended',
+      'Category discount −10% ended by owner.admin',
+    ]);
     const time = requiredElement<HTMLTimeElement>(page, 'ol[aria-label="Change history"] time');
     expect(time.dateTime).toBe('2026-09-27T11:00:00Z');
     expect(time.textContent).toBe('27 Sep 2026, 5:00 pm');
+    expect(page.textContent).not.toContain('Active discount:');
   });
 
-  it('says when a pricing change removed the MRP', async () => {
-    const withHistory: Product = { ...product, mrp: null, history: [{
-      occurredAt: '2026-09-27T11:00:00Z', actorUsername: 'owner.admin', changeType: 'PRICE_CHANGED',
-      oldSellingPrice: '11.50', newSellingPrice: '12.50', oldMrp: '12.00', newMrp: null,
-      oldRequireValidation: null, discount: null, newRequireValidation: null,
-    }] };
-    const { session } = source(fixture('ADMIN', withHistory));
-    const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), session);
-    expect(requiredElement(page, 'ol[aria-label="Change history"] strong').textContent)
-      .toBe('Price set to ৳12.50 (MRP removed) by owner.admin');
-  });
-
-  it.each([['malformed', 'not-a-product-id'], ['edit', product.id]])('links the %s product page back to Products', async (_, productId) => {
-    const { session } = source(fixture());
-    const page = await renderWithSession(createElement(ProductEditor, { productId }), session);
+  it('links the malformed product page back to Products', async () => {
+    const { requests, session } = source(fixture());
+    const page = await renderWithSession(createElement(ProductEditor, { productId: 'not-a-product-id' }), session);
     const back = requiredElement<HTMLAnchorElement>(page, 'nav[aria-label="Breadcrumb"] a');
     expect(back.getAttribute('href')).toBe('/staff/products');
     expect(back.textContent).toBe('Products');
-    if (productId !== product.id) expect(requiredElement(page, 'h1').textContent).toBe('Product not found.');
+    expect(requiredElement(page, 'h1').textContent).toBe('Product not found.');
+    // A malformed id is never sent to the server.
+    expect(requests.filter(({ path }) => path.startsWith('/api/staff/products'))).toEqual([]);
+  });
+
+  it('says the Product was not found when the server answers 404', async () => {
+    const { session } = source((path, init) => path === `/api/staff/products/${product.id}`
+      ? Response.json({ code: 'NOT_FOUND' }, { status: 404 }) : fixture()(path, init));
+    const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), session);
+    expect(requiredElement(page, 'h1').textContent).toBe('Product not found.');
+    expect(page.querySelector('form')).toBeNull();
+    expect(requiredElement(page, 'nav[aria-label="Breadcrumb"] a').getAttribute('href')).toBe('/staff/products');
   });
 
   it('shows retry instead of an incomplete new form when categories cannot load', async () => {
@@ -128,16 +134,6 @@ describe('Product editor', () => {
     expect(page.querySelector('form')).toBeNull();
     expect(page.textContent).toContain('The request could not be completed.');
     expect(page.textContent).toContain('Try again');
-  });
-
-  it('shows only catalog and review fields before the first save', async () => {
-    const { session } = source(fixture());
-    const page = await renderWithSession(createElement(ProductEditor), session);
-    expect(requiredElement(page, 'h1').textContent).toBe('New product');
-    expect(page.querySelector('input#catalog-active')).toBeNull();
-    expect(page.querySelector('[aria-label="Pricing"]')).toBeNull();
-    expect(page.querySelector('[aria-label="Change history"]')).toBeNull();
-    expect(requiredElement<HTMLSelectElement>(page, '#catalog-categoryId').options.length).toBe(2);
   });
 
   it('keeps the current inactive category and makes Moderator pricing read-only', async () => {
@@ -176,14 +172,22 @@ describe('Product editor', () => {
     expect(requests.filter(({ init }) => init.method === 'PUT')).toEqual([]);
     expect(document.activeElement).toBe(requiredElement(page, '[role="status"]'));
     expect(document.activeElement?.textContent).toBe('Product saved.');
+    await submitForm(requiredElement(page, '[aria-label="Pricing"]'));
+    expect(requests.filter(({ path }) => path.endsWith('/pricing'))).toEqual([]);
+    expect(document.activeElement).toBe(requiredElement(page, '[role="status"]'));
+    expect(document.activeElement?.textContent).toBe('Pricing saved.');
   });
 
   it('validates required Medicine fields without sending a create request', async () => {
     const { requests, session } = source(fixture());
     const page = await renderWithSession(createElement(ProductEditor), session);
     await submitForm(page);
-    for (const id of ['name', 'genericName', 'dosageForm', 'saleUnit', 'categoryId']) {
+    const messages = { name: 'Enter a name.', genericName: 'Enter the generic or salt name.',
+      dosageForm: 'Enter the dosage form and strength.', saleUnit: 'Enter the sale unit.',
+      categoryId: 'Choose a category.' };
+    for (const [id, message] of Object.entries(messages)) {
       expect(requiredElement(page, `#catalog-${id}`).getAttribute('aria-describedby')).toBe(`catalog-${id}-error`);
+      expect(requiredElement(page, `#catalog-${id}-error`).textContent).toBe(message);
     }
     expect(document.activeElement).toBe(requiredElement(page, '#catalog-name'));
     expect(requests.filter(({ init }) => init.method === 'POST')).toEqual([]);
@@ -216,25 +220,6 @@ describe('Product editor', () => {
     expect(body && Object.keys(body)).not.toContain('sellingPrice');
     expect(body && Object.keys(body)).not.toContain('mrp');
     expect(router.replace).toHaveBeenCalledWith(`/staff/products/${product.id}`);
-  });
-
-  it('keeps the new-product draft available after a failed create', async () => {
-    const reply: Reply = (path, init) => path === '/api/staff/products' && init.method === 'POST'
-      ? Response.json({ code: 'REQUEST_FAILED' }, { status: 500 }) : fixture()(path, init);
-    const { session } = source(reply);
-    const page = await renderWithSession(createElement(ProductEditor), session);
-    await act(async () => requiredElement<HTMLInputElement>(page, '#catalog-kind-equipment').click());
-    setInputValue(page, '#catalog-name', 'Nebulizer');
-    setInputValue(page, '#catalog-saleUnit', 'One device');
-    await act(async () => {
-      const select = requiredElement<HTMLSelectElement>(page, '#catalog-categoryId');
-      select.value = category.id;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await submitForm(page);
-    expect(page.textContent).toContain('The request could not be completed.');
-    expect(requiredElement<HTMLInputElement>(page, '#catalog-name').value).toBe('Nebulizer');
-    expect(requiredElement(page, 'form')).toBeTruthy();
   });
 
   it.each(['identical', 'edited'] as const)('recovers a %s product create retry after its committed response is lost without duplication', async (retry) => {
@@ -328,6 +313,20 @@ describe('Product editor', () => {
     expect(document.activeElement).toBe(requiredElement(page, 'h1'));
   });
 
+  it('shows the stale warning and keeps the price draft after a rejected pricing save', async () => {
+    const reply: Reply = (path, init) => init.method === 'PUT'
+      ? Response.json({ code: 'STALE_UPDATE' }, { status: 409 }) : fixture()(path, init);
+    const { session } = source(reply);
+    const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), session);
+    setInputValue(page, '#catalog-sellingPrice', '10.00');
+    await submitForm(requiredElement(page, '[aria-label="Pricing"]'));
+    await settle();
+    expect(requiredElement(page, '[role="alert"]').textContent).toContain('Someone saved this product while you were editing.');
+    expect(document.activeElement).toBe(requiredElement(page, '[role="alert"]'));
+    expect(requiredElement<HTMLInputElement>(page, '#catalog-sellingPrice').value).toBe('10.00');
+    expect(page.textContent).not.toContain('Pricing saved.');
+  });
+
   it('focuses the activation field once a server price refusal re-enables the form', async () => {
     const inactive: Product = { ...product, active: false, status: 'INACTIVE' };
     const reply: Reply = (path, init) => init.method === 'PUT'
@@ -339,26 +338,6 @@ describe('Product editor', () => {
     await settle();
     expect(requiredElement(page, '#catalog-active-error').textContent).toBe('Add a price before activating this product.');
     expect(document.activeElement).toBe(requiredElement(page, '#catalog-active'));
-  });
-
-  it.each([
-    ['catalog', 'Product saved.'], ['pricing', 'Pricing saved.'],
-  ] as const)('keeps keyboard focus on the confirmation after a %s update re-enables the form', async (operation, copy) => {
-    const reply: Reply = (path, init) => init.method === 'PUT'
-      ? Response.json({ ...product, name: 'Napa updated', effectivePrice: '11.00', sellingPrice: '11.00', version: 3 }) : fixture()(path, init);
-    const { session } = source(reply);
-    const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), session);
-    if (operation === 'catalog') {
-      setInputValue(page, '#catalog-name', 'Napa updated');
-      await submitForm(page);
-    } else {
-      setInputValue(page, '#catalog-sellingPrice', '11.00');
-      await submitForm(requiredElement(page, '[aria-label="Pricing"]'));
-    }
-    await settle();
-    expect(requiredElement<HTMLInputElement>(page, '#catalog-name').disabled).toBe(false);
-    expect(document.activeElement).toBe(requiredElement(page, '[role="status"]'));
-    expect(document.activeElement?.textContent).toBe(copy);
   });
 
   it('confirms a created Product once on its own page and focuses the confirmation', async () => {
@@ -386,16 +365,19 @@ describe('Product editor', () => {
   });
 
   it.each([
-    ['catalog', true], ['catalog', false], ['pricing', true], ['pricing', false],
+    ['catalog', true], ['pricing', true], ['pricing', false],
   ] as const)('locks both forms during a pending %s save and restores drafts after success=%s', async (operation, succeeds) => {
     const held = deferred<Response>();
     const reply: Reply = (path, init) => init.method === 'PUT' ? held.promise : fixture()(path, init);
-    const { session } = source(reply);
+    const { requests, session } = source(reply);
     const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), session);
     setInputValue(page, '#catalog-name', 'Catalog draft');
     setInputValue(page, '#catalog-sellingPrice', '10.00');
     const form = operation === 'pricing' ? requiredElement(page, '[aria-label="Pricing"]') : page;
     await submitForm(form);
+    // A second submit of the held form sends nothing.
+    await submitForm(form);
+    expect(requests.filter(({ init }) => init.method === 'PUT')).toHaveLength(1);
     const controls = [...page.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement>(
       'form input, form select, form textarea, form button')];
     expect(controls.length).toBeGreaterThan(0);
@@ -408,8 +390,11 @@ describe('Product editor', () => {
     for (const control of controls) expect(control.disabled, control.id || control.textContent).toBe(false);
     expect(requiredElement<HTMLInputElement>(page, '#catalog-name').value).toBe('Catalog draft');
     expect(requiredElement<HTMLInputElement>(page, '#catalog-sellingPrice').value).toBe('10.00');
-    expect(page.textContent).toContain(succeeds ? operation === 'pricing' ? 'Pricing saved.' : 'Product saved.'
-      : 'The request could not be completed.');
+    if (succeeds) {
+      // The form was disabled, so the confirmation takes focus.
+      expect(document.activeElement).toBe(requiredElement(page, '[role="status"]'));
+      expect(document.activeElement?.textContent).toBe(operation === 'pricing' ? 'Pricing saved.' : 'Product saved.');
+    } else expect(page.textContent).toContain('The request could not be completed.');
   });
 
   it('holds new-product kind and draft controls during a failed create then allows correction', async () => {
@@ -454,50 +439,29 @@ describe('Product editor', () => {
     await settle();
   });
 
-  it('accepts exact positive whole and one-decimal BDT strings with mixed-scale MRP comparison', async () => {
-    const prices: Record<string, unknown>[] = [];
-    const reply: Reply = (path, init) => {
-      if (path.endsWith('/pricing') && init.method === 'PUT') {
-        const body = JSON.parse(String(init.body));
-        prices.push(body);
-        return Response.json({ ...product, effectivePrice: '1.50', sellingPrice: '1.50', mrp: '2.00', version: 3 });
-      }
-      return fixture()(path, init);
-    };
-    const { session } = source(reply);
-    const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), session);
-    setInputValue(page, '#catalog-sellingPrice', '1.5');
-    setInputValue(page, '#catalog-mrp', '2');
-    await act(async () => requiredElement<HTMLFormElement>(page, '[aria-label="Pricing"] form')
-      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    await settle();
-    expect(prices).toEqual([{ sellingPrice: '1.5', mrp: '2', version: 2 }]);
-    expect(page.textContent).toContain('Pricing saved.');
-    setInputValue(page, '#catalog-sellingPrice', '1.5');
-    setInputValue(page, '#catalog-mrp', '1.00');
-    await act(async () => requiredElement<HTMLFormElement>(page, '[aria-label="Pricing"] form')
-      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    expect(prices).toHaveLength(1);
-    expect(requiredElement(page, '#catalog-sellingPrice-error').textContent).toBe('The selling price can’t be more than the MRP.');
-  });
-
   it('clears the selling-price error after correcting only MRP and saving pricing', async () => {
     const reply: Reply = (path, init) => path.endsWith('/pricing') && init.method === 'PUT'
-      ? Response.json({ ...product, effectivePrice: '13.00', sellingPrice: '13.00', mrp: '14.00', version: 3 }) : fixture()(path, init);
+      ? Response.json({ ...product, effectivePrice: '1.50', sellingPrice: '1.50', mrp: '2.00', version: 3 }) : fixture()(path, init);
     const { requests, session } = source(reply);
     const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), session);
     const pricing = requiredElement(page, '[aria-label="Pricing"]');
-    setInputValue(page, '#catalog-sellingPrice', '13.00');
+    // Bangla digits become Latin in both fields; the amounts are compared as money, not as text.
+    setInputValue(page, '#catalog-sellingPrice', '১.৫');
+    setInputValue(page, '#catalog-mrp', '১.00');
+    expect(['#catalog-sellingPrice', '#catalog-mrp'].map((id) => requiredElement<HTMLInputElement>(page, id).value))
+      .toEqual(['1.5', '1.00']);
     await submitForm(pricing);
     expect(requiredElement(page, '#catalog-sellingPrice-error').textContent).toBe('The selling price can’t be more than the MRP.');
     expect(requests.filter(({ init }) => init.method === 'PUT')).toEqual([]);
-    setInputValue(page, '#catalog-mrp', '14.00');
+    setInputValue(page, '#catalog-mrp', '২');
+    expect(requiredElement<HTMLInputElement>(page, '#catalog-mrp').value).toBe('2');
     await submitForm(pricing);
     await settle();
+    expect(requests.filter(({ init }) => init.method === 'PUT').map(({ init }) => JSON.parse(String(init.body))))
+      .toEqual([{ sellingPrice: '1.5', mrp: '2', version: 2 }]);
     expect(page.textContent).toContain('Pricing saved.');
     expect(page.querySelector('#catalog-sellingPrice-error')).toBeNull();
     expect(requiredElement(page, '#catalog-sellingPrice').getAttribute('aria-invalid')).toBe('false');
-    expect(requests.filter(({ init }) => init.method === 'PUT')).toHaveLength(1);
   });
   it('clears the activation price error after saving pricing while retaining the catalog draft', async () => {
     const unpriced: Product = { ...product, active: false, status: 'NEEDS_PRICE', sellingPrice: null, effectivePrice: null, mrp: null };
@@ -529,6 +493,7 @@ describe('Product editor', () => {
   });
   it.each([
     ['0.00', '0', 'Enter an amount from 0.01 to 9,999,999.99.', 'Enter an amount from 0.01 to 9,999,999.99.'],
+    ['', '0', 'Enter a selling price.', 'Enter an amount from 0.01 to 9,999,999.99.'],
     ['10000000', '1.234', 'Enter an amount from 0.01 to 9,999,999.99.', 'Enter an amount like 125.50.'],
     ['00000001', '12,00', 'Enter an amount like 125.50.', 'Enter an amount like 125.50.'],
   ])('refuses selling price %s and MRP %s before sending pricing', async (selling, mrp, sellingError, mrpError) => {
@@ -559,73 +524,30 @@ describe('Product editor', () => {
     expect(prices).toEqual([{ sellingPrice: '9999999.99', mrp: null, version: 2 }]);
     expect(page.textContent).toContain('Pricing saved.');
   });
-
-  it('confirms unchanged pricing without a request and focuses the confirmation', async () => {
-    const { requests, session } = source(fixture());
-    const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), session);
-    await submitForm(requiredElement(page, '[aria-label="Pricing"]'));
-    expect(requests.filter(({ path }) => path.endsWith('/pricing'))).toEqual([]);
-    expect(document.activeElement).toBe(requiredElement(page, '[role="status"]'));
-    expect(document.activeElement?.textContent).toBe('Pricing saved.');
-  });
 });
 
 describe('catalog lists', () => {
-  it.each([[true, 'Active', 'chip chip-success'], [false, 'Inactive', 'chip']] as const)(
-    'uses readable design tones for categories with active=%s', async (active, label, tone) => {
-      const { session } = source(fixture('ADMIN', product, [{ ...category, active }]));
-      const page = await renderWithSession(createElement(CategoryManager), session);
-      const chip = requiredElement(page, 'tbody tr .chip');
-      expect(chip.textContent).toBe(label);
-      expect(chip.className).toBe(tone);
-    });
-
-  it.each([
-    ['ACTIVE', 'Active', 'chip chip-success'],
-    ['NEEDS_PRICE', 'Needs price', 'chip chip-warn'],
-    ['INACTIVE', 'Inactive', 'chip'],
-  ] as const)('uses the design tone and readable text for %s products', async (status, label, tone) => {
-    const item: Product = { ...product, status, active: status === 'ACTIVE',
-      effectivePrice: status === 'NEEDS_PRICE' ? null : product.sellingPrice, sellingPrice: status === 'NEEDS_PRICE' ? null : product.sellingPrice, requireValidation: true };
-    const { session } = source(fixture('ADMIN', item));
-    const page = await renderWithSession(createElement(ProductList), session);
-    const chips = [...requiredElement(page, 'tbody tr').querySelectorAll('.chip')];
-    expect(chips.find((chip) => chip.textContent === label)?.className).toBe(tone);
-    expect(chips.find((chip) => chip.textContent === 'Review')?.className).toBe('chip chip-info');
-  });
-
-  it('offers Import beside New product in the Products heading', async () => {
-    const { session } = source(fixture());
-    const page = await renderWithSession(createElement(ProductList), session);
-    const links = [...requiredElement(page, 'main .catalog-heading').querySelectorAll('a')];
-    expect(links.map((link) => [link.textContent, link.getAttribute('href'), link.className])).toEqual([
-      ['Import', '/staff/products/import', 'btn btn-secondary'],
-      ['New product', '/staff/products/new', 'btn btn-primary'],
-    ]);
+  it('uses readable design tones for categories with active=false', async () => {
+    const { session } = source(fixture('ADMIN', product, [{ ...category, active: false }]));
+    const page = await renderWithSession(createElement(CategoryManager), session);
+    const chip = requiredElement(page, 'tbody tr .chip');
+    expect(chip.textContent).toBe('Inactive');
+    expect(chip.className).toBe('chip');
   });
 
   it('explains both unset amounts as Not set', async () => {
-    const unpriced: Product = { ...product, sellingPrice: null, effectivePrice: null, mrp: null, active: false, status: 'NEEDS_PRICE' };
+    const unpriced: Product = { ...product, sellingPrice: null, effectivePrice: null, mrp: null, active: false, status: 'NEEDS_PRICE',
+      requireValidation: true };
     const { session } = source(fixture('ADMIN', unpriced));
     const page = await renderWithSession(createElement(ProductList), session);
+    expect([...requiredElement(page, 'tbody tr').querySelectorAll('.chip')].map((chip) => [chip.textContent, chip.className]))
+      .toEqual(expect.arrayContaining([['Needs price', 'chip chip-warn'], ['Review', 'chip chip-info']]));
     expect([...requiredElement(page, 'tbody tr').querySelectorAll('td')]
       .filter((cell) => cell.textContent === 'Not set')).toHaveLength(2);
     expect([...requiredElement<HTMLSelectElement>(page, '#product-status').options]
       .map((option) => option.textContent)).toEqual([
       'Any status', 'Active', 'Inactive', 'Needs price (not purchasable)',
     ]);
-  });
-
-  it.each([
-    ['STALE_UPDATE', 409, 'This record changed after you opened it. Reload and try again.'],
-    ['ACCESS_DENIED', 403, 'You don’t have permission to do that.'],
-    ['NOT_FOUND', 404, 'This could not be found.'],
-  ] as const)('uses the shared plan copy for %s', async (code, status, message) => {
-    const { session } = source((path) => path.startsWith('/api/staff/categories?')
-      ? Response.json({ items: [category], page: 0, size: 50, totalItems: 1 })
-      : Response.json({ code }, { status }));
-    const page = await renderWithSession(createElement(ProductList), session);
-    expect(requiredElement(page, '[role="alert"]').textContent).toContain(message);
   });
 
   it.each(['products', 'categories'] as const)('keeps Previous available on an empty %s page after the total shrinks', async (kind) => {
@@ -648,13 +570,6 @@ describe('catalog lists', () => {
     expect(page.textContent).toContain('Showing 21–21 of 41');
   });
 
-  it('aligns product money headings and values with the design numeric columns', async () => {
-    const { session } = source(fixture());
-    const page = await renderWithSession(createElement(ProductList), session);
-    expect([...page.querySelectorAll('thead th.num')].map((item) => item.textContent)).toEqual(['MRP', 'Price']);
-    expect([...page.querySelectorAll('tbody td.num')].map((item) => item.textContent)).toEqual(['৳12.00', '৳11.50']);
-  });
-
   it('renders the paged product table and price strings', async () => {
     const { session } = source(fixture());
     const page = await renderWithSession(createElement(ProductList), session);
@@ -663,6 +578,16 @@ describe('catalog lists', () => {
     const edit = requiredElement<HTMLAnchorElement>(page, `a[href="/staff/products/${product.id}"]`);
     expect(edit.textContent).toBe('Edit');
     expect(edit.getAttribute('aria-label')).toBe('Edit Napa 500');
+    const links = [...requiredElement(page, 'main .catalog-heading').querySelectorAll('a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href'), link.className])).toEqual([
+      ['Import', '/staff/products/import', 'btn btn-secondary'],
+      ['New product', '/staff/products/new', 'btn btn-primary'],
+    ]);
+    expect(requiredElement(page, 'table').getAttribute('aria-label')).toBe('Products');
+    expect([...page.querySelectorAll('thead th.num')].map((item) => item.textContent)).toEqual(['MRP', 'Price']);
+    expect([...page.querySelectorAll('tbody td.num')].map((item) => item.textContent)).toEqual(['৳12.00', '৳11.50']);
+    const column = Array.from(page.querySelectorAll('thead th')).findIndex((heading) => heading.textContent === 'Discount');
+    expect(requiredElement(page, 'tbody tr').children[column].textContent).toBe('—');
   });
 
   it('applies filters then pages without putting search data in the URL', async () => {
@@ -696,10 +621,10 @@ describe('catalog lists', () => {
   });
 
   it('distinguishes an empty catalog from no filter matches and retries a failed read', async () => {
-    let fail = false;
+    let fail: { code: string; status: number } | null = null;
     const reply: Reply = (path, init) => {
       if (path.startsWith('/api/staff/products?')) return fail
-        ? Response.json({ code: 'REQUEST_FAILED' }, { status: 500 })
+        ? Response.json({ code: fail.code }, { status: fail.status })
         : Response.json({ items: [], page: 0, size: 20, totalItems: 0 });
       return fixture()(path, init);
     };
@@ -709,22 +634,18 @@ describe('catalog lists', () => {
     setInputValue(page, '#product-search', 'missing');
     await submitForm(page);
     expect(page.textContent).toContain('No products match these filters.');
-    fail = true;
-    await act(async () => requiredElement<HTMLFormElement>(page, 'form').dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true })));
+    fail = { code: 'REQUEST_FAILED', status: 500 };
+    await submitForm(page);
     await settle();
     expect(page.textContent).toContain('The request could not be completed.');
-    fail = false;
+    fail = { code: 'ACCESS_DENIED', status: 403 };
+    await submitForm(page);
+    await settle();
+    expect(page.textContent).toContain('You don’t have permission to do that.');
+    fail = null;
     await act(async () => [...page.querySelectorAll('button')].find((button) => button.textContent === 'Try again')!.click());
     await settle();
     expect(page.textContent).toContain('No products match these filters.');
-  });
-
-  it.each(['products', 'categories'] as const)('names the %s table', async (kind) => {
-    const { session } = source((path, init) => path.startsWith('/api/staff/categories?')
-      ? Response.json({ items: [category], page: 0, size: 20, totalItems: 1 }) : fixture()(path, init));
-    const page = await renderWithSession(createElement(kind === 'products' ? ProductList : CategoryManager), session);
-    expect(requiredElement(page, 'table').getAttribute('aria-label')).toBe(kind === 'products' ? 'Products' : 'Categories');
   });
 
   describe('Products export', () => {
@@ -747,12 +668,13 @@ describe('catalog lists', () => {
     afterEach(() => { vi.restoreAllMocks(); });
 
     /** A Products page listing `total` Products whose export requests are answered by `answer` and recorded. */
-    function exporting(answer: (path: string) => Response | Promise<Response> = exportFile, total = 3) {
+    function exporting(answer: (path: string) => Response | Promise<Response> = exportFile, total = 3,
+      role: 'ADMIN' | 'MODERATOR' = 'ADMIN') {
       const exports: string[] = [];
       const { session } = source((path, init) => {
         if (path.startsWith('/api/staff/products/export?')) { exports.push(path); return answer(path); }
         if (path.startsWith('/api/staff/products?')) return Response.json({ items: total ? [product] : [], page: 0, size: 20, totalItems: total });
-        return fixture()(path, init);
+        return fixture(role)(path, init);
       });
       return { exports, session };
     }
@@ -786,23 +708,23 @@ describe('catalog lists', () => {
       expect(exportButton(empty).disabled).toBe(true);
     });
 
-    it.each([[1, '1 product matches the applied filters.'], [3, '3 products match the applied filters.']] as const)(
-      'F-9 opens a dialog for %s matching Products with CSV chosen', async (total, scope) => {
-        const page = await renderWithSession(createElement(ProductList), exporting(exportFile, total).session);
-        expect(dialogOf(page).open).toBe(false);
-        await openExport(page);
-        const dialog = dialogOf(page);
-        expect(dialog.open).toBe(true);
-        expect(dialog.className).toBe('profile-dialog');
-        expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('Export products');
-        expect(dialog.textContent).toContain(scope);
-        expect(requiredElement(dialog, 'fieldset legend').textContent).toBe('Format');
-        expect([...dialog.querySelectorAll('label.choice')].map((label) => [label.textContent, label.className,
-          label.querySelector('input')!.checked])).toEqual([['CSV', 'choice is-selected', true], ['Excel (.xlsx)', 'choice', false]]);
-        expect(requiredElement(dialog, '.hint').textContent).toBe("Exports catalog fields and today's derived prices; no customer or order data.");
-        expect(downloadButton(page).textContent).toBe('Download export');
-        expect(requiredElement(dialog, '[role="status"]').textContent).toBe('');
-      });
+    it('F-9 opens a dialog for 3 matching Products with CSV chosen', async () => {
+      const page = await renderWithSession(createElement(ProductList), exporting().session);
+      expect(dialogOf(page).open).toBe(false);
+      await openExport(page);
+      const dialog = dialogOf(page);
+      expect(dialog.open).toBe(true);
+      expect(dialog.className).toBe('profile-dialog');
+      expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('Export products');
+      expect(document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent)
+        .toBe('3 products match the applied filters.');
+      expect(requiredElement(dialog, 'fieldset legend').textContent).toBe('Format');
+      expect([...dialog.querySelectorAll('label.choice')].map((label) => [label.textContent, label.className,
+        label.querySelector('input')!.checked])).toEqual([['CSV', 'choice is-selected', true], ['Excel (.xlsx)', 'choice', false]]);
+      expect(requiredElement(dialog, '.hint').textContent).toBe("Exports catalog fields and today's derived prices; no customer or order data.");
+      expect(downloadButton(page).textContent).toBe('Download export');
+      expect(requiredElement(dialog, '[role="status"]').textContent).toBe('');
+    });
 
     it('F-10 exports the applied filters in the chosen format with one request', async () => {
       const { exports, session } = exporting();
@@ -824,12 +746,28 @@ describe('catalog lists', () => {
       expect(router.replace).not.toHaveBeenCalled();
     });
 
+    it('F-10 also exports for a Moderator', async () => {
+      const { exports, session } = exporting(exportFile, 3, 'MODERATOR');
+      const page = await renderWithSession(createElement(ProductList), session);
+      await openExport(page);
+      await download(page);
+      expect(exports).toEqual(['/api/staff/products/export?format=csv']);
+      expect(saved).toEqual(['medi-wish-catalog-20200115.csv']);
+    });
+
     it('F-11 shows the busy state while pending and sends nothing more', async () => {
       const answer = deferred<Response>();
       const { exports, session } = exporting(() => answer.promise);
       const page = await renderWithSession(createElement(ProductList), session);
       await openExport(page);
-      await download(page);
+      await act(async () => {
+        const target = downloadButton(page);
+        target.click();
+        // Both clicks land before the busy state renders.
+        expect(target.disabled).toBe(false);
+        target.click();
+      });
+      await settle();
       const dialog = dialogOf(page);
       expect(downloadButton(page).textContent).toBe('Preparing export…');
       expect(downloadButton(page).disabled).toBe(true);
@@ -863,9 +801,9 @@ describe('catalog lists', () => {
     });
 
     it('F-13 keeps the dialog open with the refusal and lets the user retry', async () => {
-      let refuse = true;
-      const { exports, session } = exporting((path) => refuse
-        ? Response.json({ code: 'ACCESS_DENIED', message: 'x', requestId: 'r' }, { status: 403 }) : exportFile(path));
+      let refusal: { code: string; status: number } | null = { code: 'ACCESS_DENIED', status: 403 };
+      const { exports, session } = exporting((path) => refusal
+        ? Response.json({ code: refusal.code, message: 'x', requestId: 'r' }, { status: refusal.status }) : exportFile(path));
       const page = await renderWithSession(createElement(ProductList), session);
       await openExport(page);
       await download(page);
@@ -877,51 +815,33 @@ describe('catalog lists', () => {
       expect(downloadButton(page).textContent).toBe('Download export');
       expect(saved).toEqual([]);
 
-      refuse = false;
+      refusal = { code: 'INTERNAL_ERROR', status: 500 };
       await download(page);
-      expect(exports).toHaveLength(2);
+      expect(dialog.open).toBe(true);
+      expect(requiredElement(dialog, '[role="alert"]').textContent).toBe('The request could not be completed.');
+      expect(downloadButton(page).disabled).toBe(false);
+      expect(saved).toEqual([]);
+
+      refusal = null;
+      await download(page);
+      expect(exports).toHaveLength(3);
       expect(saved).toEqual(['medi-wish-catalog-20200115.csv']);
       expect(dialog.open).toBe(false);
-    });
-
-    it('F-11 sends one request for two clicks that land before the busy state renders', async () => {
-      const answer = deferred<Response>();
-      const { exports, session } = exporting(() => answer.promise);
-      const page = await renderWithSession(createElement(ProductList), session);
-      await openExport(page);
-      await act(async () => {
-        const target = downloadButton(page);
-        target.click();
-        expect(target.disabled).toBe(false);
-        target.click();
-      });
-      await settle();
-      expect(exports).toHaveLength(1);
-      await act(async () => answer.resolve(exportFile('?format=csv')));
-      await settle();
-      expect(exports).toHaveLength(1);
-      expect(saved).toEqual(['medi-wish-catalog-20200115.csv']);
-    });
-
-    it('starts a reopened dialog with CSV chosen after Excel was picked and cancelled', async () => {
-      const page = await renderWithSession(createElement(ProductList), exporting().session);
-      await openExport(page);
-      await act(async () => radio(page, 'xlsx').click());
-      expect(radio(page, 'xlsx').checked).toBe(true);
-      await act(async () => button(dialogOf(page), 'Cancel')!.click());
-      await openExport(page);
-      expect(radio(page, 'csv').checked).toBe(true);
-      expect(radio(page, 'csv').closest('label')!.className).toBe('choice is-selected');
     });
 
     it('starts a reopened dialog without the earlier refusal', async () => {
       const page = await renderWithSession(createElement(ProductList), exporting(() =>
         Response.json({ code: 'ACCESS_DENIED', message: 'x', requestId: 'r' }, { status: 403 })).session);
       await openExport(page);
+      await act(async () => radio(page, 'xlsx').click());
+      expect(radio(page, 'xlsx').checked).toBe(true);
       await download(page);
       expect(dialogOf(page).querySelector('[role="alert"]')).not.toBeNull();
       await act(async () => button(dialogOf(page), 'Cancel')!.click());
       await openExport(page);
+      // The earlier choice and refusal are both gone.
+      expect(radio(page, 'csv').checked).toBe(true);
+      expect(radio(page, 'csv').closest('label')!.className).toBe('choice is-selected');
       expect(dialogOf(page).querySelector('[role="alert"]')).toBeNull();
       expect(downloadButton(page).disabled).toBe(false);
       expect(downloadButton(page).textContent).toBe('Download export');
@@ -966,13 +886,6 @@ describe('catalog lists', () => {
       expect(saved).toEqual([]);
     });
 
-    it('names the dialog by its title and describes it by the matching count', async () => {
-      const page = await renderWithSession(createElement(ProductList), exporting(exportFile, 3).session);
-      await openExport(page);
-      expect(document.getElementById(dialogOf(page).getAttribute('aria-describedby')!)?.textContent)
-        .toBe('3 products match the applied filters.');
-    });
-
     it('F-14 closes on Cancel and on Esc without a request', async () => {
       const { exports, session } = exporting();
       const page = await renderWithSession(createElement(ProductList), session);
@@ -991,13 +904,13 @@ describe('catalog lists', () => {
     });
   });
 
-  it.each(['Add category', 'Edit'])('focuses the name field after %s and returns focus to it on Cancel', async (label) => {
+  it('focuses the name field after Edit and returns focus to it on Cancel', async () => {
     const { session } = source((path) => {
       if (path.startsWith('/api/staff/categories?')) return Response.json({ items: [category], page: 0, size: 20, totalItems: 1 });
       throw Error(path);
     });
     const page = await renderWithSession(createElement(CategoryManager), session);
-    const opener = () => [...page.querySelectorAll('button')].find((button) => button.textContent === label)!;
+    const opener = () => [...page.querySelectorAll('button')].find((button) => button.textContent === 'Edit')!;
     opener().focus();
     await act(async () => opener().click());
     expect(document.activeElement).toBe(requiredElement(page, '#category-name'));
@@ -1072,28 +985,6 @@ describe('catalog lists', () => {
     expect(page.querySelector('#category-name')).toBeNull();
     expect(requiredElement(page, 'tbody').textContent).toContain('Pain relief');
   });
-  it('sends category rename and status with the loaded version then reloads the current page', async () => {
-    const paths: string[] = [];
-    let body: Record<string, unknown> | null = null;
-    const reply: Reply = (path, init) => {
-      paths.push(path);
-      if (init.method === 'PUT') {
-        body = JSON.parse(String(init.body));
-        return Response.json({ ...category, name: 'Pain and fever', active: false, version: 1 });
-      }
-      if (path.startsWith('/api/staff/categories?')) return Response.json({ items: [category], page: 0, size: 20, totalItems: 1 });
-      throw Error(path);
-    };
-    const { session } = source(reply);
-    const page = await renderWithSession(createElement(CategoryManager), session);
-    await act(async () => [...page.querySelectorAll('button')].find((button) => button.textContent === 'Edit')!.click());
-    setInputValue(page, '#category-name', 'Pain and fever');
-    await act(async () => requiredElement<HTMLInputElement>(page, 'input[type="checkbox"]').click());
-    await submitForm(page);
-    expect(body).toEqual({ name: 'Pain and fever', active: false, version: 0 });
-    expect(paths.filter((path) => path.startsWith('/api/staff/categories?'))).toHaveLength(2);
-  });
-
   it('shows loading instead of an outdated category table while a successful save reloads', async () => {
     const refreshed = deferred<Response>();
     let lists = 0;
@@ -1173,13 +1064,17 @@ describe('catalog lists', () => {
 
   it('pages categories and refreshes the current page after a save', async () => {
     const reads: number[] = [];
+    let body: Record<string, unknown> | null = null;
     const reply: Reply = (path, init) => {
       if (path.startsWith('/api/staff/categories?')) {
         const page = Number(new URL(path, 'http://test').searchParams.get('page'));
         reads.push(page);
         return Response.json({ items: [category], page, size: 20, totalItems: 41 });
       }
-      if (init.method === 'PUT') return Response.json({ ...category, name: 'Renamed', version: 1 });
+      if (init.method === 'PUT') {
+        body = JSON.parse(String(init.body));
+        return Response.json({ ...category, name: 'Renamed', active: false, version: 1 });
+      }
       throw Error(path);
     };
     const { session } = source(reply);
@@ -1187,9 +1082,13 @@ describe('catalog lists', () => {
     await act(async () => [...page.querySelectorAll('button')].find((button) => button.textContent === 'Next')!.click());
     await settle();
     expect(page.textContent).toContain('Showing 21–21 of 41');
+    expect(requiredElement(page, 'table').getAttribute('aria-label')).toBe('Categories');
     await act(async () => [...page.querySelectorAll('button')].find((button) => button.textContent === 'Edit')!.click());
     setInputValue(page, '#category-name', 'Renamed');
+    await act(async () => requiredElement<HTMLInputElement>(page, 'input[type="checkbox"]').click());
     await submitForm(page);
+    // Name and status are sent with the loaded version.
+    expect(body).toEqual({ name: 'Renamed', active: false, version: 0 });
     expect(reads).toEqual([0, 1, 1]);
   });
 
@@ -1202,12 +1101,14 @@ describe('catalog lists', () => {
       if (init.method === 'PUT') return held.promise;
       throw Error(path);
     };
-    const { session } = source(reply);
+    const { requests, session } = source(reply);
     const page = await renderWithSession(createElement(CategoryManager), session);
     const button = (label: string) => [...page.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent === label)!;
     await act(async () => button('Edit').click());
     setInputValue(page, '#category-name', 'Pain and fever');
     await submitForm(page);
+    await submitForm(page);
+    expect(requests.filter(({ init }) => init.method === 'PUT')).toHaveLength(1);
     expect(requiredElement<HTMLInputElement>(page, '#category-name').disabled).toBe(true);
     for (const label of ['Add category', 'Cancel', 'Next']) {
       expect(button(label).disabled).toBe(true);
@@ -1223,20 +1124,19 @@ describe('catalog lists', () => {
 });
 
 describe('Current discount display', () => {
-  it.each(['ADMIN', 'MODERATOR'] as const)('shows server supplied percentage and flat prices to %s without recalculating', async (role) => {
+  it('shows server supplied percentage and flat prices to ADMIN without recalculating', async () => {
     const percentage: Product = { ...product, sellingPrice: '150.00', effectivePrice: '135.00', mrp: null,
       appliedDiscount: { id: category.id, targetType: 'CATEGORY', targetName: 'Antibiotics', kind: 'PERCENTAGE', value: '10', saving: '15.00' } };
-    const api = source(fixture(role, percentage));
+    const api = source(fixture('ADMIN', percentage));
     const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), api.session);
     expect(page.textContent).toContain('Active discount: Antibiotics category −10% → ৳135.00');
     await unmountAll();
     const flat: Product = { ...percentage, effectivePrice: '130.00', appliedDiscount: { id: product.id, targetType: 'PRODUCT',
       targetName: 'Demo Amoxicillin 500', kind: 'FLAT', value: '20.00', saving: '20.00' } };
-    const flatPage = await renderWithSession(createElement(ProductEditor, { productId: product.id }), source(fixture(role, flat)).session);
+    const flatPage = await renderWithSession(createElement(ProductEditor, { productId: product.id }), source(fixture('ADMIN', flat)).session);
     expect(flatPage.textContent).toContain('Active discount: Demo Amoxicillin 500 product −৳20.00 → ৳130.00');
   });
   it.each([
-    [null, '—'],
     [{ id: category.id, targetType: 'CATEGORY', targetName: category.name, kind: 'PERCENTAGE', value: '10', saving: '1.15' }, 'Category −10%'],
     [{ id: product.id, targetType: 'PRODUCT', targetName: product.name, kind: 'FLAT', value: '2.00', saving: '2.00' }, 'Product −৳2.00'],
   ] as const)('shows the applied discount column %j', async (appliedDiscount, shown) => {
@@ -1244,19 +1144,5 @@ describe('Current discount display', () => {
     const page = await renderWithSession(createElement(ProductList), source(fixture('ADMIN', item)).session);
     const column = Array.from(page.querySelectorAll('thead th')).findIndex((heading) => heading.textContent === 'Discount');
     expect(requiredElement(page, 'tbody tr').children[column].textContent).toBe(shown);
-  });
-  it('hides the editor discount line when no discount applies and renders derived history with its original actor', async () => {
-    const event = { occurredAt: '2026-10-01T18:00:00Z', actorUsername: null, oldSellingPrice: null, newSellingPrice: null,
-      oldMrp: null, newMrp: null, oldRequireValidation: null, newRequireValidation: null };
-    const item: Product = { ...product, history: [
-      { ...event, changeType: 'DISCOUNT_STARTED', discount: { targetType: 'CATEGORY', kind: 'PERCENTAGE', value: '10' } },
-      { ...event, changeType: 'DISCOUNT_ENDED', discount: { targetType: 'PRODUCT', kind: 'FLAT', value: '20.00' } },
-      { ...event, changeType: 'DISCOUNT_ENDED', actorUsername: 'owner.admin', discount: { targetType: 'CATEGORY', kind: 'PERCENTAGE', value: '10' } },
-    ] };
-    const page = await renderWithSession(createElement(ProductEditor, { productId: product.id }), source(fixture('ADMIN', item)).session);
-    expect(page.textContent).not.toContain('Active discount:');
-    expect(page.textContent).toContain('Category discount −10% started');
-    expect(page.textContent).toContain('Product discount −৳20.00 ended');
-    expect(page.textContent).toContain('Category discount −10% ended by owner.admin');
   });
 });

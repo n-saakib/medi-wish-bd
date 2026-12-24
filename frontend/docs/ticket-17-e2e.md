@@ -53,29 +53,25 @@ Design deviations recorded here because the ticket drafts are ignored planning f
 
 ## Files
 
-| File | Ids | Tags |
+Ticket 71 merged the storefront browser specs into [`storefront.spec.ts`](tests/browser/storefront.spec.ts.md) and removed the demo. Every case carries `@t17`.
+
+| Case (`storefront.spec.ts`) | Tags (plus `@t17`) | Projects |
 | --- | --- | --- |
-| [storefrontSupport.ts](tests/browser/storefrontSupport.ts.md) and its [unit test](tests/storefrontSupport.test.ts.md) | Shared contract, guards, fixtures, locators | Unit project |
-| [storefrontApi.spec.ts](tests/browser/storefrontApi.spec.ts.md) | E2E-17-01…04 | `@t17 @t17-T5 @t17-api` |
-| [storefrontPages.spec.ts](tests/browser/storefrontPages.spec.ts.md) | E2E-17-05…11 | `@t17 @t17-T5 @t17-ui` |
-| [storefrontRegression.spec.ts](tests/browser/storefrontRegression.spec.ts.md) | E2E-17-12…17 | `@t17 @t17-T6 @t17-ui @regression` |
-| [storefrontSmoke.spec.ts](tests/browser/storefrontSmoke.spec.ts.md) | E2E-17-18 | `@t17 @t17-T7 @t17-ui @smoke` |
-| [storefrontA11y.spec.ts](tests/browser/storefrontA11y.spec.ts.md) | E2E-17-19, 20 | `@t17 @t17-T7 @t17-ui` |
-| [storefrontOutage.spec.ts](tests/browser/storefrontOutage.spec.ts.md) | E2E-17-21 (second `next start` on port 3116) | `@t17 @t17-T6 @t17-ui @regression` |
-| [storefrontDemo.spec.ts](tests/browser/storefrontDemo.spec.ts.md) | E2E-17-22 (skipped unless `MEDI_WISH_DEMO_DIR` is set) | `@t17 @t17-demo` |
+| E2E-17-07, 18: guest journey from home to a Product | `@t17-ui`, `@smoke` | both |
+| E2E-17-05, 10: server HTML with JavaScript off | `@t17-ui`, `@regression` | Chrome |
+| E2E-17-06, 19: optimized images and thumbnails | `@t17-ui`, `@cross-15-17` | both |
+| E2E-17-08, 09, 13: one 404 page; `?page=1` redirect | `@t17-ui`, `@regression` | Chrome |
+| E2E-17-12, E2E-18-15: markup stays text | `@t18`, `@regression` | Chrome |
+| E2E-17-11, 16, E2E-18-15: no staff fields; Customer sees the guest page | `@t18`, `@regression`, `@cross-03-17` | Chrome |
+| E2E-17-19: keyboard, names and 44 px targets | `@t17-ui` | both |
+| E2E-17-20: 375 and 1280 px layout | `@t17-ui` | both |
+| E2E-17-21: API outage (second `next start` on port 3116) | `@t17-ui`, `@regression` | Chrome |
 
-The fixture-free frontend adapter integration is [storefront.integration.test.ts](tests/storefront.integration.test.ts.md). It uses `MEDI_WISH_API_URL` with the production storefront client to verify a valid category projection and correlated not-found mapping for unknown and malformed reads. The browser harness starts the isolated API for this integration project.
+The helpers are [`storefrontSupport.ts`](tests/browser/storefrontSupport.ts.md), unit-tested by [`catalogHelpers.test.ts`](tests/catalogHelpers.test.ts.md). The public API contract (E2E-17-01 to 04) is proved by backend tests. Home offer cases are in [`homeSections.spec.ts`](tests/browser/homeSections.spec.ts.md).
 
-Cross-story tags mark tests that cross an earlier story's contract:
+The fixture-free frontend adapter integration is in [catalog.integration.test.ts](tests/catalog.integration.test.ts.md). It uses `MEDI_WISH_API_URL` with the production storefront client to verify a valid category projection and correlated not-found mapping for unknown and malformed reads. The browser harness starts the isolated API for this integration project.
 
-| Tag | Tests |
-| --- | --- |
-| `@cross-03-17` | E2E-17-11 |
-| `@cross-14-17` | E2E-17-15 |
-| `@cross-15-17` | E2E-17-03 and 06 |
-| `@cross-16-17` | E2E-17-04, 10 and 17 |
-
-Each E2E id is split into focused tests whose titles all start with the id, so `--grep "E2E-17-08"` selects one behavior. 56 tests per browser project (112 across `chrome` and `msedge`). This includes the home canonical case and the correlated category-list NOT_FOUND regression added on 2026-10-21, and the E2E-17-09 unmatched-URL and E2E-17-07 category-bar current-mark cases added on 2026-10-22, which passed on Chrome and Edge on 2026-10-22. Backend coverage is in [the backend report](../../backend/docs/ticket-17-e2e.md).
+A test title lists every E2E id it covers, so `--grep "E2E-17-08"` selects that behavior. Backend coverage is in [the backend report](../../backend/docs/ticket-17-e2e.md).
 
 ## Targeting during development
 
@@ -87,15 +83,12 @@ From the worktree's `frontend`, with the harness environment described in plan �
 
 | Work in progress | Command |
 | --- | --- |
-| Helpers only | `npx vitest run --project unit tests/storefrontSupport.test.ts` |
+| Helpers only | `npx vitest run --project unit tests/catalogHelpers.test.ts` |
 | T5 real API client | `browser.ps1 -Suite integration -Label t5-integration` |
-| T2/T4 API (no pages needed) | `npm run test:browser -- --project chrome --grep "@t17-api"` |
-| One behavior | `npm run test:browser -- --project chrome --grep "E2E-17-02"` |
-| T3 pages | `npm run test:browser -- --project chrome --grep "@t17-ui"` |
-| Plan task gates | `--grep "@t17-T5"`, `"@t17-T6"`, `"@t17-T7"` |
+| One behavior | `npm run test:browser -- --project chrome --grep "E2E-17-08"` |
+| Pages | `npm run test:browser -- --project chrome --grep "@t17-ui"` |
 | Smoke and outage | `--grep "@smoke"`; `--grep "E2E-17-21"` (needs port 3116) |
-| Cross-story checks | `--grep "@cross-16-17"` and the other cross tags |
-| Demo | set `MEDI_WISH_DEMO_DIR`, then `--grep "@t17-demo"` |
+| Cross-story checks | `--grep "@cross-15-17"` and the other cross tags |
 | Whole story, both browsers | `npm run test:browser -- --grep "@t17"` |
 
 `npm run test:browser -- --list --grep "@t17"` shows the selection without running it.

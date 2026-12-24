@@ -67,10 +67,8 @@ class StoreSettingsServiceTest {
         when(repository.lockGuestPasswordEmailEnabled()).thenReturn(false);
         assertThat(service.setGuestPasswordEmail(admin, false)).isFalse();
         verify(repository, never()).setGuestPasswordEmail(anyBoolean(), any(), any());
-    }
 
-    @Test
-    void theReadAnswersTheStoredValue() {
+        // The read answers what is stored.
         when(repository.guestPasswordEmailEnabled()).thenReturn(false, true);
         assertThat(service.guestPasswordEmailEnabled()).isFalse();
         assertThat(service.guestPasswordEmailEnabled()).isTrue();

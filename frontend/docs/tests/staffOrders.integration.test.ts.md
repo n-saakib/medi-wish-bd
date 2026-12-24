@@ -1,18 +1,17 @@
 # `tests/staffOrders.integration.test.ts`
 
-Source: [source](../../tests/staffOrders.integration.test.ts).
+Source: [`../../tests/staffOrders.integration.test.ts`](../../tests/staffOrders.integration.test.ts)
 
-## Purpose
+## Purpose and behavior
 
-Ticket 34 **N-34-01** ([`ticket-34-e2e.md`](../ticket-34-e2e.md)): the staff Order routes against a running backend at `MEDI_WISH_API_URL` in plain Node, with synthetic Users, Category and Product. It uses plain `fetch` with a Bearer token, because `src/lib` has no staff Order client before T3.
+The staff Order client (`src/lib/staffOrders.ts`) against the packaged jar. Every case needs the [test API](browser/testApi.ts.md) harness (skipped without `MEDI_WISH_TEST_SCHEMA`) and has a 120-second limit. A Product, a Customer without email and a Moderator are shared; each case places its own account Order through [`integrationSupport.ts`](integrationSupport.ts.md).
 
-## Behavior
+- `N-34-01`: the Moderator finds the Order on the Placed tab, reads it (`ACCOUNT`, version 0), confirms it and reads the history with their name; a confirm at the old version is `409 STALE_UPDATE`; then cancels it with a reason, which the last history entry keeps.
+- `N-37-01`: an Order of a Product that needs validation is found under Review; a blank reject reason is `400 INVALID_REQUEST`; the approval at the same version records one review by the Moderator.
+- `N-39-01`: a revision lowers a line from 3 packs to 2 (revision 2); the saved revision, read again, has the Moderator, the note as sent and the change.
 
-1. **Refusals, always run.** A fresh Customer's queue read answers the bounded `403 ACCESS_DENIED` (exactly `code`, `message`, `requestId` equal to `X-Request-ID`, `no-store`); then `GET /api/staff/orders?status=PLACED&page=0` without a Bearer token answers the bounded `401 AUTHENTICATION_REQUIRED`. The `403` is the positive control: before the routes exist the catch-all `denyAll` answers `401` to both.
-2. **Find, confirm and re-read, needs the test API harness** (skipped when `MEDI_WISH_TEST_SCHEMA` is unset, because it uses `grantRole`). A fresh Customer without an email places an account Order (so no notification is written); a Moderator pages the Placed tab until it appears, reads the detail (`PLACED`, `ACCOUNT`, version 0), confirms with `{"version": 0}` (`200`, `CONFIRMED`, version 1), re-reads it with history `PLACED`, `CONFIRMED` naming the Moderator, and a second confirm with version 0 answers the bounded `409 STALE_UPDATE`. A fresh sign-in precedes each phase (10 s access tokens).
+Queue pages, the detail, the approval and the revision are `no-store`. The refusal of a Customer is in [`refusals.integration.test.ts`](refusals.integration.test.ts.md).
 
-Written test-first on 2026-12-08: both cases fail until T4 wires the routes (the Customer read answers the catch-all `401`, plan V1).
+## Verification
 
-## Running
-
-From `frontend/`, use the harness command in [`browser/testApi.ts`](browser/testApi.ts.md#running-the-other-live-checks) with `tests/staffOrders.integration.test.ts`.
+Run it with `npm run test:integration` against the test API, as described on the [test API page](browser/testApi.ts.md). All three cases passed there on 2026-12-24.

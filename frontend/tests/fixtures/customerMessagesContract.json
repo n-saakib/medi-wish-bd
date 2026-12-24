@@ -6,7 +6,7 @@
   ],
   "bounds": {
     "maxItems": 437, "maxResponseBytes": 262144, "maxOccurrence": 200, "maxFollowUpMessages": 200,
-    "maxFollowUpBodyBytes": 16384, "largestFollowUpBodyBytes": 14014, "maxHistoryEntries": 200
+    "maxFollowUpBodyBytes": 16384, "largestFollowUpBodyBytes": 14014
   },
   "read": {
     "items": [
@@ -18,12 +18,5 @@
       { "event": "ORDER_PLACED", "channel": "EMAIL", "occurrence": 1, "status": "SENT", "reason": null, "attempts": 1, "updatedAt": "2026-12-10T08:30:03Z", "followedUp": null }
     ],
     "totalItems": 6
-  },
-  "followUpRequest": {
-    "messages": [
-      { "event": "ORDER_DELIVERY_FAILED", "channel": "SMS", "occurrence": 1 },
-      { "event": "ORDER_OUT_FOR_DELIVERY", "channel": "SMS", "occurrence": 1 },
-      { "event": "ORDER_CONFIRMED", "channel": "EMAIL", "occurrence": 1 }
-    ]
   }
 }

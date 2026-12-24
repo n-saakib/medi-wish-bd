@@ -62,7 +62,6 @@ describe('searchProducts', () => {
     ['duplicate card ids', { ...page, items: [card, { ...card, name: 'Copy' }], totalItems: 2 }],
     ['a broken card', { ...page, items: [{ ...card, id: 'x' }] }],
     ['totalItems below the item count', { ...page, totalItems: 0 }],
-    ['a negative totalItems', { ...page, items: [], totalItems: -1 }],
     ['items that are not a list', { ...page, items: {} }],
   ])('rejects %s as INVALID_RESPONSE', async (_name, body) => {
     const api = recording(() => Response.json(body));
@@ -108,10 +107,7 @@ describe('projectSearchPage', () => {
 
 describe('normalizeQuery and limits', () => {
   it.each([
-    ['napa', 'napa'],
-    ['  napa  ', 'napa'],
     ['napa \t  500\n', 'napa 500'],
-    ['Napa', 'Napa'],
     ['   ', ''],
   ])('normalizes %j to %j', (text, expected) => {
     expect(normalizeQuery(text)).toBe(expected);

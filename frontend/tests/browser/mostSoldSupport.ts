@@ -1,6 +1,3 @@
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { createServer } from 'node:http';
 import { expect, type APIRequestContext, type APIResponse, type Page, type Route } from '@playwright/test';
 import { apiStaff, type ApiSession } from './apiSession';
 import { activeProduct, createCategory, medicineDraft, token, type ApiActor, type Product } from './catalogSupport';
@@ -10,7 +7,6 @@ import { deliveryPerson, type DeliveryActor } from './dispatchSupport';
 import { dateOffset } from './discountSupport';
 import type { FixtureOrder } from './manualReviewSupport';
 import { collectedOn, dhakaInstant, shiftOrderTo } from './reportsSupport';
-import { checkedTrackingNumber } from './staffOrdersSupport';
 import { expectPublicCard, expectPublicJson, type PublicCard } from './storefrontSupport';
 import { apiUrl, checkedTarget, psql } from './testApi';
 import { registerThroughApi, type Customer } from './support';
@@ -19,9 +15,8 @@ import { formatDate, formatDateTime } from '../../src/lib/dateTime';
 /**
  * Ticket 49 (Most Sold) end-to-end helpers (e2e plan section 5): the two routes, the strict body checks for the public and
  * staff reads, a sales desk that builds past-placed Delivered and paid Orders through the real API, `awaitMostSoldRun`
- * (sets the stored business date back one day so the packaged API's 1 s check recalculates), `outrank`, cleanup, a spawned
- * `psql` that holds a table lock, the page objects of the homepage row and the Reports card, a loopback API adapter with an
- * `empty` mode, and the copy the pages must show. Not a spec.
+ * (sets the stored business date back one day so the packaged API's 1 s check recalculates), `outrank`, cleanup, the page
+ * objects of the homepage row and the Reports card, a stubbed staff read and the copy the pages must show. Not a spec.
  *
  * Written test-first on 2026-12-19. The planned production interface is listed in `docs/ticket-49-e2e.md`.
  */
@@ -30,28 +25,23 @@ import { formatDate, formatDateTime } from '../../src/lib/dateTime';
 
 export const mostSoldRoutes = { public: '/api/most-sold-products', staff: '/api/staff/most-sold', reports: '/staff/reports' } as const;
 /** N: the ranking holds at most this many Products. */
-export const mostSoldLimit = 10;
+const mostSoldLimit = 10;
 /** The per-line quantity maximum, which `outrank` pads with. */
-export const lineMaximum = 99;
+const lineMaximum = 99;
 /** `outrank` may add at most this many padding Orders per Product before the run is an environment block. */
-export const maxPadding = 5;
+const maxPadding = 5;
 
 /** The public body: `{items}` of public Product cards. */
-export type MostSoldPublicBody = { items: PublicCard[] };
-export type MostSoldRow = { productId: string; name: string; saleUnit: string; units: number };
+type MostSoldPublicBody = { items: PublicCard[] };
+type MostSoldRow = { productId: string; name: string; saleUnit: string; units: number };
 /** The staff body; the three window fields are all null before the first calculation. */
-export type MostSoldStaffBody = { calculatedAt: string | null; windowStart: string | null; windowEnd: string | null; items: MostSoldRow[] };
+type MostSoldStaffBody = { calculatedAt: string | null; windowStart: string | null; windowEnd: string | null; items: MostSoldRow[] };
 
-export const staffBodyKeys = ['calculatedAt', 'windowStart', 'windowEnd', 'items'];
+const staffBodyKeys = ['calculatedAt', 'windowStart', 'windowEnd', 'items'];
 export const staffRowKeys = ['productId', 'name', 'saleUnit', 'units'];
 const datePattern = /^\d{4}-\d\d-\d\d$/;
 const instantPattern = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z$/;
 const lowerUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** The inclusive Dhaka dates of the window of a run on `today` (D): D−30 … D−1, which is 30 days. Pure. */
-export function mostSoldWindow(today: string): { windowStart: string; windowEnd: string } {
-  return { windowStart: dateOffset(today, -30), windowEnd: dateOffset(today, -1) };
-}
 
 /** Whole days from `from` to `to`, both calendar dates. Pure. */
 function daysBetween(from: string, to: string): number {
@@ -142,43 +132,15 @@ export function mostSoldApi(http: APIRequestContext) {
 
 // ───────────────────────────────────────────── The run ─────────────────────────────────────────────
 
-export type MostSoldRunRow = { computedAt: string; businessDate: string } | null;
+type MostSoldRunRow = { computedAt: string; businessDate: string } | null;
 
 /** The singleton run row (`most_sold_runs`), or null while it holds none. */
-export function readMostSoldRun(): MostSoldRunRow {
+function readMostSoldRun(): MostSoldRunRow {
   const schema = checkedTarget('readMostSoldRun');
   const row = psql(`SELECT computed_at, business_date FROM ${schema}.most_sold_runs;`);
   if (row === '') return null;
   const [computedAt, businessDate] = row.split('|');
   return { computedAt, businessDate };
-}
-
-/** The Product ids of every stored ranking row, for the "no row at all" checks (ten higher Products can hide a leak). */
-export function storedMostSoldIds(): string[] {
-  const schema = checkedTarget('storedMostSoldIds');
-  const rows = psql(`SELECT product_id FROM ${schema}.most_sold_products ORDER BY product_id;`);
-  return rows === '' ? [] : rows.split(/\r?\n/);
-}
-
-/**
- * The Dhaka date (`YYYY-MM-DD`) an Order was placed on, read from the schema. A positive control for fixtures that must lie
- * inside the window (D−30 … D−1): an Order left on D, or one a shift did not reach, would show here.
- */
-export function placedDhakaDateOf(trackingNumber: string): string {
-  const schema = checkedTarget('placedDhakaDateOf');
-  const tracking = checkedTrackingNumber('placedDhakaDateOf', trackingNumber);
-  return psql(`SELECT to_char(placed_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD') FROM ${schema}.orders`
-    + ` WHERE tracking_number = '${tracking}';`);
-}
-
-/**
- * Moves an Order that never counts (delivered unpaid, returned, cancelled) to `placed` inside the window, so only its
- * status or payment keeps it out of the ranking, and asserts it now lies on `expectedDate`. Without the move such an Order
- * sits on D, outside the window whatever its status, and the case would prove nothing.
- */
-export function placeInsideWindow(trackingNumber: string, placed: string, expectedDate: string): void {
-  shiftOrderTo(trackingNumber, placed);
-  expect(placedDhakaDateOf(trackingNumber), `Order ${trackingNumber} is placed inside the window`).toBe(expectedDate);
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -202,60 +164,6 @@ export async function awaitMostSoldRun(timeoutMs = 30_000, pollMs = 250): Promis
     if (now !== null && now.computedAt !== before.computedAt) return;
     if (Date.now() >= deadline) throw new Error(`The Most Sold run did not recalculate within ${timeoutMs} ms`);
     await sleep(pollMs);
-  }
-}
-
-/** Sets only the stored business date back one day, with no wait (a due run the test wants to hold up). */
-export function makeMostSoldRunDue(): MostSoldRunRow {
-  const schema = checkedTarget('makeMostSoldRunDue');
-  const before = readMostSoldRun();
-  if (before === null) throw new Error('makeMostSoldRunDue refuses to reset a never-calculated Most Sold: there is no run row');
-  const moved = psql(`WITH moved AS (UPDATE ${schema}.most_sold_runs SET business_date = business_date - 1 RETURNING 1)`
-    + ' SELECT count(*) FROM moved;');
-  if (moved !== '1') throw new Error('makeMostSoldRunDue moved no single run row');
-  return before;
-}
-
-/**
- * Runs `action` while a spawned `psql` holds `LOCK TABLE <schema>.most_sold_products IN SHARE MODE`, which blocks the
- * job's `DELETE` but not reads, and works on an empty table (`psql()` is `execFileSync` and cannot hold a lock; precedent
- * `productImageConcurrencySupport.ts`). The lock is rolled back and the child reaped even when `action` or a check fails.
- */
-export async function holdMostSoldProductsLock<T>(action: () => Promise<T>): Promise<T> {
-  const schema = checkedTarget('holdMostSoldProductsLock');
-  const host = process.env.TEST_DB_HOST;
-  const port = process.env.TEST_DB_PORT;
-  if (!host || !port || !['127.0.0.1', 'localhost', '::1'].includes(host) || !['55432', '55433'].includes(port)) {
-    throw new Error('The Most Sold lock requires an explicit isolated loopback test database on port 55432 or 55433');
-  }
-  const child = spawn(process.env.PSQL ?? 'psql', ['-h', host, '-p', port,
-    '-U', process.env.TEST_DB_ADMIN ?? 'postgres', '-d', 'medi_wish_test', '-X', '-q', '-A', '-t',
-    '-v', 'ON_ERROR_STOP=1'], { stdio: ['pipe', 'pipe', 'pipe'] });
-  let output = '';
-  let failure = false;
-  child.stdin.on('error', () => { failure = true; });
-  child.stdout.on('data', (chunk: Buffer) => { output += chunk.toString(); });
-  // Never print server diagnostics or inherited credentials; report only that the lock client failed.
-  child.stderr.on('data', () => { failure = true; });
-  const closed = new Promise<void>((resolve, reject) => {
-    child.once('error', () => reject(new Error('Could not start the Most Sold lock client')));
-    child.once('close', (code) => (code === 0 ? resolve() : reject(new Error('The Most Sold lock client failed'))));
-  });
-  void closed.catch(() => { failure = true; });
-  child.stdin.write(`BEGIN; SET LOCAL statement_timeout = '120s'; LOCK TABLE ${schema}.most_sold_products IN SHARE MODE;`
-    + " SELECT 'most-sold-lock-ready';\n");
-  try {
-    const deadline = Date.now() + 5_000;
-    while (!output.includes('most-sold-lock-ready')) {
-      if (failure) throw new Error('The Most Sold lock client failed');
-      if (Date.now() >= deadline) throw new Error('The test did not get the Most Sold table lock');
-      await sleep(50);
-    }
-    return await action();
-  } finally {
-    child.stdin.end('ROLLBACK;\n\\q\n');
-    const watchdog = setTimeout(() => child.kill(), 5_000);
-    try { await closed; } finally { clearTimeout(watchdog); }
   }
 }
 
@@ -291,7 +199,7 @@ export async function mostSoldProducts(admin: ApiActor, label: string, count: nu
 }
 
 /** One placed account Order of `quantity` of `product` for the desk's Customer; its Tracking Number is tracked for cleanup. */
-export async function placeUnits(desk: SalesDesk, product: Pick<Product, 'id'>, quantity: number): Promise<FixtureOrder> {
+async function placeUnits(desk: SalesDesk, product: Pick<Product, 'id'>, quantity: number): Promise<FixtureOrder> {
   const placed = await placeAccountOrderThroughApi(desk.api, desk.customer, [{ productId: product.id, quantity }], syntheticRecipient());
   desk.tracked.push(placed.order.trackingNumber);
   return { trackingNumber: placed.order.trackingNumber, orderId: orderIdOf(placed.order.trackingNumber), placedAt: placed.order.placedAt };
@@ -320,7 +228,7 @@ export type Sale = { product: Pick<Product, 'id' | 'name'>; units: number };
  * The number k of padding rounds (99 units to every sold Product) after which the smallest of `units` beats `top`. Pure.
  * Throws an environment-block error when it takes more than `maxPadding` rounds.
  */
-export function paddingFor(units: number[], top: number, perOrder = lineMaximum, limit = maxPadding): number {
+function paddingFor(units: number[], top: number, perOrder = lineMaximum, limit = maxPadding): number {
   const smallest = Math.min(...units);
   const rounds = smallest > top ? 0 : Math.floor((top - smallest) / perOrder) + 1;
   if (rounds > limit) {
@@ -424,66 +332,6 @@ export function reportsMostSold(page: Page) {
       return section.locator('tbody tr').evaluateAll((rows) =>
         rows.map((row) => Array.from(row.children, (cell) => (cell.textContent ?? '').replace(/\s+/g, ' ').trim())));
     },
-  };
-}
-
-// ───────────────────────────────────────────── Adapter ─────────────────────────────────────────────
-
-export type MostSoldMode = 'pass' | 'empty' | '500' | 'malformed' | 'wrong-shape' | 'down';
-
-/**
- * A loopback stand-in for the API, as `startOffersAdapter` is: every path is forwarded to the run's API, except that `mode`
- * answers only the Most Sold read as an empty ranking (`empty`), `500`, malformed JSON or a wrong shape, or drops every
- * connection (`down`, the whole API).
- */
-export async function startMostSoldAdapter() {
-  let mode: MostSoldMode = 'pass';
-  let reads = 0;
-  const requestId = '49000000-0000-4000-8000-000000000049';
-  const server = createServer((request, response) => {
-    if (mode === 'down') {
-      request.socket.destroy();
-      return;
-    }
-    const url = request.url ?? '/';
-    const isMostSold = new URL(url, apiUrl).pathname === mostSoldRoutes.public;
-    if (isMostSold) reads += 1;
-    const json = (status: number, body: string) => {
-      response.writeHead(status, { 'Content-Type': 'application/json', 'X-Request-ID': requestId, 'Cache-Control': 'no-store' });
-      response.end(body);
-    };
-    if (isMostSold && mode === 'empty') return json(200, JSON.stringify({ items: [] }));
-    if (isMostSold && mode === '500') return json(500, JSON.stringify({ code: 'INTERNAL_ERROR', message: 'x', requestId }));
-    if (isMostSold && mode === 'malformed') return json(200, 'not json');
-    if (isMostSold && mode === 'wrong-shape') return json(200, JSON.stringify({ items: 'nope' }));
-    void (async () => {
-      try {
-        const upstream = await fetch(apiUrl + url, { method: request.method, headers: { Accept: request.headers.accept ?? '*/*' } });
-        const headers: Record<string, string> = {};
-        for (const name of ['content-type', 'x-request-id', 'cache-control']) {
-          const value = upstream.headers.get(name);
-          if (value !== null) headers[name] = value;
-        }
-        response.writeHead(upstream.status, headers);
-        response.end(Buffer.from(await upstream.arrayBuffer()));
-      } catch {
-        request.socket.destroy();
-      }
-    })();
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('The Most Sold API adapter did not bind a TCP port');
-  return {
-    origin: `http://127.0.0.1:${address.port}`,
-    /** Sets the mode only (no SQL); a spec that must not see a cached read bumps the catalog version itself. */
-    mode: (next: MostSoldMode) => { mode = next; },
-    mostSoldReads: () => reads,
-    close: () => new Promise<void>((resolve, reject) => {
-      server.closeAllConnections();
-      server.close((error) => (error ? reject(error) : resolve()));
-    }),
   };
 }
 

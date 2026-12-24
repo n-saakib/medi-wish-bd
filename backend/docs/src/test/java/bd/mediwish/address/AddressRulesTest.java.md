@@ -1,7 +1,7 @@
 # address/AddressRulesTest.java
 
-Covers normalized optional/required fields, control and length refusal, mobile format, cap, preserved successor order, every accepted Dhaka boundary, independent configuration and clamped allowance.
+Covers normalized optional/required fields, each field's missing, blank, control (also BEL, C1 and line or paragraph separator) and length refusals (the length counted in UTF-16 units) and replay identity, trimming of ordinary outer spaces only (U+00A0 and U+FEFF stay in a name), mobile format, cap, preserved successor order, every accepted Dhaka boundary, independent configuration and clamped allowance.
 
-## Ticket 65 (Bangla default)
+## Mobile (Ticket 65 U-B8)
 
-Ticket 65 U-B8 (inverted case 1): an 11-digit Bengali-digit mobile is now accepted and returned in Latin digits (`০১৭০০০০০০০০` gives `01700000000`; surrounding spaces are trimmed); 10 or 12 Bengali digits, a Bengali letter among the digits, `ſ` and Arabic-Indic digits are still refused; an address line keeps its Bengali digits as typed. Passing since Ticket 65 T4 landed the production change.
+An 11-digit Bengali-digit mobile is accepted and returned in Latin digits (`০১৭০০০০০০০০` gives `01700000000`, surrounding spaces trimmed); `00000000000` and `99999999999` are accepted. Refused under the `mobile` field: missing, blank, wrong length, a country code, letters, 10 or 12 Bengali digits, a Bengali letter, `ſ`, full-width digits, a hyphen or space inside, and U+00A0 or U+FEFF padding. An address line keeps its Bengali digits as typed.

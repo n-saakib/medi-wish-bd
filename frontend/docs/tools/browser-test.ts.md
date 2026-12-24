@@ -10,7 +10,7 @@ Besides the reporter's lines, the file may hold lines that a spec or helper adds
 
 - `Storefront not ready port= exit= <error code>=<count>`: an extra storefront failed to start ([`storefrontServer.ts`](../tests/browser/storefrontServer.ts.md)).
 - `Bangla sweep problem actor= route= rule= kind= message= count=`: one line per route file and rule the Bangla sweep reports ([`banglaSweep.spec.ts`](../tests/browser/banglaSweep.spec.ts.md)).
-- `Hostile locale cookie case= rule=`: the cookie case and check that failed ([`banglaSecurity.spec.ts`](../tests/browser/banglaSecurity.spec.ts.md)).
+- `Hostile locale cookie case= rule=`: the cookie case and check that failed ([`bangla.spec.ts`](../tests/browser/bangla.spec.ts.md)).
 
 Ordinary Playwright selection options such as `--config`, `--project` and `--grep` pass through. `--reporter` overrides are rejected to prevent restoring raw diagnostic output. SIGINT/SIGTERM request cancellation over IPC; the CLI wrapper emits SIGINT inside Playwright so native Windows runs global setup and web server teardown. The launcher waits up to 30 seconds, then force-stops only its own child process tree and records that resource cleanup needs inspection. Repeated signals do not bypass the cleanup window. Before-reporter failures provide a fixed startup/configuration diagnostic without copying the private exception. No application or fixture data is copied from errors, attachments or output into the CI console.
 

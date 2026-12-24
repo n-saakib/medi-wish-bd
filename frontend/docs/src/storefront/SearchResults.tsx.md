@@ -17,4 +17,4 @@ No stock or availability wording is shown. Since Ticket 23 each card carries the
 
 ## Verification
 
-[`SearchResults.test.tsx`](../../tests/SearchResults.test.tsx.md); browser specs [`searchPages.spec.ts`](../../tests/browser/searchPages.spec.ts.md) and [`searchA11y.spec.ts`](../../tests/browser/searchA11y.spec.ts.md).
+[`SearchResults.test.tsx`](../../tests/SearchResults.test.tsx.md); browser spec [`search.spec.ts`](../../tests/browser/search.spec.ts.md).

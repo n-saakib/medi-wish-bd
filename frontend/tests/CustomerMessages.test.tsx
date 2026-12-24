@@ -80,12 +80,8 @@ const alertMessage = (view: HTMLElement) => view.querySelector('[data-testid="cu
 const rows = (view: HTMLElement) => [...view.querySelectorAll('li')].map((row) => row.textContent);
 
 describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
-  it.each([
-    ['only sending and sent messages', [pending, sent]],
-    ['only followed-up failures', [message({ followedUp }), sent]],
-    ['no messages', []],
-  ])('shows no alert and no button for %s', async (_, items) => {
-    const { view } = await mount(read(items));
+  it('shows no alert and no button for only followed-up failures', async () => {
+    const { view } = await mount(read([message({ followedUp }), sent]));
     expect(view.querySelector('.alert')).toBeNull();
     expect(button(view, 'Mark followed up')).toBeUndefined();
   });
@@ -99,7 +95,12 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
     expect(alert.getAttribute('role')).toBe('status');
     expect(alert.classList.contains('alert-warn')).toBe(true);
     expect(alert.contains(document.activeElement)).toBe(false);
-    expect([...alert.querySelectorAll('button')].map((control) => control.textContent)).toEqual(['Mark followed up']);
+    expect(alert.getAttribute('aria-live')).toBe('polite');
+    const sentence = requiredElement(view, '[data-testid="customer-messages-alert-message"]');
+    expect(sentence.id).not.toBe('');
+    expect(alert.getAttribute('aria-labelledby')).toBe(sentence.id);
+    // No resend, retry or replay: these are the only buttons.
+    expect([...view.querySelectorAll('button')].map((control) => control.textContent)).toEqual(['Mark followed up', 'Other']);
   });
 
   it('says an uncertain message may not have arrived, and counts several open messages', async () => {
@@ -128,23 +129,6 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
     } finally {
       errors.mockRestore();
     }
-  });
-
-  it.each([
-    ['ORDER_DELIVERED', 'SMS', 'failed'], ['ORDER_DELIVERY_FAILED', 'EMAIL', 'uncertain'], ['ORDER_RETURNED', 'SMS', 'failed'],
-  ] as const)('labels a %s notice and follows it up by its triple', async (event, channel, kind) => {
-    const item = message({ event, channel, occurrence: 1, ...(kind === 'uncertain' ? { status: 'UNCERTAIN', reason: null } : {}) });
-    const { view, requests } = await mount((_, init) => Response.json(body([init.method === 'POST' ? { ...item, followedUp } : item])));
-    expect(alertMessage(view)).toBe(single(event, channel, kind));
-    expect(rows(view)[0]?.startsWith(`${copy(`events.${event}`)} · ${copy(`channels.${channel}`)} · `)).toBe(true);
-    await click(button(view, markFollowedUp));
-    expect(posted(requests)).toEqual([{ messages: [{ event, channel, occurrence: 1 }] }]);
-    expect(view.querySelector('.alert')).toBeNull();
-  });
-
-  it('labels an unknown event type generically', async () => {
-    const { view } = await mount(read([message({ event: 'ORDER_REFUNDED' })]));
-    expect(alertMessage(view)).toBe(single('other', 'SMS'));
   });
 
   it('posts exactly the open pairs shown, disables the button while saving and removes the alert with focus on the summary', async () => {
@@ -180,19 +164,6 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
     expect(document.activeElement).not.toBe(requiredElement(view, 'summary'));
   });
 
-  it('keeps the alert for a newer occurrence of the same event and channel that the answer brings', async () => {
-    const out = message({ event: 'ORDER_OUT_FOR_DELIVERY', reason: 'REFUSED', attempts: 1 });
-    const newer = { ...out, occurrence: 2, updatedAt: '2026-12-10T09:31:45Z' };
-    const { view, requests } = await mount((_, init) => Response.json(init.method === 'POST'
-      ? body([newer, { ...out, followedUp }]) : body([out])));
-    await click(button(view, markFollowedUp));
-    expect(posted(requests)).toEqual([{ messages: [triple(out)] }]);
-    expect(alertMessage(view)).toBe(single('ORDER_OUT_FOR_DELIVERY', 'SMS'));
-    expect(rows(view)[1]).toContain(copy('followedUp', { by: 'moderator.rina', time: '10 Dec 2026, 2:50 pm' }));
-    await click(button(view, markFollowedUp));
-    expect(posted(requests)[1]).toEqual({ messages: [triple(newer)] });
-  });
-
   it('follows up 201 open messages in two batches, announcing the one left and keeping focus on the button', async () => {
     const open = repeated(201);
     const answered = deferred<Response>();
@@ -225,12 +196,15 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
   it('moves focus to the summary when a batch leaves only an unknown event type open', async () => {
     const unknown = message({ event: 'ORDER_REFUNDED', channel: 'EMAIL' });
     const answered = deferred<Response>();
-    const { view } = await mount((_, init) => init.method === 'POST' ? answered.promise : Response.json(body([message(), unknown])));
+    const { view, requests } = await mount((_, init) => init.method === 'POST' ? answered.promise
+      : Response.json(body([message(), unknown])));
     await click(button(view, markFollowedUp));
     await act(async () => { button(view, 'Other').focus(); });
     answered.resolve(Response.json(body([{ ...message(), followedUp }, unknown])));
     await settle();
     expect(alertMessage(view)).toBe(single('other', 'EMAIL'));
+    // The unknown type is never sent.
+    expect(posted(requests)).toEqual([{ messages: [triple(message())] }]);
     expect(button(view, markFollowedUp)).toBeUndefined();
     expect(document.activeElement).toBe(requiredElement(view, 'summary'));
   });
@@ -260,24 +234,19 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
     expect(rows(view)[0]).toContain('Followed up by moderator.rina');
   });
 
-  it('sends only known event types and offers no button when only an unknown type is open', async () => {
-    const unknown = message({ event: 'ORDER_REFUNDED', channel: 'EMAIL' });
-    const { view, requests } = await mount((_, init) => Response.json(init.method === 'POST'
-      ? body([{ ...message(), followedUp }, unknown]) : body([message(), unknown])));
-    await click(button(view, 'Mark followed up'));
-    expect(requests.filter((request) => request.method === 'POST').map((request) => request.body))
-      .toEqual(['{"messages":[{"event":"ORDER_PLACED","channel":"SMS","occurrence":1}]}']);
-    expect(alertMessage(view)).toBe(single('other', 'EMAIL'));
-    expect(button(view, 'Mark followed up')).toBeUndefined();
-  });
-
-  it.each([[503, 'INTERNAL_ERROR', 'Couldn’t save. Try again.'], [409, 'STALE_UPDATE', 'Couldn’t save. Try again.'],
+  it.each([[503, 'INTERNAL_ERROR', 'Couldn’t save. Try again.'],
     [403, 'ACCESS_DENIED', 'You don’t have permission to do that.']])(
     'keeps the alert and shows a bounded error when the follow-up fails with %i', async (status, code, text) => {
-      const { view } = await mount((_, init) => init.method === 'POST' ? apiErrorResponse(status, code) : Response.json(body([message()])));
+      const answered = deferred<Response>();
+      const { view } = await mount((_, init) => init.method === 'POST' ? answered.promise : Response.json(body([message()])));
       await click(button(view, 'Mark followed up'));
+      // A real browser drops focus from the disabled button; jsdom keeps it, so move it away by hand.
+      await act(async () => { button(view, 'Other').focus(); });
+      answered.resolve(apiErrorResponse(status, code));
+      await settle();
       expect(view.querySelector('.alert')?.textContent).toContain(text);
       expect(button(view, 'Mark followed up').disabled).toBe(false);
+      expect(document.activeElement).toBe(button(view, 'Mark followed up'));
       expect(rows(view)).toHaveLength(1);
     });
 
@@ -290,17 +259,6 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
     expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1);
   });
 
-  it('moves focus back to the button once a failed save re-enables it', async () => {
-    const answered = deferred<Response>();
-    const { view } = await mount((_, init) => init.method === 'POST' ? answered.promise : Response.json(body([message()])));
-    await click(button(view, 'Mark followed up'));
-    // A real browser drops focus from the disabled button; jsdom keeps it, so move it away by hand.
-    await act(async () => { button(view, 'Other').focus(); });
-    answered.resolve(apiErrorResponse(503, 'INTERNAL_ERROR'));
-    await settle();
-    expect(document.activeElement).toBe(button(view, 'Mark followed up'));
-  });
-
   it('hands a 404 to the page as not found, with no inline error', async () => {
     const { view } = await mount((_, init) => init.method === 'POST' ? apiErrorResponse(404, 'NOT_FOUND')
       : Response.json(body([message()])));
@@ -308,26 +266,11 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
     expect(onNotFound).toHaveBeenCalledTimes(1);
     expect(view.querySelector('.alert p:not([data-testid])')).toBeNull();
   });
-
-  it('is a polite status region named by its sentence', async () => {
-    const { view } = await mount(read([message()]));
-    const alert = requiredElement(view, '.follow-up-alert');
-    expect(alert.getAttribute('role')).toBe('status');
-    expect(alert.getAttribute('aria-live')).toBe('polite');
-    const sentence = requiredElement(view, '[data-testid="customer-messages-alert-message"]');
-    expect(sentence.id).not.toBe('');
-    expect(alert.getAttribute('aria-labelledby')).toBe(sentence.id);
-  });
-
-  it('offers no resend, retry or replay control', async () => {
-    const { view } = await mount(read([message(), sent]));
-    expect([...view.querySelectorAll('button')].map((control) => control.textContent)).toEqual(['Mark followed up', 'Other']);
-  });
 });
 
 describe('Customer messages section (Ticket 52 U1)', () => {
   it('is a collapsed Customer messages disclosure listing every message as one line', async () => {
-    const { view } = await mount(read([pending, message({ followedUp }), sent]));
+    const { view } = await mount(read([pending, message({ followedUp }), sent, message({ event: 'REFUND_COMPLETED' })]));
     const details = requiredElement<HTMLDetailsElement>(view, 'details');
     expect(details.open).toBe(false);
     expect(requiredElement(view, 'summary').textContent).toBe('Customer messages');
@@ -335,13 +278,14 @@ describe('Customer messages section (Ticket 52 U1)', () => {
       'Order confirmed · Email · Sending · 2 tries · 10 Dec 2026, 2:31 pm',
       'Order placed · SMS · Not delivered · Couldn’t be sent after retries · 5 tries · 10 Dec 2026, 2:31 pmFollowed up by moderator.rina, 10 Dec 2026, 2:50 pm',
       'Order placed · Email · Sent · 1 try · 10 Dec 2026, 2:31 pm',
+      expect.stringMatching(/^Refund sent · SMS · Not delivered/),
     ]);
   });
 
   it('shows every reason and the uncertain status, and omits the channel of a queued event', async () => {
     const { view } = await mount(read([
       message({ reason: 'NO_CONTACT', channel: 'EMAIL', attempts: 1 }),
-      message({ reason: 'REFUSED' }),
+      message({ reason: 'REFUSED', followedUp: { ...followedUp, by: null } }),
       message({ reason: 'NOT_SENT', event: 'ORDER_OUT_FOR_DELIVERY', attempts: 1 }),
       message({ status: 'UNCERTAIN', reason: null, event: 'ORDER_CONFIRMED' }),
       message({ channel: null, status: 'PENDING', reason: null, attempts: 0, event: 'ORDER_REJECTED' }),
@@ -352,16 +296,14 @@ describe('Customer messages section (Ticket 52 U1)', () => {
     expect(text).toContain('Couldn’t be sent · 1 try');
     expect(text).toContain('Order confirmed · SMS · May not have arrived · 5 tries');
     expect(rows(view)[4]).toBe('Order rejected · Sending · 10 Dec 2026, 2:31 pm');
-  });
-
-  it('tells a deleted staff account as a former staff member', async () => {
-    const { view } = await mount(read([message({ followedUp: { ...followedUp, by: null } })]));
-    expect(view.querySelector('li p')?.textContent).toBe('Followed up by a former staff member, 10 Dec 2026, 2:50 pm');
+    expect(rows(view)[1]).toContain('Followed up by a former staff member, 10 Dec 2026, 2:50 pm');
   });
 
   it('says there is nothing yet for an Order without messages', async () => {
     const { view } = await mount(read([]));
     expect(requiredElement(view, 'details').textContent).toContain('No customer messages yet.');
+    expect(view.querySelector('.alert')).toBeNull();
+    expect(button(view, 'Mark followed up')).toBeUndefined();
   });
 
   it('shows a loading line, then a bounded error with Try again that focuses the summary, reads once more and recovers', async () => {

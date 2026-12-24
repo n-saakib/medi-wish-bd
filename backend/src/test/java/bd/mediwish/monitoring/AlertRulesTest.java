@@ -29,41 +29,30 @@ class AlertRulesTest {
             new NotificationSignals.Worker(true, NOW.minusSeconds(10), NOW.minus(Duration.ofHours(3)));
 
     @Test
-    void aHealthyCheckFiresNothing() {
-        assertThat(evaluate(HEALTHY, EMPTY, 0L)).isEmpty();
-        assertThat(AlertRules.workerState(HEALTHY, NOW, PROPERTIES.workerStallAfter()))
-                .isEqualTo(AlertRules.WorkerState.RUNNING);
+    void theWorkerStateAndTheStallAlertFollowItsLastPassOrItsStart() {
+        Instant stall = NOW.minus(Duration.ofMinutes(5));
+        Instant dayAgo = NOW.minus(Duration.ofDays(1));
+        worker("pass just now", HEALTHY, AlertRules.WorkerState.RUNNING, null);
+        worker("pass under the limit", worker(stall.plus(MICRO)), AlertRules.WorkerState.RUNNING, null);
+        worker("pass at the limit", worker(stall), AlertRules.WorkerState.STALLED, "PT5M");
+        worker("pass past the limit", worker(NOW.minus(Duration.ofMinutes(6))), AlertRules.WorkerState.STALLED,
+                "PT6M");
+        worker("never, started under the limit", new NotificationSignals.Worker(true, null, stall.plus(MICRO)),
+                AlertRules.WorkerState.NOT_STARTED, null);
+        worker("never, started at the limit", new NotificationSignals.Worker(true, null, stall),
+                AlertRules.WorkerState.STALLED, "PT5M");
+        worker("disabled with an old pass",
+                new NotificationSignals.Worker(false, dayAgo, NOW.minus(Duration.ofDays(2))),
+                AlertRules.WorkerState.DISABLED, null);
+        worker("disabled and never started", new NotificationSignals.Worker(false, null, dayAgo),
+                AlertRules.WorkerState.DISABLED, null);
     }
 
-    @Test
-    void theWorkerStallsAtWorkerStallAfterSinceItsLastPass() {
-        assertThat(evaluate(worker(NOW.minus(Duration.ofMinutes(5)).plus(MICRO)), EMPTY, 0L)).isEmpty();
-        assertThat(evaluate(worker(NOW.minus(Duration.ofMinutes(5))), EMPTY, 0L))
-                .containsExactlyEntriesOf(Map.of(NOTIFICATION_WORKER_STALLED, "PT5M"));
-        assertThat(evaluate(worker(NOW.minus(Duration.ofMinutes(6))), EMPTY, 0L))
-                .containsExactlyEntriesOf(Map.of(NOTIFICATION_WORKER_STALLED, "PT6M"));
-        assertThat(AlertRules.workerState(worker(NOW.minus(Duration.ofMinutes(5))), NOW, PROPERTIES.workerStallAfter()))
-                .isEqualTo(AlertRules.WorkerState.STALLED);
-    }
-
-    @Test
-    void aDisabledWorkerNeverStalls() {
-        for (var disabled : List.of(new NotificationSignals.Worker(false, null, NOW.minus(Duration.ofDays(1))),
-                new NotificationSignals.Worker(false, NOW.minus(Duration.ofDays(1)), NOW.minus(Duration.ofDays(2))))) {
-            assertThat(evaluate(disabled, EMPTY, 0L)).isEmpty();
-            assertThat(AlertRules.workerState(disabled, NOW, PROPERTIES.workerStallAfter()))
-                    .isEqualTo(AlertRules.WorkerState.DISABLED);
-        }
-    }
-
-    @Test
-    void aWorkerThatNeverRanStallsOnlyAfterWorkerStallAfterFromTheSignalsCreation() {
-        var young = new NotificationSignals.Worker(true, null, NOW.minus(Duration.ofMinutes(5)).plus(MICRO));
-        assertThat(evaluate(young, EMPTY, 0L)).isEmpty();
-        assertThat(AlertRules.workerState(young, NOW, PROPERTIES.workerStallAfter()))
-                .isEqualTo(AlertRules.WorkerState.NOT_STARTED);
-        var old = new NotificationSignals.Worker(true, null, NOW.minus(Duration.ofMinutes(5)));
-        assertThat(evaluate(old, EMPTY, 0L)).containsExactlyEntriesOf(Map.of(NOTIFICATION_WORKER_STALLED, "PT5M"));
+    private static void worker(String row, NotificationSignals.Worker worker, AlertRules.WorkerState state,
+                               String stalledFor) {
+        assertThat(AlertRules.workerState(worker, NOW, PROPERTIES.workerStallAfter())).as(row).isEqualTo(state);
+        assertThat(evaluate(worker, EMPTY, 0L)).as(row).containsExactlyEntriesOf(
+                stalledFor == null ? Map.of() : Map.of(NOTIFICATION_WORKER_STALLED, stalledFor));
     }
 
     @Test
@@ -97,18 +86,17 @@ class AlertRulesTest {
     }
 
     @Test
-    void aFailedSignalReadFiresOnlyDatabaseUnavailableAndKeepsBacklogAlertsAsTheyWere() {
+    void aFailedReadKeepsTheBacklogAlertsAndASuccessfulReadClearsThem() {
         assertThat(evaluate(HEALTHY, null, 0L)).containsExactlyEntriesOf(Map.of(DATABASE_UNAVAILABLE, "n/a"));
         var previous = Map.of(NOTIFICATIONS_OVERDUE, "PT16M", NOTIFICATIONS_EXHAUSTED, "2");
         assertThat(AlertRules.evaluate(new AlertRules.Check(NOW, HEALTHY, null, 0L), previous, PROPERTIES))
                 .containsOnly(Map.entry(DATABASE_UNAVAILABLE, "n/a"), Map.entry(NOTIFICATIONS_OVERDUE, "PT16M"),
                         Map.entry(NOTIFICATIONS_EXHAUSTED, "2"));
-    }
 
-    @Test
-    void aSuccessfulReadClearsBacklogAlertsThatNoLongerHold() {
-        var previous = Map.of(NOTIFICATIONS_OVERDUE, "PT16M", DATABASE_UNAVAILABLE, "n/a");
-        assertThat(AlertRules.evaluate(new AlertRules.Check(NOW, HEALTHY, EMPTY, 0L), previous, PROPERTIES)).isEmpty();
+        var afterFailure = Map.of(NOTIFICATIONS_OVERDUE, "PT16M", NOTIFICATIONS_EXHAUSTED, "2",
+                DATABASE_UNAVAILABLE, "n/a");
+        assertThat(AlertRules.evaluate(new AlertRules.Check(NOW, HEALTHY, EMPTY, 0L), afterFailure, PROPERTIES))
+                .isEmpty();
     }
 
     private static Map<OperationalAlert, String> evaluate(NotificationSignals.Worker worker,

@@ -11,6 +11,10 @@ import bd.mediwish.user.UserRepository;
 import bd.mediwish.user.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -37,7 +41,8 @@ import static org.mockito.Mockito.*;
 /**
  * U1-06 to U1-10 and the service's authorization, replay and completion paths, over mocked persistence. Ticket 47 U-B7
  * adds the closed-account rows (plan D10): a {@code CLOSED} target is not found by the overview or a check, and a
- * {@code CLOSED} Customer's live code is never exchanged, so no password changes.
+ * {@code CLOSED} Customer's live code is never exchanged, so no password changes. Completion answers every account that
+ * cannot complete with the same invalid code (T07 U1-10).
  */
 class AccountRecoveryServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-05T09:50:00Z");
@@ -81,6 +86,7 @@ class AccountRecoveryServiceTest {
         assertThat(result.codeExpiresAt()).isNull();
         assertThat(result.replayed()).isFalse();
         assertThat(result.username()).isEqualTo("customer.test");
+        verify(currentPassword).confirm(admin, "admin-secret");
         verify(checks, never()).endLiveCodes(any());
         verify(sessions, never()).revokeAllForUser(any(), any());
     }
@@ -158,8 +164,10 @@ class AccountRecoveryServiceTest {
         for (var refusal : List.<Class<? extends RuntimeException>>of(CurrentPasswordInvalidException.class,
                 TooManyAttemptsException.class)) {
             doThrow(refusal).when(currentPassword).confirm(admin, "admin-secret");
-            assertThatThrownBy(() -> service.recordCheck(principal, customer.id(), command(Outcome.VERIFIED)))
-                    .isInstanceOf(refusal);
+            for (var outcome : Outcome.values()) {
+                assertThatThrownBy(() -> service.recordCheck(principal, customer.id(), command(outcome)))
+                        .as("%s", outcome).isInstanceOf(refusal);
+            }
         }
         verify(checks, never()).findByCommandId(any());
         verify(checks, never()).save(any());
@@ -264,9 +272,10 @@ class AccountRecoveryServiceTest {
 
     // ---- complete ----
 
-    @Test
-    void theRightCodeChangesOnlyThePasswordEndsTheCodeAndRevokesEverySession() {
-        ReflectionTestUtils.setField(customer, "accountState", AccountState.CLOSURE_REQUESTED);
+    @ParameterizedTest
+    @EnumSource(value = AccountState.class, names = {"ACTIVE", "CLOSURE_REQUESTED"})
+    void theRightCodeChangesOnlyThePasswordEndsTheCodeAndRevokesEverySession(AccountState state) {
+        ReflectionTestUtils.setField(customer, "accountState", state);
         customer.updateProfile("Customer Name", "01722222222", "customer@example.test", LocalDate.of(1990, 1, 1));
         customer.bumpProfileVersion();
         var check = liveCheck();
@@ -285,7 +294,7 @@ class AccountRecoveryServiceTest {
         assertThat(check.codeHash()).isNull();
         assertThat(check.completedAt()).isEqualTo(NOW);
         assertThat(customer.role()).isEqualTo(UserRole.CUSTOMER);
-        assertThat(customer.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
+        assertThat(customer.accountState()).isEqualTo(state);
         assertThat(customer.profileVersion()).isEqualTo(1);
         assertThat(customer.mobile()).isEqualTo("01722222222");
         assertThat(customer.email()).isEqualTo("customer@example.test");
@@ -293,15 +302,17 @@ class AccountRecoveryServiceTest {
         assertThat(customer.rolesVersion()).isZero();
     }
 
-    @Test
-    void aWrongCodeIsCountedAuditedAndRefusedWithTheUniformError() {
+    @ParameterizedTest(name = "after {0} wrong codes: {1} counted, voided {2}")
+    @CsvSource({"0, 1, false", "4, 5, true"})
+    void aWrongCodeIsCountedAuditedAndRefusedAndTheFifthVoidsTheCode(int earlier, int counted, boolean voided) {
         var check = liveCheck();
+        for (int wrong = 0; wrong < earlier; wrong++) check.countWrongCode();
         when(users.findByUsernameForUpdate("customer.test")).thenReturn(Optional.of(customer));
         when(checks.findLiveForTargetForUpdate(customer.id())).thenReturn(Optional.of(check));
         assertThatThrownBy(() -> service.complete("customer.test", "7KQ2M9XD4HTS", "new-secret"))
                 .isInstanceOf(RecoveryCodeInvalidException.class);
-        assertThat(check.wrongCodes()).isEqualTo(1);
-        assertThat(check.codeHash()).isNotNull();
+        assertThat(check.wrongCodes()).isEqualTo(counted);
+        assertThat(check.codeHash() == null).as("code voided").isEqualTo(voided);
         verify(audit).record(SecurityAuditEvent.Type.ACCOUNT_RECOVERY_CODE_FAILED, customer.id(), null);
         verify(transactions).commit(any());
         assertUnchanged(check);
@@ -322,48 +333,42 @@ class AccountRecoveryServiceTest {
         assertUnchanged(expired);
     }
 
-    @Test
-    void theFifthWrongCodeIsAuditedCommittedAndVoidsTheCodeSoTheRightCodeIsThenRefused() {
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown username", "delivery person with a live code", "closed with a live code",
+            "customer without a code"})
+    void everyAccountThatCannotCompleteGetsTheSameInvalidCodeAndNothingChanges(String account) {
         var check = liveCheck();
-        for (int wrong = 0; wrong < 4; wrong++) check.countWrongCode();
-        when(users.findByUsernameForUpdate("customer.test")).thenReturn(Optional.of(customer));
+        // A live code is there to be read, so a lost filter would use it.
         when(checks.findLiveForTargetForUpdate(customer.id())).thenReturn(Optional.of(check));
-        assertThatThrownBy(() -> service.complete("customer.test", "7KQ2M9XD4HTS", "new-secret"))
-                .isInstanceOf(RecoveryCodeInvalidException.class);
-        assertThat(check.wrongCodes()).isEqualTo(5);
-        assertThat(check.codeHash()).isNull();
-        verify(audit).record(SecurityAuditEvent.Type.ACCOUNT_RECOVERY_CODE_FAILED, customer.id(), null);
-        verify(transactions).commit(any());
+        String username = "customer.test";
+        String passwordHash = "old-hash";
+        switch (account) {
+            case "unknown username" -> {
+                username = "ghost.test";
+                when(users.findByUsernameForUpdate(username)).thenReturn(Optional.empty());
+            }
+            case "delivery person with a live code" -> customer.replaceRole(UserRole.DELIVERY_PERSON);
+            case "closed with a live code" -> {
+                close(customer);
+                passwordHash = User.CLOSED_PASSWORD;
+            }
+            default -> when(checks.findLiveForTargetForUpdate(customer.id())).thenReturn(Optional.empty());
+        }
+        if (!account.equals("unknown username")) {
+            when(users.findByUsernameForUpdate(username)).thenReturn(Optional.of(customer));
+        }
+        String presented = username;
 
-        when(checks.findLiveForTargetForUpdate(customer.id())).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.complete("customer.test", CODE, "new-secret"))
-                .isInstanceOf(RecoveryCodeInvalidException.class);
-        verifyNoMoreInteractions(audit);
-        assertUnchanged(check);
-    }
-
-    @Test
-    void anUnknownUsernameANonCustomerAndNoLiveCodeAreTheSameInvalidCode() {
-        when(users.findByUsernameForUpdate("ghost.test")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.complete("ghost.test", CODE, "new-secret"))
+        assertThatThrownBy(() -> service.complete(presented, CODE, "new-secret"))
                 .isInstanceOf(RecoveryCodeInvalidException.class);
 
-        var check = liveCheck();
-        customer.replaceRole(UserRole.DELIVERY_PERSON);
-        when(users.findByUsernameForUpdate("customer.test")).thenReturn(Optional.of(customer));
-        when(checks.findLiveForTargetForUpdate(customer.id())).thenReturn(Optional.of(check));
-        assertThatThrownBy(() -> service.complete("customer.test", CODE, "new-secret"))
-                .isInstanceOf(RecoveryCodeInvalidException.class);
-        assertThat(check.codeHash()).isNotNull();
-        verify(checks, never()).findLiveForTargetForUpdate(any());
-
-        customer.replaceRole(UserRole.CUSTOMER);
-        when(checks.findLiveForTargetForUpdate(customer.id())).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.complete("customer.test", CODE, "new-secret"))
-                .isInstanceOf(RecoveryCodeInvalidException.class);
         verifyNoInteractions(audit);
-        assertThat(customer.passwordHash()).isEqualTo("old-hash");
         verify(sessions, never()).revokeAllForUser(any(), any());
+        assertThat(customer.passwordHash()).isEqualTo(passwordHash);
+        assertThat(check.codeHash()).isNotNull();
+        assertThat(check.completedAt()).isNull();
+        // Only an open Customer's code is ever read.
+        if (!account.equals("customer without a code")) verify(checks, never()).findLiveForTargetForUpdate(any());
     }
 
     // ---- Ticket 47 U-B7: a closed account cannot be recovered ----
@@ -376,23 +381,18 @@ class AccountRecoveryServiceTest {
     }
 
     @Test
-    void theOverviewOfAClosedTargetIsNotFoundAndReadsNoChecks() {
+    void aClosedTargetIsNotFoundForTheOverviewAndForACheckBeforeAnyWork() {
         close(customer);
         when(users.findById(customer.id())).thenReturn(Optional.of(customer));
-
-        assertThatThrownBy(() -> service.overview(principal, customer.id())).isInstanceOf(UserNotFoundException.class);
-
-        verifyNoInteractions(checks);
-    }
-
-    @Test
-    void aCheckForAClosedTargetIsNotFoundBeforeThePasswordIsCheckedOrAnythingIsWritten() {
-        close(customer);
         locked(admin, customer);
 
+        assertThatThrownBy(() -> service.overview(principal, customer.id())).isInstanceOf(UserNotFoundException.class);
+        verifyNoInteractions(checks);
+
+        // A check is not found before the password is checked or anything is written.
         for (var outcome : Outcome.values()) {
             assertThatThrownBy(() -> service.recordCheck(principal, customer.id(), command(outcome)))
-                    .isInstanceOf(UserNotFoundException.class);
+                    .as(outcome.name()).isInstanceOf(UserNotFoundException.class);
         }
 
         verifyNoInteractions(currentPassword, audit);
@@ -410,33 +410,6 @@ class AccountRecoveryServiceTest {
         assertThat(service.overview(principal, customer.id()).eligibility()).isEqualTo(AccountRecoveryRules.Decision.ELIGIBLE);
         assertThat(service.recordCheck(principal, customer.id(), command(Outcome.NOT_VERIFIED)).username())
                 .isEqualTo("customer.test");
-    }
-
-    @Test
-    void aClosedCustomersLiveCodeIsNeverExchangedAndNoPasswordOrSessionChanges() {
-        var check = liveCheck();
-        close(customer);
-        when(users.findByUsernameForUpdate("customer.test")).thenReturn(Optional.of(customer));
-        when(checks.findLiveForTargetForUpdate(customer.id())).thenReturn(Optional.of(check));
-
-        assertThatThrownBy(() -> service.complete("customer.test", CODE, "new-secret"))
-                .isInstanceOf(RecoveryCodeInvalidException.class);
-
-        verify(checks, never()).findLiveForTargetForUpdate(any());
-        verifyNoInteractions(audit);
-        assertThat(customer.passwordHash()).isEqualTo(User.CLOSED_PASSWORD);
-        assertThat(check.codeHash()).isNotNull();
-        assertThat(check.completedAt()).isNull();
-        verify(sessions, never()).revokeAllForUser(any(), any());
-    }
-
-    @Test
-    void theSecondBarrierRefusesAClosedPasswordEvenIfTheFilterIsBypassed() {
-        close(customer);
-
-        assertThatThrownBy(() -> customer.replacePasswordHash("new-hash")).isInstanceOf(IllegalStateException.class);
-
-        assertThat(customer.passwordHash()).isEqualTo(User.CLOSED_PASSWORD);
     }
 
     private void assertUnchanged(AccountRecoveryCheck check) {

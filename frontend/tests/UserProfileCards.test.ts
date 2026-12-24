@@ -66,7 +66,7 @@ describe('UserProfileCards recovery', () => {
 });
 
 describe('UserProfileCards accepted states', () => {
-  it.each([0, 1, 3])('renders %i saved addresses in server order', async (count) => {
+  it.each([1, 3])('renders %i saved addresses in server order', async (count) => {
     const addresses = Array.from({ length: count }, (_, index) => ({ ...address,
       id: ['10203040-5060-4070-8090-102030405060', '20304050-6070-4080-9010-203040506070', '30405060-7080-4090-1020-304050607080'][index],
       label: index === 0 ? null : `Place ${index}`, addressLine: `House ${index}`, isDefault: index === 1 }));
@@ -77,22 +77,26 @@ describe('UserProfileCards accepted states', () => {
     expect([...card.querySelectorAll('.address-card')].map((item) => item.textContent?.match(/House \d/)?.[0]))
       .toEqual(Array.from({ length: count }, (_, index) => `House ${index}`));
     expect(card.textContent?.includes('Default')).toBe(count === 3);
-    if (!count) expect(card.textContent).toContain('No saved addresses.');
   });
   it('shows nullable fields as Not provided', async () => {
     const api = profileApi({ [`/api/admin/users/${id}/profile`]: () => Response.json({ ...detail, fullName: null,
-      email: null, dateOfBirth: null, accountState: 'CLOSURE_REQUESTED' }) });
+      email: null, dateOfBirth: null, accountState: 'CLOSURE_REQUESTED', addresses: [] }) });
     const page = await renderWithSession(createElement(UserProfileCards, { userId: id }), createSessionClient({ fetch: api.fetch })); await settle();
     const profile = region(page, 'Profile');
     expect([...profile.querySelectorAll('dd')].filter((item) => item.textContent === 'Not provided')).toHaveLength(3);
     expect(profile.textContent).not.toContain('erified');
     expect(profile.textContent).toContain('Closure requested');
+    const addresses = region(page, 'Addresses');
+    expect(addresses.querySelectorAll('.address-card')).toHaveLength(0);
+    expect(addresses.textContent).toContain('No saved addresses.');
+    expect(addresses.textContent).not.toContain('Default');
   });
-  it.each([false, true])('renders only the focused denial after ACCESS_DENIED (retry=%s)', async (retry) => {
+  it('renders only the focused denial when Try again answers ACCESS_DENIED', async () => {
     let reads = 0;
-    const api = profileApi({ [`/api/admin/users/${id}/profile`]: () => Response.json({ code: retry && ++reads === 1 ? 'INTERNAL_ERROR' : 'ACCESS_DENIED' }, { status: retry && reads === 1 ? 500 : 403 }) });
+    const api = profileApi({ [`/api/admin/users/${id}/profile`]: () => ++reads === 1
+      ? Response.json({ code: 'INTERNAL_ERROR' }, { status: 500 }) : Response.json({ code: 'ACCESS_DENIED' }, { status: 403 }) });
     const page = await renderWithSession(createElement(UserProfileCards, { userId: id }), createSessionClient({ fetch: api.fetch })); await settle();
-    if (retry) { await act(async () => requiredElement<HTMLButtonElement>(page, 'button').click()); await settle(); }
+    await act(async () => requiredElement<HTMLButtonElement>(page, 'button').click()); await settle();
     const alert = requiredElement(page, '[role="alert"]');
     expect(alert.textContent).toBe('Only Admins can view profiles.');
     expect(document.activeElement).toBe(alert);
@@ -130,17 +134,6 @@ describe('UserProfileCards accepted states', () => {
 
 const rolesDetail = { id, username: 'demo.customer', role: 'CUSTOMER', superAdmin: false,
   createdAt: detail.createdAt, rolesVersion: 0, self: false, assignableRoles: ['CUSTOMER', 'DELIVERY_PERSON', 'MODERATOR'], roleChanges: [] };
-describe('UserRolePage profile composition', () => {
-  it('places independently loaded Profile, Addresses and Account recovery cards above the existing Role section', async () => {
-    const api = profileApi({ [`/api/admin/users/${id}`]: () => Response.json(rolesDetail) });
-    const page = await renderWithSession(createElement(UserRolePage), createSessionClient({ fetch: api.fetch })); await settle();
-    expect([...page.querySelectorAll('section h2')].map((heading) => heading.textContent))
-      .toEqual(['Profile', 'Addresses', 'Account recovery', 'Role', 'Change history']);
-    expect(api.paths().filter((path) => path.endsWith('/profile'))).toHaveLength(1);
-    expect(api.paths().filter((path) => path.endsWith('/account-recovery'))).toHaveLength(1);
-  });
-});
-
 describe('UserRoleForm profile-card lifecycle', () => {
   it('remounts cards exactly once after stale-update Reload and preserves the focused heading', async () => {
     let profileReads = 0;
@@ -160,20 +153,21 @@ describe('UserRoleForm profile-card lifecycle', () => {
     expect(document.activeElement).toBe(requiredElement(page, 'h1'));
   });
   it('keeps loaded profile cards beside the bounded failure after a refused role save', async () => {
-    const api = profileApi({ [`/api/admin/users/${id}`]: () => Response.json(rolesDetail),
+    const held = deferred<Response>();
+    const api = profileApi({ [`/api/admin/users/${id}`]: () => held.promise,
       [`/api/admin/users/${id}/roles`]: () => Response.json({ code: 'ROLE_CHANGE_REFUSED' }, { status: 409 }) });
     const page = await renderWithSession(createElement(UserRolePage), createSessionClient({ fetch: api.fetch })); await settle();
+    // The page mounts no card, and reads nothing for one, until the role detail has loaded.
+    expect(api.paths().filter((path) => path.endsWith('/profile') || path.endsWith('/account-recovery'))).toEqual([]);
+    await act(async () => held.resolve(Response.json(rolesDetail))); await settle();
+    expect([...page.querySelectorAll('section h2')].map((heading) => heading.textContent))
+      .toEqual(['Profile', 'Addresses', 'Account recovery', 'Role', 'Change history']);
+    expect(api.paths().filter((path) => path.endsWith('/account-recovery'))).toHaveLength(1);
     await act(async () => requiredElement<HTMLInputElement>(page, 'input[value="MODERATOR"]').click());
     await submitForm(page); await settle();
     expect(requiredElement(page, '[role="alert"]').textContent).toBe('This role change is not allowed.');
     expect(region(page, 'Profile').textContent).toContain(detail.fullName);
     expect(api.paths().filter((path) => path.endsWith('/profile'))).toHaveLength(1);
-  });
-  it('never mounts profile cards when the role detail itself is denied', async () => {
-    const api = profileApi({ [`/api/admin/users/${id}`]: () => Response.json({ code: 'ACCESS_DENIED' }, { status: 403 }) });
-    const page = await renderWithSession(createElement(UserRolePage), createSessionClient({ fetch: api.fetch })); await settle();
-    expect(requiredElement(page, '[role="alert"]').textContent).toBe('Only Admins can manage users.');
-    expect(api.paths().filter((path) => path.endsWith('/profile'))).toHaveLength(0);
   });
 });
 

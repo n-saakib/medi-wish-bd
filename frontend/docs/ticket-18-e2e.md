@@ -11,24 +11,17 @@ Test-first preparation on 2026-12-01 in `ticket-18-discounted-homepage`, at revi
 
 ## Files
 
-| File | Ids | Tags |
+Ticket 71 merged the home offers browser specs into [`homeSections.spec.ts`](tests/browser/homeSections.spec.ts.md), which also holds Ticket 49's cases; E2E-18-15 is in [`storefront.spec.ts`](tests/browser/storefront.spec.ts.md). The helpers are [`homeOffersSupport.ts`](tests/browser/homeOffersSupport.ts.md) (contract, reset, locators, card facts), unit-tested by [`catalogHelpers.test.ts`](tests/catalogHelpers.test.ts.md).
+
+| Case | Tags (plus `@t18`) | Projects |
 | --- | --- | --- |
-| [homeOffersSupport.ts](tests/browser/homeOffersSupport.ts.md) and its [unit test](tests/homeOffersSupport.test.ts.md) | Contract, reset, locators, card facts, failure adapter | Unit project |
-| [homeOffersApi.spec.ts](tests/browser/homeOffersApi.spec.ts.md) | E2E-18-01…04 | `@t18 @t18-T5 @t18-api` |
-| [homeOffersPages.spec.ts](tests/browser/homeOffersPages.spec.ts.md) | E2E-18-05…12 | `@t18 @t18-T5 @t18-ui` |
-| [homeOffersRegression.spec.ts](tests/browser/homeOffersRegression.spec.ts.md) | E2E-18-13…15 | `@t18 @t18-T6 @t18-ui @regression` |
-| [homeOffersA11y.spec.ts](tests/browser/homeOffersA11y.spec.ts.md) | E2E-18-16…18 (18 once per width) | `@t18 @t18-T7 @t18-ui` |
-| [homeOffersOutage.spec.ts](tests/browser/homeOffersOutage.spec.ts.md) | E2E-18-19, 20 (serial; second `next start` on port 3117) | `@t18 @t18-T6 @t18-ui @regression` |
-| [homeOffersSmoke.spec.ts](tests/browser/homeOffersSmoke.spec.ts.md) | E2E-18-21, 22 | `@t18 @t18-T7 @t18-ui @smoke` |
+| E2E-18-05, 06, 10, 21: one price on every page, reload and End now | `@t18-T5`, `@t18-ui`, `@smoke`, `@cross-16-18`, `@cross-17-18` | both |
+| E2E-18-16, 17: keyboard order, headings and image names | `@t18-T7`, `@t18-ui` | both |
+| E2E-18-18: fit at 320, 375, 768 and 1280 px | `@t18-T7`, `@t18-ui` | both |
+| E2E-18-19, 20: failed offers read or API (second `next start` on port 3117) | `@t18-T6`, `@t18-ui`, `@regression` | Chrome |
+| E2E-18-15 (`storefront.spec.ts`): markup stays text on the offer card | `@regression` | Chrome |
 
-Cross-story tags:
-
-| Tag | Tests |
-| --- | --- |
-| `@cross-16-18` | E2E-18-01, 03, 05, 06, 07, 08, 10, 11, 13, 14, 22 |
-| `@cross-17-18` | E2E-18-01, 05, 06, 08, 09, 11, 14 |
-
-25 tests per browser project (50 across `chrome` and `msedge`). The one changed existing spec is [matrix.spec.ts](tests/browser/matrix.spec.ts.md): its Tab walk leaves out links that are both `aria-hidden="true"` and `tabindex="-1"`.
+API rules (E2E-18-01 to 04) and other removed cases are proved by backend and component tests. [matrix.spec.ts](tests/browser/matrix.spec.ts.md) has a Tab walk that leaves out links that are both `aria-hidden="true"` and `tabindex="-1"`.
 
 ## Targeting during development
 
@@ -36,24 +29,22 @@ From the worktree's `frontend`, with cluster 55433 running, `TEST_DB_HOST=127.0.
 
 | Work in progress | Command |
 | --- | --- |
-| Helpers only | `npx vitest run --project unit tests/homeOffersSupport.test.ts` |
-| API route (no page needed) | `npm run test:browser -- --project=chrome --grep "@t18-api"` |
-| One behavior | `npm run test:browser -- --project=chrome --grep "E2E-18-07"` |
+| Helpers only | `npx vitest run --project unit tests/catalogHelpers.test.ts` |
+| One behavior | `npm run test:browser -- --project=chrome --grep "E2E-18-18"` |
 | Page | `npm run test:browser -- --project=chrome --grep "@t18-ui"` |
 | Plan task gates | `--grep "@t18-T5"`, `"@t18-T6"`, `"@t18-T7"` |
-| Failure cases | `--grep "E2E-18-19\|E2E-18-20"` (needs port 3117) |
+| Failure cases | `--grep "E2E-18-19"` (needs port 3117) |
 | Whole story, both browsers | `npm run test:browser -- --grep "@t18"` |
 
 `--project` takes one or more names, so write `--project=chrome` when file paths follow it.
 
 ## Deliberate choices
 
-- **Reset to zero offers.** Every test, except the read-only A11y and serial Outage files, which reset once in `beforeAll` and share one fixture, ends every date-active Discount (the other files also reset in `beforeAll`, 300 s, which pays for the first large sweep) through the Admin list and "End now" routes, then creates only what it needs. The run has one worker, so no other file's tests run in between; no spec shares a Discount across files. Scheduled Discounts are not touched.
+- **Reset to zero offers.** Each case that counts offers resets first: `resetOffers` ends every date-active Discount through the Admin list and "End now" routes, and the case then creates only what it needs. The keyboard and layout cases share one fixture. The run has one worker, so no other file's tests run in between. Scheduled Discounts are not touched.
 - **Presence before absence.** Each absence assertion follows a presence assertion in the same test, so no case passes before the feature exists.
-- **Expired Discount.** The API refuses a past date, so `backdateDiscount` uses checked SQL in the run's schema.
 - **Image names.** The card's image link is `aria-hidden` (the name link names the card), so E2E-18-17 reads `alt` and `aria-label` attributes instead of accessible names.
-- **No offer text.** E2E-18-09 checks `main` without the Categories section for "offer", because other tests' Category names may contain "Offers".
-- **Failure adapter.** `storefrontOutage.spec.ts` answers 404 to every path and is not reused; Ticket 18 forwards every path to the real API and fails only the offers read or the whole API, on its own port 3117.
+- **No offer text.** The journey case checks that no "offer" text remains once the offers end.
+- **Failure adapter.** `homeSections.spec.ts` has its own adapter: it forwards every path to the real API and fails one homepage read or drops the whole API, on port 3117.
 
 ## Verification
 

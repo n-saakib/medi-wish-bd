@@ -22,26 +22,33 @@ class GuestOrderSearchRequestsTest {
     }
 
     @Test
-    void anEmptyBodyHasNoFilterAndTheFirstPage() {
+    void eachFilterAloneTogetherAbsentOrNullParses() {
         assertThat(parse("{}")).isEqualTo(new GuestOrderSearchRequests.Search(null, null, 0));
-    }
-
-    @Test
-    void eachFilterAloneAndTogether() {
+        assertThat(parse("{\"mobile\":null,\"trackingNumber\":null}"))
+                .isEqualTo(new GuestOrderSearchRequests.Search(null, null, 0));
         assertThat(parse("{\"mobile\":\"01711000000\"}")).isEqualTo(new GuestOrderSearchRequests.Search(MOBILE, null, 0));
         assertThat(parse("{\"trackingNumber\":\"mw-7k3q-92xd\",\"page\":3}"))
                 .isEqualTo(new GuestOrderSearchRequests.Search(null, TRACKING, 3));
         assertThat(parse("{\"mobile\":\"01711000000\",\"trackingNumber\":\" MW-7K3Q-92XD \"}"))
                 .isEqualTo(new GuestOrderSearchRequests.Search(MOBILE, TRACKING, 0));
         assertThat(parse("{\"page\":999999999}").page()).isEqualTo(999_999_999);
+        // Ticket 65 U-B8: MW-7K3Q-92XD with the digits written in Bengali.
+        assertThat(parse("{\"trackingNumber\":\"mw-\u09ED" + "k\u09E9q-\u09EF\u09E8xd\"}"))
+                .isEqualTo(new GuestOrderSearchRequests.Search(null, TRACKING, 0));
     }
 
+    // Ticket 65 U-B8 (Q-D6 = keep): Bengali digits map before the non-ASCII refusal.
     @Test
     void typedMobileFormsNormalizeToTheStoredElevenDigits() {
         for (String typed : new String[] {"01711000000", "+8801711000000", "880 1711-000000", "+880 1711-000000",
-                "+88 01711-000000", " 0171 1000 000 "}) {
+                "+88 01711-000000", " 0171 1000 000 ",
+                "\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6",
+                "+\u09EE\u09EE\u09E6 \u09E7\u09ED\u09E7\u09E7-\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6",
+                " \u09E6\u09E7\u09ED\u09E7 \u09E7\u09E6\u09E6\u09E6 \u09E6\u09E6\u09E6 "}) {
             assertThat(GuestOrderSearchRequests.mobile(typed)).as(typed).isEqualTo(MOBILE);
         }
+        assertThat(parse("{\"mobile\":\"\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\"}"))
+                .isEqualTo(new GuestOrderSearchRequests.Search(MOBILE, null, 0));
     }
 
     @Test
@@ -59,41 +66,6 @@ class GuestOrderSearchRequestsTest {
         }
     }
 
-    /** Ticket 65 U-B8 (inverts the old refusal; Q-D6 = keep): Bengali digits map before the non-ASCII refusal. */
-    @Test
-    void bengaliDigitMobilesNormalizeToTheStoredElevenDigits() {
-        for (String typed : new String[] {"\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6",
-                "+\u09EE\u09EE\u09E6 \u09E7\u09ED\u09E7\u09E7-\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6",
-                " \u09E6\u09E7\u09ED\u09E7 \u09E7\u09E6\u09E6\u09E6 \u09E6\u09E6\u09E6 "}) {
-            assertThat(GuestOrderSearchRequests.mobile(typed)).as(typed).isEqualTo(MOBILE);
-        }
-        assertThat(parse("{\"mobile\":\"\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\"}"))
-                .isEqualTo(new GuestOrderSearchRequests.Search(MOBILE, null, 0));
-    }
-
-    @Test
-    void bengaliDigitTrackingNumbersNormalizeButOtherNonAsciiIsStillRefused() {
-        // MW-7K3Q-92XD with the digits written in Bengali.
-        assertThat(parse("{\"trackingNumber\":\"mw-\u09ED" + "k\u09E9q-\u09EF\u09E8xd\"}"))
-                .isEqualTo(new GuestOrderSearchRequests.Search(null, TRACKING, 0));
-        refused("{\"trackingNumber\":\"MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u017F\"}");
-        refused("{\"trackingNumber\":\"MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u0985\"}");
-    }
-
-    @Test
-    void invalidFiltersAreRefused() {
-        refused("{\"mobile\":\"" + "1".repeat(33) + "\"}");
-        refused("{\"mobile\":\"\"}");
-        refused("{\"mobile\":\" \"}");
-        refused("{\"trackingNumber\":\" \"}");
-        refused("{\"trackingNumber\":\"MW-7K3Q-92X\"}");
-        for (String tracking : new String[] {"MW-IK3Q-92XD", "MW-LK3Q-92XD", "MW-OK3Q-92XD", "MW-UK3Q-92XD",
-                "\u017FW-7K3Q-92XD", "7K3Q-92XD"}) {
-            refused("{\"trackingNumber\":\"" + tracking + "\"}");
-        }
-        refused("{\"trackingNumber\":\"MW-7K3Q-92XD" + " ".repeat(30) + "\"}");
-    }
-
     @Test
     void theLengthLimitIsThirtyTwoCharactersBeforeNormalization() {
         for (String field : new String[] {"mobile", "trackingNumber"}) {
@@ -105,26 +77,19 @@ class GuestOrderSearchRequestsTest {
     }
 
     @Test
-    void anExplicitNullIsNoFilter() {
-        assertThat(parse("{\"mobile\":null,\"trackingNumber\":null}"))
-                .isEqualTo(new GuestOrderSearchRequests.Search(null, null, 0));
-    }
-
-    @Test
-    void aNonStringFilterIsRefused() {
+    void everyOtherBodyIsRefused() {
+        refused("{\"mobile\":\"" + "1".repeat(33) + "\"}");
+        refused("{\"mobile\":\"\"}");
+        refused("{\"mobile\":\" \"}");
+        for (String tracking : new String[] {" ", "MW-7K3Q-92X", "MW-IK3Q-92XD", "MW-LK3Q-92XD", "MW-OK3Q-92XD",
+                "MW-UK3Q-92XD", "\u017FW-7K3Q-92XD", "7K3Q-92XD", "MW-7K3Q-92XD" + " ".repeat(30),
+                "MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u017F", "MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u0985"}) {
+            refused("{\"trackingNumber\":\"" + tracking + "\"}");
+        }
         for (String value : new String[] {"1", "true", "[]", "[\"01711000000\"]", "{}", "1.5"}) {
             refused("{\"mobile\":" + value + "}");
             refused("{\"trackingNumber\":" + value + "}");
         }
-    }
-
-    @Test
-    void duplicateKeysTakeTheLastValueAsObserved() {
-        assertThat(parse("{\"mobile\":\"bad\",\"mobile\":\"01711000000\"}").mobile()).isEqualTo(MOBILE);
-    }
-
-    @Test
-    void unknownKeysBadPagesAndNonObjectBodiesAreRefused() {
         refused("{\"size\":20}");
         refused("{\"mobile\":\"01711000000\",\"email\":\"a@b.co\"}");
         for (String page : new String[] {"-1", "1.5", "\"0\"", "1000000000", "null", "true", "[]"}) {

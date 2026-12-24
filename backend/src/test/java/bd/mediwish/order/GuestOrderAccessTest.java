@@ -42,7 +42,8 @@ class GuestOrderAccessTest {
         assertThat(claims.getIssuer()).isEqualTo("medi-wish");
         assertThat(claims.getAudience()).containsExactly("medi-wish-guest-order");
         assertThat(claims.get("typ")).isEqualTo("guest-order+jwt");
-        assertThat(claims.getId()).isNull();
+        assertThat(claims.keySet()).as("signed, not encrypted: nothing else may be in it")
+                .containsExactlyInAnyOrder("iss", "aud", "sub", "typ", "ver", "iat", "exp");
 
         clock.advance(LIFETIME.minusSeconds(1));
         assertThat(access.verify(token)).isPresent();
@@ -51,25 +52,20 @@ class GuestOrderAccessTest {
     }
 
     @Test
-    void aSignedTokenWithoutExpOrIatOrWithAFutureIatIsRefused() {
-        var access = access(true);
-        Instant now = clock.instant();
-        assertThat(access.verify(token(SECRET, now, now.plus(LIFETIME)).compact())).as("control").isPresent();
-        assertThat(access.verify(token(SECRET, now, null).compact())).as("no exp").isEmpty();
-        assertThat(access.verify(token(SECRET, null, now.plus(LIFETIME)).compact())).as("no iat").isEmpty();
-        assertThat(access.verify(token(SECRET, now.plusSeconds(5), now.plus(LIFETIME)).compact())).as("future iat")
-                .isEmpty();
-    }
-
-    @Test
-    void anotherKeyTypeAudienceOrIssuerIsRefused() {
+    void everyTokenThatIsNotACurrentGrantIsRefused() {
         var access = access(true);
         Instant now = clock.instant();
         Instant exp = now.plus(LIFETIME);
+        assertThat(access.verify(token(SECRET, now, exp).compact())).as("control").isPresent();
+        assertThat(access.verify(token(SECRET, now, null).compact())).as("no exp").isEmpty();
+        assertThat(access.verify(token(SECRET, null, exp).compact())).as("no iat").isEmpty();
+        assertThat(access.verify(token(SECRET, now.plusSeconds(5), exp).compact())).as("future iat").isEmpty();
         assertThat(access.verify(token(OTHER_SECRET, now, exp).compact())).as("other key").isEmpty();
-        assertThat(access.verify(token(SECRET, now, exp).claim("typ", "access+jwt").compact())).isEmpty();
-        assertThat(access.verify(token(SECRET, now, exp).audience().single("medi-wish-api").compact())).isEmpty();
-        assertThat(access.verify(token(SECRET, now, exp).issuer("elsewhere").compact())).isEmpty();
+        assertThat(access.verify(token(SECRET, now, exp).claim("typ", "access+jwt").compact())).as("other type")
+                .isEmpty();
+        assertThat(access.verify(token(SECRET, now, exp).audience().single("medi-wish-api").compact()))
+                .as("other audience").isEmpty();
+        assertThat(access.verify(token(SECRET, now, exp).issuer("elsewhere").compact())).as("other issuer").isEmpty();
         // An access JWT as the auth codec issues it: access+jwt, audience medi-wish-api, sid and jti.
         String accessJwt = Jwts.builder().issuer("medi-wish").audience().add("medi-wish-api").and()
                 .subject(order.toString()).id(UUID.randomUUID().toString()).claim("sid", UUID.randomUUID().toString())
@@ -80,13 +76,6 @@ class GuestOrderAccessTest {
                 .subject(order.toString()).claim("typ", "guest-order+jwt").claim("ver", 1)
                 .issuedAt(Date.from(now)).expiration(Date.from(exp)).compact();
         assertThat(access.verify(unsigned)).as("unsigned").isEmpty();
-    }
-
-    @Test
-    void aMissingOrMalformedSubjectOrVersionIsRefused() {
-        var access = access(true);
-        Instant now = clock.instant();
-        Instant exp = now.plus(LIFETIME);
         assertThat(access.verify(token(SECRET, now, exp).subject(null).compact())).as("no sub").isEmpty();
         assertThat(access.verify(token(SECRET, now, exp).subject("not-a-uuid").compact())).as("bad sub").isEmpty();
         assertThat(access.verify(token(SECRET, now, exp).claim("ver", null).compact())).as("no ver").isEmpty();
@@ -96,7 +85,7 @@ class GuestOrderAccessTest {
         assertThat(access.verify(token(SECRET, now, exp).claim("ver", 1.5).compact())).as("fraction ver").isEmpty();
         assertThat(access.verify(token(SECRET, now, exp).claim("ver", 1L << 33).compact())).as("long ver").isEmpty();
         for (String garbage : new String[] {"", "garbage", "a.b.c", null}) {
-            assertThat(access.verify(garbage)).isEmpty();
+            assertThat(access.verify(garbage)).as("garbage: " + garbage).isEmpty();
         }
     }
 

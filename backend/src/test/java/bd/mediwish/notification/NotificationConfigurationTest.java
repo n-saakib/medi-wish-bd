@@ -7,7 +7,17 @@ import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
 
 import static bd.mediwish.notification.NotificationConfiguration.CAPTURE_DIRECTORY_RULE;
 import static bd.mediwish.notification.NotificationConfiguration.CAPTURE_PROFILE_RULE;
@@ -17,6 +27,7 @@ import static bd.mediwish.notification.NotificationConfiguration.PROVIDER_RULE;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 /** Ticket 26 U-N14: the start check's rules and exact messages, in order. */
 class NotificationConfigurationTest {
@@ -25,83 +36,83 @@ class NotificationConfigurationTest {
 
     // U-N14
     @Test
-    void validTestSettingsStart() {
-        assertThatCode(() -> NotificationConfiguration.validate(settings("capture", directory.toString(),
-                Duration.ofMinutes(2), 10), "test")).doesNotThrowAnyException();
-        assertThatCode(() -> NotificationConfiguration.validate(settings("capture", directory.toString(),
-                Duration.ofMinutes(2), 10), "local", "test")).doesNotThrowAnyException();
+    void eachBrokenSettingIsRefusedWithItsRule() throws IOException {
+        String path = directory.toString();
+        Duration lease = Duration.ofMinutes(2);
+        Duration second = Duration.ofSeconds(1);
+        for (String provider : new String[] {null, "", "CAPTURE"}) {
+            refusedUnderTest("provider " + provider, settings(provider, path, lease, 10), PROVIDER_RULE);
+        }
+        Path regularFile = Files.createFile(directory.resolve("regular-file"));
+        for (String configured : new String[] {null, "", "relative/capture", directory.resolve("missing").toString(),
+                regularFile.toString(), "\0"}) {
+            refusedUnderTest("directory " + configured, settings("capture", configured, lease, 10), CAPTURE_DIRECTORY_RULE);
+        }
+        refusedUnderTest("lease PT100S", settings("capture", path, Duration.ofSeconds(100), 10), LEASE_RULE);
+        refusedUnderTest("lease PT2M with batch 50", settings("capture", path, lease, 50), LEASE_RULE);
+        refusedUnderTest("no lease", settings("capture", path, null, 10), LEASE_RULE);
+        refusedUnderTest("batch 0", timing(path, lease, second, second, 0), POSITIVE_RULE);
+        refusedUnderTest("batch -1", timing(path, lease, second, second, -1), POSITIVE_RULE);
+        for (Duration invalid : Arrays.asList(null, Duration.ZERO, second.negated())) {
+            refusedUnderTest("provider timeout " + invalid, timing(path, lease, invalid, second, 10), POSITIVE_RULE);
+            refusedUnderTest("retry base " + invalid, timing(path, lease, second, invalid, 10), POSITIVE_RULE);
+            refusedUnderTest("poll interval " + invalid, limits(path, lease, invalid, 5), POSITIVE_RULE);
+        }
+        refusedUnderTest("attempts 0", limits(path, lease, second, 0), POSITIVE_RULE);
+        refusedUnderTest("attempts -1", limits(path, lease, second, -1), POSITIVE_RULE);
+        // A missing lease must not turn these into a NullPointerException.
+        refusedUnderTest("no lease and no timeout", timing(path, null, Duration.ZERO, second, 10), POSITIVE_RULE);
+        refusedUnderTest("no lease and no poll", limits(path, null, Duration.ZERO, 5), POSITIVE_RULE);
+
+        accepted("lease PT101S", settings("capture", path, Duration.ofSeconds(101), 10));
+        accepted("batch 1", timing(path, lease, second, second, 1));
+        accepted("poll PT0.001S with one attempt", limits(path, lease, Duration.ofMillis(1), 1));
+
+        unwritableDirectoryIsRefused();
     }
 
-    @Test
-    void theProviderMustBeCapture() {
-        for (String provider : new String[] {null, "", " ", "ssl-wireless", "CAPTURE"}) {
-            refused(settings(provider, directory.toString(), Duration.ofMinutes(2), 10), PROVIDER_RULE, "test");
+    /** Takes the write permission of a real directory away: {@code File.setWritable} does nothing on Windows. */
+    private void unwritableDirectoryIsRefused() throws IOException {
+        Path locked = Files.createDirectory(directory.resolve("unwritable"));
+        var view = Files.getFileAttributeView(locked, AclFileAttributeView.class);
+        List<AclEntry> acl = view == null ? null : view.getAcl();
+        Set<PosixFilePermission> permissions = view == null ? Files.getPosixFilePermissions(locked) : null;
+        try {
+            if (view == null) {
+                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("r-xr-xr-x"));
+            } else {
+                var denied = new ArrayList<>(acl);
+                denied.addFirst(AclEntry.newBuilder().setType(AclEntryType.DENY).setPrincipal(view.getOwner())
+                        .setPermissions(AclEntryPermission.WRITE_DATA).build());
+                view.setAcl(denied);
+            }
+            // The directory passes the other checks, so the refusal comes from the writable check alone.
+            assertThat(Files.isDirectory(locked)).isTrue();
+            assertThat(Files.isWritable(locked)).isFalse();
+
+            refusedUnderTest("unwritable directory", settings("capture", locked.toString(), Duration.ofMinutes(2), 10),
+                    CAPTURE_DIRECTORY_RULE);
+        } finally {
+            if (view == null) Files.setPosixFilePermissions(locked, permissions);
+            else view.setAcl(acl);
         }
     }
 
     @Test
     void captureRunsOnlyUnderLocalOrTestProfiles() {
         var settings = settings("capture", directory.toString(), Duration.ofMinutes(2), 10);
-        refused(settings, CAPTURE_PROFILE_RULE);
-        refused(settings, CAPTURE_PROFILE_RULE, "prod");
-        refused(settings, CAPTURE_PROFILE_RULE, "test", "prod");
-    }
-
-    @Test
-    void theCaptureDirectoryMustBeAnExistingWritableAbsoluteDirectory() throws IOException {
-        Path regularFile = Files.createFile(directory.resolve("regular-file"));
-        for (String path : new String[] {null, "", "relative/capture", directory.resolve("missing").toString(),
-                regularFile.toString(), "\0"}) {
-            refused(settings("capture", path, Duration.ofMinutes(2), 10), CAPTURE_DIRECTORY_RULE, "test");
-        }
-    }
-
-    @Test
-    void theLeaseMustOutlastAFullBatchOfProviderTimeouts() {
-        refused(settings("capture", directory.toString(), Duration.ofSeconds(100), 10), LEASE_RULE, "test");
-        refused(settings("capture", directory.toString(), Duration.ofMinutes(2), 50), LEASE_RULE, "test");
-        refused(settings("capture", directory.toString(), null, 10), LEASE_RULE, "test");
-        assertThatCode(() -> NotificationConfiguration.validate(settings("capture", directory.toString(),
-                Duration.ofSeconds(101), 10), "test")).doesNotThrowAnyException();
-    }
-
-    @Test
-    void batchSizeProviderTimeoutAndRetryBaseMustBePositive() {
-        String path = directory.toString();
-        Duration lease = Duration.ofMinutes(2);
-        Duration second = Duration.ofSeconds(1);
-        for (var settings : new NotificationProperties[] {
-                timing(path, lease, second, second, 0), timing(path, lease, second, second, -1),
-                timing(path, lease, null, second, 10), timing(path, lease, Duration.ZERO, second, 10),
-                timing(path, lease, second.negated(), second, 10), timing(path, lease, second, null, 10),
-                timing(path, lease, second, Duration.ZERO, 10), timing(path, lease, second, second.negated(), 10),
-                timing(path, null, Duration.ZERO, second, 10)}) {
-            refused(settings, POSITIVE_RULE, "test");
-        }
-        assertThatCode(() -> NotificationConfiguration.validate(timing(path, lease, second, second, 1), "test"))
-                .doesNotThrowAnyException();
-    }
-
-    @Test
-    void pollIntervalAndMaxAttemptsMustBePositive() {
-        String path = directory.toString();
-        Duration lease = Duration.ofMinutes(2);
-        Duration second = Duration.ofSeconds(1);
-        for (var settings : new NotificationProperties[] {
-                limits(path, lease, null, 5), limits(path, lease, Duration.ZERO, 5),
-                limits(path, lease, second.negated(), 5), limits(path, lease, second, 0),
-                limits(path, lease, second, -1), limits(path, null, Duration.ZERO, 5)}) {
-            refused(settings, POSITIVE_RULE, "test");
-        }
-        assertThatCode(() -> NotificationConfiguration.validate(limits(path, lease, Duration.ofMillis(1), 1), "test"))
-                .doesNotThrowAnyException();
+        assertThatCode(() -> NotificationConfiguration.validate(settings, "test")).doesNotThrowAnyException();
+        assertThatCode(() -> NotificationConfiguration.validate(settings, "local", "test")).doesNotThrowAnyException();
+        refused("no profile", settings, CAPTURE_PROFILE_RULE, new String[0]);
+        refused("prod", settings, CAPTURE_PROFILE_RULE, "prod");
+        refused("test with prod", settings, CAPTURE_PROFILE_RULE, "test", "prod");
     }
 
     @Test
     void theRulesAreCheckedInOrder() {
-        refused(settings("", "relative", Duration.ZERO, 10), PROVIDER_RULE, "prod");
-        refused(settings("capture", "relative", Duration.ZERO, 10), CAPTURE_PROFILE_RULE, "prod");
-        refused(settings("capture", "relative", Duration.ZERO, 10), CAPTURE_DIRECTORY_RULE, "test");
+        refused("provider first", settings("", "relative", Duration.ZERO, 10), PROVIDER_RULE, "prod");
+        refused("then profile", settings("capture", "relative", Duration.ZERO, 10), CAPTURE_PROFILE_RULE, "prod");
+        refused("then directory", settings("capture", "relative", Duration.ZERO, 10), CAPTURE_DIRECTORY_RULE, "test");
     }
 
     @Test
@@ -126,9 +137,17 @@ class NotificationConfigurationTest {
         }
     }
 
-    private static void refused(NotificationProperties settings, String rule, String... profiles) {
-        assertThatThrownBy(() -> NotificationConfiguration.validate(settings, profiles))
+    private static void refused(String row, NotificationProperties settings, String rule, String... profiles) {
+        assertThat(catchThrowable(() -> NotificationConfiguration.validate(settings, profiles))).as(row)
                 .isInstanceOf(IllegalStateException.class).hasMessage(rule);
+    }
+
+    private static void refusedUnderTest(String row, NotificationProperties settings, String rule) {
+        refused(row, settings, rule, "test");
+    }
+
+    private static void accepted(String row, NotificationProperties settings) {
+        assertThatCode(() -> NotificationConfiguration.validate(settings, "test")).as(row).doesNotThrowAnyException();
     }
 
     private static NotificationProperties settings(String provider, String directory, Duration lease, int batchSize) {

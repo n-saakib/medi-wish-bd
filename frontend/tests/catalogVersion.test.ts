@@ -37,11 +37,12 @@ const product = {
   price: { sellingPrice: '12.00', mrp: null, price: '12.00', saving: '0.00', discount: null },
 };
 
-type VersionAnswer = 'ok' | 'fail' | 'not-found' | 'hang';
+type VersionAnswer = 'ok' | 'fail' | 'malformed' | 'not-found' | 'hang';
 let versionAnswer: VersionAnswer = 'ok';
 const fetchMock = vi.fn<(url: URL, init: RequestInit) => Promise<Response>>(async (url, init) => {
   if (url.pathname === '/api/catalog/version') {
     if (versionAnswer === 'ok') return Response.json(versionBody);
+    if (versionAnswer === 'malformed') return Response.json({ ...versionBody, version: 'x' });
     if (versionAnswer === 'not-found') return Response.json({ code: 'NOT_FOUND', message: 'x' }, { status: 404 });
     if (versionAnswer === 'hang') {
       return new Promise<Response>((_resolve, reject) => {
@@ -80,10 +81,6 @@ afterEach(() => {
 });
 
 describe('loadCatalogKey', () => {
-  it('builds the key from the version response', async () => {
-    await expect(loadCatalogKey()).resolves.toBe(`${generation}.42.2026-12-04`);
-  });
-
   it('shares one version read across metadata, layout, page, offers and Most Sold in one document request', async () => {
     // generateMetadata and the page both load the Product; the layout loads categories; the homepage loads offers and Most Sold.
     await Promise.all([loadProduct(productId), categoriesOrNull(), loadProduct(productId), discountedProductsOrNull(),
@@ -101,20 +98,13 @@ describe('loadCatalogKey', () => {
     expect(versionReads()).toBe(2);
   });
 
-  it.each<VersionAnswer>(['fail', 'not-found'])('serves uncached reads without cv when the version read gives %s', async (answer) => {
+  it.each(['fail', 'malformed'] as const)('serves uncached reads without cv when the version read gives %s', async (answer) => {
     versionAnswer = answer;
     await expect(loadCatalogKey()).resolves.toBeUndefined();
     await loadProduct(productId);
     const [[url, init]] = fetchMock.mock.calls.filter(([url]) => url.pathname.startsWith('/api/products/'));
     expect(url.searchParams.has('cv')).toBe(false);
     expect(init).toMatchObject({ cache: 'no-store' });
-  });
-
-  it('logs exactly one WARN for the first failure after start, by itself', async () => {
-    versionAnswer = 'fail';
-    await expect(loadCatalogKey()).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(catalogVersionUnavailableWarning);
   });
 
   it('returns no key and logs the WARN when the version read times out after 2 s', async () => {

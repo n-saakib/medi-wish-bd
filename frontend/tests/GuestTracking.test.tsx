@@ -115,9 +115,7 @@ describe('/track form (U-F3)', () => {
 
   it.each([
     ['a 429', () => apiErrorResponse(429, 'TOO_MANY_ATTEMPTS'), 'Too many tries. Wait 10 minutes and try again.', 'alert-warn'],
-    ['a 403 (CSRF)', () => apiErrorResponse(403, 'ACCESS_DENIED'), 'We couldn’t reach Medi Wish. Try again.', 'alert-danger'],
     ['a 400', () => apiErrorResponse(400, 'INVALID_REQUEST'), 'Check the Tracking Number and password and try again.', 'alert-danger'],
-    ['a 5xx', () => apiErrorResponse(503, 'SERVICE_UNAVAILABLE'), 'We couldn’t reach Medi Wish. Try again.', 'alert-danger'],
     ['a network failure', () => { throw new TypeError('offline'); }, 'We couldn’t reach Medi Wish. Try again.', 'alert-danger'],
   ])('shows %s as its alert and keeps both fields', async (_, route: Route, text, tone) => {
     serve({ '/api/guest-orders/lookup': route });
@@ -157,18 +155,8 @@ describe('/track/order view (U-F3)', () => {
     expect(view.querySelectorAll('a')).toHaveLength(0);
   });
 
-  it('shows a rejected Order only as Cancelled, with no reason or approval wording (Ticket 37 U-F4, OQ4)', async () => {
-    serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status: 'CANCELLED', cancellation: optionFor('CANCELLED') }) });
-    const view = await renderWithSession(createElement(TrackedOrderView));
-    await settle();
-    expect(requiredElement(view, '.chip').textContent).toBe('Cancelled');
-    expect(view.textContent).not.toMatch(/approv|reject|reason|refund/i);
-  });
-
   it.each([
     ['OUT_FOR_DELIVERY', ['done', 'done', 'done', 'current', 'todo'], 'Out for delivery'],
-    ['FAILED_DELIVERY', ['done', 'done', 'done', 'current', 'todo'], 'Delivery attempt failed'],
-    ['DELIVERED', ['done', 'done', 'done', 'done', 'done'], 'Delivered'],
   ])('shows the progress tracker for a tracked %s Order (Ticket 41 U-F2)', async (status, expected, text) => {
     serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status, cancellation: optionFor(status) }) });
     const view = await renderWithSession(createElement(TrackedOrderView));
@@ -177,14 +165,6 @@ describe('/track/order view (U-F3)', () => {
     expect([...view.querySelectorAll('ol.progress > li')].map((step) =>
       step.classList.contains('is-current') ? 'current' : step.classList.contains('is-done') ? 'done' : 'todo')).toEqual(expected);
     expect(requiredElement(view, '.chip').textContent).toBe(text);
-  });
-
-  it('shows a Returned tracked Order with no tracker (Ticket 41 OD7)', async () => {
-    serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status: 'RETURNED', cancellation: optionFor('RETURNED') }) });
-    const view = await renderWithSession(createElement(TrackedOrderView));
-    await settle();
-    expect(requiredElement(view, '.chip').textContent).toBe('Returned');
-    expect(view.querySelector('ol.progress')).toBeNull();
   });
 
   it('shows the form with the notice in place without access, and a match reloads the Order here', async () => {

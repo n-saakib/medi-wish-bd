@@ -18,4 +18,4 @@ The public homepage read is projected in [`storefront.ts`](storefront.ts.md); th
 
 ## Verification
 
-[`mostSold.test.ts`](../../tests/mostSold.test.ts.md), [`mostSoldContract.test.ts`](../../tests/mostSoldContract.test.ts.md) and [ticket-49-e2e.md](../../ticket-49-e2e.md).
+[`mostSold.test.ts`](../../tests/mostSold.test.ts.md) and [ticket-49-e2e.md](../../ticket-49-e2e.md).

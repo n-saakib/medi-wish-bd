@@ -1,5 +1,9 @@
-# CatalogImportServiceTest.java
+# `CatalogImportServiceTest.java`
 
-Mock-based tests of preview and apply: no command or lock on preview, ascending-id locking before evaluation, rollback-only without commands on a problem, update and create command order with version chaining through the import-only `ProductService` commands (mocked to return `ProductVersion`), apply never calling `findAllById`, replay, id conflict, already-applied files, the 100-problem cap, file-type refusal and catalog authorization. A replay returns the stored `derivedCellsIgnored` (4) and touches neither the service nor `CurrentPrices`. Every report is checked against the count invariant (`created + updated + unchanged + problemRows == rows`, `rows >= 1`, `priceCellsIgnored <= rows`, `0 <= derivedCellsIgnored <= rows`).
+Source: [`src/test/java/bd/mediwish/catalog/CatalogImportServiceTest.java`](../../../../../../../src/test/java/bd/mediwish/catalog/CatalogImportServiceTest.java)
 
-Derived cells (Ticket 22.01), with a stubbed `CurrentPrices` and a `DiscountCalendar` on the fixed clock: U-I10 preview, apply and a rolled-back apply of a 20-column file count 2 edited rows (an edited unpriced row and an edited saving) and leave an untouched discounted row uncounted; the stored Products are priced in one `forProducts` call with today's date, after the locks and before any command, and `complete` records the 2; a 15-column file counts 0. U-I11 the baseline is the stored price before the import: an Admin repricing row and a Moderator's ignored price cell with unedited derived cells count 0; new rows and unknown ids expect five empty cells, so only the filled ones count.
+Preview and apply with mocked persistence and commands.
+
+- Preview takes no lock and runs no command. Apply locks update rows in id order, then updates, then creates in file order, records the import and passes each returned version to the next command.
+- A problem row marks rollback and runs nothing; a replay, another file under the same id, an already imported creating file, a wrong file type and a missing permission run nothing. At most 100 problems are listed.
+- U-I10 and U-I11: edited derived cells are counted against the prices before the import.

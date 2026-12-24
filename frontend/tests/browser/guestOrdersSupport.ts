@@ -36,8 +36,8 @@ export const guestOrderRoutes = {
 export const guestOrdersPageSize = 20;
 
 /** The page keys and, sorted, the exact keys of one item (plan D7). */
-export const guestPageKeys = ['items', 'page', 'size', 'totalItems'];
-export const guestItemKeys = ['id', 'mobile', 'placedAt', 'recipientName', 'status', 'total', 'trackingNumber'];
+const guestPageKeys = ['items', 'page', 'size', 'totalItems'];
+const guestItemKeys = ['id', 'mobile', 'placedAt', 'recipientName', 'status', 'total', 'trackingNumber'];
 
 /** Keys that never leave the server in a search answer, at any depth (plan D7). */
 export const forbiddenGuestKeys = [
@@ -72,14 +72,14 @@ export const guestOrdersCopy = {
   next: staffOrdersCopy.next,
 } as const;
 
-export type GuestItem = {
+type GuestItem = {
   id: string; trackingNumber: string; placedAt: string; recipientName: string; mobile: string;
   status: StaffOrderStatus; total: string;
 };
-export type GuestPage = { items: GuestItem[]; page: number; size: number; totalItems: number };
+type GuestPage = { items: GuestItem[]; page: number; size: number; totalItems: number };
 
 /** A search body: filters and page are optional, and an API test may send anything else, so values are loose. */
-export type GuestSearchBody = Record<string, unknown>;
+type GuestSearchBody = Record<string, unknown>;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -160,21 +160,6 @@ export async function expectGuestResponse(response: APIResponse | Response,
 
 // ───────────────────────────────────────────── API ─────────────────────────────────────────────
 
-/**
- * `POST /api/staff/guest-orders/search` over `request`, as a caller holding `token` (`null`: no Authorization header).
- * An object body is sent as its JSON and a string exactly as written, so a malformed case stays malformed; a
- * `contentType` of `null` sends no Content-Type. Returns the raw response.
- */
-export function searchGuestOrders(request: Pick<APIRequestContext, 'post'>, token: string | null,
-  body: GuestSearchBody | string, contentType: string | null = 'application/json'): Promise<APIResponse> {
-  const headers: Record<string, string> = {};
-  if (token !== null) headers.Authorization = `Bearer ${token}`;
-  if (contentType !== null) headers['Content-Type'] = contentType;
-  return request.post(`${apiUrl}${guestOrderRoutes.search}`, {
-    headers, data: typeof body === 'string' ? body : JSON.stringify(body),
-  });
-}
-
 /** The search over `session` (its Bearer, refreshed when old), or over an explicit `token` (`null`: none). */
 export function guestOrdersApi(session: ApiSession) {
   return {
@@ -231,7 +216,7 @@ export function guestSearchResponseWhere(page: Page): Promise<Response> {
 }
 
 /** The body the page sent: only `mobile` (11 digits), `trackingNumber` (canonical) and `page`, no empty filter. */
-export type SentSearch = { mobile?: string; trackingNumber?: string; page?: number };
+type SentSearch = { mobile?: string; trackingNumber?: string; page?: number };
 
 /** Asserts the body of a search request the page sent and returns it. Pure. */
 export function expectSearchRequestBody(text: string | null): SentSearch {
@@ -248,15 +233,6 @@ export function expectSearchRequestBody(text: string | null): SentSearch {
   }
   if ('page' in sent) expect(Number.isInteger(sent.page) && (sent.page as number) >= 0, 'a page number').toBe(true);
   return sent as SentSearch;
-}
-
-/** The bodies of every search request the page sends from now on, in order. */
-export function recordSearchRequests(page: Page): string[] {
-  const bodies: string[] = [];
-  page.on('request', (request) => {
-    if (isGuestSearchRequest(new URL(request.url()), request.method())) bodies.push(request.postData() ?? '');
-  });
-  return bodies;
 }
 
 // ───────────────────────────────────────────── Pages ─────────────────────────────────────────────
@@ -355,4 +331,3 @@ export function guestOrdersUi(page: Page) {
   };
   return ui;
 }
-export type GuestOrdersUi = ReturnType<typeof guestOrdersUi>;

@@ -1,5 +1,5 @@
-# PublicPriceControllerTest.java
+# `PublicPriceControllerTest.java`
 
-MockMvc pins the exact anonymous current-price JSON projection, whole percentage rendering, nullable mrp and discount, no-store and correlation. Malformed ids and an empty active-price result share NOT_FOUND. Real token-ignore behavior is exercised by DiscountSecurityTest and the real-HTTP PublicPriceIT.
+Source: [`src/test/java/bd/mediwish/catalog/PublicPriceControllerTest.java`](../../../../../../../src/test/java/bd/mediwish/catalog/PublicPriceControllerTest.java)
 
-Verification is recorded in the Ticket 16 evidence; preparation and discovery alone are not acceptance.
+The anonymous current-price JSON, compared exactly for a category percentage (value `10`), a Product flat amount (`15.00`, no MRP) and an undiscounted price (null discount, saving `0.00`), with `no-store` and a request id. This also proves the shared `PublicCatalogViews.price` formatting. Malformed ids and an empty price share `NOT_FOUND`. Real token-ignore behavior is exercised by `RouteSecurityTest` and the real-HTTP `PublicCatalogIT`.

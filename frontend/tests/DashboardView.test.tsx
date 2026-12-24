@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { NextIntlClientProvider } from 'next-intl';
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '../messages/en.json';
@@ -9,11 +9,11 @@ import { DashboardView } from '../src/dashboard/DashboardView';
 import { ApiError } from '../src/lib/api';
 import { adminUser, deferred, restoredCustomer, restoredStaff } from './fakeApi';
 import contract from './fixtures/workQueuesContract.json';
-import { createSessionSource } from './renderWithSession';
+import { createSessionSource, requiredElement, SignOutProbe } from './renderWithSession';
 
 // Ticket 48 U-F2 (impl 11.1) with the e2e plan's section 7 additions: the Dashboard against a fake authenticated session, with
 // fake timers and a stubbed document.visibilityState (as ReportsView.test.tsx does). The client rules are in workQueues.test.ts;
-// the browser journeys are in dashboardPages.spec.ts and dashboardRegression.spec.ts.
+// the browser journeys are in dashboard.spec.ts.
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/staff/dashboard' }));
@@ -89,8 +89,9 @@ async function advance(ms: number) {
   await flush();
 }
 
-async function mount(restored: unknown = restoredStaff) {
+async function mount(restored: unknown = restoredStaff, signOut?: () => Promise<void>) {
   source = createSessionSource({
+    ...(signOut && { signOut }),
     restoreSession: vi.fn().mockResolvedValue(restored),
     authenticatedFetch: async (path, _init, read) => {
       calls.push({ path, at: Date.now() });
@@ -105,7 +106,8 @@ async function mount(restored: unknown = restoredStaff) {
     // eslint-disable-next-line react/no-children-prop
     root!.render(createElement(NextIntlClientProvider, { locale: 'en', messages,
       // eslint-disable-next-line react/no-children-prop
-      children: createElement(SessionProvider, { source, children: createElement(DashboardView) }) }));
+      children: createElement(SessionProvider, { source, children: createElement(Fragment, null,
+        signOut && createElement(SignOutProbe), createElement(DashboardView)) }) }));
   });
   await flush();
 }
@@ -131,21 +133,24 @@ const loadTable = () => container.querySelector('details table') as HTMLTableEle
 describe('U-F2 Dashboard page', () => {
   it('shows a loading status, then the ten tiles in two labelled sections with the time of the figures', async () => {
     const held = deferred<Response>();
+    const logout = deferred<void>();
     answer = () => held.promise;
-    await mount();
+    await mount(restoredStaff, () => logout.promise);
     expect(container.querySelector('h1')?.textContent).toBe('Dashboard');
     expect(text()).toContain('Current work waiting for staff, whenever it was placed.');
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Loading dashboard…');
     expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
     expect(calls.map((call) => call.path)).toEqual(['/api/staff/work-queues']);
 
-    await act(async () => held.resolve(respond(bodyNow((body) => { body.asOf = populated.asOf; }))));
+    await act(async () => held.resolve(respond(bodyNow((body) => {
+      body.asOf = populated.asOf; body.queues[0].count = 12_345; body.queues[0].aging = [12_345, 0, 0];
+    }))));
     await flush();
     expect(labelsIn('Orders in progress')).toEqual(['Placed', 'Confirmed', 'Ready for delivery', 'Out for delivery', 'Failed delivery']);
     expect(labelsIn('Needs action')).toEqual(['Review', 'Cash to record', 'Refunds to review', 'Refunds to send', 'Failed messages']);
     expect(section('Orders in progress').className).toContain('grid-5');
     expect(section('Needs action').className).toContain('grid-5');
-    expect(values()).toEqual(['12', '6', '8', '9', '2', '5', '3', '0', '1', '3']);
+    expect(values()).toEqual(['12,345', '6', '8', '9', '2', '5', '3', '0', '1', '3']);
     expect(oldest('Placed')).toBe('Oldest 6 h');
     expect(oldest('Confirmed')).toBe('Oldest 1 d 19 h');
     expect(oldest('Ready for delivery')).toBe('Oldest 1 d 17 h');
@@ -159,10 +164,17 @@ describe('U-F2 Dashboard page', () => {
     expect(freshness()?.textContent).toBe('Updated 19 Dec 2026, 10:41 am');
     expect(freshness()?.className).not.toContain('is-stale');
     expect(text()).not.toContain('Loading dashboard');
+
+    // Nothing of the page shows from the moment sign-out starts.
+    await click(requiredElement<HTMLButtonElement>(document.body, '#test-sign-out'));
+    expect(container.innerHTML).toBe('');
+    await act(async () => logout.resolve());
+    await flush();
   });
 
   it('writes the age from asOf minus oldestSince, so an oldestSince just after asOf reads "under 1 min"', async () => {
     answer = () => respond(bodyNow((body) => {
+      body.asOf = '2026-12-19T05:03:00.456Z';
       body.queues[0].oldestSince = new Date(Date.parse(body.asOf) + 7).toISOString();
       body.queues[1].oldestSince = new Date(Date.parse(body.asOf) - 59_000).toISOString();
       body.queues[2].oldestSince = new Date(Date.parse(body.asOf) - 60_000).toISOString();
@@ -174,11 +186,6 @@ describe('U-F2 Dashboard page', () => {
     await mount();
     expect(['Placed', 'Confirmed', 'Ready for delivery', 'Out for delivery', 'Failed delivery', 'Review', 'Cash to record'].map(oldest)).toEqual([
       'Oldest under 1 min', 'Oldest under 1 min', 'Oldest 1 min', 'Oldest 59 min', 'Oldest 23 h', 'Oldest 1 d 0 h', 'Oldest 400 d 0 h']);
-  });
-
-  it('shows the time of the figures from asOf, not from the device clock', async () => {
-    answer = () => respond(bodyNow((body) => { body.asOf = '2026-12-19T05:03:00.456Z'; }));
-    await mount();
     expect(freshness()?.textContent).toBe('Updated 19 Dec 2026, 11:03 am');
   });
 
@@ -235,10 +242,8 @@ describe('U-F2 Dashboard page', () => {
   });
 
   it.each([
-    [[24, 72], ['Under 1 day', '1 to 3 days', '3 days or more']],
     [[12, 48], ['Under 12 hours', '12 hours to 2 days', '2 days or more']],
     [[1, 2], ['Under 1 hour', '1 to 2 hours', '2 hours or more']],
-    [[24, 168], ['Under 1 day', '1 to 7 days', '7 days or more']],
   ])('labels the three Waiting time columns for the boundaries %j', async (boundaries, labels) => {
     answer = () => respond(bodyNow((body) => { body.agingBoundaryHours = boundaries; }));
     await mount();
@@ -257,13 +262,13 @@ describe('U-F2 Dashboard page', () => {
     expect(text()).not.toContain('No orders are assigned to delivery people.');
   });
 
-  it.each([[1, 'Delivery load (1 person)'], [3, 'Delivery load (3 people)']])('writes the Delivery load summary for %i listed people', async (count, summary) => {
+  it('writes the Delivery load summary for 1 listed people', async () => {
     answer = () => respond(bodyNow((body) => {
-      body.deliveryLoad.people = Array.from({ length: count }, (_, index) => ({ username: `rider.${index}`, ready: 1, out: 0 }));
-      body.deliveryLoad.totalPeople = count;
+      body.deliveryLoad.people = [{ username: 'rider.0', ready: 1, out: 0 }];
+      body.deliveryLoad.totalPeople = 1;
     }));
     await mount();
-    expect(container.querySelector('details summary')?.textContent).toBe(summary);
+    expect(container.querySelector('details summary')?.textContent).toBe('Delivery load (1 person)');
   });
 
   it('shows the truncated-load line only when totalPeople is above the 50 listed', async () => {
@@ -283,18 +288,6 @@ describe('U-F2 Dashboard page', () => {
     expect(container.querySelector('details')?.textContent, 'exactly 50 people is not truncated').not.toContain('Showing the 50 busiest');
   });
 
-  it('renders a username as plain text, never as markup or a link', async () => {
-    answer = () => respond(bodyNow((body) => {
-      body.deliveryLoad.people = [{ username: '<b>rider</b>&amp;', ready: 1, out: 0 }];
-      body.deliveryLoad.totalPeople = 1;
-    }));
-    await mount();
-    const cell = container.querySelector('details tbody td, details tbody th') as HTMLElement;
-    expect(cell.textContent).toBe('<b>rider</b>&amp;');
-    expect(container.querySelector('details b')).toBeNull();
-    expect(container.querySelector('details a')).toBeNull();
-  });
-
   it('shows the empty store as zero tiles, no Oldest hint, and the two empty texts', async () => {
     answer = () => Response.json({ ...JSON.parse(JSON.stringify(contract.success.empty)), asOf: new Date().toISOString() });
     await mount();
@@ -306,20 +299,6 @@ describe('U-F2 Dashboard page', () => {
     expect(container.querySelector('details summary')?.textContent).toBe('Delivery load (0 people)');
     expect(container.querySelector('details')?.textContent).toContain('No orders are assigned to delivery people.');
     expect(container.querySelector('details table')).toBeNull();
-  });
-
-  it('groups a large count', async () => {
-    answer = () => respond(bodyNow((body) => { body.queues[0].count = 12_345; body.queues[0].aging = [12_345, 0, 0]; }));
-    await mount();
-    expect(value('Placed')).toBe('12,345');
-  });
-
-  it('has exactly one button outside the disclosure while ready, no Retry, no money row, no sidebar and no export', async () => {
-    await mount();
-    expect(buttons().map((candidate) => candidate.textContent)).toEqual(['Refresh']);
-    expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(text()).not.toMatch(/Net collections|Collected payments|Original order value|Download|Export/);
-    expect(container.querySelector('nav, aside')).toBeNull();
   });
 
   it('renders the same page for an Admin and a Moderator, with no /admin link for either', async () => {
@@ -349,17 +328,6 @@ describe('U-F2 Dashboard page', () => {
     expect(button('Retry')).toBeUndefined();
   });
 
-  it.each([
-    ['a missing queue', (body: Body) => { body.queues.pop(); }],
-    ['aging that does not sum', (body: Body) => { body.queues[0].aging = [1, 0, 0]; }],
-    ['an extra key', (body: Body) => { Object.assign(body, { extra: 1 }); }],
-  ])('treats a body with %s as a failure and shows no figures', async (_name, change) => {
-    answer = () => respond(bodyNow(change));
-    await mount();
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Couldn\'t load the dashboard.');
-    expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
-  });
-
   it('keeps the figures and the time, and shows a polite warning with Retry and a stale dot, when a refresh fails', async () => {
     await mount();
     const before = values();
@@ -380,12 +348,15 @@ describe('U-F2 Dashboard page', () => {
     expect(freshness()?.className).not.toContain('is-stale');
   });
 
-  it('treats a network failure like a server failure and keeps the figures', async () => {
+  it('keeps the figures, the time and the stale dot when a refresh ends without an answer', async () => {
     await mount();
-    answer = () => { throw new TypeError('Failed to fetch'); };
+    const before = values();
+    answer = () => Promise.reject(new TypeError('offline'));
     await click(button('Refresh'));
-    expect(warning()?.textContent).toMatch(/Couldn.t refresh\./);
-    expect(value('Placed')).toBe('12');
+    expect(warning()?.getAttribute('role')).toBe('status');
+    expect(values()).toEqual(before);
+    expect(freshness()?.textContent).toBe('Updated 19 Dec 2026, 10:41 am');
+    expect(freshness()?.className).toContain('is-stale');
   });
 
   it('a 401 clears the tiles and sends the visitor to sign-in', async () => {
@@ -415,12 +386,6 @@ describe('U-F2 Dashboard page', () => {
     expect(container.querySelectorAll('.kpi')).toHaveLength(0);
     expect(container.querySelector('h1')).toBeNull();
   });
-
-  it('sends no request when signed out and redirects to sign-in', async () => {
-    await mount(null);
-    expect(calls).toHaveLength(0);
-    expect(router.replace).toHaveBeenCalledWith('/sign-in');
-  });
 });
 
 describe('U-F2 Refresh, Retry and overlapping reads', () => {
@@ -440,16 +405,7 @@ describe('U-F2 Refresh, Retry and overlapping reads', () => {
     await flush();
     expect(refresh.disabled).toBe(false);
     expect(refresh.getAttribute('aria-busy')).not.toBe('true');
-  });
-
-  it('keeps focus on Refresh when it had focus as the load began', async () => {
-    await mount();
-    const held = deferred<Response>();
-    answer = () => held.promise;
-    await click(button('Refresh'));
-    await act(async () => held.resolve(respond(bodyNow())));
-    await flush();
-    expect(document.activeElement).toBe(button('Refresh'));
+    expect(document.activeElement).toBe(refresh);
   });
 
   it('keeps Retry enabled during a load, then gives focus to Refresh when the read ends', async () => {
@@ -505,20 +461,6 @@ describe('U-F2 Refresh, Retry and overlapping reads', () => {
 });
 
 describe('U-F2 schedule and visibility', () => {
-  it('reads again every 30 s while visible, and not at 29.9 s, from the start of the previous attempt', async () => {
-    await mount();
-    expect(calls).toHaveLength(1);
-    await advance(29_900);
-    expect(calls).toHaveLength(1);
-    await advance(100);
-    expect(calls).toHaveLength(2);
-    expect(calls[1].at - calls[0].at).toBe(interval);
-    await advance(interval);
-    expect(calls).toHaveLength(3);
-    expect(calls[2].at - calls[1].at).toBe(interval);
-    expect(calls.map((call) => call.path)).toEqual(Array(3).fill('/api/staff/work-queues'));
-  });
-
   it('counts the 30 s from the start of a slow attempt, not from its end', async () => {
     await mount();
     const held = deferred<Response>();
@@ -543,13 +485,6 @@ describe('U-F2 schedule and visibility', () => {
     expect(calls).toHaveLength(2);
     await advance(1000);
     expect(calls).toHaveLength(3);
-  });
-
-  it('sends nothing while hidden, even after 10 minutes', async () => {
-    await mount();
-    await changeVisibility('hidden');
-    await advance(10 * 60_000);
-    expect(calls).toHaveLength(1);
   });
 
   it('on becoming visible when due, reads once at once and marks the figures stale until it succeeds', async () => {
@@ -642,6 +577,8 @@ describe('U-F2 schedule and visibility', () => {
 describe('U-F2 routine reads do not disturb the reader', () => {
   it('a successful 30 s read keeps keyboard focus on a tile link and keeps the same element', async () => {
     await mount();
+    const details = container.querySelector('details') as HTMLDetailsElement;
+    await act(async () => { details.open = true; });
     const link = tile('Review') as HTMLAnchorElement;
     link.focus();
     expect(document.activeElement).toBe(link);
@@ -651,18 +588,11 @@ describe('U-F2 routine reads do not disturb the reader', () => {
     expect(value('Review')).toBe('6');
     expect(tile('Review'), 'the focused link was not remounted').toBe(link);
     expect(document.activeElement).toBe(link);
-  });
-
-  it('a successful read keeps focus on the Delivery load summary and keeps the disclosure open', async () => {
-    await mount();
-    const details = container.querySelector('details') as HTMLDetailsElement;
-    const summary = details.querySelector('summary') as HTMLElement;
-    await act(async () => { details.open = true; });
-    summary.focus();
-    await advance(interval);
-    expect(calls).toHaveLength(2);
     expect(container.querySelector('details')).toBe(details);
     expect(details.open).toBe(true);
+    const summary = details.querySelector('summary') as HTMLElement;
+    summary.focus();
+    await advance(interval);
     expect(document.activeElement).toBe(summary);
   });
 

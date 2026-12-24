@@ -13,18 +13,17 @@ These are the shared helpers of the Ticket 14 (staff Product catalog) browser sp
 
 ## Types and builders
 
-- `Category`, `CategoryPage`, `ProductSummary`, `Product`, `ProductChange` and `ProductPage` are the response shapes; `categoryKeys`, `pageKeys`, `productSummaryKeys`, `productKeys` and `historyKeys` are their exact key lists, so any extra field (for example stock) fails a test.
+- `Category`, `ProductSummary`, `Product` and `ProductChange` are response shapes; `productKeys` and `historyKeys` are the exact key lists of a staff Product and its history entries, so any extra field (for example stock) fails a test.
 - `token()` returns 8 hex characters that keep a test's names apart from every other test's; both browser projects share one API and schema.
 - `medicineDraft(categoryId, overrides)` and `equipmentDraft(categoryId, overrides)` return synthetic create bodies with a new client UUID; an override set to `undefined` removes the field.
-- `catalogBody(product, changes)` returns the full catalog `PUT` body for a loaded Product, never money or `kind`.
 
 ## API actors
 
 - `ApiActor.open(http, kind)` registers a synthetic User, makes `ADMIN`, `MODERATOR` or `DELIVERY_PERSON` the only role of `admin`, `moderator` or `deliveryPerson` through [`grantRole`](testApi.ts.md) (a `customer` keeps the registered `CUSTOMER` role), and signs in with the password; the role applies to the session at once.
-- `authorization()` returns a current Bearer header from the actor's `TokenRenewal`, which renews the 10-second access token through `GET /api/auth/csrf` and `POST /api/auth/refresh` once it is older than 60% of its lifetime. Concurrent calls share one renewal, because a replayed refresh cookie revokes the session; a failed renewal fails every waiting call, and the next call starts a new one. `TokenRenewal` takes the refresh call, the clock and the lifetime as arguments, so [`tests/catalogSupport.test.ts`](../catalogSupport.test.ts.md) unit-tests it with a controlled clock.
+- `authorization()` returns a current Bearer header from the actor's `TokenRenewal`, which renews the 10-second access token through `GET /api/auth/csrf` and `POST /api/auth/refresh` once it is older than 60% of its lifetime. Concurrent calls share one renewal, because a replayed refresh cookie revokes the session; a failed renewal fails every waiting call, and the next call starts a new one.
 - `send`, `get`, `post` and `put` send JSON with the Bearer header; a string body is sent exactly as written, for malformed-JSON cases. `sendJson` sends the same without credentials.
 - `expectJson(response, status)` asserts the status and `Cache-Control: no-store`, and returns the body. `expectApiError(response, status, code)` asserts the bounded envelope: the code, its exact message, a request id, exactly those three keys unless the status is 400, and `Cache-Control: no-store`.
-- `listCategories(actor, query)` returns one page of categories; `allCategories(actor, includeInactive)` reads every page at size 50 and `findCategory(actor, id)` finds one in it, because the shared schema may put a test's category on any page.
+- `findCategory(actor, id)` finds a category by reading every page at size 50, because the shared schema may put a test's category on any page.
 - `createCategory`, `updateCategory`, `createProduct`, `getProduct`, `updateProduct`, `priceProduct`, `listProducts` and `activeProduct` call the §4.2 routes and assert their success status.
 
 ## Fixtures and page helpers

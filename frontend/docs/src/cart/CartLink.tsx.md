@@ -12,4 +12,4 @@ The header cart link in [`SiteHeader`](../shell/SiteHeader.tsx.md) (Ticket 23). 
 
 ## Verification
 
-[`CartLink.test.tsx`](../../tests/CartLink.test.tsx.md) (U-F47); `cartA11y.spec.ts` checks the 320 px text, focus ring and 44 px target.
+[`SiteHeader.test.ts`](../../tests/SiteHeader.test.ts.md) (U-F47); [`cart.spec.ts`](../../tests/browser/cart.spec.ts.md) checks the 320 px text, focus ring and 44 px target.

@@ -38,7 +38,7 @@ class ProductImageServiceTest {
     private ProductImageViews.ImageCreation upload() { return service.upload(product,id,new byte[]{1},"image/png","front.png",null,null,current); }
     @Test void identicalReplayNeverLocksOrWritesStorage() {
         prepare(); var stored=row(); when(images.findById(id)).thenReturn(Optional.of(stored));
-        assertThat(upload().created()).isFalse(); verify(products,never()).findByIdForUpdate(any()); verifyNoInteractions(storage);
+        assertThat(upload().created()).isFalse(); verify(products,never()).findByIdForUpdate(any()); verifyNoInteractions(storage,catalogVersion);
     }
     @Test void anotherProductsIdentityAndRetiredIdsCannotBeReused() {
         prepare(); var row=row(); when(row.productId()).thenReturn(UUID.randomUUID()); when(images.findById(id)).thenReturn(Optional.of(row));
@@ -46,34 +46,64 @@ class ProductImageServiceTest {
         when(images.findById(id)).thenReturn(Optional.empty()); when(images.isRetired(id)).thenReturn(true);
         assertThatThrownBy(this::upload).isInstanceOf(IdConflictException.class); verifyNoInteractions(storage);
     }
-    @Test void rollbackCompensatesOnlyObjectsCreatedByThisRequest() {
-        prepare(); when(storage.put(anyString(),any())).thenReturn(ObjectStorage.PutResult.CREATED);
+    @Test void aRollbackDeletesOnlyAnObjectThisRequestCreated() {
+        prepare();
         var original=new IllegalStateException("synthetic");
         when(images.insertIfAbsent(any(),any(),anyString(),anyString(),anyInt(),anyInt(),anyInt(),anyString(),isNull(),anyInt(),any(),any())).thenThrow(original);
-        assertThatThrownBy(this::upload).isSameAs(original); verify(storage).delete(ProductImageRules.objectKey(product,id,"image/png"));
+        String key=ProductImageRules.objectKey(product,id,"image/png");
+        record Row(String owner,ObjectStorage.PutResult put,boolean usedByARow,int deletes) {}
+        for(var row:List.of(new Row("created by this request",ObjectStorage.PutResult.CREATED,false,1),
+                new Row("already present",ObjectStorage.PutResult.ALREADY_PRESENT,false,0),
+                new Row("created but in use by a row",ObjectStorage.PutResult.CREATED,true,0))) {
+            clearInvocations(storage);
+            doReturn(row.put()).when(storage).put(anyString(),any());
+            when(images.existsByObjectKey(key)).thenReturn(row.usedByARow());
+            assertThatThrownBy(this::upload).as(row.owner()).isSameAs(original);
+            verify(storage,times(row.deletes()).description(row.owner())).delete(key);
+        }
     }
-    @Test void rollbackPreservesAnAlreadyPresentOrCommittedObject() {
-        prepare(); when(storage.put(anyString(),any())).thenReturn(ObjectStorage.PutResult.ALREADY_PRESENT);
-        when(images.insertIfAbsent(any(),any(),anyString(),anyString(),anyInt(),anyInt(),anyInt(),anyString(),isNull(),anyInt(),any(),any())).thenThrow(new IllegalStateException());
-        assertThatThrownBy(this::upload).isInstanceOf(IllegalStateException.class); verify(storage,never()).delete(anyString());
-        when(storage.put(anyString(),any())).thenReturn(ObjectStorage.PutResult.CREATED); when(images.existsByObjectKey(anyString())).thenReturn(true);
-        assertThatThrownBy(this::upload).isInstanceOf(IllegalStateException.class); verify(storage,never()).delete(anyString());
+    @Test void aFailedInspectionOrStorageWriteSavesNothing() {
+        prepare();
+        when(products.existsById(product)).thenReturn(false);
+        assertThatThrownBy(this::upload).as("unknown Product").isInstanceOf(CatalogNotFoundException.class);
+        verifyNoInteractions(inspector,storage);
+        when(products.existsById(product)).thenReturn(true);
+        doThrow(new InvalidImageException()).when(inspector).inspect(any(),anyString(),anyString());
+        assertThatThrownBy(this::upload).as("invalid image").isInstanceOf(InvalidImageException.class);
+        verifyNoInteractions(storage);
+        doReturn(new ProductImageInspector.InspectedImage("image/png",1,1,new byte[]{1},"a".repeat(64))).when(inspector).inspect(any(),anyString(),anyString());
+        doThrow(new StorageUnavailableException()).when(storage).put(anyString(),any());
+        assertThatThrownBy(this::upload).as("storage unavailable").isInstanceOf(StorageUnavailableException.class);
+        doThrow(new ObjectConflictException()).when(storage).put(anyString(),any());
+        assertThatThrownBy(this::upload).as("object conflict").isInstanceOf(IdConflictException.class);
+        verify(images,never()).insertIfAbsent(any(),any(),anyString(),anyString(),anyInt(),anyInt(),anyInt(),anyString(),any(),anyInt(),any(),any());
+        verify(storage,never()).delete(anyString());
+    }
+    @Test void aFailedCompensationKeepsTheOriginalErrorAndLogsOnlyItsClass() {
+        prepare(); when(storage.put(anyString(),any())).thenReturn(ObjectStorage.PutResult.CREATED);
+        var original=new IllegalStateException("synthetic original diagnostic");
+        when(images.insertIfAbsent(any(),any(),anyString(),anyString(),anyInt(),anyInt(),anyInt(),anyString(),isNull(),anyInt(),any(),any())).thenThrow(original);
+        when(products.findByIdForUpdate(product)).thenReturn(Optional.of(mock(Product.class))).thenThrow(new IllegalStateException("synthetic private compensation diagnostic"));
+        assertLogsOnlyTheClass("IllegalStateException",() -> assertThatThrownBy(this::upload).isSameAs(original));
+        verify(storage,never()).delete(anyString());
     }
     @Test void deleteRunsAfterCommitAndFailureDoesNotChangeTheSuccess() {
         prepare(); var row=row(); when(images.findByIdAndProductId(id,product)).thenReturn(Optional.of(row));
         when(images.deleteByIdAndProductId(id,product)).thenReturn(1);
         doAnswer(call -> { assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue(); throw new StorageUnavailableException(); }).when(storage).delete(anyString());
-        service.remove(product,id,current); verify(images).retire(eq(id),any()); verify(images).checkOrderNow(); verify(storage).delete(row.objectKey());
+        assertLogsOnlyTheClass("StorageUnavailableException",() -> service.remove(product,id,current));
+        verify(images).retire(eq(id),any()); verify(images).checkOrderNow(); verify(storage).delete(row.objectKey());
     }
     @Test void staleAltChangeFailsEvenWhenTextIsUnchanged() {
         prepare(); var row=row(); when(row.version()).thenReturn(2L); when(images.findByIdAndProductId(id,product)).thenReturn(Optional.of(row));
         assertThatThrownBy(() -> service.updateAltText(product,id,"new",1L,current)).isInstanceOf(StaleUpdateException.class);
         assertThatThrownBy(() -> service.updateAltText(product,id,null,1L,current)).isInstanceOf(StaleUpdateException.class);
+        verifyNoInteractions(catalogVersion);
         service.updateAltText(product,id,null,2L,current); verify(row).updateAlt(isNull(),eq(current.userId()),any());
     }
     @Test void theNinthUploadDoesNotTouchObjectStorage() {
         prepare(); when(images.countByProductId(product)).thenReturn(8L);
-        assertThatThrownBy(this::upload).isInstanceOf(ImageLimitReachedException.class); verifyNoInteractions(storage);
+        assertThatThrownBy(this::upload).isInstanceOf(ImageLimitReachedException.class); verifyNoInteractions(storage,catalogVersion);
     }
     @Test void authorizationPrecedesInspectionAndStorage() {
         for(UserRole role:new UserRole[]{UserRole.CUSTOMER,UserRole.DELIVERY_PERSON}) {
@@ -82,14 +112,6 @@ class ProductImageServiceTest {
         }
         assertThatThrownBy(() -> service.upload(product,id,new byte[]{1},"image/png","front.png",null,null,null)).isInstanceOf(CatalogAccessDeniedException.class);
         verifyNoInteractions(products,images,inspector,storage);
-    }
-    @Test void invalidDecodeAndStorageFailureWriteNothing() {
-        prepare(); doThrow(new InvalidImageException()).when(inspector).inspect(any(),anyString(),anyString());
-        assertThatThrownBy(this::upload).isInstanceOf(InvalidImageException.class); verifyNoInteractions(storage);
-        doReturn(new ProductImageInspector.InspectedImage("image/png",1,1,new byte[]{1},"a".repeat(64))).when(inspector).inspect(any(),anyString(),anyString());
-        when(storage.put(anyString(),any())).thenThrow(new StorageUnavailableException());
-        assertThatThrownBy(this::upload).isInstanceOf(StorageUnavailableException.class);
-        verify(images,never()).insertIfAbsent(any(),any(),anyString(),anyString(),anyInt(),anyInt(),anyInt(),anyString(),any(),anyInt(),any(),any());
     }
     @Test void replayAndRetirementAreCheckedAgainUnderProductLock() {
         prepare(); var stored=row(); when(images.findById(id)).thenReturn(Optional.empty(),Optional.of(stored));
@@ -102,13 +124,6 @@ class ProductImageServiceTest {
         prepare(); var stored=row(); when(images.findByIdAndProductId(id,product)).thenReturn(Optional.of(stored)); when(images.deleteByIdAndProductId(id,product)).thenReturn(1);
         doThrow(new StaleUpdateException()).when(images).checkOrderNow();
         assertThatThrownBy(() -> service.remove(product,id,current)).isInstanceOf(StaleUpdateException.class); verifyNoInteractions(storage);
-    }
-    @Test void compensationFailureKeepsTheOriginalError() {
-        prepare(); when(storage.put(anyString(),any())).thenReturn(ObjectStorage.PutResult.CREATED);
-        var original=new IllegalStateException("original");
-        when(images.insertIfAbsent(any(),any(),anyString(),anyString(),anyInt(),anyInt(),anyInt(),anyString(),isNull(),anyInt(),any(),any())).thenThrow(original);
-        when(products.findByIdForUpdate(product)).thenReturn(Optional.of(mock(Product.class))).thenThrow(new IllegalStateException("compensation"));
-        assertThatThrownBy(this::upload).isSameAs(original); verify(storage,never()).delete(anyString());
     }
     @Test void replacementRetiresAndDeletesTheOldObjectAfterCommit() {
         prepare(); UUID old=UUID.randomUUID(); var stored=row(); when(stored.id()).thenReturn(old); when(stored.displayOrder()).thenReturn(3);
@@ -140,38 +155,12 @@ class ProductImageServiceTest {
         assertThatThrownBy(() -> bounded.upload(product,id,new byte[]{1},"image/png","front.png",null,null,current)).isInstanceOf(InvalidImageException.class);
         verifyNoInteractions(storage);
     }
-    @Test void cleanupFailuresLogOnlyTheExceptionClass() {
-        prepare(); var stored=row(); when(images.findByIdAndProductId(id,product)).thenReturn(Optional.of(stored));
-        when(images.deleteByIdAndProductId(id,product)).thenReturn(1);
-        var logger=(ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(ProductImageService.class);
-        var captured=new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
-        captured.start(); logger.addAppender(captured);
-        try {
-            doThrow(new StorageUnavailableException()).when(storage).delete(anyString());
-            service.remove(product,id,current);
-            assertThat(captured.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage).containsExactly("StorageUnavailableException");
-            assertThat(captured.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
-            captured.list.clear();
-            when(storage.put(anyString(),any())).thenReturn(ObjectStorage.PutResult.CREATED);
-            var original=new IllegalStateException("synthetic original diagnostic");
-            when(images.insertIfAbsent(any(),any(),anyString(),anyString(),anyInt(),anyInt(),anyInt(),anyString(),isNull(),anyInt(),any(),any())).thenThrow(original);
-            doReturn(Optional.of(mock(Product.class))).doThrow(new IllegalStateException("synthetic private compensation diagnostic")).when(products).findByIdForUpdate(product);
-            assertThatThrownBy(this::upload).isSameAs(original);
-            assertThat(captured.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage).containsExactly("IllegalStateException");
-            assertThat(captured.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
-        } finally { logger.detachAppender(captured); captured.stop(); }
-    }
-    @Test void storageObjectConflictIsBounded() {
-        prepare(); when(storage.put(anyString(),any())).thenThrow(new ObjectConflictException());
-        assertThatThrownBy(this::upload).isInstanceOf(IdConflictException.class); verify(storage,never()).delete(anyString());
-    }
     private static class Transactions extends AbstractPlatformTransactionManager {
         protected Object doGetTransaction() { return new Object(); }
         protected void doBegin(Object transaction,TransactionDefinition definition) {}
         protected void doCommit(DefaultTransactionStatus status) {}
         protected void doRollback(DefaultTransactionStatus status) {}
     }
-    // ---- Ticket 20 catalog version fan-out ----
     @Test void aNewUploadAltTextReorderAndRemoveMarkTheCatalogChanged() {
         prepare(); when(storage.put(anyString(),any())).thenReturn(ObjectStorage.PutResult.CREATED);
         when(images.insertIfAbsent(any(),any(),anyString(),anyString(),anyInt(),anyInt(),anyInt(),anyString(),isNull(),anyInt(),any(),any())).thenReturn(1);
@@ -185,19 +174,23 @@ class ProductImageServiceTest {
         when(images.deleteByIdAndProductId(id,product)).thenReturn(1);
         service.remove(product,id,current); verify(catalogVersion,times(4)).markChanged();
     }
-    @Test void replaysSameOrderAndRejectedImageCommandsDoNotMarkTheCatalogChanged() {
-        prepare(); var stored=row(); when(images.findById(id)).thenReturn(Optional.of(stored));
-        assertThat(upload().created()).isFalse();
-        var orders=twoImages(); var same=List.of(orders.get(0).id(),orders.get(1).id());
+    @Test void theSameOrderWritesNothingAndAStaleOrderIsRefused() {
+        prepare(); var orders=twoImages(); var same=List.of(orders.get(0).id(),orders.get(1).id());
         service.reorder(product,same,same,current);
         verify(orders.get(0),never()).reorder(anyInt(),any(),any()); verify(orders.get(1),never()).reorder(anyInt(),any(),any());
         assertThatThrownBy(() -> service.reorder(product,List.of(same.get(1),same.get(0)),List.of(same.get(1),same.get(0)),current))
             .isInstanceOf(StaleUpdateException.class);
-        var image=row(); when(image.version()).thenReturn(2L); when(images.findByIdAndProductId(id,product)).thenReturn(Optional.of(image));
-        assertThatThrownBy(() -> service.updateAltText(product,id,"Front",1L,current)).isInstanceOf(StaleUpdateException.class);
-        when(images.findById(any())).thenReturn(Optional.empty()); when(images.countByProductId(product)).thenReturn(8L);
-        assertThatThrownBy(this::upload).isInstanceOf(ImageLimitReachedException.class);
         verifyNoInteractions(catalogVersion);
+    }
+    private static void assertLogsOnlyTheClass(String exceptionClass,Runnable action) {
+        var logger=(ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(ProductImageService.class);
+        var captured=new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        captured.start(); logger.addAppender(captured);
+        try {
+            action.run();
+            assertThat(captured.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage).containsExactly(exceptionClass);
+            assertThat(captured.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
+        } finally { logger.detachAppender(captured); captured.stop(); }
     }
     private List<ProductImage> twoImages() {
         var first=mock(ProductImage.class); var second=mock(ProductImage.class);

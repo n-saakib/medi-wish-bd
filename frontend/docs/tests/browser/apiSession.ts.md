@@ -19,10 +19,8 @@ One signed-in User with their own cookie jar (the `MW_REFRESH` cookie) and the l
 
 - `ApiActor` is `{ user, session }`.
 - `apiCustomer(request, username?)`, `apiStaff(request, role)` and `apiSuperAdmin(request)` register a synthetic User, replace their role (with [`grantRole`](testApi.ts.md) or [`makeSuperAdmin`](testApi.ts.md)) and sign in with the password; the role applies to the new session at once.
-- `signInAgain(actor)` disposes the actor's session and replaces it with a new password sign-in.
-- `listUsers`, `getUserRoles` and `putRole` send the three role routes of the Ticket 08 plan §4.2 and return the raw response. `listUsers` is the search, `POST /api/admin/users/search` with the filter (`username`, `role`, `page`, `size`) as the JSON body, so a username never travels in a URL; the filter is loosely typed so tests can send invalid values. `putRole` sends `{ role, rolesVersion }`, with `role` as any string. `findUser`, `readUserRoles` and `changeRole` expect `200` and return the parsed body; `readUserRoles` also expects `Cache-Control: no-store`.
-- `roleOrder` lists the four roles lowest first (`CUSTOMER`, `DELIVERY_PERSON`, `MODERATOR`, `ADMIN`); a User holds exactly one (DECISIONS S6). `Role` is one of them and `StaffRole` any but `CUSTOMER`.
-- The types `UserSummary` (with the single `role`), `UserRoles` (with `assignableRoles` and `roleChanges` of `{ occurredAt, actorUsername, oldRole, newRole }`, where `actorUsername` is `null` when the actor no longer exists) and `UserPage`, and the exact field lists `userSummaryFields`, `userRolesFields` and `roleChangeFields`, mirror the plan's response bodies; an extra field (such as a mobile or email) fails the specs.
+- `findUser`, `readUserRoles` and `changeRole` call the three role routes of the Ticket 08 plan §4.2, expect `200` and return the parsed body; `readUserRoles` also expects `Cache-Control: no-store`. The search is `POST /api/admin/users/search` with the filter as the JSON body, so a username never travels in a URL.
+- The four roles, lowest first, are `CUSTOMER`, `DELIVERY_PERSON`, `MODERATOR` and `ADMIN`; a User holds exactly one (DECISIONS S6).
 
 ## Assertions
 
@@ -32,12 +30,8 @@ One signed-in User with their own cookie jar (the `MW_REFRESH` cookie) and the l
 
 Credentials and tokens are held in memory only; nothing is logged, and assertion messages name the step, not the value.
 
-## SQL helpers for Ticket 08's tables
+## SQL helper for Ticket 08's tables
 
-They read or probe what Ticket 08 adds, so they live here rather than in the shared `testApi.ts`; each calls `checkedTarget` first and accepts only synthetic usernames and role-shaped values.
+It reads what Ticket 08 adds, so it lives here rather than in the shared `testApi.ts`; it calls `checkedTarget` first and accepts only a synthetic username.
 
-- `roleChangeRows(username)` returns the `user_role_changes` rows whose target is that User, oldest first, as `{ oldRole, newRole, actor, requestId }`: `actor` is the actor's username, and `actor` or `requestId` is `null` when the column is empty.
 - `storedRoles(username)` returns the User's `user_roles` rows, sorted: exactly one once Ticket 08's constraint holds.
-- `tryAddSecondRole(username, role)` and `tryAuditRow(username, oldRole, newRole)` run one `INSERT` through `rolledBackSql`, so nothing is kept, and return PostgreSQL's error text (empty when the row was accepted). They prove the one-role key and the audit `CHECK` constraints.
-- `tryUserWithoutRole(username)`, `tryDeleteOnlyRole(username)`, `tryRoleDeletedThenIdChanged(username)` and `tryReplaceRole(username, role)` probe the deferred "every User has a role" constraint triggers, also inside `rolledBackSql`. Each ends with `SET CONSTRAINTS ALL IMMEDIATE`, which runs the deferred checks as a commit would (a rolled-back transaction never reaches them otherwise). The first inserts a copy of the User (new id, username and mobile, no email) with no role; the second deletes the User's only role; the third inserts such a copy with a CUSTOMER role (so no session pins its id), deletes the role and then changes the copy's `users.id`, which only a check on `id` updates catches; the fourth deletes the role and inserts `role` in the same transaction, which must be accepted. `roleRequiredError` (`user_role_required`) is the text the database raises.
-- `clearRoleChangeActors(username)` sets `actor_user_id` to `NULL` on the audit rows whose target is that User, as `ON DELETE SET NULL` does when the actor's User row is deleted. Unlike the probes it is kept, so a spec uses it only on its own synthetic target.

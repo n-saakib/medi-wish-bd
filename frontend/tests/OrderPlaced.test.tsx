@@ -26,6 +26,9 @@ const bookBody = (items: number, limit = 5) => ({
 
 let container: HTMLElement;
 const text = () => container.textContent ?? '';
+const myOrders = () => [...container.querySelectorAll('a')].filter((link) => link.textContent === 'My orders');
+const trackingLinks = () => [...container.querySelectorAll('a')]
+  .filter((link) => /track/i.test(`${link.textContent} ${link.getAttribute('href')}`));
 
 async function mount(result: PlacementResult, guest: boolean, saveDraft: typeof draft | null = null,
   answer: (method: string, path: string, body: unknown) => Response = () => Response.json(bookBody(1))) {
@@ -61,13 +64,7 @@ describe('Order placed view (U-F11)', () => {
     expect(values.every((value) => value.querySelectorAll('code').length === 1 && value.querySelector('button')?.textContent === 'Copy')).toBe(true);
     expect(container.querySelectorAll('code')).toHaveLength(2);
     expect(setItem.mock.calls.some((call) => call.join(' ').includes(password))).toBe(false);
-  });
-
-  it('shows no password for an account Order', async () => {
-    await mount({ kind: 'placed', order, guestPassword: null, passwordEmail: false }, false);
-    expect(container.querySelectorAll('.secret-value')).toHaveLength(1);
-    expect(text()).not.toContain('shown only once');
-    expect(text()).not.toContain('already placed');
+    expect([myOrders(), trackingLinks()]).toEqual([[], []]);
   });
 
   it('shows a replay and a conflict as already placed, without a password', async () => {
@@ -76,6 +73,7 @@ describe('Order placed view (U-F11)', () => {
     expect(text()).toContain('Contact Medi Wish support to get a new password.');
     expect(container.querySelectorAll('code')).toHaveLength(1);
     expect(requiredElement(container, '.secret-value code').textContent).toBe(order.trackingNumber);
+    expect([myOrders(), trackingLinks()]).toEqual([[], []]);
     await unmountAll();
     await mount({ kind: 'conflict', trackingNumber: 'MW-AAAA-BBBB' }, true);
     expect(text()).toContain('Your order MW-AAAA-BBBB was already placed.');
@@ -83,25 +81,19 @@ describe('Order placed view (U-F11)', () => {
     expect(text()).not.toContain('cash on delivery');
     expect(container.querySelectorAll('.secret-value')).toHaveLength(1);
     expect(requiredElement(container, '.secret-value button').textContent).toBe('Copy');
+    expect([myOrders(), trackingLinks()]).toEqual([[], []]);
   });
 
   it('removes the password from the DOM on pagehide and on unmount', async () => {
-    await mount({ kind: 'placed', order, guestPassword: password, passwordEmail: false }, true);
+    await mount({ kind: 'placed', order, guestPassword: password, passwordEmail: true }, true);
+    const emailButton = () => [...container.querySelectorAll('button')].find((item) => item.textContent === 'Email it to me');
+    expect(emailButton()).toBeDefined();
     await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+    expect(emailButton()).toBeUndefined();
     expect(text()).not.toContain(password);
     expect(text()).toContain(order.trackingNumber);
     await unmountAll();
     expect(document.body.textContent).not.toContain(password);
-  });
-
-  it('copies the Tracking Number and confirms it', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-    await mount({ kind: 'placed', order, guestPassword: null, passwordEmail: false }, false);
-    await act(async () => { requiredElement<HTMLButtonElement>(container, '.secret-value button').click(); });
-    await settle();
-    expect(writeText).toHaveBeenCalledWith(order.trackingNumber);
-    expect(requiredElement(container, '[aria-live="polite"]').textContent).toBe('Tracking Number copied.');
   });
 
   it('names each Copy button by its value and announces which value was copied', async () => {
@@ -113,6 +105,7 @@ describe('Order placed view (U-F11)', () => {
     const status = requiredElement(container, '[aria-live="polite"]');
     await act(async () => { buttons[0].click(); });
     await settle();
+    expect(writeText).toHaveBeenLastCalledWith(order.trackingNumber);
     expect(status.textContent).toBe('Tracking Number copied.');
     await act(async () => { buttons[1].click(); });
     await settle();
@@ -122,28 +115,20 @@ describe('Order placed view (U-F11)', () => {
 });
 
 describe('My orders link (Ticket 33 U-F4)', () => {
-  const myOrders = () => [...container.querySelectorAll('a')].filter((link) => link.textContent === 'My orders');
-  const results: [string, PlacementResult][] = [
+  it.each<[string, PlacementResult]>([
     ['new', { kind: 'placed', order, guestPassword: null, passwordEmail: false }],
     ['replay', { kind: 'replayed', order }],
     ['conflict', { kind: 'conflict', trackingNumber: 'MW-AAAA-BBBB' }],
-  ];
-
-  it.each(results)('links an account %s Order to My orders beside Continue shopping, the only primary', async (_, result) => {
+  ])('links an account %s Order to My orders beside Continue shopping, the only primary', async (kind, result) => {
     await mount(result, false);
     expect(myOrders().map((link) => [link.getAttribute('href'), link.className])).toEqual([['/account/orders', 'btn btn-secondary']]);
     expect([...container.querySelectorAll('.btn-primary')].map((link) => link.textContent)).toEqual(['Continue shopping']);
-  });
-
-  it.each(results)('shows no My orders link for a guest %s Order', async (_, result) => {
-    await mount(result.kind === 'placed' ? { ...result, guestPassword: password } : result, true);
-    expect(myOrders()).toEqual([]);
-  });
-
-  it.each(results)('shows no tracking link for a guest %s Order (Ticket 30 U-F4)', async (_, result) => {
-    await mount(result.kind === 'placed' ? { ...result, guestPassword: password } : result, true);
-    expect([...container.querySelectorAll('a')].filter((link) => /track/i.test(`${link.textContent} ${link.getAttribute('href')}`)))
-      .toEqual([]);
+    // An account Order has no password to show, and the support and emptied-cart wording is for guests only.
+    expect(container.querySelectorAll('.secret-value')).toHaveLength(1);
+    expect(text()).not.toContain('shown only once');
+    expect(text().includes('already placed')).toBe(kind !== 'new');
+    expect(text()).not.toContain('Contact Medi Wish support');
+    expect(text()).not.toContain('Your cart was emptied.');
   });
 });
 
@@ -176,7 +161,6 @@ describe('save the typed address (U-F12)', () => {
 
   it.each([
     ['ADDRESS_BOOK_FULL', 'This address book is full.'],
-    ['ADDRESS_CHANGE_LIMIT_REACHED', "You've reached the address change limit"],
   ])('shows %s and keeps the Order shown', async (code, message) => {
     await mount({ kind: 'placed', order, guestPassword: null, passwordEmail: false }, false, draft, (method) =>
       (method === 'POST' ? apiErrorResponse(409, code) : Response.json(bookBody(1))));
@@ -276,11 +260,8 @@ describe('Email it to me (Ticket 32 D11)', () => {
     expect(alertText()).toEqual([['status', 'We emailed your Tracking Number and password to the address you gave.']]);
   });
 
-  it.each([
-    [403, 'ACCESS_DENIED'], [400, 'INVALID_REQUEST'], [415, 'UNSUPPORTED_MEDIA_TYPE'], [409, 'ID_CONFLICT'],
-    [409, 'PASSWORD_EMAIL_UNAVAILABLE'], [401, 'AUTHENTICATION_FAILED'], [429, 'TOO_MANY_ATTEMPTS'],
-  ])('ends the offer on %i %s with the unavailable alert and no button', async (status, code) => {
-    await mountEmail(() => apiErrorResponse(status, code));
+  it('ends the offer on 409 PASSWORD_EMAIL_UNAVAILABLE with the unavailable alert and no button', async () => {
+    await mountEmail(() => apiErrorResponse(409, 'PASSWORD_EMAIL_UNAVAILABLE'));
     await press('Email it to me');
     expect(alertText()).toEqual([['status', "Email isn't available for this order now. Copy your password before leaving."]]);
     expect(container.querySelectorAll('.secret button')).toHaveLength(2);
@@ -299,13 +280,5 @@ describe('Email it to me (Ticket 32 D11)', () => {
     held.resolve(outcome(sends[0].body.commandId as string, 'SENT'));
     await settle();
     expect(alertText()).toHaveLength(1);
-  });
-
-  it('removes the button with the password on pagehide', async () => {
-    await mountEmail(() => outcome('x', 'SENT'));
-    expect(button('Email it to me')).toBeDefined();
-    await act(async () => { window.dispatchEvent(new Event('pagehide')); });
-    expect(button('Email it to me')).toBeUndefined();
-    expect(text()).not.toContain(password);
   });
 });

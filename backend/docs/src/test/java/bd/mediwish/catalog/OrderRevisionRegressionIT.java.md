@@ -2,4 +2,11 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/OrderRevisionRegressionIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/OrderRevisionRegressionIT.java)
 
-Ticket 39 IT-39-04 rows a to f and i (tags `integration`, `regression`): an ended Discount and a higher price never reprice a retained line; a larger (25%) Category promotion added later leaves the reduced `pack` line at 27.00 while a new quote shows 22.50; a pack cannot be revised into tablets and a later sale-unit edit changes nothing stored; a revision only shrinks the line set and does no catalog or money work and substitutes nothing; the contents of an Out three-pack Order are frozen (a valid reduction is `409`); five successive reductions leave the original lines intact and each record reproducible from its own line rows; a placement replay after a revision answers with the placement-time figures and writes nothing. Rows g (pickup gate) and h (collection amount) are in `DispatchRegressionIT` and `CodCollectionRegressionIT`.
+Ticket 39 IT-39-02 and IT-39-04 rows a to d, f and i, with the revision cap of IT-39-01 (tag `integration`; source tags per method or `regression`).
+
+- Twenty revisions: each record can be calculated from its own lines and names the quantity of the record before; original lines and money fingerprint stay; the twenty-first is refused.
+- Three packs to two, the same request again `409`, then one; collected once at the latest payable.
+- An ended Discount with a higher price, a changed sale unit, an inactive and a similar Product, or a later 25% Category promotion never reprice, convert or substitute a retained line; the unit price stays 27.00.
+- A placement replay after a revision answers with the placement-time figures and writes nothing.
+
+Rows g and h are in `DispatchGateIT` and `CodCollectionIT`; row e is in [`OrderRevisionIT`](OrderRevisionIT.java.md).

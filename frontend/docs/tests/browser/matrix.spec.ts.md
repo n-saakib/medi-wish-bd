@@ -6,7 +6,9 @@ Source: [`../../../tests/browser/matrix.spec.ts`](../../../tests/browser/matrix.
 
 This is the Ticket 03.02 T7 Chrome and Edge sanity and accessibility matrix.
 
-## Viewports (320, 375, 768 and 1280 px wide, 800 px high)
+## Viewports (320, 768 and 1280 px wide, 800 px high)
+
+No style sheet breakpoint lies between 320 and 375 px, so there is no separate 375 px row.
 
 On `/`, `/register`, `/account` and `/sign-in`, `expectAccessibleLayout` asserts that:
 
@@ -29,7 +31,7 @@ It then checks that the retry signs out, and the wrong-password alert. Alerts ar
 
 ## DevTools protocol
 
-A CDP `Network` session observes the following. It attributes each request to its page's origin, because Chromium adds the `Origin` header after `requestWillBeSent`, and it also reads the status from `responseReceivedExtraInfo`, the only status event for a response that CORS then blocks:
+This case is tagged `@chrome-only`. A CDP `Network` session observes the following. It attributes each request to its page's origin, because Chromium adds the `Origin` header after `requestWillBeSent`, and it also reads the status from `responseReceivedExtraInfo`, the only status event for a response that CORS then blocks:
 
 - the API's `200` answer to the CORS preflight for `GET /api/user/me`;
 - the `403` answer to `GET /api/auth/csrf` from the same frontend opened as `http://localhost:3100`, an origin the API does not allow. A real loopback server is used because Chrome's local-network rules block requests from a page Playwright fulfils, which never reach the API.

@@ -1,5 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { readAnswerCopies } from './bodyReads';
 import { apiUrl, grantRole, makeSuperAdmin } from './testApi';
 
 export type Customer = { username: string; mobile: string; email: string; password: string };
@@ -15,8 +16,9 @@ export function syntheticCustomer(username?: string): Customer {
   };
 }
 
-/** Registers through the form; registration signs the Customer in and opens `/account`. */
+/** Registers through the form, with `readAnswerCopies` as in `signIn`; this signs the Customer in and opens `/account`. */
 export async function register(page: Page, customer: Customer): Promise<void> {
+  await page.addInitScript(readAnswerCopies);
   await page.goto('/register');
   await page.getByLabel('Username').fill(customer.username);
   await page.getByLabel('Mobile').fill(customer.mobile);
@@ -64,8 +66,12 @@ export function watchPage(page: Page, apart: (path: string) => boolean = () => f
   };
 }
 
-/** Signs in through the sign-in form; the caller checks where the session lands. */
+/**
+ * Signs in through the sign-in form; the caller checks where the session lands. A recorder that starts later on this
+ * page, without another page load, still needs every answer finished, so `readAnswerCopies` runs from here on.
+ */
 export async function signIn(page: Page, identifier: string, password: string): Promise<void> {
+  await page.addInitScript(readAnswerCopies);
   await page.goto('/sign-in');
   await page.getByLabel('Mobile, email or username').fill(identifier);
   await page.getByLabel('Password').fill(password);

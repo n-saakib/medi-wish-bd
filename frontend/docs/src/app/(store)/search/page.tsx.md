@@ -12,4 +12,4 @@ The `/search` route (Ticket 19, P22). Its URL is always exactly `/search`: it re
 
 ## Verification
 
-`npm run verify` builds the route; the browser specs in [`searchPages.spec.ts`](../../../../tests/browser/searchPages.spec.ts.md) cover the page.
+`npm run verify` builds the route; [`search.spec.ts`](../../../../tests/browser/search.spec.ts.md) covers the page.

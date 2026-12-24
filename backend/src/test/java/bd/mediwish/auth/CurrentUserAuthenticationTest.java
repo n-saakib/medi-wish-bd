@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -44,32 +45,21 @@ class CurrentUserAuthenticationTest {
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
-    @Test
-    void resolvesTheProfileAndCurrentRolesOfAnActiveSession() {
+    @ParameterizedTest
+    @EnumSource(UserRole.class)
+    void resolvesTheProfileAndCurrentRolesOfAnActiveSession(UserRole role) {
+        var user = new User("alice_1", "01700000000", null, VALID_VERIFIER);
+        user.replaceRole(role);
         when(accessTokens.verify("access")).thenReturn(new AccessTokenCodec.AccessTokenClaims(USER_ID, SESSION_ID));
-        when(users.findByIdForShare(USER_ID)).thenReturn(Optional.of(new User("alice_1", "01700000000", null, VALID_VERIFIER)));
+        when(users.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
 
         var current = currentUsers.authenticate("access");
 
-        assertThat(current.profile()).isEqualTo(new UserProfile("alice_1", "01700000000", null, UserRole.CUSTOMER));
-        assertThat(current.roles()).containsExactly(UserRole.CUSTOMER);
-        assertThat(current.authorities()).containsExactly("ROLE_CUSTOMER");
+        assertThat(current.profile()).isEqualTo(new UserProfile("alice_1", "01700000000", null, role));
+        assertThat(current.roles()).containsExactly(role);
+        // Exactly the role's own authority; the hierarchy widens it in the filter chain.
+        assertThat(current.authorities()).containsExactly("ROLE_" + role.name());
         verify(sessions).requireActive(SESSION_ID, USER_ID, NOW);
-    }
-
-    @Test
-    void aStaffPasswordSessionIsGrantedItsCurrentRoleImmediately() {
-        for (UserRole role : new UserRole[]{UserRole.ADMIN, UserRole.MODERATOR, UserRole.DELIVERY_PERSON}) {
-            var staff = new User("staff_1", "01700000000", null, VALID_VERIFIER);
-            staff.replaceRole(role);
-            when(accessTokens.verify("access")).thenReturn(new AccessTokenCodec.AccessTokenClaims(USER_ID, SESSION_ID));
-            when(users.findByIdForShare(USER_ID)).thenReturn(Optional.of(staff));
-
-            var current = currentUsers.authenticate("access");
-
-            assertThat(current.roles()).containsExactly(role);
-            assertThat(current.authorities()).containsExactly("ROLE_" + role.name());
-        }
     }
 
     @Test

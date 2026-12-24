@@ -1,32 +1,22 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
-  expect, type APIRequest, type APIRequestContext, type APIResponse, type Locator, type Page, type Request, type Response,
+  expect, type APIRequest, type APIRequestContext, type APIResponse, type Page, type Request, type Response,
 } from '@playwright/test';
 import { createTranslator } from 'next-intl';
 import { formatDateTime, type RequestMatch } from './accountRecoverySupport';
 import type { ApiSession } from './apiSession';
 import type { ActorKind, ApiActor as CatalogActor } from './catalogSupport';
 import { syntheticRecipient, type GuestRecipient } from './checkoutSupport';
-import {
-  deliveryPerson, dispatchApi, expectDeliveryItemResponse, readyOrder, type DeliveryActor,
-} from './dispatchSupport';
-import {
-  flaggedOrder, guestReviewOrder, plainOrder, reviewApi, seedReviewProducts, syntheticReason, type FixtureOrder,
-  type ReviewProducts,
-} from './manualReviewSupport';
-import { failedOrder, outcomeApi, outOrder, type OutcomeOrder } from './deliveryOutcomeSupport';
+import { dispatchApi, expectDeliveryItemResponse, readyOrder, type DeliveryActor } from './dispatchSupport';
+import { guestReviewOrder, plainOrder, type FixtureOrder, type ReviewProducts } from './manualReviewSupport';
+import { failedOrder, outcomeApi, type OutcomeOrder } from './deliveryOutcomeSupport';
 import { awaitDeliveryState, type CapturedMessage, type NotificationChannel } from './notificationStatus';
-import { seedDeliveryOutcome } from './notificationFailureSeeds';
-import { orderVersion, signInFor, staffDetailResponseWhere, staffOrderRoutes, staffOrdersCopy, storedOrderOf } from './staffOrdersSupport';
-import { registerThroughApi, type Customer } from './support';
+import { staffDetailResponseWhere, staffOrderRoutes, staffOrdersCopy, storedOrderOf } from './staffOrdersSupport';
+import { type Customer } from './support';
 import { apiUrl } from './testApi';
 
-export {
-  awaitAllDeliveriesSent, deliveryRowFingerprint, markDeliverySent, seedAllDeliveryOutcomes, seedDeliveryOutcome,
-  withCaptureUnavailable,
-  type DeliveryRowFingerprint, type SeedOptions, type SeedOutcome,
-} from './notificationFailureSeeds';
+export { awaitAllDeliveriesSent, seedDeliveryOutcome } from './notificationFailureSeeds';
 
 /**
  * Ticket 52 (failed customer notifications in staff Order workflows) browser-test helpers: the route constants and
@@ -46,49 +36,42 @@ export {
 // ───────────────────────────────────────────── Contract ─────────────────────────────────────────────
 
 export const customerMessagesPath = (orderId: string) => `/api/staff/orders/${orderId}/customer-messages`;
-export const followUpPath = (orderId: string) => `${customerMessagesPath(orderId)}/follow-up`;
+const followUpPath = (orderId: string) => `${customerMessagesPath(orderId)}/follow-up`;
 /** The failed-messages queue query (the existing `QueuePage`, 20 per page). */
-export const failedListQuery = (page = 0) => `?messages=FAILED&page=${page}`;
-/** Paths that must not exist (OQ1: staff cannot resend). */
-export const replayPaths = (orderId: string) => ['resend', 'retry', 'replay', 'send']
-  .map((name) => `${customerMessagesPath(orderId)}/${name}`);
+const failedListQuery = (page = 0) => `?messages=FAILED&page=${page}`;
 
 /**
  * The thirteen event types the follow-up accepts (Ticket 41 added three, Ticket 38 one, Ticket 39 one, Ticket 35 three,
  * Ticket 36 the last).
  */
-export const messageEvents = [
+const messageEvents = [
   'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED',
   'ORDER_RETURNED', 'ORDER_CANCELLED', 'ORDER_REVISED', 'REFUND_REQUESTED', 'REFUND_APPROVED', 'REFUND_REJECTED',
   'REFUND_COMPLETED',
 ] as const;
-export type MessageEvent = typeof messageEvents[number];
-export const messageChannels = ['SMS', 'EMAIL'] as const;
-export const messageStatuses = ['PENDING', 'SENT', 'FAILED', 'UNCERTAIN'] as const;
-export type MessageStatus = typeof messageStatuses[number];
-export const messageReasons = ['NO_CONTACT', 'REFUSED', 'RETRIES_USED', 'NOT_SENT'] as const;
-export type MessageReason = typeof messageReasons[number];
+type MessageEvent = typeof messageEvents[number];
+const messageChannels = ['SMS', 'EMAIL'] as const;
+const messageStatuses = ['PENDING', 'SENT', 'FAILED', 'UNCERTAIN'] as const;
+type MessageStatus = typeof messageStatuses[number];
+const messageReasons = ['NO_CONTACT', 'REFUSED', 'RETRIES_USED', 'NOT_SENT'] as const;
+type MessageReason = typeof messageReasons[number];
 /**
  * The most items one read can carry: the largest reachable Order (Order L: 200 History entries, 199 events) has
  * 2 × (1 placed + 99 out + 98 failed) + 1 confirmed = 397 (implementation plan 4.2 "Bounds"), plus 2 × 20 revisions
  * (Ticket 39 C16) = 437.
  */
-export const maxMessageItems = 437;
-/** The client's byte bound for one read. */
-export const maxMessagesBytes = 256 * 1024;
+const maxMessageItems = 437;
 /** The highest `occurrence` the client and the follow-up accept. */
-export const maxOccurrence = 200;
-/** The most triples one follow-up may name (inside the shared 16 KiB body limit). */
-export const maxFollowUpMessages = 200;
+const maxOccurrence = 200;
 /** The shared post-authorization body limit of staff commands. */
-export const followUpBodyLimitBytes = 16 * 1024;
+const followUpBodyLimitBytes = 16 * 1024;
 
-export const messageItemKeys = ['attempts', 'channel', 'event', 'followedUp', 'occurrence', 'reason', 'status', 'updatedAt'];
-export const messageBodyKeys = ['items', 'totalItems'];
-export const followedUpKeys = ['at', 'by'];
+const messageItemKeys = ['attempts', 'channel', 'event', 'followedUp', 'occurrence', 'reason', 'status', 'updatedAt'];
+const messageBodyKeys = ['items', 'totalItems'];
+const followedUpKeys = ['at', 'by'];
 
 /** Keys no customer-messages answer may carry anywhere (no payload, recipient, state machine or user id). */
-export const forbiddenMessageKeys = [
+const forbiddenMessageKeys = [
   'text', 'body', 'subject', 'recipient', 'email', 'mobile', 'dedupeKey', 'providerResponse', 'payload', 'id',
   'deliveryId', 'eventId', 'state', 'outcome', 'nextAttemptAt', 'claimedUntil', 'password', 'note',
 ] as const;
@@ -105,7 +88,7 @@ export type MessageTriple = { event: string; channel: NotificationChannel; occur
  * What a case expects of one item; unlisted fields are only checked against the contract. `occurrence` defaults to 1
  * (every type but Ticket 41's repeated two occurs at most once).
  */
-export type ExpectedMessage = {
+type ExpectedMessage = {
   event: string; channel: NotificationChannel | null; occurrence?: number; status: MessageStatus;
   reason?: MessageReason | null; attempts?: number; followedUp?: 'none' | { by: string };
 };
@@ -124,14 +107,14 @@ const translate = createTranslator({
   onError: (error) => { throw error; },
 }) as unknown as (key: string, values?: Record<string, string | number>) => string;
 
-export const eventLabels = Object.fromEntries(messageEvents.map((event) => [event, translate(`events.${event}`)])) as
+const eventLabels = Object.fromEntries(messageEvents.map((event) => [event, translate(`events.${event}`)])) as
   Record<MessageEvent, string>;
 /** The label of an event type this client does not know (the read's `event` is an open string). */
-export const otherEventLabel = translate('events.other');
-export const channelLabels: Record<NotificationChannel, string> = { SMS: translate('channels.SMS'), EMAIL: translate('channels.EMAIL') };
-export const statusLabels = Object.fromEntries(messageStatuses.map((status) => [status, translate(`status.${status}`)])) as
+const otherEventLabel = translate('events.other');
+const channelLabels: Record<NotificationChannel, string> = { SMS: translate('channels.SMS'), EMAIL: translate('channels.EMAIL') };
+const statusLabels = Object.fromEntries(messageStatuses.map((status) => [status, translate(`status.${status}`)])) as
   Record<MessageStatus, string>;
-export const reasonLabels = Object.fromEntries(messageReasons.map((reason) => [reason, translate(`reasons.${reason}`)])) as
+const reasonLabels = Object.fromEntries(messageReasons.map((reason) => [reason, translate(`reasons.${reason}`)])) as
   Record<MessageReason, string>;
 
 const eventLabel = (event: string) => eventLabels[event as MessageEvent] ?? otherEventLabel;
@@ -180,12 +163,12 @@ export function rowStart(eventLabel: string, channelLabel: string): RegExp {
 }
 
 /** Text with whitespace collapsed and `·`/`•` separators turned into single spaces, for row comparisons. */
-export function plainRowText(text: string): string {
+function plainRowText(text: string): string {
   return text.replace(/\s*[·•]\s*/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 /** The parts of an item's row in display order (`event · channel · status · reason · attempts · time`). */
-export function rowParts(item: Pick<MessageItem, 'event' | 'channel' | 'status' | 'reason' | 'attempts' | 'updatedAt'>):
+function rowParts(item: Pick<MessageItem, 'event' | 'channel' | 'status' | 'reason' | 'attempts' | 'updatedAt'>):
   string[] {
   return [
     customerMessagesCopy.eventLabel(item.event), ...(item.channel === null ? [] : [channelLabels[item.channel]]),
@@ -212,40 +195,11 @@ function expectInstant(value: unknown, what: string): void {
 }
 
 /**
- * A UTC instant with its fraction padded to six digits (`…05:00:00Z` → `…05:00:00.000000Z`, `.1Z` → `.100000Z`), so the
- * database's `to_char(… 'US')` text and the API's ISO text (which drops trailing zeros) compare exactly. Pure; throws
- * for anything but a `Z` instant with at most microseconds.
- */
-export function microsecondInstant(value: string): string {
-  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z$/.exec(value);
-  if (match === null) throw new Error('Not a UTC instant with at most microseconds');
-  return `${match[1]}.${(match[2] ?? '').padEnd(6, '0')}Z`;
-}
-
-/**
  * The `event/channel#occurrence` key of an item, triple or expectation, for set comparisons (`-` for a queued event's
  * null channel; occurrence 1 when an expectation leaves it out).
  */
-export const messageKey = (item: { event: string; channel: string | null; occurrence?: number }) =>
+const messageKey = (item: { event: string; channel: string | null; occurrence?: number }) =>
   `${item.event}/${item.channel ?? '-'}#${item.occurrence ?? 1}`;
-
-/** `FAILED` or `UNCERTAIN` and not followed up: what the alert and the Failed messages tab count. */
-export const isOpenMessage = (item: MessageItem) => (item.status === 'FAILED' || item.status === 'UNCERTAIN')
-  && item.followedUp === null;
-
-/** The triple of an item (it must have a channel). */
-export const tripleOf = (item: MessageItem): MessageTriple =>
-  ({ event: item.event, channel: item.channel as NotificationChannel, occurrence: item.occurrence });
-
-/**
- * What one **Mark followed up** sends (implementation plan D14): the `{event, channel, occurrence}` of the first
- * `maxFollowUpMessages` open items of a known event type, in the order received (the server's display order, never
- * re-sorted). An open item of an unknown type stays open and is never sent. Pure.
- */
-export function openTriples(items: MessageItem[]): MessageTriple[] {
-  return items.filter((item) => isOpenMessage(item) && item.channel !== null
-    && (messageEvents as readonly string[]).includes(item.event)).slice(0, maxFollowUpMessages).map(tripleOf);
-}
 
 /**
  * Asserts a customer-messages body of implementation plan 4.2 and returns it typed: exactly `items` and `totalItems`
@@ -344,7 +298,7 @@ export function forbiddenMessageText(captures: CapturedMessage[], options: { wit
 const json = { 'Content-Type': 'application/json' };
 
 /** The follow-up JSON body `{"messages":[{event, channel, occurrence}, …]}`, keys in that order and nothing else. Pure. */
-export function followUpBody(triples: MessageTriple[]): string {
+function followUpBody(triples: MessageTriple[]): string {
   return JSON.stringify({ messages: triples.map(({ event, channel, occurrence }) => ({ event, channel, occurrence })) });
 }
 
@@ -361,29 +315,6 @@ export function messagesApi(session: ApiSession) {
     raw: (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS', path: string, data?: string, headers: Record<string, string> = {},
       token?: string | null) => session.call(method, path, { data, headers, ...(token === undefined ? {} : { token }) }),
   };
-}
-export type MessagesApi = ReturnType<typeof messagesApi>;
-
-/** Every page of the failed list as Tracking Numbers, newest first, until the last page. */
-export async function failedListTrackingNumbers(session: ApiSession): Promise<string[]> {
-  const found: string[] = [];
-  for (let page = 0; ; page += 1) {
-    const response = await messagesApi(session).affected(page);
-    expect(response.status(), 'the failed list answers').toBe(200);
-    const body = await response.json() as { items: { trackingNumber: string }[]; totalItems: number };
-    found.push(...body.items.map((item) => item.trackingNumber));
-    if (body.items.length === 0 || found.length >= body.totalItems) return found;
-  }
-}
-
-/**
- * Acknowledges `messages` (default: the open triples of a fresh read, at most the first 200, as the page sends them)
- * as `session`, Bearer only; returns the raw response so a refusal can be asserted too.
- */
-export async function acknowledge(session: ApiSession, orderId: string, messages?: MessageTriple[]): Promise<APIResponse> {
-  const api = messagesApi(session);
-  const triples = messages ?? openTriples((await expectMessageResponse(await api.messages(orderId))).items);
-  return api.followUp(orderId, triples);
 }
 
 // ───────────────────────────────────────────── Fixtures ─────────────────────────────────────────────
@@ -416,9 +347,6 @@ const followUpRequestPath = /^\/api\/staff\/orders\/[^/]+\/customer-messages\/fo
 /** `GET /api/staff/orders/{orderId}/customer-messages` on the API origin. */
 export const isMessageStatusRequest: RequestMatch = (url, method) => method === 'GET' && url.origin === apiUrl
   && messagesRequestPath.test(url.pathname);
-/** `GET /api/staff/orders?messages=FAILED…` on the API origin. */
-export const isAffectedListRequest: RequestMatch = (url, method) => method === 'GET' && url.origin === apiUrl
-  && url.pathname === staffOrderRoutes.queue && url.searchParams.get('messages') === 'FAILED';
 /** `POST /api/staff/orders/{orderId}/customer-messages/follow-up` on the API origin. */
 export const isFollowUpRequest: RequestMatch = (url, method) => method === 'POST' && url.origin === apiUrl
   && followUpRequestPath.test(url.pathname);
@@ -455,19 +383,13 @@ export function followUpResponseWhere(page: Page): Promise<Response> {
     && isFollowUpRequest(new URL(response.url()), response.request().method()), { timeout: 30_000 });
 }
 
-/** The next answered (not `401`) failed-list read of the page; start it before the action. */
-export function affectedResponseWhere(page: Page): Promise<Response> {
-  return page.waitForResponse((response) => response.status() !== 401
-    && isAffectedListRequest(new URL(response.url()), response.request().method()), { timeout: 30_000 });
-}
-
 // ───────────────────────────────────────────── Page ─────────────────────────────────────────────
 
 /**
  * The `data-testid` of the element inside the follow-up alert that holds only its sentence (the alert also holds the
  * **Mark followed up** button, so the alert's own text is never the sentence alone). Pinned in the implementation plan.
  */
-export const alertMessageTestId = 'customer-messages-alert-message';
+const alertMessageTestId = 'customer-messages-alert-message';
 
 /**
  * The staff detail's customer-message locators by role and text (implementation plan T3): the follow-up alert (a
@@ -533,7 +455,6 @@ export function messageUi(page: Page) {
   };
   return ui;
 }
-export type MessageUi = ReturnType<typeof messageUi>;
 
 /**
  * Opens (or reloads, with `reload`) a staff detail page after the network is idle and awaits both its detail and its
@@ -550,19 +471,14 @@ export async function openOrderWithMessages(page: Page, order: Pick<FixtureOrder
   return expectMessageResponse(await messages, expected);
 }
 
-/** The visible text of `locator` with whitespace collapsed, or `''` when it is absent. */
-export async function textOf(locator: Locator): Promise<string> {
-  return await locator.count() === 0 ? '' : (await locator.first().innerText()).replace(/\s+/g, ' ').trim();
-}
-
 // ───────────────────────────────────────────── Order fixtures ─────────────────────────────────────────────
 
 /** The fixtures a spec receives from Playwright: actors, the API context and `playwright` (for guest contexts). */
-export type FixtureEnv = {
+type FixtureEnv = {
   actors: (kind: ActorKind) => Promise<CatalogActor>; api: APIRequestContext; playwright: { request: APIRequest };
 };
 /** A placed Order with its typed recipient and the delivery mobile as stored (the alert shows that mobile). */
-export type Placed = FixtureOrder & { recipient: GuestRecipient; mobile: string };
+type Placed = FixtureOrder & { recipient: GuestRecipient; mobile: string };
 
 /** An account Order of `k` (SMS to the delivery mobile, EMAIL to K's address) with a distinct recipient. */
 export async function accountOrder(env: FixtureEnv, k: Customer, products: ReviewProducts,
@@ -589,56 +505,12 @@ export function itemOf(body: MessageBody, event: string, channel: NotificationCh
   return found[0];
 }
 
-/**
- * The E2E-52-03 states, one Order each, all for Customer K: R (SMS retrying), U (guest, SMS uncertain), N (EMAIL no
- * contact), X (rejected flagged Order, `ORDER_REJECTED` SMS refused), O (dispatched, `ORDER_OUT_FOR_DELIVERY` SMS local
- * failure), plus P (SMS refused after the placement). `m` is the Moderator who rejects and dispatches.
- */
-export type StateOrders = {
-  products: ReviewProducts; k: Customer; d: DeliveryActor; r: Placed; u: Placed; n: Placed; p: Placed; o: Placed;
-  x: FixtureOrder & { reason: string; mobile: string };
-};
-
-export async function stateOrders(env: FixtureEnv, label: string, m: { user: Customer; session: ApiSession }): Promise<StateOrders> {
-  const admin = await env.actors('admin');
-  const products = await seedReviewProducts(admin, label);
-  const k = await registerThroughApi(env.api);
-  const d = await deliveryPerson(env.api);
-  const [r, u, n, p, o] = [await accountOrder(env, k, products), await guestOrder(env, products), await accountOrder(env, k, products),
-    await accountOrder(env, k, products), await accountOrder(env, k, products)];
-  const flagged = await flaggedOrder(env.api, k, products, syntheticRecipient());
-  const x = { ...flagged, reason: syntheticReason(), mobile: storedOrderOf(flagged.trackingNumber).mobile };
-  await seedDeliveryOutcome(r.trackingNumber, 'ORDER_PLACED', 'SMS', 'RETRYING');
-  await seedDeliveryOutcome(u.trackingNumber, 'ORDER_PLACED', 'SMS', 'PROVIDER_UNKNOWN');
-  await seedDeliveryOutcome(n.trackingNumber, 'ORDER_PLACED', 'EMAIL', 'NO_RECIPIENT');
-  await seedDeliveryOutcome(p.trackingNumber, 'ORDER_PLACED', 'SMS', 'REJECTED');
-  const rejected = await reviewApi(m.session).reject(x.orderId, orderVersion(x.trackingNumber), x.reason);
-  expect(rejected.status(), 'M rejects the flagged Order').toBe(200);
-  await seedDeliveryOutcome(x.trackingNumber, 'ORDER_REJECTED', 'SMS', 'REJECTED');
-  await awaitSent(signInFor(m.user), o, 'ORDER_PLACED', ['SMS', 'EMAIL']);
-  await dispatchOrder(m.session, o, d);
-  await seedDeliveryOutcome(o.trackingNumber, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 'LOCAL_FAILURE');
-  return { products, k, d, r, u, n, p, o, x };
-}
-
 // ───────────────────────────────────────────── Ticket 41 fixtures ─────────────────────────────────────────────
-
-/** Failed attempts plus retries that fill Ticket 41's 200-entry History: Placed, Confirmed, Ready, Out + 98 × 2. */
-export const largestOrderRetries = 98;
-/** Deliveries of Order L with an email on file: 2 × (1 placed + 99 out + 98 failed) + 1 confirmed. */
-export const largestOrderDeliveries = 397;
 
 /** One command answer at the next version: `200`, and the version it carries. */
 async function nextVersion(response: APIResponse, what: string): Promise<number> {
   expect(response.status(), what).toBe(200);
   return (await response.json() as { version: number }).version;
-}
-
-/** How many History entries the staff detail of `orderId` holds, read as `staff`. */
-export async function historyLength(staff: ApiSession, orderId: string): Promise<number> {
-  const response = await staff.call('GET', staffOrderRoutes.detail(orderId));
-  expect(response.status(), 'the staff detail answers').toBe(200);
-  return (await response.json() as { history: unknown[] }).history.length;
 }
 
 /**
@@ -656,22 +528,3 @@ export async function retriedOrder(staff: ApiSession, order: FixtureOrder, assig
 }
 /** Deliveries of Order R with an email on file: placed 2, confirmed 1, out #1 2, failed #1 2, out #2 2. */
 export const retriedOrderDeliveries = 9;
-
-/**
- * Order L, the largest reachable Order (E2E plan 4.2): `customerOrder` (an account Order with an email on file) picked up
- * by `assignee`, then 98 × (the assignee's failed attempt + `staff`'s retry), each at the version just answered,
- * through the jar's real Ticket 41 routes (`deliveryOutcomeSupport`, unedited); left Out for delivery with exactly 200
- * History entries (asserted). About 200 API calls, so only E2E-52-07 uses it. Returns the final version.
- */
-export async function largestOrder(staff: ApiSession, customerOrder: FixtureOrder, assignee: DeliveryActor):
-  Promise<OutcomeOrder> {
-  const out = await outOrder(staff, customerOrder, assignee);
-  let version = out.version;
-  for (let attempt = 1; attempt <= largestOrderRetries; attempt += 1) {
-    const failed = await nextVersion(await outcomeApi(assignee.session).failed(customerOrder.orderId, version,
-      `Attempt ${attempt}: nobody home.`), `failed attempt ${attempt}`);
-    version = await nextVersion(await outcomeApi(staff).retry(customerOrder.orderId, failed, assignee.id), `retry ${attempt}`);
-  }
-  expect(await historyLength(staff, customerOrder.orderId), 'Order L fills the 200-entry History bound').toBe(200);
-  return { ...customerOrder, version };
-}

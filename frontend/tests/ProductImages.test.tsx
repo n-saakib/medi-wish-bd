@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, Fragment, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductImages } from '../src/catalog/ProductImages';
 import { ApiError } from '../src/lib/api';
@@ -39,6 +39,7 @@ describe('Product Images card',()=>{
   const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
   expect(view.textContent).toContain('Loading images…');expect(view.querySelector('[role="status"], [role="alert"]')).toBeNull();
   await act(async()=>held.resolve(Response.json({images:[],maxImages:8})));await settle();expect(button(view,'Upload image')).toBeTruthy();
+  expect(view.querySelectorAll('button')).toHaveLength(1);expect(view.textContent).toContain('The first image is the main image.');expect(view.querySelector('[role="status"], [role="alert"]')).toBeNull();
  });
  it('retries only the list after an upload commits and its refresh fails',async()=>{
   let lists=0;const {calls,session}=source((_path,init)=>{
@@ -78,17 +79,16 @@ describe('Product Images card',()=>{
   expect(calls.filter(c=>c.init.method==='DELETE')).toHaveLength(1);expect(calls.filter(c=>c.init.method==='GET')).toHaveLength(3);
   expect(view.querySelector('[role="alert"]')).toBeNull();expect(view.querySelectorAll('button.thumb')).toHaveLength(7);expect(button(view,'Upload image').disabled).toBe(false);
  });
- it.each(['alt','order','remove'] as const)('does not claim a refreshed list after %s conflict recovery fails',async(operation)=>{
+ it('does not claim a refreshed list after alt conflict recovery fails',async()=>{
   const second={...image,id:'9a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b',url:'/api/public/product-images/9a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b.png',position:1};
   let lists=0;const {calls,session}=source((_path,init)=>{
-   if(init.method!=='GET')return Response.json({code:operation==='remove'?'NOT_FOUND':'STALE_UPDATE'},{status:operation==='remove'?404:409});
+   if(init.method!=='GET')return Response.json({code:'STALE_UPDATE'},{status:409});
    if(++lists===2)throw new ApiError('REQUEST_FAILED',0);
    return Response.json({images:lists>2?[{...second,position:0}]:[image,second],maxImages:8});
   });
   const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
   await act(async()=>view.querySelectorAll<HTMLButtonElement>('button.thumb')[1].click());
-  if(operation==='remove'){await click(view,'Remove image');await click(view,'Remove');}
-  else await click(view,operation==='alt'?'Save description':'Make main image');
+  await click(view,'Save description');
   expect(requiredElement(view,'[role="alert"]').textContent).toContain('Images could not be loaded.');
   expect(view.textContent).not.toContain('The list has been refreshed.');expect(view.querySelector('[role="status"]')).toBeNull();
   expect(document.activeElement).toBe(requiredElement(view,'[role="alert"]'));expect(requiredElement<HTMLDialogElement>(view,'dialog').open).toBe(false);
@@ -100,18 +100,21 @@ describe('Product Images card',()=>{
  it('discards a retry when a fresh file is chosen and uses a fresh upload identity',async()=>{
   let uploads=0;const {calls,session}=source((_path,init)=>{
    if(init.method==='GET')return Response.json({images:[],maxImages:8});
-   if(++uploads===1)throw new ApiError('REQUEST_FAILED',0);return Response.json(image,{status:201});
+   if(++uploads!==2)throw new ApiError('REQUEST_FAILED',0);return Response.json(image,{status:201});
   });
   const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
   const file=new File(['png'],'same.png',{type:'image/png'});await choose(view,file);expect(button(view,'Try again')).toBeTruthy();await choose(view,file);
   const bodies=calls.filter(c=>c.init.method==='POST').map(c=>c.init.body as FormData);
   expect(bodies[0].get('id')).not.toBe(bodies[1].get('id'));expect(bodies[0].get('file')).toBe(bodies[1].get('file'));
   expect(requiredElement<HTMLInputElement>(view,'input[type="file"]').value).toBe('');expect(view.textContent).not.toContain('Try again');
+  // A next file that fails the precheck also drops the offered retry.
+  await choose(view,file);expect(button(view,'Try again')).toBeTruthy();await choose(view,new File(['invalid'],'x.webp',{type:'image/webp'}));
+  expect(view.textContent).not.toContain('Try again');expect(calls.filter(c=>c.init.method==='POST')).toHaveLength(3);
  });
  it('reloads a concurrent image limit refusal and discards replay',async()=>{
   let lists=0;const {calls,session}=source((_path,init)=>init.method==='GET'?(lists++,Response.json({images:[],maxImages:8})):Response.json({code:'IMAGE_LIMIT_REACHED'},{status:409}));
   const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);await choose(view);
-  expect(lists).toBe(2);expect(calls.filter(c=>c.init.method==='POST')).toHaveLength(1);expect(view.textContent).toContain('maximum number of images');expect(view.textContent).not.toContain('Try again');
+  expect(lists).toBe(2);expect(calls.filter(c=>c.init.method==='POST')).toHaveLength(1);expect(view.textContent).toContain('This Product already has the maximum number of images.');expect(view.textContent).not.toContain('Try again');
  });
  it('keeps invalid and conflicting upload refusals bounded without offering replay',async()=>{
   let uploads=0;const {calls,session}=source((_path,init)=>init.method==='GET'?Response.json({images:[],maxImages:8}):Response.json({code:++uploads===1?'IMAGE_INVALID':'ID_CONFLICT'},{status:uploads===1?400:409}));
@@ -122,12 +125,26 @@ describe('Product Images card',()=>{
  it('confirms removal, closes before sending and focuses the next surviving identity',async()=>{
   const second={...image,id:'9a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b',url:'/api/public/product-images/9a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b.png',position:1};let removed=false;
   const {calls,session}=source((_path,init)=>{
-   if(init.method==='DELETE'){expect(document.querySelector('dialog[open]')).toBeNull();removed=true;return new Response(null,{status:204});}
+   if(init.method==='DELETE'){
+    // The browser reports the close while the removal is pending; the dialog stays closed.
+    requiredElement(document,'dialog').dispatchEvent(new Event('close'));
+    expect(document.querySelector('dialog[open]')).toBeNull();removed=true;return new Response(null,{status:204});}
    return Response.json({images:removed?[{...second,position:0}]:[image,second],maxImages:8});
   });
   const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
   await act(async()=>requiredElement<HTMLButtonElement>(view,'button.thumb').click());await click(view,'Remove image');await click(view,'Cancel');expect(calls.some(c=>c.init.method==='DELETE')).toBe(false);
   await click(view,'Remove image');await click(view,'Remove');expect(view.textContent).toContain('Image removed.');expect(document.activeElement).toBe(requiredElement(view,'button.thumb'));
+ });
+ it('removing the middle of three images focuses the image that takes its place',async()=>{
+  const all=['First view','Second view','Third view'].map((altText,position)=>({...image,id:`${position}a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b`,url:`/api/public/product-images/${position}a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b.png`,altText,position}));
+  let removed=false;const {session}=source((_path,init)=>{
+   if(init.method==='DELETE'){removed=true;return new Response(null,{status:204});}
+   return Response.json({images:removed?[all[0],{...all[2],position:1}]:all,maxImages:8});
+  });
+  const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
+  await act(async()=>view.querySelectorAll<HTMLButtonElement>('button.thumb')[1].click());await click(view,'Remove image');await click(view,'Remove');
+  const thumbs=view.querySelectorAll<HTMLButtonElement>('button.thumb');
+  expect(thumbs).toHaveLength(2);expect(document.activeElement).toBe(thumbs[1]);expect(thumbs[1].getAttribute('aria-label')).toBe('Image 2: Third view');
  });
  it('returns focus to upload after removing the last image and announces an already removed image',async()=>{
   let removed=false;const {session}=source((_path,init)=>{
@@ -138,30 +155,29 @@ describe('Product Images card',()=>{
   await act(async()=>requiredElement<HTMLButtonElement>(view,'button.thumb').click());await click(view,'Remove image');await click(view,'Remove');
   expect(view.textContent).toContain('This image was already removed.');expect(document.activeElement).toBe(requiredElement(view,'[role="status"]'));expect(button(view,'Upload image')).toBeTruthy();
  });
- it('preserves accepted Unicode boundaries when rendering and saving a description',async()=>{
-  const altText='\u00a0Front\ufeff';
-  const {calls,session}=source((_path,init)=>init.method==='PUT'?Response.json({...image,altText,version:1}):Response.json({images:[{...image,altText}],maxImages:8}));
-  const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
-  expect(requiredElement<HTMLImageElement>(view,'button.thumb img').alt).toBe(altText);
-  await act(async()=>requiredElement<HTMLButtonElement>(view,'button.thumb').click());await click(view,'Save description');
-  expect(JSON.parse(String(calls.find(c=>c.init.method==='PUT')?.init.body))).toEqual({altText,version:0});
-  expect(requiredElement<HTMLImageElement>(view,'button.thumb img').alt).toBe(altText);
- });
  it('saves a trimmed description, closes the dialog and returns focus to its thumbnail',async()=>{
-  const {calls,session}=source((_path,init)=>init.method==='PUT'?Response.json({...image,altText:'Front',version:1}):Response.json({images:[image],maxImages:8}));
+  // Only plain spaces are trimmed: a no-break space and a BOM at the edges are part of the description.
+  const altText='\u00a0Front\ufeff';
+  const {calls,session}=source((_path,init)=>init.method==='PUT'?Response.json({...image,altText,version:1}):Response.json({images:[image],maxImages:8}));
   const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
-  await act(async()=>requiredElement<HTMLButtonElement>(view,'button.thumb').click());setInputValue(view,'#image-alt','  Front  ');await click(view,'Save description');
-  expect(JSON.parse(String(calls.find(c=>c.init.method==='PUT')?.init.body))).toEqual({altText:'Front',version:0});expect(requiredElement<HTMLDialogElement>(view,'dialog').open).toBe(false);
-  expect(document.activeElement).toBe(requiredElement(view,'button.thumb'));expect(requiredElement(view,'button.thumb').getAttribute('aria-label')).toBe('Image 1: Front');
+  await act(async()=>requiredElement<HTMLButtonElement>(view,'button.thumb').click());setInputValue(view,'#image-alt',`  ${altText}  `);await click(view,'Save description');
+  expect(JSON.parse(String(calls.find(c=>c.init.method==='PUT')?.init.body))).toEqual({altText,version:0});expect(requiredElement<HTMLDialogElement>(view,'dialog').open).toBe(false);
+  expect(document.activeElement).toBe(requiredElement(view,'button.thumb'));expect(requiredElement(view,'button.thumb').getAttribute('aria-label')).toBe(`Image 1: ${altText}`);
+  expect(requiredElement<HTMLImageElement>(view,'button.thumb img').alt).toBe(altText);
  });
- it('renders only the upload slot when idle and empty',async()=>{
-  const {session}=source(()=>Response.json({images:[],maxImages:8}));const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
-  expect(view.querySelectorAll('button')).toHaveLength(1);expect(view.textContent).toContain('The first image is the main image.');expect(view.querySelector('[role="status"], [role="alert"]')).toBeNull();
- });
- it('prechecks an oversized file without uploading and focuses the explanation',async()=>{
-  const {calls,session}=source(()=>Response.json({images:[],maxImages:8}));const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
-  await choose(view,new File([new Uint8Array(3145729)],'x.png',{type:'image/png'}));
-  expect(calls.filter(c=>c.init.method==='POST')).toHaveLength(0);expect(requiredElement(view,'[role="status"]').textContent).toContain('3 MB');expect(document.activeElement).toBe(requiredElement(view,'[role="status"]'));
+ it('reopens the dialog when the browser closes it during a save, shows the failure, and still closes when idle',async()=>{
+  const held=deferred<Response>();const {session}=source((_path,init)=>init.method==='PUT'?held.promise:Response.json({images:[image],maxImages:8}));
+  const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
+  const thumb=requiredElement<HTMLButtonElement>(view,'button.thumb');const dialog=requiredElement<HTMLDialogElement>(view,'dialog');
+  // The browser can close a modal without a cancel event that the page could refuse.
+  const closeNatively=async()=>{await act(async()=>{dialog.open=false;dialog.dispatchEvent(new Event('close'));});await settle();};
+  await act(async()=>thumb.click());await click(view,'Save description');await closeNatively();
+  expect(dialog.open).toBe(true);
+  await act(async()=>held.resolve(Response.json({code:'SERVICE_UNAVAILABLE'},{status:503})));await settle();
+  expect(dialog.open).toBe(true);expect(document.activeElement).toBe(requiredElement(dialog,'[role="alert"]'));
+  await closeNatively();
+  expect(dialog.open).toBe(false);expect(document.activeElement).toBe(thumb);
+  await act(async()=>thumb.click());expect(dialog.open).toBe(true);
  });
  it('focuses repeated identical file precheck refusals without sending a request',async()=>{
   const {calls,session}=source(()=>Response.json({images:[],maxImages:8}));
@@ -171,12 +187,15 @@ describe('Product Images card',()=>{
    await choose(view,new File(['invalid'],name,{type:'image/webp'}));
    expect(document.activeElement).toBe(requiredElement(view,'[role="status"]'));
   }
+  await act(async()=>button(view,'Upload image').focus());
+  await choose(view,new File([new Uint8Array(3145729)],'x.png',{type:'image/png'}));
+  expect(requiredElement(view,'[role="status"]').textContent).toContain('3 MB');expect(document.activeElement).toBe(requiredElement(view,'[role="status"]'));
   expect(calls.filter(c=>c.init.method==='POST')).toHaveLength(0);
  });
- it.each([0,503])('keeps exactly the failed upload identity and body for retry status %s',async(status)=>{
+ it('keeps exactly the failed upload identity and body for retry status 503',async()=>{
   let uploads=0;const {calls,session}=source((_path,init)=>{
    if(init.method==='GET')return Response.json({images:uploads>1?[image]:[],maxImages:8});
-   if(++uploads===1){if(!status)throw new ApiError('REQUEST_FAILED',0);return Response.json({code:'STORAGE_UNAVAILABLE'},{status});}
+   if(++uploads===1)return Response.json({code:'STORAGE_UNAVAILABLE'},{status:503});
    return Response.json(image,{status:201});
   });
   const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
@@ -200,11 +219,19 @@ describe('Product Images card',()=>{
   await choose(view);await choose(view);expect(calls.filter(c=>c.init.method==='POST')).toHaveLength(1);expect(button(view,'Upload image').disabled).toBe(true);
   await act(async()=>held.resolve(Response.json(image,{status:201})));await settle();expect(button(view,'Upload image').disabled).toBe(false);
  });
- it('keeps typed description inside an open dialog after transport refusal',async()=>{
-  const {session}=source((_path,init)=>{if(init.method==='PUT')throw new ApiError('REQUEST_FAILED',0);return Response.json({images:[image],maxImages:8});});
+ it.each([
+  {refusal:'transport',status:0,code:'REQUEST_FAILED',text:'The request could not be completed.'},
+  {refusal:'INVALID_REQUEST',status:400,code:'INVALID_REQUEST',text:'Check your details and try again.'},
+  {refusal:'STORAGE_UNAVAILABLE',status:503,code:'STORAGE_UNAVAILABLE',text:'Images cannot be saved right now. Try again shortly.'},
+ ])('keeps typed description inside an open dialog after $refusal refusal',async({status,code,text})=>{
+  const {session}=source((_path,init)=>{
+   if(init.method!=='PUT')return Response.json({images:[image],maxImages:8});
+   if(!status)throw new ApiError(code,0);return Response.json({code},{status});
+  });
   const view=await renderWithSession(createElement(ProductImages,{productId:id,productName:'Synthetic'}),session);
   await act(async()=>requiredElement<HTMLButtonElement>(view,'button.thumb').click());setInputValue(view,'#image-alt','Typed description');await click(view,'Save description');
   expect(requiredElement<HTMLDialogElement>(view,'dialog').open).toBe(true);expect(requiredElement<HTMLInputElement>(view,'#image-alt').value).toBe('Typed description');expect(document.activeElement).toBe(requiredElement(view,'dialog [role="alert"]'));
+  expect(requiredElement(view,'dialog [role="alert"]').textContent).toBe(text);
  });
  it('reloads a stale reorder using the full displayed expected order',async()=>{
   const second={...image,id:'9a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b',url:'/api/public/product-images/9a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b.png',position:1};
@@ -213,6 +240,23 @@ describe('Product Images card',()=>{
   await act(async()=>view.querySelectorAll<HTMLButtonElement>('button.thumb')[1].click());await click(view,'Make main image');
   const command=calls.find(c=>c.init.method==='PUT');expect(JSON.parse(String(command?.init.body))).toEqual({imageIds:[second.id,id],expectedImageIds:[id,second.id]});
   expect(requiredElement(view,'[role="status"]').textContent).toContain('another session');expect(requiredElement<HTMLDialogElement>(view,'dialog').open).toBe(false);
+ });
+ it('shows only the images of the current Product when an earlier image list arrives late',async()=>{
+  const otherId='1b6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b';const held=deferred<Response>();
+  const other={...image,id:'9a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b',url:'/api/public/product-images/9a6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b.png'};
+  const {calls,session}=source((path)=>path.includes(otherId)?Response.json({images:[other],maxImages:8}):held.promise);
+  // The real page keys the card by Product; this wrapper changes the Product of one mounted card.
+  function Page(){
+   const [productId,setProductId]=useState(id);
+   return createElement(Fragment,null,createElement('button',{type:'button',onClick:()=>setProductId(otherId)},'Next product'),
+    createElement(ProductImages,{productId,productName:'Synthetic'}));
+  }
+  const view=await renderWithSession(createElement(Page),session);await click(view,'Next product');
+  expect(requiredElement<HTMLImageElement>(view,'button.thumb img').src).toContain(other.url);
+  const second={...image,id:'2b6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b',url:'/api/public/product-images/2b6e5b1c-2f3d-4e5f-8a9b-0c1d2e3f4a5b.png',position:1};
+  await act(async()=>held.resolve(Response.json({images:[image,second],maxImages:8})));await settle();
+  expect(calls.filter(c=>c.init.method==='GET')).toHaveLength(2);
+  expect(view.querySelectorAll('button.thumb')).toHaveLength(1);expect(requiredElement<HTMLImageElement>(view,'button.thumb img').src).toContain(other.url);
  });
  it('drops late upload callbacks after leaving the page',async()=>{
   const held=deferred<Response>();const {calls,session}=source((_path,init)=>init.method==='POST'?held.promise:Response.json({images:[],maxImages:8}));

@@ -97,8 +97,8 @@ class OrderHistoryControllerTest {
     // U-B6
     @Test
     void aBadPageIsAnInvalidRequestBeforeTheService() throws Exception {
-        for (String[] query : new String[][] {{"page", "-1"}, {"page", "01"}, {"page", ""}, {"page", "abc"},
-                {"userId", owner.toString()}, {"size", "50"}, {"sort", "placedAt"}}) {
+        // The full table of pages and keys is OrderHistoryRequestsTest's.
+        for (String[] query : new String[][] {{"page", "-1"}, {"userId", owner.toString()}}) {
             envelope(perform(get("/api/user/me/orders").param(query[0], query[1])), 400, "INVALID_REQUEST");
         }
         envelope(perform(get("/api/user/me/orders").param("page", "0", "1")), 400, "INVALID_REQUEST");
@@ -141,9 +141,9 @@ class OrderHistoryControllerTest {
     void refundRequestRefusalsAreBoundedAndNeverEchoTheReason() throws Exception {
         envelope(perform(post("/api/user/me/orders/not-a-uuid/refund-request").contentType("application/json")
                 .content("{}")), 404, "NOT_FOUND");
-        for (String bad : new String[] {"{}", "[]", "null", "{\"reason\":\"\"}", "{\"reason\":\"  \"}",
-                "{\"reason\":7}", "{\"reason\":null}", "{\"reason\":\"x\",\"amount\":\"9876.00\"}",
-                "{\"reason\":\"" + "n".repeat(501) + "\"}", "{\"reason\":\"a\\u0007b\"}"}) {
+        // The full table of bodies is OrderHistoryRequestsTest's.
+        for (String bad : new String[] {"null", "{\"reason\":\"x\",\"amount\":\"9876.00\"}",
+                "{\"reason\":\"" + "n".repeat(501) + "\"}"}) {
             JsonNode refused = envelope(perform(post(refundPath(ID)).contentType("application/json").content(bad)),
                     400, "INVALID_REQUEST");
             assertThat(withoutRequestId(refused)).as(bad).doesNotContain("nnnn", "9876");

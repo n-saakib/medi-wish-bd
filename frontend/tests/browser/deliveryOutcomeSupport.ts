@@ -13,9 +13,7 @@ import {
   customerStatusText, detailResponseWhere, detailUi, expectDetailResponse, holdsAny, orderHistoryRoutes,
   type CustomerOrderStatus,
 } from './orderHistorySupport';
-import {
-  checkedTrackingNumber, expectStaffDetailResponse, expectStaffJson, orderIdSql, orderVersion, storedOrderOf,
-} from './staffOrdersSupport';
+import { checkedTrackingNumber, expectStaffJson, orderIdSql, orderVersion, storedOrderOf } from './staffOrdersSupport';
 import { apiUrl, checkedTarget, psql } from './testApi';
 
 /**
@@ -32,7 +30,7 @@ import { apiUrl, checkedTarget, psql } from './testApi';
 // ───────────────────────────────────────────── Contract ─────────────────────────────────────────────
 
 /** The outcome routes of implementation plan §4.1. */
-export const outcomeRoutes = {
+const outcomeRoutes = {
   delivered: (orderId: string) => `/api/delivery/orders/${orderId}/delivered`,
   failed: (orderId: string) => `/api/delivery/orders/${orderId}/failed`,
   retry: (orderId: string) => `/api/staff/orders/${orderId}/retry`,
@@ -41,7 +39,7 @@ export const outcomeRoutes = {
 } as const;
 
 /** The statuses a delivery command answers with (§4.2). */
-export type OutcomeStatus = 'DELIVERED' | 'FAILED_DELIVERY';
+type OutcomeStatus = 'DELIVERED' | 'FAILED_DELIVERY';
 
 /** The English strings of implementation plan §8 and §10 as the specs read them. */
 export const outcomeCopy = {
@@ -86,15 +84,15 @@ export const outcomeCopy = {
 } as const;
 
 /** The tracker's five steps, in order (D21). */
-export const trackerSteps = ['Placed', 'Confirmed', 'Ready', 'On the way', 'Delivered'] as const;
-export type StepState = 'done' | 'current' | 'todo';
+const trackerSteps = ['Placed', 'Confirmed', 'Ready', 'On the way', 'Delivered'] as const;
+type StepState = 'done' | 'current' | 'todo';
 
 /**
  * The expected state of each tracker step for `status` (D21, OD7): done before the current step, `current` on the step
  * the status is at (step 4 for Failed), all five done for Delivered, and `null` (no tracker) for Cancelled and Returned.
  * Pure.
  */
-export function trackerStates(status: CustomerOrderStatus): StepState[] | null {
+function trackerStates(status: CustomerOrderStatus): StepState[] | null {
   if (status === 'CANCELLED' || status === 'RETURNED') return null;
   if (status === 'DELIVERED') return trackerSteps.map(() => 'done');
   const current = { PLACED: 0, CONFIRMED: 1, READY_FOR_DELIVERY: 2, OUT_FOR_DELIVERY: 3, FAILED_DELIVERY: 3 }[status];
@@ -109,7 +107,10 @@ export const forbiddenCustomerOutcomeKeys = [
   'note', 'previousAttempt', 'deliveryPerson', 'assignee', 'assignments', 'actor', 'history',
 ];
 
-/** The forbidden outcome keys (`forbiddenCustomerOutcomeKeys`) at any depth of the JSON `text`; `[]` for non-JSON. Pure. */
+/**
+ * The forbidden outcome keys (`forbiddenCustomerOutcomeKeys`) at any depth of the JSON `text`; `[]` for an empty answer.
+ * Any other text that is not JSON throws, so a scan never passes without looking. Pure.
+ */
 export function outcomeKeysIn(text: string): string[] {
   const found = new Set<string>();
   const walk = (value: unknown): void => {
@@ -121,7 +122,12 @@ export function outcomeKeysIn(text: string): string[] {
       }
     }
   };
-  try { walk(JSON.parse(text)); } catch { return []; }
+  if (text !== '') {
+    let answer: unknown;
+    // A fresh message: the parser's own quotes the answer, which may hold private data.
+    try { answer = JSON.parse(text); } catch { throw new Error('outcomeKeysIn: the answer is not JSON'); }
+    walk(answer);
+  }
   return [...found].sort();
 }
 
@@ -167,14 +173,13 @@ export function outcomeApi(session: ApiSession) {
       token?: string | null) => session.call(method, path, { data, headers, ...(token === undefined ? {} : { token }) }),
   };
 }
-export type OutcomeApi = ReturnType<typeof outcomeApi>;
 
 // ───────────────────────────────────────────── Fixtures ─────────────────────────────────────────────
 
 /** A fixture Order after an outcome builder: its placement values and the version the builder ended at. */
 export type OutcomeOrder = FixtureOrder & { version: number };
 /** A failed or returned fixture Order also holds the note the failed attempt recorded. */
-export type FailedOrder = OutcomeOrder & { note: string };
+type FailedOrder = OutcomeOrder & { note: string };
 
 /**
  * `readyOrder` plus the assignee's pickup through the API. Asserts the end state (positive control): the pickup answers
@@ -212,22 +217,9 @@ export async function deliveredOrder(staff: ApiSession, order: FixtureOrder, ass
   return { ...order, version: delivered.version };
 }
 
-/**
- * `failedOrder` plus `staff`'s Returned. Asserts the end state: the staff detail is `RETURNED` at the version
- * `orderVersion` holds.
- */
-export async function returnedOrder(staff: ApiSession, order: FixtureOrder, assignee: DeliveryActor,
-  options: { note?: string; approve?: boolean } = {}): Promise<FailedOrder> {
-  const failed = await failedOrder(staff, order, assignee, options);
-  const returned = await expectStaffDetailResponse(await outcomeApi(staff).returned(order.orderId, failed.version),
-    storedOrderOf(order.trackingNumber), { id: order.orderId, version: orderVersion(order.trackingNumber) });
-  expect(returned.status, 'positive control: the Order is returned').toBe('RETURNED');
-  return { ...failed, version: returned.version };
-}
-
 // ───────────────────────────────────────────── SQL readers ─────────────────────────────────────────────
 
-export type StatusNote = { toStatus: string; note: string | null };
+type StatusNote = { toStatus: string; note: string | null };
 
 /** The `order_status_changes` rows of the Order with `trackingNumber` as `{toStatus, note}`, oldest first. */
 export function statusNotes(trackingNumber: string): StatusNote[] {
@@ -240,7 +232,7 @@ export function statusNotes(trackingNumber: string): StatusNote[] {
   return JSON.parse(rows) as StatusNote[];
 }
 
-export type DispatchedSnapshot = {
+type DispatchedSnapshot = {
   revision: number | null; dispatchedAt: string | null; lines: { name: string; saleUnit: string; quantity: number }[];
   itemsTotal: string; savingTotal: string; deliveryFee: string; originalTotal: string;
 };
@@ -262,7 +254,7 @@ export function dispatchedSnapshot(trackingNumber: string): DispatchedSnapshot {
   return JSON.parse(row) as DispatchedSnapshot;
 }
 
-export type CatalogFingerprint = { products: unknown[]; stockTables: Record<string, number> };
+type CatalogFingerprint = { products: unknown[]; stockTables: Record<string, number> };
 
 /**
  * The catalog an Order touches (ADR-0006, D16): the Order's Product rows (a Sale Unit is a Product column) with their
@@ -311,7 +303,7 @@ export const isStaffFailedRequest: RequestMatch = (url, method) => method === 'P
   && staffFailedPath.test(url.pathname);
 
 /** The outcome kinds `countDispatchCommands(page, outcomeKinds)` adds to Ticket 40's three. */
-export type OutcomeKind = 'delivered' | 'failed' | 'retry' | 'returned' | 'staffFailed';
+type OutcomeKind = 'delivered' | 'failed' | 'retry' | 'returned' | 'staffFailed';
 export const outcomeKinds: [OutcomeKind, RequestMatch][] = [['delivered', isDeliveredRequest], ['failed', isFailedRequest],
   ['retry', isRetryRequest], ['returned', isReturnedRequest], ['staffFailed', isStaffFailedRequest]];
 
@@ -344,7 +336,7 @@ function exactly(text: string): RegExp {
 }
 
 /** What a delivery command caused: its answer and the list read that followed (checked by `deliveryUi.settle`). */
-export type DeliveryOutcome = { answer: Response; list: DeliveryPage };
+type DeliveryOutcome = { answer: Response; list: DeliveryPage };
 
 /**
  * The outcome parts of `/delivery` (implementation plan §8): the card's **Delivered** and **Couldn't deliver**, the
@@ -418,7 +410,6 @@ export function outcomeUi(page: Page) {
   };
   return ui;
 }
-export type OutcomeUi = ReturnType<typeof outcomeUi>;
 
 /**
  * The staff detail's outcome parts (implementation plan §10.1): **Arrange retry**, **Record return** and **Record failed
@@ -472,7 +463,6 @@ export function staffOutcomeUi(page: Page) {
     lastAttempt: detail.card.getByText(/^Last attempt failed · /),
   };
 }
-export type StaffOutcomeUi = ReturnType<typeof staffOutcomeUi>;
 
 /**
  * Arranges a retry in the open Failed staff detail: presses **Arrange retry**, checks the dialog, waits for the picker to
@@ -544,7 +534,6 @@ export function trackerUi(page: Page) {
       (item.classList.contains('is-current') ? 'current' : item.classList.contains('is-done') ? 'done' : 'todo'))),
   };
 }
-export type TrackerUi = ReturnType<typeof trackerUi>;
 
 /**
  * The tracker of a customer or guest Order page for `status` (D21): none for Cancelled and Returned; else five labelled

@@ -7,7 +7,7 @@ Ticket 40 native SQL for the delivery list and the pickup answer, in the caller'
 - Reads only `orders` (id, tracking number, version, status, recipient fields, `original_total`), `order_lines` (name, sale unit, quantity) and the review inputs (`require_validation` and `order_reviews` decisions, the same three `EXISTS` flags as the staff queue) to derive `pickupAllowed`. Never the customer's id or profile, prices per line, generic names or review reasons.
 - `count(person, status)` and `page(person, status, offset, limit)`: the caller's own Orders in one status, `ORDER BY placed_at ASC, id ASC` (D15), served by `ix_orders_delivery_person`.
 - `item(orderId)`: one Order as a delivery item, used after pickup (the service has already checked visibility).
-- A page's lines are one `IN (:ids)` statement grouped in Java, so the statement count does not grow with the number of items (`DispatchPerformanceIT`).
+- A page's lines are one `IN (:ids)` statement grouped in Java, so the statement count does not grow with the number of items (`DeliveryOrderViewIT#twentyPerPageOldestFirst`).
 
 Ticket 41 (D13, OD9): the list statement adds `previousAttempt` per item with a `LEFT JOIN LATERAL` on the item's latest `order_status_changes` row with `to_status = 'FAILED_DELIVERY'` (time and note), so the page stays one statement whatever its size (IT-41-07). The list filter stays Ready/Out (OD8).
 

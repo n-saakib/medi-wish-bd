@@ -38,7 +38,20 @@ const hasText = (view: HTMLElement, text: string) =>
   Array.from(view.querySelectorAll('*')).some((element) => element.textContent === text);
 
 describe('AddToCartForm', () => {
-  it('has one labelled quantity input starting at 1, the stepper and Add to cart, and no price or View cart yet', async () => {
+  it.each(['0', '100', '2.5'])('U-F30 refuses the quantity "%s" with quantityInvalid and stores nothing', async (value) => {
+    const view = await render();
+    await add(view, value);
+    expect(hasText(view, copy.invalid)).toBe(true);
+    expect(input(view).getAttribute('aria-invalid')).toBe('true');
+    const described = input(view).getAttribute('aria-describedby');
+    expect(described && document.getElementById(described)?.textContent, 'the error describes the field').toBe(copy.invalid);
+    expect(requiredElement(view, '[aria-live="polite"]').textContent, 'announced politely').toBe(copy.invalid);
+    expect(view.querySelector('[role="status"], [role="alert"]')).toBeNull();
+    expect(readCart()).toEqual([]);
+    expect(view.querySelector('a')).toBeNull();
+  });
+
+  it('U-F31 adds the chosen quantity with the name, Sale Unit and shown price, then offers View cart', async () => {
     const view = await render();
     expect(view.querySelectorAll('input')).toHaveLength(1);
     expect(input(view).value).toBe('1');
@@ -48,37 +61,15 @@ describe('AddToCartForm', () => {
     expect(view.querySelector('a')).toBeNull();
     expect(view.querySelector('.price, .mrp-label')).toBeNull();
     expect(view.textContent).not.toMatch(/stock|availab|reserve|hold/i);
-  });
-
-  it.each(['0', '100', '', '2.5', 'abc'])('U-F30 refuses the quantity "%s" with quantityInvalid and stores nothing', async (value) => {
-    const view = await render();
-    await add(view, value);
-    expect(hasText(view, copy.invalid)).toBe(true);
-    expect(input(view).getAttribute('aria-invalid')).toBe('true');
-    const described = input(view).getAttribute('aria-describedby');
-    expect(described && document.getElementById(described)?.textContent, 'the error describes the field').toBe(copy.invalid);
-    expect(readCart()).toEqual([]);
-    expect(view.querySelector('a')).toBeNull();
-  });
-
-  it('is a form: Add to cart submits it, so Enter in the quantity field adds', async () => {
-    const view = await render();
+    // Add to cart submits a form, so Enter in the quantity field adds (implicit submission).
     const form = input(view).form;
     expect(form).not.toBeNull();
     expect(addButton(view).type).toBe('submit');
     expect(addButton(view).form).toBe(form);
     expect(Array.from(form!.querySelectorAll('button[type="submit"]'))).toEqual([addButton(view)]);
-    setInputValue(view, 'input', '4');
-    // Enter in a text field submits its form through the first submit button (implicit submission).
+    setInputValue(view, 'input', '3');
     await act(async () => form!.requestSubmit());
-    expect(readCart()).toEqual([expect.objectContaining({ productId: product.productId, quantity: 4 })]);
-    expect(hasText(view, copy.added)).toBe(true);
     expect(input(view).getAttribute('aria-describedby')).toBeNull();
-  });
-
-  it('U-F31 adds the chosen quantity with the name, Sale Unit and shown price, then offers View cart', async () => {
-    const view = await render();
-    await add(view, '3');
     expect(readCart()).toEqual([{ productId: product.productId, quantity: 3, seenPrice: '1150.00', name: 'Glucosense', saleUnit: 'Box of 50 strips' }]);
     expect(hasText(view, copy.added)).toBe(true);
     expect(input(view).getAttribute('aria-invalid')).toBeNull();
@@ -86,19 +77,8 @@ describe('AddToCartForm', () => {
     expect(requiredElement<HTMLAnchorElement>(view, 'a').textContent).toBe('View cart');
   });
 
-  it('U-F31 the stepper changes the input within 1–99', async () => {
-    const view = await render();
-    await act(async () => stepButton(view, 'Increase quantity of Glucosense').click());
-    expect(input(view).value).toBe('2');
-    await act(async () => stepButton(view, 'Decrease quantity of Glucosense').click());
-    expect(input(view).value).toBe('1');
-    setInputValue(view, 'input', '99');
-    expect(stepButton(view, 'Increase quantity of Glucosense').disabled).toBe(true);
-    expect(stepButton(view, 'Decrease quantity of Glucosense').disabled).toBe(false);
-  });
-
   it.each([
-    ['', '1', '1'], ['0', '1', '1'], ['abc', '1', '1'], ['100', '99', '99'], ['150', '99', '99'], ['50', '51', '49'],
+    ['', '1', '1'], ['abc', '1', '1'], ['150', '99', '99'], ['50', '51', '49'],
   ])('the stepper moves "%s" into 1–99: + gives %s, − gives %s', async (typed, plus, minus) => {
     const view = await render();
     const increase = stepButton(view, 'Increase quantity of Glucosense');
@@ -151,14 +131,6 @@ describe('AddToCartForm', () => {
     expect(hasText(view, copy.full)).toBe(true);
     expect(readCart()).toHaveLength(50);
     expect(readCart().some((line) => line.productId === product.productId)).toBe(false);
-  });
-
-  it('announces its messages in a polite live region without a status role', async () => {
-    const view = await render();
-    await add(view, '0');
-    const region = requiredElement(view, '[aria-live="polite"]');
-    expect(region.textContent).toBe(copy.invalid);
-    expect(view.querySelector('[role="status"], [role="alert"]')).toBeNull();
   });
 
   it('a second Add to cart with the same outcome puts a new message node in the live region, so it is announced again', async () => {

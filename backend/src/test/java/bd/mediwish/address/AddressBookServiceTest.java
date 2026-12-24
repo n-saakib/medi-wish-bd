@@ -85,12 +85,17 @@ class AddressBookServiceTest {
         assertThat(target.fields()).isEqualTo(fields); assertThat(target.version()).isZero();
         verify(addresses, never()).flush();
     }
-    @Test void closingAndMissingUsersRefuseBeforeReadingAddresses() {
+    @Test void closingAndMissingUsersRefuseEveryCommandBeforeReadingAddresses() {
         ReflectionTestUtils.setField(user, "accountState", AccountState.CLOSURE_REQUESTED);
         assertThatThrownBy(() -> books.create(user.id(), UUID.randomUUID(), null, false)).isInstanceOf(AccountClosingException.class);
+        assertThatThrownBy(() -> books.update(user.id(), UUID.randomUUID(), fields, false, 0)).isInstanceOf(AccountClosingException.class);
+        assertThatThrownBy(() -> books.delete(user.id(), UUID.randomUUID(), 0)).isInstanceOf(AccountClosingException.class);
         verifyNoInteractions(addresses);
         when(users.findByIdForUpdate(user.id())).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> books.create(user.id(), UUID.randomUUID(), fields, false)).isInstanceOf(AuthenticationRequiredException.class);
+        assertThatThrownBy(() -> books.update(user.id(), UUID.randomUUID(), fields, false, 0)).isInstanceOf(AuthenticationRequiredException.class);
         assertThatThrownBy(() -> books.delete(user.id(), UUID.randomUUID(), 0)).isInstanceOf(AuthenticationRequiredException.class);
+        verifyNoInteractions(addresses);
     }
     @Test void defaultCreateFlushesDemotionBeforeInsertionAndZeroInsertionRefuses() {
         var old = address(true); UUID id = UUID.randomUUID();
@@ -124,20 +129,14 @@ class AddressBookServiceTest {
         assertThat(only.version()).isZero();
         verify(addresses, never()).recordChange(any(),any(),any());
     }
-    @Test void everyCommandRefusesClosingAndDeletesCheckOwnedIdAndVersion() {
-        ReflectionTestUtils.setField(user, "accountState", AccountState.CLOSURE_REQUESTED);
-        assertThatThrownBy(() -> books.update(user.id(), UUID.randomUUID(), fields, false, 0)).isInstanceOf(AccountClosingException.class);
-        assertThatThrownBy(() -> books.delete(user.id(), UUID.randomUUID(), 0)).isInstanceOf(AccountClosingException.class);
-        verifyNoInteractions(addresses);
-        ReflectionTestUtils.setField(user, "accountState", AccountState.ACTIVE);
+    @Test void editAndDeleteRefuseAnUnownedIdAndAStaleVersion() {
+        assertThatThrownBy(() -> books.update(user.id(), UUID.randomUUID(), fields, false, 0)).isInstanceOf(AddressNotFoundException.class);
         assertThatThrownBy(() -> books.delete(user.id(), UUID.randomUUID(), 0)).isInstanceOf(AddressNotFoundException.class);
         var target = address(false); target.bumpVersion();
         assertThatThrownBy(() -> books.delete(user.id(), target.id(), 0)).isInstanceOf(StaleUpdateException.class);
         verify(addresses, never()).delete(any());
     }
-    @Test void missingOwnedTargetIsNotFoundAndReadOnlyBookIncludesClosingStateWithoutLockOrPrune() {
-        assertThatThrownBy(() -> books.update(user.id(), UUID.randomUUID(), fields, false, 0)).isInstanceOf(AddressNotFoundException.class);
-        clearInvocations(users, addresses);
+    @Test void readingABookShowsTheClosingStateWithoutALockOrAPrune() {
         ReflectionTestUtils.setField(user, "accountState", AccountState.CLOSURE_REQUESTED);
         when(users.findById(user.id())).thenReturn(Optional.of(user));
         assertThat(books.book(user.id()).accountState()).isEqualTo("CLOSURE_REQUESTED");

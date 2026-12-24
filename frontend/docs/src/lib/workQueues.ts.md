@@ -17,4 +17,4 @@ The Ticket 48 work-queue boundary: `GET /api/staff/work-queues` through the sess
 
 ## Verification
 
-[`tests/workQueues.test.ts`](../../tests/workQueues.test.ts.md), [`tests/workQueuesContract.test.ts`](../../tests/workQueuesContract.test.ts.md) and [`tests/workQueues.integration.test.ts`](../../tests/workQueues.integration.test.ts.md) (real API).
+[`tests/workQueues.test.ts`](../../tests/workQueues.test.ts.md) and [`tests/reports.integration.test.ts`](../../tests/reports.integration.test.ts.md) (real API).

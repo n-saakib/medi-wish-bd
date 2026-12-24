@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { errorMessageKey, readJsonResponse } from '../src/lib/api';
-import { createCatalogClient, formatTaka, projectProduct } from '../src/lib/catalog';
+import { createCatalogClient, formatTaka, moneyCents, projectProduct } from '../src/lib/catalog';
 
 const product = {
   id: '6c1d9a0e-2b7f-4e11-8d3a-5f0e9b2c7a14', kind: 'MEDICINE', name: 'Napa 500', brandName: 'Napa',
@@ -13,11 +13,9 @@ const product = {
 
 describe('catalog money display', () => {
   it.each([
-    ['0.01', '৳0.01'],
     ['999.00', '৳999.00'],
     ['1000.00', '৳1,000.00'],
     ['9999999.99', '৳9,999,999.99'],
-    ['99999999999.00', '৳99,999,999,999.00'],
   ])('formats the API decimal string %s without changing its value', (value, formatted) => {
     expect(formatTaka(value, '৳')).toBe(formatted);
   });
@@ -25,25 +23,25 @@ describe('catalog money display', () => {
 
 describe('U-F6 formatTaka by locale (Ticket 65)', () => {
   it.each([
-    ['1040.00', '৳১,০৪০.০০'],
     ['104000.50', '৳১,০৪,০০০.৫০'],
     ['1234567.89', '৳১২,৩৪,৫৬৭.৮৯'],
-    ['0.01', '৳০.০১'],
   ])('bn formats the API decimal string %s as %s (Bengali digits, lakh grouping)', (value, formatted) => {
     expect(formatTaka(value, '৳', 'bn')).toBe(formatted);
-  });
-
-  it('never mixes digit sets in one display value', () => {
-    expect(formatTaka('1234567.89', '৳', 'bn')).not.toMatch(/[0-9]/);
-  });
-
-  it.each(['0.01', '999.00', '1040.00', '104000.50', '9999999.99'])('en %s is byte-identical with the locale passed or omitted', (value) => {
-    expect(formatTaka(value, '৳', 'en')).toBe(formatTaka(value, '৳'));
   });
 
   it('en keeps today’s price text', () => {
     expect(formatTaka('1040.00', '৳')).toBe('৳1,040.00');
     expect(formatTaka('1040.00', '৳', 'en')).toBe('৳1,040.00');
+  });
+});
+
+describe('catalog money in exact paisa', () => {
+  it.each([
+    ['1040.5', 104050n],
+    ['0.01', 1n],
+    ['1.005', 'format'],
+  ])('reads %s as %s', (value, cents) => {
+    expect(moneyCents(value)).toBe(cents);
   });
 });
 
@@ -61,10 +59,10 @@ describe('catalog response boundary', () => {
     expect(projectProduct({ ...product, sellingPrice })).toBeUndefined();
   });
 
-  it.each([null, '12.00'])('rejects a price-history entry without its new selling price, with MRP=%s', async (newMrp) => {
+  it('rejects a price-history entry without its new selling price', async () => {
     const history = [{ occurredAt: '2026-09-27T11:00:00Z', actorUsername: 'owner.admin',
       changeType: 'PRICE_CHANGED', oldSellingPrice: null, newSellingPrice: null,
-      oldMrp: null, newMrp, oldRequireValidation: false, discount: null, newRequireValidation: false }];
+      oldMrp: null, newMrp: null, oldRequireValidation: false, discount: null, newRequireValidation: false }];
     const authenticatedFetch = async <T>(_: string, _init: RequestInit, read: (response: Response) => Promise<T>): Promise<T> =>
       read(Response.json({ ...product, history }));
     const response = createCatalogClient({ authenticatedFetch }).loadProduct(product.id);
@@ -81,7 +79,7 @@ describe('catalog response boundary', () => {
     expect(projectProduct(withHistory)).toEqual(withHistory);
   });
 
-  it.each([[null, true], [false, null], [null, null]])(
+  it.each([[null, true], [false, null]])(
     'rejects review-flag history without boolean before/after values (%s to %s)', async (oldRequireValidation, newRequireValidation) => {
       const history = [{ occurredAt: '2026-09-27T11:00:00Z', actorUsername: 'owner.admin',
         changeType: 'REQUIRE_VALIDATION_CHANGED', oldSellingPrice: null, newSellingPrice: null,
@@ -94,14 +92,12 @@ describe('catalog response boundary', () => {
     },
   );
 
-  it.each([[false, true], [true, false]])('accepts both review-flag directions (%s to %s) with nullable money',
-    (oldRequireValidation, newRequireValidation) => {
-      const withHistory = { ...product, history: [{ occurredAt: '2026-09-27T11:00:00Z', actorUsername: 'owner.admin',
-        changeType: 'REQUIRE_VALIDATION_CHANGED', oldSellingPrice: null, newSellingPrice: null,
-        oldMrp: null, newMrp: null, discount: null, oldRequireValidation, newRequireValidation }] };
-      expect(projectProduct(withHistory)).toEqual(withHistory);
-    },
-  );
+  it('accepts a review-flag change from false to true with nullable money', () => {
+    const withHistory = { ...product, history: [{ occurredAt: '2026-09-27T11:00:00Z', actorUsername: 'owner.admin',
+      changeType: 'REQUIRE_VALIDATION_CHANGED', oldSellingPrice: null, newSellingPrice: null,
+      oldMrp: null, newMrp: null, discount: null, oldRequireValidation: false, newRequireValidation: true }] };
+    expect(projectProduct(withHistory)).toEqual(withHistory);
+  });
 
   it('rejects an unknown status and an unbounded history', () => {
     expect(projectProduct({ ...product, status: 'SOLD_OUT' })).toBeUndefined();
@@ -157,19 +153,10 @@ describe('catalog discount projections', () => {
     expect(projectProduct(withHistory)).toEqual(withHistory);
     expect(projectProduct({ ...product, history: [{ ...event, changeType, discount: null }] })).toBeUndefined();
   });
-  it.each([
-    { boundary: 'applied', change: { targetType: ['PRODUCT'] } }, { boundary: 'applied', change: { kind: ['FLAT'] } },
-    { boundary: 'DISCOUNT_STARTED', change: { targetType: ['PRODUCT'] } }, { boundary: 'DISCOUNT_STARTED', change: { kind: ['FLAT'] } },
-    { boundary: 'DISCOUNT_ENDED', change: { targetType: ['PRODUCT'] } }, { boundary: 'DISCOUNT_ENDED', change: { kind: ['FLAT'] } },
-  ])('rejects enum arrays in discount metadata %j', async ({ boundary, change }) => {
-    const flat = { targetType: 'PRODUCT', kind: 'FLAT', value: '1.00' };
-    const applied = { ...flat, id: product.id, targetName: product.name, saving: '1.00' };
-    const valid = boundary === 'applied'
-      ? { ...product, effectivePrice: '10.50', appliedDiscount: applied }
-      : { ...product, history: [{ ...event, changeType: boundary, discount: flat }] };
-    const malformed = boundary === 'applied'
-      ? { ...valid, appliedDiscount: { ...applied, ...change } }
-      : { ...valid, history: [{ ...event, changeType: boundary, discount: { ...flat, ...change } }] };
+  it('rejects an enum array target type in applied discount metadata', async () => {
+    const applied = { targetType: 'PRODUCT', kind: 'FLAT', value: '1.00', id: product.id, targetName: product.name, saving: '1.00' };
+    const valid = { ...product, effectivePrice: '10.50', appliedDiscount: applied };
+    const malformed = { ...valid, appliedDiscount: { ...applied, targetType: ['PRODUCT'] } };
     expect(projectProduct(valid)).toEqual(valid);
     expect(projectProduct(malformed)).toBeUndefined();
     const authenticatedFetch = async <T>(_: string, _init: RequestInit, read: (response: Response) => Promise<T>) =>

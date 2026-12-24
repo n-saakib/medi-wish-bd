@@ -4,44 +4,44 @@ import { msUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 import { apiMessages, historyKeys, productKeys, type ApiActor, type Product, type ProductChange } from './catalogSupport';
 
 /** Test-owned Ticket 16 wire contract; intentionally independent of production projections and price math. */
-export type DiscountTargetType = 'PRODUCT' | 'CATEGORY';
-export type DiscountKind = 'PERCENTAGE' | 'FLAT';
+type DiscountTargetType = 'PRODUCT' | 'CATEGORY';
+type DiscountKind = 'PERCENTAGE' | 'FLAT';
 export type DiscountStatus = 'ACTIVE' | 'SCHEDULED' | 'ENDED';
-export type DiscountDraft = {
+type DiscountDraft = {
   id: string; targetType: DiscountTargetType; targetId: string; kind: DiscountKind; value: string;
   startsOn: string; endsOn: string | null;
 };
-export type DiscountEdit = Pick<DiscountDraft, 'kind' | 'value' | 'startsOn' | 'endsOn'> & { version: number };
+type DiscountEdit = Pick<DiscountDraft, 'kind' | 'value' | 'startsOn' | 'endsOn'> & { version: number };
 export type Discount = DiscountDraft & {
   targetName: string; productCount: number | null; status: DiscountStatus; version: number;
   updatedAt: string; updatedByUsername: string | null;
 };
-export type DiscountPage = {
+type DiscountPage = {
   items: Discount[]; page: number; size: number; totalItems: number; counts: { active: number; scheduled: number };
 };
 export type AppliedDiscount = {
   id: string; targetType: DiscountTargetType; targetName: string; kind: DiscountKind; value: string; saving: string;
 };
-export type HistoryDiscount = Pick<DiscountDraft, 'targetType' | 'kind' | 'value'>;
-export type DiscountProduct = Omit<Product, 'history'> & {
+type HistoryDiscount = Pick<DiscountDraft, 'targetType' | 'kind' | 'value'>;
+type DiscountProduct = Omit<Product, 'history'> & {
   effectivePrice: string | null; appliedDiscount: AppliedDiscount | null;
   history: (Omit<ProductChange, 'changeType'> & {
     changeType: ProductChange['changeType'] | 'DISCOUNT_STARTED' | 'DISCOUNT_ENDED'; discount: HistoryDiscount | null;
   })[];
 };
-export type PublicPrice = {
+type PublicPrice = {
   productId: string; sellingPrice: string; mrp: string | null; price: string; saving: string;
   discount: HistoryDiscount | null;
 };
 
-export const discountKeys = [
+const discountKeys = [
   'endsOn', 'id', 'kind', 'productCount', 'startsOn', 'status', 'targetId', 'targetName', 'targetType', 'updatedAt',
   'updatedByUsername', 'value', 'version',
 ];
-export const appliedDiscountKeys = ['id', 'kind', 'saving', 'targetName', 'targetType', 'value'];
-export const publicPriceKeys = ['discount', 'mrp', 'price', 'productId', 'saving', 'sellingPrice'];
-export const historyDiscountKeys = ['kind', 'targetType', 'value'];
-export const discountMessages = {
+const appliedDiscountKeys = ['id', 'kind', 'saving', 'targetName', 'targetType', 'value'];
+const publicPriceKeys = ['discount', 'mrp', 'price', 'productId', 'saving', 'sellingPrice'];
+const historyDiscountKeys = ['kind', 'targetType', 'value'];
+const discountMessages = {
   ...apiMessages,
   DISCOUNT_ENDED: 'This discount has ended and can no longer be changed.',
   DISCOUNT_EXCEEDS_PRICE: "The discount must be smaller than the product's selling price.",
@@ -80,7 +80,7 @@ export function discountDraft(targetType: DiscountTargetType, targetId: string,
     endsOn: null, ...overrides };
 }
 
-export function discountBody(discount: Discount, changes: Partial<DiscountEdit> = {}): DiscountEdit {
+function discountBody(discount: Discount, changes: Partial<DiscountEdit> = {}): DiscountEdit {
   const { kind, value, startsOn, endsOn, version } = discount;
   return { kind, value, startsOn, endsOn, version, ...changes };
 }

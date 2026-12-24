@@ -2,10 +2,15 @@ package bd.mediwish.catalog;
 
 import bd.mediwish.web.WebTestFixtures;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -31,7 +36,7 @@ class PublicCatalogControllerTest {
         mvc.perform(get("/api/categories").header("Authorization", "Bearer ignored"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("{" +
-                        "\"categories\":[{\"id\":\"" + ID + "\",\"name\":\"Synthetic care\"}]}"));
+                        "\"categories\":[{\"id\":\"" + ID + "\",\"name\":\"Synthetic care\"}]}", true));
         verify(service).categories();
     }
 
@@ -43,7 +48,7 @@ class PublicCatalogControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().json("{" +
                         "\"category\":{\"id\":\"" + ID + "\",\"name\":\"Synthetic care\"}," +
-                        "\"items\":[],\"page\":0,\"size\":24,\"totalItems\":0}"));
+                        "\"items\":[],\"page\":0,\"size\":24,\"totalItems\":0}", true));
         verify(service).categoryPage(ID, 0);
     }
 
@@ -56,28 +61,28 @@ class PublicCatalogControllerTest {
         verify(service).categoryPage(ID, 9);
         when(service.categoryPage(ID, 999999999)).thenThrow(new CatalogNotFoundException());
         mvc.perform(get("/api/categories/{id}/products", ID).param("page", "999999999"))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                .andExpect(header().exists("X-Request-ID"));
         verify(service).categoryPage(ID, 999999999);
     }
 
-    @Test
-    void malformedAndRepeatedPagesAreNotFoundBeforeTheReadModel() throws Exception {
-        for (String value : List.of("", "00", "01", "-1", "+1", "1.0", " 1", "1 ", "1,2", "1000000000")) {
-            mvc.perform(get("/api/categories/{id}/products", ID).param("page", value))
-                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
-        }
-        mvc.perform(get("/api/categories/{id}/products", ID).param("page", "1", "0"))
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("malformedRequests")
+    void aMalformedPageOrIdIsNotFoundBeforeTheReadModel(String label, MockHttpServletRequestBuilder request)
+            throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
         verifyNoInteractions(service);
     }
 
-    @Test
-    void malformedIdsAreNotFoundBeforeTheReadModel() throws Exception {
-        mvc.perform(get("/api/categories/not-a-uuid/products"))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
-        mvc.perform(get("/api/products/not-a-uuid"))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
-        verifyNoInteractions(service);
+    static Stream<Arguments> malformedRequests() {
+        var pages = Stream.of("", "00", "01", "-1", "+1", "1.0", " 1", "1 ", "1,2", "1000000000")
+                .map(value -> Arguments.of("page '" + value + "'",
+                        get("/api/categories/{id}/products", ID).param("page", value)));
+        return Stream.concat(pages, Stream.of(
+                Arguments.of("repeated page", get("/api/categories/{id}/products", ID).param("page", "1", "0")),
+                Arguments.of("category id", get("/api/categories/not-a-uuid/products")),
+                Arguments.of("Product id", get("/api/products/not-a-uuid"))));
     }
 
     @Test
@@ -97,16 +102,6 @@ class PublicCatalogControllerTest {
                         "\"sellingPrice\":\"11.50\",\"mrp\":null,\"price\":\"11.50\"," +
                         "\"saving\":\"0.00\",\"discount\":null}}", true));
         verify(service).product(ID);
-    }
-
-    // U1-09
-    @Test
-    void discountedProductsEmptyCaseIsOkWithAnEmptyItemsList() throws Exception {
-        when(service.discountedProducts()).thenReturn(new PublicDiscountedProducts(List.of()));
-        mvc.perform(get("/api/discounted-products"))
-                .andExpect(status().isOk())
-                .andExpect(content().json("{\"items\":[]}", true));
-        verify(service).discountedProducts();
     }
 
     // U1-10
@@ -137,7 +132,7 @@ class PublicCatalogControllerTest {
                 .andExpect(jsonPath("$.items[1].id").value(second.toString()));
     }
 
-    // U1-11
+    // U1-09, U1-11
     @Test
     void discountedProductsIgnoreQueryParametersAndBearerHeaders() throws Exception {
         when(service.discountedProducts()).thenReturn(new PublicDiscountedProducts(List.of()));

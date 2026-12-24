@@ -15,3 +15,7 @@ Picker Retry focuses the selected, enabled Category or One product radio before 
 ## Ticket 65
 
 The Discount value (percent or flat amount) is a typed numeric field (`digitHandlers`); the percent and money checks and the saved Discount use the Latin form.
+
+## Ticket 73
+
+A browser may close the modal itself, without a cancel event the page can refuse. While a save or End now is in flight the dialog is then shown again, so its result stays visible; otherwise the native close acts as Cancel, including the list refresh after an uncertain create. A close the manager asked for (`open` false) is left alone.

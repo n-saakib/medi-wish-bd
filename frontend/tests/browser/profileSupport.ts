@@ -21,10 +21,10 @@ export const copy = {
 } as const;
 
 /** The profile resource's route; it carries no User id. */
-export const profilePath = '/api/user/me/profile';
+const profilePath = '/api/user/me/profile';
 
 /** The `Profile` body of plan §4.2. */
-export type Profile = {
+type Profile = {
   username: string;
   fullName: string | null;
   mobile: string;
@@ -35,14 +35,7 @@ export type Profile = {
 };
 
 /** Exactly these keys, sorted: nothing else may leak through the profile resource. */
-export const profileKeys = ['accountState', 'dateOfBirth', 'email', 'fullName', 'mobile', 'username', 'version'];
-
-/**
- * The tables a profile edit may write (plan T6 R1): the User, the other sessions a contact change ends, the current-
- * password attempt limit and the security audit; every other table must keep its fingerprint.
- */
-export const profileWritableTables = ['users', 'user_sessions', 'user_session_refresh_tokens',
-  'current_password_attempt_limits', 'security_audit_events', 'databasechangelog', 'databasechangeloglock'] as const;
+const profileKeys = ['accountState', 'dateOfBirth', 'email', 'fullName', 'mobile', 'username', 'version'];
 
 /** A synthetic mobile in the registration format (exactly 11 digits, P12), unique to one test run. */
 export function syntheticMobile(): string {
@@ -190,7 +183,7 @@ export class ProfileApi {
 }
 
 /** Whether an edit body changes the saved email or mobile, as the API compares them (trimmed, email lower-cased). */
-export function contactChanged(body: { email?: string | null; mobile?: string | null },
+function contactChanged(body: { email?: string | null; mobile?: string | null },
   saved: Pick<Profile, 'email' | 'mobile'>): boolean {
   const email = body.email?.trim().toLowerCase() || null;
   return email !== saved.email || (typeof body.mobile === 'string' && body.mobile.trim() !== saved.mobile);
@@ -202,7 +195,7 @@ export function expectNoStore(response: APIResponse): void {
 }
 
 /** Asserts a `Profile` body with exactly the contract keys, the status and `no-store`, and returns it. */
-export async function expectProfile(response: APIResponse, status: 200): Promise<Profile> {
+async function expectProfile(response: APIResponse, status: 200): Promise<Profile> {
   expect(response.status(), await response.text()).toBe(status);
   expectNoStore(response);
   const body = await response.json() as Profile;
@@ -262,21 +255,6 @@ export function recordProfileCalls(page: Page): ProfileCall[] {
   return calls;
 }
 
-/**
- * Records every request the page sends to the profile routes, whatever the answer (CORS preflights left out), as
- * `METHOD path`. Unlike `recordProfileCalls`, it keeps a request answered `401` and one that never got an answer.
- */
-export function recordProfileRequests(page: Page): string[] {
-  const requests: string[] = [];
-  page.on('request', (request) => {
-    const { pathname } = new URL(request.url());
-    if (request.method() === 'OPTIONS') return;
-    if (!request.url().startsWith(apiUrl) || pathname !== profilePath) return;
-    requests.push(`${request.method()} ${pathname}`);
-  });
-  return requests;
-}
-
 /** Decodes URL text, reading `+` as a space; a malformed escape leaves the text as it is. */
 function decoded(text: string): string {
   try {
@@ -306,7 +284,7 @@ export function encodedForms(value: string): string[] {
 }
 
 /** A User's account state; Ticket 11 has no route that sets it, and Tickets 46/47 own the transitions. */
-export type AccountState = 'ACTIVE' | 'CLOSURE_REQUESTED';
+type AccountState = 'ACTIVE' | 'CLOSURE_REQUESTED';
 
 /** Sets `users.account_state` for a synthetic User, as the closure tickets will; tests use it to close an account. */
 export function setAccountState(username: string, state: AccountState): void {
@@ -317,7 +295,7 @@ export function setAccountState(username: string, state: AccountState): void {
 }
 
 /** A User's profile columns, as the database holds them. */
-export type StoredProfile = {
+type StoredProfile = {
   id: string;
   username: string;
   fullName: string | null;

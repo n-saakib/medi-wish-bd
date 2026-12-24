@@ -86,24 +86,13 @@ describe('storefront cards and prices', () => {
       .toEqual(['Add Paracetin 500 to cart']);
     expect(view.querySelector('input')).toBeNull();
     expect(view.textContent).not.toMatch(/stock|availab|add to cart/i);
-  });
-
-  it('E2E-49-04 shows a rank badge "#n", spoken as "Rank #n", only when the card is given a rank', async () => {
-    const plain = await render(createElement(ProductCard, { product: card }));
-    expect(plain.querySelector('.product-card .rank')).toBeNull();
-    const ranked = await render(createElement(ProductCard, { product: card, rank: 7 }));
-    const badge = requiredElement(ranked, '.product-card .rank');
-    expect((badge.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe('Rank #7');
-    expect(requiredElement(badge, '.sr-only').textContent?.trim()).toBe('Rank');
-    expect(ranked.querySelectorAll('.product-card')).toHaveLength(1);
-    expect(Array.from(ranked.querySelectorAll('button'), (button) => button.getAttribute('aria-label')))
-      .toEqual(['Add Paracetin 500 to cart']);
+    expect(view.querySelector('.product-card .rank')).toBeNull();
   });
 
   it('uses the existing image placeholder when a card has no main image', async () => {
     const view = await render(createElement(ProductCard, { product: { ...card, image: null } }));
     expect(view.querySelector('.product-card img')).toBeNull();
-    expect(view.querySelector('.product-card [role="img"]')).not.toBeNull();
+    expect(view.querySelector('.product-card [role="img"]')?.getAttribute('aria-label')).toBe(card.name);
   });
 
   it('shows discounted price, accessible former price, badge and unstruck MRP', async () => {
@@ -116,6 +105,12 @@ describe('storefront cards and prices', () => {
       price: { ...price, discount: { targetType: 'PRODUCT', kind: 'FLAT', value: '15.00' } }, size: 'large',
     }));
     expect(requiredElement(flat, '.badge-sale').textContent).toBe('৳15.00 OFF');
+    const undiscounted = await render(createElement(PriceBlock, {
+      price: { sellingPrice: '150.00', mrp: null, price: '150.00', saving: '0.00', discount: null }, size: 'card',
+    }));
+    expect(undiscounted.textContent).toContain('৳150.00');
+    expect(undiscounted.querySelector('.badge-sale')).toBeNull();
+    expect(undiscounted.querySelector('s.price-was')).toBeNull();
   });
 });
 
@@ -140,16 +135,6 @@ describe('storefront navigation and states', () => {
     expect(current[0].classList.contains('is-active')).toBe(true);
     const all = await render(withMark('/categories', [category(1)]));
     expect([...all.querySelectorAll('nav a[aria-current="page"]')].map((link) => link.textContent)).toEqual(['All categories']);
-  });
-
-  it('marks the bar category of a later listing page or a Product as current without calling it the page', async () => {
-    const view = await render(createElement(CurrentCategoryProvider, null,
-      createElement(CategoryNavLinks, { categories: [category(1), category(2)] }),
-      createElement(CurrentCategoryMark, { href: `/categories/${category(1).id}`, current: 'true' })));
-    expect(view.querySelector('nav a[aria-current="page"]')).toBeNull();
-    const current = [...view.querySelectorAll('nav a[aria-current="true"]')];
-    expect(current.map((link) => link.textContent)).toEqual(['Category 1']);
-    expect(current[0].classList.contains('is-active')).toBe(true);
   });
 
   it('keeps the newest mark when a page changes its mark or another page replaces it', async () => {
@@ -185,6 +170,15 @@ describe('storefront navigation and states', () => {
     expect(loaders.loadCategoryPage).toHaveBeenLastCalledWith(category(1).id, 1);
     expect(marked(second, '.catnav')).toEqual([['Category 1', 'true']]);
     expect(marked(second, '.breadcrumb')).toEqual([['Category 1', 'true']]);
+    // A direct load of a page past the end: the route answers 404 before any mark, and the 404 view marks nothing.
+    loaders.loadCategoryPage.mockResolvedValue(null);
+    navigation.pathname = `/categories/${category(1).id}`;
+    await expect(route('99')).rejects.toThrow('notFound');
+    expect(loaders.loadCategoryPage).toHaveBeenLastCalledWith(category(1).id, 98);
+    const missing = await render(createElement(CurrentCategoryProvider, null,
+      createElement(CategoryNavLinks, { categories: [category(1), category(2)] }), createElement(NotFoundView)));
+    expect(missing.querySelectorAll('.catnav a')).toHaveLength(3);
+    expect(missing.querySelector('.catnav a[aria-current], .catnav a.is-active')).toBeNull();
   });
 
   it('has the Product route mark its category as belonging, and nothing without a category', async () => {
@@ -261,36 +255,24 @@ describe('storefront navigation and states', () => {
     expect([...onLaterPage.querySelectorAll('a[aria-current="true"]')].map((link) => link.textContent)).toEqual(['Category 1']);
   });
 
-  it('shows one home link in not-found content', async () => {
-    const view = await render(createElement(NotFoundView));
-    expect(view.textContent).toContain("We couldn't find that page.");
-    expect([...view.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['/']);
-  });
-
   it('gives the root not-found page the store header with its Logo link home', async () => {
     const view = await render(createElement(RootNotFound));
     expect(requiredElement<HTMLAnchorElement>(view, 'header a.logo').getAttribute('href')).toBe('/');
     expect(requiredElement(view, 'main').textContent).toContain("We couldn't find that page.");
+    expect([...view.querySelectorAll('main a')].map((link) => link.getAttribute('href'))).toEqual(['/']);
   });
 });
 
 describe('Product details and error recovery', () => {
   it('omits equipment-only medicine rows and preserves description newlines as text', async () => {
     const equipment: PublicProductDetails = {
-      ...details, genericName: null, dosageForm: null, category: null, description: 'a\nb',
+      ...details, genericName: null, dosageForm: null, category: null, description: 'a\nb\n<img src=x onerror=alert(1)>',
     };
     const view = await render(createElement(ProductAbout, { product: equipment }));
-    expect(view.textContent).toContain('a\nb');
+    expect(view.textContent).toContain('a\nb\n<img src=x onerror=alert(1)>');
     expect(view.textContent).not.toContain('Generic name');
     expect(view.textContent).not.toContain('Dosage form');
     expect(view.querySelector('img')).toBeNull();
-  });
-
-  it('renders untrusted-looking descriptions as text without creating markup', async () => {
-    const injected: PublicProductDetails = { ...details, description: '<img src=x onerror=alert(1)>' };
-    const view = await render(createElement(ProductAbout, { product: injected }));
-    expect(view.querySelector('img')).toBeNull();
-    expect(view.textContent).toContain('<img src=x onerror=alert(1)>');
   });
 
   it('shows the review note only when the Product requires it', async () => {
@@ -311,11 +293,10 @@ describe('Product details and error recovery', () => {
     await act(async () => thumbnails[1].click());
     expect(requiredElement<HTMLImageElement>(view, '.gallery-main img').src).toContain('4c5d6e7f-8091-4a2b-9c3d-4e5f6a7b8c02.png');
     expect(thumbnails[1].getAttribute('aria-pressed')).toBe('true');
-  });
-
-  it('does not render thumbnail controls for a single image', async () => {
-    const view = await render(createElement(ProductGallery, { images: [firstImage], name: card.name }));
-    expect(view.querySelector('.gallery-thumbs')).toBeNull();
+    // A single image needs no thumbnail controls.
+    const single = await render(createElement(ProductGallery, { images: [firstImage], name: card.name }));
+    expect(single.querySelector('.gallery-main img')).not.toBeNull();
+    expect(single.querySelector('.gallery-thumbs')).toBeNull();
   });
 
   it('calls retry from its generic error state without showing diagnostic text', async () => {

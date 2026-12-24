@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, type APIRequest, type APIRequestContext, type APIResponse, type Locator, type Page, type Response }
-  from '@playwright/test';
+import { expect, type APIRequest, type APIResponse, type Locator, type Page, type Response } from '@playwright/test';
 import type { RequestMatch } from './accountRecoverySupport';
 import { errorMessages, type ApiSession } from './apiSession';
 import { containmentPattern, guestPasswordPattern, orderIdOf, secretForms } from './checkoutSupport';
@@ -24,33 +23,28 @@ import { trackingApi } from './guestTrackingSupport';
 // ───────────────────────────────────────────── Contract ─────────────────────────────────────────────
 
 /** The command route (plan D1) and the page that hosts the section; neither carries a Tracking Number or a mobile. */
-export const guestPasswordRoutes = {
+const guestPasswordRoutes = {
   regenerate: (orderId: string) => `/api/staff/orders/${orderId}/guest-password`,
   staffPage: (orderId: string) => staffOrderRoutes.detailPage(orderId),
 } as const;
 
-export const regenerationMethods = ['PRODUCTS', 'ADDRESS', 'CALLBACK', 'OTHER'] as const;
-export type RegenerationMethod = typeof regenerationMethods[number];
-export const regenerationOutcomes = ['VERIFIED', 'NOT_VERIFIED'] as const;
-export type RegenerationOutcome = typeof regenerationOutcomes[number];
+export type RegenerationMethod = 'PRODUCTS' | 'ADDRESS' | 'CALLBACK' | 'OTHER';
+export type RegenerationOutcome = 'VERIFIED' | 'NOT_VERIFIED';
 
 /** The command body (plan D2): exactly these five keys. */
-export type RegenerateBody = {
+type RegenerateBody = {
   commandId: string; credentialVersion: number; methods: RegenerationMethod[]; outcome: RegenerationOutcome; note: string;
 };
 
 /** The `200` answer (plan D8): exactly these six keys, sorted. */
-export const regenerateResultKeys = ['commandId', 'credentialVersion', 'outcome', 'password', 'recordedAt', 'replayed'];
-export type RegenerateResult = {
+const regenerateResultKeys = ['commandId', 'credentialVersion', 'outcome', 'password', 'recordedAt', 'replayed'];
+type RegenerateResult = {
   commandId: string; outcome: RegenerationOutcome; recordedAt: string; credentialVersion: number;
   password: string | null; replayed: boolean;
 };
 
 /** The staff detail's `guestAccess` projection for a guest Order (plan D9): exactly this one key. */
-export const guestAccessKeys = ['credentialVersion'];
-
-/** The longest accepted note (plan D2). */
-export const maxNoteLength = 500;
+const guestAccessKeys = ['credentialVersion'];
 
 /** A synthetic note with no secret, mobile or Tracking Number in it. */
 export const syntheticNote = 'Synthetic check: the caller described the ordered products and the delivery address.';
@@ -60,10 +54,10 @@ export const regenerationErrors = {
   ...errorMessages,
   ID_CONFLICT: 'This id is already used by a different record.',
 } as const;
-export type RegenerationErrorCode = keyof typeof regenerationErrors;
+type RegenerationErrorCode = keyof typeof regenerationErrors;
 
 /** The English `staffGuestPassword` strings of plan D9 to D13 and the design as the specs read them. */
-export const guestPasswordCopy = {
+const guestPasswordCopy = {
   heading: 'Guest password',
   sectionText: 'Regenerate only after you verify the caller owns this order. A matching mobile number alone isn\'t enough.',
   regenerate: 'Regenerate password',
@@ -113,13 +107,6 @@ export function regenerateBody(version: number, overrides: Record<string, unknow
     commandId: randomUUID(), credentialVersion: version, methods: ['PRODUCTS'], outcome: 'VERIFIED', note: syntheticNote,
     ...overrides,
   } as RegenerateBody;
-}
-
-/** `body` with `key` removed (a missing-key case). */
-export function withoutKey(body: RegenerateBody, key: keyof RegenerateBody): Record<string, unknown> {
-  const rest: Record<string, unknown> = { ...body };
-  delete rest[key];
-  return rest;
 }
 
 /**
@@ -212,19 +199,6 @@ export function guestPasswordApi(session: ApiSession) {
       }),
   };
 }
-export type GuestPasswordApi = ReturnType<typeof guestPasswordApi>;
-
-/**
- * Sends any method to `path` on the API origin from `http` (no session), with an optional Bearer `token`. For the
- * anonymous and wrong-method cases, which `ApiSession.call` cannot send (`HEAD`, `DELETE`).
- */
-export function sendRaw(http: APIRequestContext, method: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'DELETE', path: string,
-  options: { token?: string | null; data?: string; headers?: Record<string, string> } = {}): Promise<APIResponse> {
-  return http.fetch(`${apiUrl}${path}`, {
-    method, data: options.data, failOnStatusCode: false,
-    headers: { ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}), ...options.headers },
-  });
-}
 
 /** Sends one valid command as `session` and returns the raw response, so a test can assert any status. */
 export function commandAs(session: ApiSession, orderId: string, body: unknown): Promise<APIResponse> {
@@ -285,13 +259,13 @@ export async function guestLookupStatus(playwright: { request: APIRequest }, tra
 // ───────────────────────────────────────────── Database ─────────────────────────────────────────────
 
 /** One audit row as `regenerationAudit` reports it: no note, no secret. */
-export type RegenerationRow = {
+type RegenerationRow = {
   outcome: RegenerationOutcome; methods: string; expectedVersion: number; credentialVersion: number | null;
   actor: string | null; hasRequestId: boolean;
 };
 
 /** What `regenerationAudit` returns for one Order: counts, booleans and versions only. */
-export type RegenerationAudit = {
+type RegenerationAudit = {
   rows: number; verified: number; notVerified: number; entries: RegenerationRow[];
   /** Any row's text holds `$argon2id` or one of the `secrets` in any case form. */
   holdsSecret: boolean;
@@ -331,25 +305,6 @@ export function regenerationAudit(orderId: string, secrets: string[] = []): Rege
     holdsSecret: found.some((row) => row.holdsSecret),
     notesStored: found.every((row) => row.noteStored),
   };
-}
-
-/** How many audit rows (any Order) carry `commandId`: 0 or 1 (the command id is the primary key). */
-export function auditRowsOfCommand(commandId: string): number {
-  const schema = checkedTarget('auditRowsOfCommand');
-  if (!lowerUuid.test(commandId)) throw new Error('auditRowsOfCommand accepts only a lower-case command id');
-  return Number(psql(`SELECT count(*) FROM ${schema}.guest_password_regenerations WHERE id = '${commandId}';`));
-}
-
-/**
- * An MD5 of the account Customer's whole `users` row (the password hash, the version and every other column) for the
- * User whose profile mobile is `mobile`; one value, never the row. Equal before and after proves nothing rewrote it.
- */
-export function userCredentialFingerprint(mobile: string): string {
-  const schema = checkedTarget('userCredentialFingerprint');
-  if (!/^[0-9]{11}$/.test(mobile)) throw new Error('userCredentialFingerprint accepts only a mobile');
-  const value = psql(`SELECT md5(string_agg(u::text, '|' ORDER BY u.id)) FROM ${schema}.users u WHERE u.mobile = '${mobile}';`);
-  if (!/^[0-9a-f]{32}$/.test(value)) throw new Error('userCredentialFingerprint found no User');
-  return value;
 }
 
 // ───────────────────────────────────────────── Requests ─────────────────────────────────────────────
@@ -434,7 +389,7 @@ export function guestPasswordUi(page: Page) {
 export type GuestPasswordUi = ReturnType<typeof guestPasswordUi>;
 
 /** What `regenerateInPage` returns: the command answer, the body the page sent and the password the panel showed. */
-export type PageRegeneration = {
+type PageRegeneration = {
   response: Response; sent: RegenerateBody;
   /** The password in the panel after a fresh verified answer, equal to the answer's `password`; else null. Never print it. */
   password: string | null;

@@ -1,12 +1,12 @@
 # `CatalogVersionIT.java`
 
-Ticket 20 T5 (I1 backend half) through the real staff API and PostgreSQL 18. Each command's version change is read through `GET /api/catalog/version` before and after:
+Ticket 20 T5 (I1 backend half) and T7 through the real staff API and PostgreSQL 18 (`DiscountTestApi`). Tag `integration`.
 
-- Category create, rename, Product create, pricing, catalog edit, activation, Category move and deactivation: +1 each. A create replay with the same id, an identical update, identical pricing, a stale version (`409 STALE_UPDATE`), invalid input (`400 INVALID_REQUEST`), a Customer (`403`) and anonymous (`401`): +0.
-- Discount create, update and end: +1 each; create replay, identical update, stale version, `DISCOUNT_EXCEEDS_PRICE` and ending an ended Discount: +0.
-- Image upload, second upload, alt text (twice: alt text has no no-op check, so the same text with the current version bumps again), reorder, replace and remove: +1 each; upload replay, stale alt text and reorder to the same order: +0.
-- An import updating 2 and creating 1 Product: +1; its replay, an all-UNCHANGED import and a rolled-back import with a stale row: +0.
-- Restart safety: the version and generation survive an API restart, a value set directly in the table is returned by the next read, and the next command continues from it.
-- Contract: the version route's exact keys, a lower-case UUID generation, a decimal-string version, today's `businessDate`, `no-store`, `X-Request-ID`, no cookie; the four cached reads with and without `cv` return identical bodies and `Cache-Control`.
+- **One bump per command:** Category, Product, Discount and image commands are three groups on one application. Each step names its command and expects a step of 0 or 1, read through `GET /api/catalog/version` before and after; failures, of a command's own assertions too, are collected. Creates, edits, pricing, activation, moves, Discount commands, uploads, alt text, reorder, replacement and removal add 1. Replays, identical updates, stale versions, invalid input, a Customer, anonymous, a Discount above the price and ending an ended Discount add 0. Alt text has no no-op check, so the same text at the current version adds 1. A change of Discount kind, and a `PUT` that clears an end date by omitting `endsOn` or sending null, are covered.
+- **Restart safety:** the version view and the four public bodies are equal before and after a restart; a value set directly in the table is returned by the next read and the next command continues from it.
+- **Contract:** the version route's exact keys, a UUID generation, a decimal-string version, today's `businessDate`, `no-store` and `X-Request-ID`; the four cached reads with and without `cv` return identical bodies and `Cache-Control`. The version read is one statement and `cv` adds no statement to any of the four reads (Q23, no latency claim).
+- **Failed bump (U6, `recovery`):** with `UPDATE` on `catalog_version` revoked, a Product edit is `500 INTERNAL_ERROR` with the row, its history and the version unchanged; after the grant the same request succeeds.
 
-Also holds helpers used by the other Ticket 20 suites: `version`, `versionView`, `bumps` and a multipart `upload` with optional `altText`/`replaces`. Tag `integration`.
+The import bump is checked in `StaffCatalogImportIT`.
+
+Also holds helpers used by other suites: `version`, `versionView`, `bumps`, a multipart `upload` with optional `altText`/`replaces`, `revoke`/`grant` (the catalog version update, to fail a bump), `row` (a Product as JSON) and `changes`.

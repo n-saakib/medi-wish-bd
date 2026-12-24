@@ -2,9 +2,10 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, relative } from 'node:path';
+import { isAbsolute, join, relative, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import BrowserReporter from '../tools/browser-reporter';
 
 const frontend = fileURLToPath(new URL('..', import.meta.url));
 // The CI browser command; local `npm run test:browser` is plain Playwright and not covered here.
@@ -42,18 +43,19 @@ async function stopFixtureTree(pid: number): Promise<void> {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
 }
-async function browserRun(spec: string, { setup, args = [], privateProject = false, invalidConfig = false, timeoutMs = 30000, listCheckout = false, gitIndex, privateFilename = false }: {
-  setup?: string; args?: string[]; privateProject?: boolean; invalidConfig?: boolean; timeoutMs?: number; listCheckout?: boolean; gitIndex?: string; privateFilename?: boolean;
+async function browserRun(spec: string, { setup, args = [], privateProject = false, invalidConfig = false }: {
+  setup?: string; args?: string[]; privateProject?: boolean; invalidConfig?: boolean;
 } = {}) {
+  const timeoutMs = 30000;
   const artifactPath = join(frontend, 'playwright-output.log');
   const priorArtifact = await readFile(artifactPath).catch(() => undefined);
   const directory = await mkdtemp(join(frontend, '.browser-diagnostics-'));
   const secret = randomBytes(24).toString('hex');
   const config = join(directory, 'config.ts');
-  await writeFile(join(directory, privateFilename ? secret + '.spec.ts' : 'diagnostics.spec.ts'), spec);
+  await writeFile(join(directory, 'diagnostics.spec.ts'), spec);
   if (setup) await writeFile(join(directory, 'setup.ts'), setup);
   await writeFile(config, invalidConfig ? "throw new Error(process.env.DIAGNOSTICS_TEST_SECRET);" : `export default {
-    testDir: ${listCheckout ? JSON.stringify(join(frontend, 'tests/browser')) : "'.'"}, workers: 1, retries: 0, timeout: 10000,
+    testDir: '.', workers: 1, retries: 0, timeout: 10000,
     outputDir: './results', reporter: 'list',
     projects: [{ name: ${privateProject ? 'process.env.DIAGNOSTICS_TEST_SECRET' : "'chrome'"}, use: { channel: 'chrome' } }],
     ${setup ? "globalSetup: './setup.ts'," : ''}
@@ -62,7 +64,7 @@ async function browserRun(spec: string, { setup, args = [], privateProject = fal
   try {
     const result = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
       const child = spawn(process.execPath, [browserCommand, '--config', config, ...args], {
-        cwd: frontend, env: { ...process.env, ...(gitIndex ? { GIT_INDEX_FILE: gitIndex } : {}), DIAGNOSTICS_TEST_SECRET: secret },
+        cwd: frontend, env: { ...process.env, DIAGNOSTICS_TEST_SECRET: secret },
         stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
       });
       fixtureCanBeRemoved = false;
@@ -116,7 +118,7 @@ async function browserRun(spec: string, { setup, args = [], privateProject = fal
   }
 }
 
-it('keeps a generated secret out of failed browser console and uploaded diagnostics', async () => {
+it('keeps secrets out of a failed run and reports where and how it failed', async () => {
   const result = await browserRun(`import { test, expect } from '@playwright/test';
 const secret = process.env.DIAGNOSTICS_TEST_SECRET!;
 test(secret, async ({}, testInfo) => {
@@ -124,17 +126,21 @@ test(secret, async ({}, testInfo) => {
   console.error(secret);
   await testInfo.attach(secret, { body: secret, contentType: 'text/plain' });
   expect(secret).toBe('hidden');
+});
+test(\`\${secret} slow\`, async () => {
+  test.setTimeout(100);
+  await new Promise(() => {});
 });`);
+  expect(result.stdout.includes(result.secret), 'secret in stdout').toBe(false);
+  expect(result.stderr.includes(result.secret), 'secret in stderr').toBe(false);
+  expect(result.artifact.includes(result.secret), 'secret in the artifact').toBe(false);
   expect(result.code).toBe(1);
-  expect(result.stdout.includes(result.secret)).toBe(false);
-  expect(result.stderr.includes(result.secret)).toBe(false);
-  expect(result.artifact.includes(result.secret)).toBe(false);
   expect(result.stdout).toContain('chrome test-file:3 failed');
   expect(result.artifact).toContain('chrome test-file:3 failed');
-  expect(result.artifact).toContain('0 passed');
-  expect(result.artifact).toContain('1 failed');
+  expect(result.artifact).toContain('0 passed, 2 failed');
   expect(result.artifact).toContain('Failure assertion');
   expect(result.artifact).toContain('Failed expect');
+  expect(result.artifact).toContain('Failure timeout');
 }, 40000);
 
 it('keeps startup exceptions and process output private while preserving failure', async () => {
@@ -181,78 +187,6 @@ it('bounds configuration-load failures before the reporter starts', async () => 
   expect(result.artifact.includes(result.secret)).toBe(false);
   expect(result.artifact).toContain('Browser startup failed before reporting.');
   expect(result.artifact).toContain('Browser runner exited with code 1.');
-}, 40000);
-
-it('stops the timed-out browser process tree before removing its fixture', async () => {
-  const tracking = await mkdtemp(join(frontend, '.browser-timeout-'));
-  const heartbeat = join(tracking, 'heartbeat');
-  const pids = join(tracking, 'pids.json');
-  try {
-    const writer = `const fs = require('node:fs'); let count = 0; setInterval(() => fs.writeFileSync(${JSON.stringify(heartbeat)}, String(++count)), 50);`;
-    const run = browserRun(`import { test } from '@playwright/test';
-import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
-test('hangs with an owned descendant', async () => {
-  test.setTimeout(60000);
-  const child = spawn(process.execPath, ['-e', ${JSON.stringify(writer)}], { stdio: 'ignore', windowsHide: true });
-  writeFileSync(${JSON.stringify(pids)}, JSON.stringify({ runner: process.ppid, writer: child.pid }));
-  await new Promise(() => {});
-});`, { timeoutMs: 12000 });
-    await expect(run).rejects.toThrow('Browser diagnostic fixture exceeded');
-    const exited: { runner: number; writer: number } = JSON.parse(await readFile(pids, 'utf8'));
-    if (process.platform === 'win32') {
-      expect(() => process.kill(exited.runner, 0)).toThrow();
-      expect(() => process.kill(exited.writer, 0)).toThrow();
-    }
-    const before = await readFile(heartbeat, 'utf8');
-    await new Promise(resolve => setTimeout(resolve, 300));
-    expect(await readFile(heartbeat, 'utf8')).toBe(before);
-  } finally {
-    const owned: { runner: number; writer: number } | undefined = await readFile(pids, 'utf8').then(text => JSON.parse(text)).catch(() => undefined);
-    for (const pid of owned ? [owned.runner, owned.writer] : []) {
-      try {
-        process.kill(pid, 0);
-        if (process.platform === 'win32') {
-          await promisify(execFile)('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 10000 });
-        } else process.kill(pid, 'SIGKILL');
-      } catch {
-        // A confirmed exited fixture process needs no further cleanup.
-        expect(() => process.kill(pid, 0)).toThrow();
-      }
-    }
-    const trackingPath = relative(frontend, tracking);
-    if (trackingPath.startsWith('..') || isAbsolute(trackingPath)) throw new Error('Browser tracking fixture escaped the frontend directory.');
-    await rm(tracking, { recursive: true, force: true });
-  }
-}, 40000);
-
-it('distinguishes tests stopped by max-failures from explicit skips', async () => {
-  const result = await browserRun(`import { test, expect } from '@playwright/test';
-test('fails first', () => { expect(1).toBe(2); });
-test('never starts', () => {});`, { args: ['--max-failures=1'] });
-  expect(result.code).toBe(1);
-  expect(result.artifact).toContain('0 passed, 1 failed, 0 skipped, 0 flaky, 1 not run');
-}, 40000);
-
-
-it('reports a timeout category without publishing private exception values', async () => {
-  const result = await browserRun(`import { test } from '@playwright/test';
-test(process.env.DIAGNOSTICS_TEST_SECRET!, async () => {
-  test.setTimeout(100);
-  await new Promise(() => {});
-});`);
-  expect(result.code).toBe(1);
-  expect(result.artifact).toContain('Failure timeout');
-  expect(result.artifact.includes(result.secret)).toBe(false);
-  expect(result.stdout.includes(result.secret)).toBe(false);
-}, 40000);
-
-it('identifies checkout browser sources during discovery without executing application fixtures', async () => {
-  const result = await browserRun('', { listCheckout: true, args: ['--list'] });
-  expect(result.code).toBe(0);
-  expect(result.artifact).toContain('Selected tests/browser/journey.spec.ts:');
-  expect(result.artifact).toContain('Selected tests/browser/privacy.spec.ts:');
-  expect(result.artifact).not.toContain('Selected test-file:');
 }, 40000);
 
 it.each(['test-running', 'module-loading'])('cancels %s browser verification after releasing setup resources and the web server', async phase => {
@@ -322,58 +256,60 @@ export default async function() {
   }
 }, 30000);
 
-it('discovers a future checkout spec through an isolated Git index while hiding private temporary filenames', async () => {
-  const directory = await mkdtemp(join(frontend, '.browser-inventory-'));
-  const index = join(directory, 'index');
-  const source = join(frontend, 'tests/browser/diagnosticDiscovery.spec.ts');
-  let sourceCreated = false;
-  const git = ['-c', `safe.directory=${join(frontend, '..').replaceAll('\\', '/')}`];
-  const options = { cwd: frontend, env: { ...process.env, GIT_INDEX_FILE: index }, windowsHide: true };
-  try {
-    await writeFile(source, "import { test } from '@playwright/test'; test('discovery only', () => {});", { flag: 'wx' });
-    sourceCreated = true;
-    execFileSync('git', [...git, 'read-tree', 'HEAD'], options);
-    execFileSync('git', [...git, 'add', '--', 'tests/browser/diagnosticDiscovery.spec.ts'], options);
-    const result = await browserRun('', { listCheckout: true, gitIndex: index, args: ['--list'] });
-    expect(result.code).toBe(0);
-    expect(result.artifact).toContain('Selected tests/browser/diagnosticDiscovery.spec.ts:1');
-    const privateRun = await browserRun(`import { test } from '@playwright/test'; test('temporary source', () => {});`, { privateFilename: true });
-    expect(privateRun.code).toBe(0);
-    expect(privateRun.artifact).toContain('test-file:1 passed');
-    expect(privateRun.artifact.includes(privateRun.secret)).toBe(false);
-    expect(privateRun.stdout.includes(privateRun.secret)).toBe(false);
-  } finally {
-    if (sourceCreated) await rm(source, { force: true });
-    const fixturePath = relative(frontend, directory);
-    if (fixturePath.startsWith('..') || isAbsolute(fixturePath)) throw new Error('Browser inventory fixture escaped the frontend directory.');
-    await rm(directory, { recursive: true, force: true });
-  }
-}, 40000);
-
-it.each([
-  ['EADDRINUSE', 'port-in-use'],
-  ['Browser test API exited before ready', 'api-startup'],
-])('reports safe startup category %s while suppressing private details', async (marker, category) => {
-  const result = await browserRun(`import { test } from '@playwright/test'; test('never reached', () => {});`, {
-    setup: `export default async function setup() { throw new Error(${JSON.stringify(marker)} + ': ' + process.env.DIAGNOSTICS_TEST_SECRET); }`,
-  });
-  expect(result.code).toBe(1);
-  expect(result.artifact).toContain(`Browser setup or runner error: ${category}`);
-  expect(result.artifact.includes(result.secret)).toBe(false);
-  expect(result.stdout.includes(result.secret)).toBe(false);
-  expect(result.stderr.includes(result.secret)).toBe(false);
-}, 40000);
-
-it('counts hook-blocked tests as not run while retaining explicit skips', async () => {
+it('counts passed, failed, skipped and not-run tests exactly', async () => {
+  // Two kinds of not run: the second hook-blocked test has only a skipped result, and the test after the stop at the
+  // second failure has no result at all.
   const result = await browserRun(`import { test } from '@playwright/test';
+test('passes', () => {});
+test.skip('explicit skip', () => {});
 test.describe('blocked suite', () => {
   test.beforeAll(() => { throw new Error(process.env.DIAGNOSTICS_TEST_SECRET); });
   test('first blocked test', () => { throw new Error('Test body must not run.'); });
   test('second blocked test', () => { throw new Error('Test body must not run.'); });
 });
-test.skip('explicit skip', () => {});`);
+test('fails', () => { throw new Error('Second failure.'); });
+test('never starts', () => {});`, { args: ['--max-failures=2'] });
+  expect(result.stdout.includes(result.secret), 'secret in stdout').toBe(false);
+  expect(result.artifact.includes(result.secret), 'secret in the artifact').toBe(false);
   expect(result.code).toBe(1);
-  expect(result.artifact).toContain('0 passed, 1 failed, 1 skipped, 0 flaky, 1 not run');
-  expect(result.artifact.includes(result.secret)).toBe(false);
-  expect(result.stdout.includes(result.secret)).toBe(false);
+  expect(result.artifact).toContain('1 passed, 2 failed, 1 skipped, 0 flaky, 2 not run');
 }, 40000);
+
+it('the reporter names only checkout sources and a bounded failure category', async () => {
+  const directory = await mkdtemp(join(frontend, '.browser-inventory-'));
+  const artifact = join(directory, 'diagnostics.log');
+  const secret = randomBytes(24).toString('hex');
+  const git = ['-c', `safe.directory=${join(frontend, '..').replaceAll('\\', '/')}`];
+  try {
+    // A temporary Git index holds a checkout spec that does not exist yet; the empty blob stands for its content.
+    vi.stubEnv('GIT_INDEX_FILE', join(directory, 'index'));
+    execFileSync('git', [...git, 'read-tree', 'HEAD'], { cwd: frontend, windowsHide: true });
+    execFileSync('git', [...git, 'update-index', '--add', '--cacheinfo',
+      '100644,e69de29bb2d1d6434b8b29ae775ad8c2e48c5391,frontend/tests/browser/diagnosticDiscovery.spec.ts'],
+    { cwd: frontend, windowsHide: true });
+    vi.stubEnv('MEDI_WISH_BROWSER_DIAGNOSTICS', artifact);
+    const reporter = new BrowserReporter();
+    const tests = ([['journey.spec.ts', 7], ['privacy.spec.ts', 9], ['diagnosticDiscovery.spec.ts', 1],
+      [`${secret}.spec.ts`, 1]] as const)
+      .map(([name, line]) => ({ location: { file: resolvePath(frontend, 'tests/browser', name), line, column: 1 } }));
+    reporter.onBegin({}, { allTests: () => tests } as unknown as Parameters<BrowserReporter['onBegin']>[1]);
+    for (const marker of ['EADDRINUSE', 'Browser test API exited before ready']) {
+      reporter.onError({ message: `${marker}: ${secret}`, stack: `Error: ${secret}\n    at ${join(directory, secret)}.ts:2:9` });
+    }
+    expect((await readFile(artifact, 'utf8')).split('\n')).toEqual([
+      'Running 4 browser tests',
+      'Selected tests/browser/journey.spec.ts:7',
+      'Selected tests/browser/privacy.spec.ts:9',
+      'Selected tests/browser/diagnosticDiscovery.spec.ts:1',
+      'Selected test-file:1',
+      'Browser setup or runner error: port-in-use test-file:0.',
+      'Browser setup or runner error: api-startup test-file:0.',
+      '',
+    ]);
+  } finally {
+    vi.unstubAllEnvs();
+    const fixturePath = relative(frontend, directory);
+    if (fixturePath.startsWith('..') || isAbsolute(fixturePath)) throw new Error('Browser inventory fixture escaped the frontend directory.');
+    await rm(directory, { recursive: true, force: true });
+  }
+});

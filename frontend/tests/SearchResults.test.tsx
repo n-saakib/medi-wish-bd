@@ -100,15 +100,6 @@ describe('SearchResults', () => {
     expect(view.querySelector('nav')).toBeNull();
   });
 
-  it('says 1 result for a single match', async () => {
-    api.searchProducts.mockResolvedValue(pageOf(1));
-    writeSearch({ q: 'napa' });
-    await mount();
-    await wait();
-    expect(view.textContent).toContain('1 result');
-    expect(view.textContent).not.toContain('1 results');
-  });
-
   it.each([
     ['Category', categories[1].id, { categoryId: categories[1].id }],
     ['Price range', 'FROM_100_TO_500', { price: 'FROM_100_TO_500' }],
@@ -186,6 +177,7 @@ describe('SearchResults', () => {
     expect(requiredElement(view, '[role="status"]').textContent).toBe('');
     expect(names()).toEqual(['Napa 1']);
     expect(view.textContent).toContain('1 result');
+    expect(view.textContent).not.toContain('1 results');
   });
 
   it('shows no empty state for a new query while it loads', async () => {

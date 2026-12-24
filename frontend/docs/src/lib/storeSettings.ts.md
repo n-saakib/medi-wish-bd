@@ -15,7 +15,7 @@ The Ticket 32 Admin store-settings API boundary (plan D2). Requests go through t
 
 ## Verification
 
-[`tests/storeSettings.test.ts`](../../tests/storeSettings.test.ts.md); [`tests/guestPasswordEmail.integration.test.ts`](../../tests/guestPasswordEmail.integration.test.ts) against the real API.
+[`tests/storeSettings.test.ts`](../../tests/storeSettings.test.ts.md); [`tests/guestOrders.integration.test.ts`](../../tests/guestOrders.integration.test.ts.md) against the real API.
 
 ## Ticket 38
 

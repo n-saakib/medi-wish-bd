@@ -51,27 +51,26 @@ function fieldError(page: HTMLElement, name: string): string | null {
 }
 
 describe('AccountRecoveryForm', () => {
-  it('renders the labelled, natively posting form with the design copy', async () => {
-    const page = await renderForm(recoveryApi());
+  it('names every missing field and sends nothing', async () => {
+    const api = recoveryApi();
+    const page = await renderForm(api);
     expect(requiredElement(page, 'h1').textContent).toBe('Recover your account');
     expect(page.textContent).toContain('Contact Medi Wish support. After checking your identity, they’ll give you a recovery code.');
     const form = requiredElement<HTMLFormElement>(page, 'form');
+    // A native post never puts the values in a URL; noValidate lets the form name every field itself.
     expect(form.getAttribute('method')).toBe('post');
     expect(form.noValidate).toBe(true);
     expect(['username', 'code', 'password'].map((name) => requiredElement(page, `label[for="recover-access-${name}"]`).textContent))
       .toEqual(['Username', 'Recovery code', 'New password']);
     expect(field(page, 'code').placeholder).toBe('XXXX-XXXX-XXXX');
-    const password = field(page, 'password');
-    expect([password.type, password.autocomplete, password.required, password.minLength, password.hasAttribute('maxlength')])
-      .toEqual(['password', 'new-password', true, 6, false]);
-    expect(password.getAttribute('aria-describedby')).toBe('recover-access-password-hint');
+    const passwordInput = field(page, 'password');
+    // No maxlength: the browser would silently cut a long pasted password.
+    expect([passwordInput.type, passwordInput.autocomplete, passwordInput.required, passwordInput.minLength,
+      passwordInput.hasAttribute('maxlength')]).toEqual(['password', 'new-password', true, 6, false]);
+    expect(passwordInput.getAttribute('aria-describedby')).toBe('recover-access-password-hint');
     expect(requiredElement(page, '#recover-access-password-hint').textContent).toBe('6 to 30 characters.');
     expect(requiredElement(page, 'button[type="submit"]').textContent).toBe('Change password');
-  });
 
-  it('names every missing field and sends nothing', async () => {
-    const api = recoveryApi();
-    const page = await renderForm(api);
     await submitForm(page);
     for (const name of ['username', 'code', 'password']) expect(fieldError(page, name)).toBeTruthy();
     expect(fieldError(page, 'password')).not.toBe('6 to 30 characters.');
@@ -79,10 +78,11 @@ describe('AccountRecoveryForm', () => {
     expect(api.bodies).toEqual([]);
   });
 
-  it.each([['7KQ2-M9XD-4HT'], ['UKQ2-M9XD-4HTR'], ['7KQ2-M9XD-4HTR-0']])('refuses the malformed code %j', async (value) => {
+  // One malformed code: accountRecovery.test.ts holds the code format itself.
+  it('refuses the malformed code "7KQ2-M9XD-4HT"', async () => {
     const api = recoveryApi();
     const page = await renderForm(api);
-    await fillAndSubmit(page, { code: value });
+    await fillAndSubmit(page, { code: '7KQ2-M9XD-4HT' });
     expect(fieldError(page, 'code')).toBeTruthy();
     expect(fieldError(page, 'username')).toBeNull();
     expect(document.activeElement).toBe(field(page, 'code'));
@@ -149,13 +149,10 @@ describe('AccountRecoveryForm', () => {
     expect(fieldError(page, 'code')).toBeNull();
   });
 
-  it.each([
-    ['a network failure', () => { throw new Error('network'); }, 'The request could not be completed.'],
-    ['INVALID_REQUEST', () => Response.json({ code: 'INVALID_REQUEST' }, { status: 400 }), 'Check your details and try again.'],
-  ] as [string, Answer, string][])('keeps username and code after %s and clears only the password', async (_, answer, text) => {
-    const page = await renderForm(recoveryApi(answer));
+  it('keeps username and code after a network failure and clears only the password', async () => {
+    const page = await renderForm(recoveryApi(() => { throw new Error('network'); }));
     await fillAndSubmit(page);
-    expect(requiredElement(page, '[role="alert"]').textContent).toBe(text);
+    expect(requiredElement(page, '[role="alert"]').textContent).toBe('The request could not be completed.');
     expect(field(page, 'username').value).toBe('Recover_Demo ');
     expect(field(page, 'code').value).toBe(code);
     expect(field(page, 'password').value).toBe('');

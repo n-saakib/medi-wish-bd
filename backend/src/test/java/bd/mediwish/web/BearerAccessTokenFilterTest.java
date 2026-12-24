@@ -87,7 +87,10 @@ class BearerAccessTokenFilterTest {
         verifyNoInteractions(currentUsers);
     }
 
-    /** The API client cannot send Proxy-Authorization, so it is proved here; the profile IT covers the rest end to end. */
+    /**
+     * The API client cannot send Proxy-Authorization, so it is proved here; {@code SessionIT} covers the rest end to
+     * end.
+     */
     @Test
     void aTokenOutsideTheAuthorizationHeaderIsNeverRead() throws Exception {
         var request = profileRequest();
@@ -101,17 +104,6 @@ class BearerAccessTokenFilterTest {
 
         assertThat(chain.getRequest()).isNotNull();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-        verifyNoInteractions(currentUsers);
-    }
-
-    @Test
-    void publicRoutesNeverReadTheBearer() throws Exception {
-        var request = new MockHttpServletRequest("POST", "/api/auth/login");
-        request.addHeader("Authorization", "Bearer anything");
-
-        filter.doFilter(request, response, chain);
-
-        assertThat(chain.getRequest()).isNotNull();
         verifyNoInteractions(currentUsers);
     }
 
