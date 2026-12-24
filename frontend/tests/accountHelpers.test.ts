@@ -13,7 +13,7 @@ import {
   type RecordedCall,
 } from './browser/accountRecoverySupport';
 import { expectAddressBook, storedAddressState, syntheticAddress, type AddressBook } from './browser/addressSupport';
-import { bodyReads, routeLabel } from './browser/bodyReads';
+import { bodyReads, readAnswerCopies, routeLabel } from './browser/bodyReads';
 import { profileAccessRowIds } from './browser/adminProfileSupport';
 import { apiUrl, testSchemaVariable } from './browser/testApi';
 
@@ -542,6 +542,47 @@ describe('bodyReads', () => {
     expect(left).toBe(false);
     await vi.advanceTimersByTimeAsync(50);
     expect(left).toBe(true);
+  });
+
+  it('reads a copy of each API answer in the page, once, and gives the app the answer itself', async () => {
+    const answers = new Map(['/api/user/me', '/other'].map((path) => {
+      const answer = new Response('{"code":"AUTHENTICATION_REQUIRED"}', { status: 401 });
+      Object.defineProperty(answer, 'url', { value: `http://api.test${path}` });
+      return [path, { answer, clone: vi.spyOn(answer, 'clone') }];
+    }));
+    const view = { fetch: vi.fn(async (path: string) => answers.get(path)!.answer) };
+    const real = view.fetch;
+    vi.stubGlobal('window', view);
+    try {
+      readAnswerCopies();
+      readAnswerCopies();
+      for (const [path, { answer, clone }] of answers) {
+        expect(await view.fetch(path)).toBe(answer);
+        expect(answer.bodyUsed, 'the app can still read it').toBe(false);
+        expect(clone).toHaveBeenCalledTimes(path.startsWith('/api/') ? 1 : 0);
+      }
+      const copy = answers.get('/api/user/me')!.clone.mock.results[0].value as Response;
+      expect(copy.bodyUsed, 'the copy is read').toBe(true);
+      expect(real).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('installs the copy reader before a new document is opened', async () => {
+    const steps: string[] = [];
+    let installed: () => void = () => undefined;
+    const page = Object.assign(new EventEmitter(), {
+      addInitScript: (script: unknown) => { steps.push(`installs ${script === readAnswerCopies}`); return new Promise<void>((resolve) => { installed = resolve; }); },
+      goto: async () => { steps.push('left'); return null; },
+    });
+    bodyReads(page as unknown as Page);
+    void page.goto();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(steps).toEqual(['installs true']);
+    installed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(steps).toEqual(['installs true', 'left']);
   });
 
   it('masks ids and tracking numbers in a route and drops the query', () => {

@@ -22,6 +22,25 @@ function reportUnread(label: string): void {
   test.info().annotations.push({ type: 'response body not read', description: label });
 }
 
+/**
+ * Runs in the page: reads a copy of every API answer to its end. Chrome and Edge finish an answer only once the page has
+ * read its body, and the app leaves some unread (a `401` it retries, the registration answer), so Playwright would wait
+ * for those for ever. The app still gets the real answer, untouched, from the real server.
+ */
+export function readAnswerCopies(): void {
+  const marked = window as Window & { answerCopiesRead?: true };
+  if (marked.answerCopiesRead) return;
+  marked.answerCopiesRead = true;
+  const real = window.fetch;
+  window.fetch = async (input, init) => {
+    const response = await real(input, init);
+    if (new URL(response.url || location.href).pathname.startsWith('/api/')) {
+      response.clone().arrayBuffer().catch(() => undefined);
+    }
+    return response;
+  };
+}
+
 type Leaving = 'goto' | 'reload' | 'goBack' | 'goForward';
 
 /**
@@ -33,10 +52,13 @@ type Leaving = 'goto' | 'reload' | 'goBack' | 'goForward';
  * The page's own `goto`, `reload`, `goBack` and `goForward` first wait for the page's API requests (at most two
  * seconds) and then for `settled()`, so the answers are read before the document that received them is gone.
  *
+ * Every document opened from now on runs `readAnswerCopies`, so an answer the app ignores is finished and read too. An
+ * already open one does not: its session client has kept the browser's own `fetch`.
+ *
  * A body that was given up on, or whose read failed, is unread: it is reported by method and masked path, and reading
  * `entry[key]` throws from then on. A scan for private data therefore fails instead of passing over it.
  */
-export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving>>, report: (label: string) => void = reportUnread, graceMs = leftBehindMs) {
+export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 'addInitScript'>>, report: (label: string) => void = reportUnread, graceMs = leftBehindMs) {
   let navigations = 0;
   const pending: { read: Promise<boolean>; startedAt: number; giveUp: () => void }[] = [];
   page.on('framenavigated', (frame) => { if (frame.parentFrame() === null) navigations += 1; });
@@ -46,6 +68,8 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving>>,
   page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/api/')) inFlight.add(request); });
   page.on('response', (response) => { inFlight.delete(response.request()); });
   page.on('requestfailed', (request) => { inFlight.delete(request); });
+
+  const copying = page.addInitScript?.(readAnswerCopies);
 
   const settled = async (): Promise<void> => {
     while (pending.length > 0) {
@@ -65,6 +89,7 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving>>,
       await new Promise((resolve) => { setTimeout(resolve, 25); });
     }
     await settled();
+    await copying;
     return leave(...args);
   };
   if (page.goto) page.goto = readFirst(page.goto.bind(page));
