@@ -35,4 +35,6 @@ Both workflow steps and composite-action steps are checked, with job and workflo
 
 The `vitest.config.ts` and `playwright.config.ts` checks read comments too and refuse an explicit `retries: 0` or a coverage `include`. In a run step, write `cmd || { …; exit 1; }` as `if ! cmd; then …; exit 1; fi`.
 
+Not checked: the image tag in `docker/backend.Dockerfile` against `JAVA_VERSION`, and the PostgreSQL image in `docker/compose.yaml` against `PG_IMAGE`. Compare both by hand on a version bump.
+
 SnakeYAML's YAML 1.1 interpretation of the unquoted `on` key is handled explicitly. These checks validate the accepted policy, not all GitHub expressions, runner behavior or Actions syntax. Only a real GitHub Actions run verifies execution; actionlint remains deferred.
