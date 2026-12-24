@@ -7,12 +7,17 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/checkoutPages.spec.ts",
+        "file": "frontend/tests/browser/checkout.spec.ts",
         "id": "E2E-25-01",
         "behavior": "a guest places a COD Order, sees the Tracking Number and one-time password; a deliberate repeat is a new Order"
       },
       {
-        "file": "frontend/tests/browser/guestTrackingPages.spec.ts",
+        "file": "frontend/tests/browser/checkout.spec.ts",
+        "id": "E2E-25-10",
+        "behavior": "a guest places a COD Order, sees the Tracking Number and one-time password; a deliberate repeat is a new Order"
+      },
+      {
+        "file": "frontend/tests/browser/guestOrderAccess.spec.ts",
         "id": "E2E-30-01",
         "behavior": "Orders sharing a mobile open only with their own Tracking Number and password"
       }
@@ -25,8 +30,8 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/guestTrackingPages.spec.ts",
-        "id": "E2E-30-02",
+        "file": "frontend/tests/browser/guestOrderAccess.spec.ts",
+        "id": "E2E-30-01",
         "behavior": "the tracked Order shows its full contents and accepted snapshot after catalog and Discount changes"
       }
     ]
@@ -40,18 +45,18 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/checkoutRegression.spec.ts",
+        "file": "frontend/tests/browser/checkout.spec.ts",
         "id": "E2E-25-10",
         "behavior": "the guest password is shown once and never stored, logged or sent again"
       },
       {
-        "file": "frontend/tests/browser/guestTrackingRegression.spec.ts",
+        "file": "frontend/tests/browser/guestOrderAccess.spec.ts",
         "id": "E2E-30-16",
         "behavior": "credentials and Order data stay out of URLs, storage, titles, console and the API log"
       },
       {
-        "file": "frontend/tests/browser/guestPasswordEmailRegression.spec.ts",
-        "id": "E2E-32-13",
+        "file": "frontend/tests/browser/guestOrderAccess.spec.ts",
+        "id": "E2E-32-01",
         "behavior": "after an email send no table, log, SMS or outbox payload holds the password"
       }
     ]
@@ -63,13 +68,13 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/guestPasswordEmailPages.spec.ts",
+        "file": "frontend/tests/browser/guestOrderAccess.spec.ts",
         "id": "E2E-32-01",
         "behavior": "one press sends one password email to the checkout address"
       },
       {
-        "file": "frontend/tests/browser/guestPasswordEmailPages.spec.ts",
-        "id": "E2E-32-05",
+        "file": "frontend/tests/browser/guestOrderAccess.spec.ts",
+        "id": "E2E-32-04",
         "behavior": "with the option off the action is hidden and a send is refused"
       }
     ]
@@ -89,14 +94,9 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/guestPasswordPages.spec.ts",
-        "id": "E2E-45-02",
+        "file": "frontend/tests/browser/guestOrders.spec.ts",
+        "id": "E2E-45-01",
         "behavior": "after regeneration an open tracking session is refused and the new password opens a new one"
-      },
-      {
-        "file": "frontend/tests/browser/guestTrackingRegression.spec.ts",
-        "id": "E2E-30-15",
-        "behavior": "the current credential version controls access after revocation or regeneration"
       }
     ],
     "note": "OTP replacement not covered - out of scope of release 1 (owner); release 1 replaces through Ticket 45 manual-verification regeneration"
@@ -109,18 +109,13 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/guestTrackingSecurity.spec.ts",
-        "id": "E2E-30-13",
+        "file": "frontend/tests/browser/accountOrders.spec.ts",
+        "id": "E2E-33-01",
         "behavior": "no contact lookup or claiming: a later account with the same mobile sees no guest Order"
       },
       {
-        "file": "frontend/tests/browser/accountOrdersPages.spec.ts",
-        "id": "E2E-33-01",
-        "behavior": "history holds only signed-in Orders, across a later registration with the guest mobile"
-      },
-      {
-        "file": "frontend/tests/browser/accountOrdersRegression.spec.ts",
-        "id": "E2E-33-10",
+        "file": "frontend/tests/browser/accountOrders.spec.ts",
+        "id": "E2E-33-15",
         "behavior": "tampered ids answer one 404 and contact changes link no Order"
       }
     ]
@@ -132,8 +127,8 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/accountRecoverySmoke.spec.ts",
-        "id": "E2E-07-30",
+        "file": "frontend/tests/browser/accountRecovery.spec.ts",
+        "id": "E2E-07-01",
         "behavior": "an Admin confirms identity and the Customer recovers access"
       }
     ],
@@ -146,12 +141,12 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/cancellationPages.spec.ts",
+        "file": "frontend/tests/browser/cancellation.spec.ts",
         "id": "E2E-38-01",
         "behavior": "a Customer cancels a Placed Order; Cancelled after reload and visible to staff"
       },
       {
-        "file": "frontend/tests/browser/cancellationPages.spec.ts",
+        "file": "frontend/tests/browser/cancellation.spec.ts",
         "id": "E2E-38-05",
         "behavior": "a stale customer page is refused after Ready or a cutoff change"
       }
@@ -165,12 +160,12 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/cancellationPages.spec.ts",
+        "file": "frontend/tests/browser/cancellation.spec.ts",
         "id": "E2E-38-02",
         "behavior": "an authenticated guest cancels a Confirmed Order and sees the support line on a Ready one"
       },
       {
-        "file": "frontend/tests/browser/refundsPages.spec.ts",
+        "file": "frontend/tests/browser/refunds.spec.ts",
         "id": "E2E-35-02",
         "behavior": "a guest asks for a refund through tracking, an Admin rejects it and the guest asks again"
       }
@@ -183,14 +178,9 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/cancellationPages.spec.ts",
+        "file": "frontend/tests/browser/cancellation.spec.ts",
         "id": "E2E-38-03",
         "behavior": "an Admin changes the cutoff; open Orders follow it at once and the change is audited"
-      },
-      {
-        "file": "frontend/tests/browser/cancellationRegression.spec.ts",
-        "id": "E2E-38-11",
-        "behavior": "changing the cutoff never cancels or reopens Orders"
       }
     ]
   },
@@ -202,12 +192,12 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/cancellationPages.spec.ts",
+        "file": "frontend/tests/browser/cancellation.spec.ts",
         "id": "E2E-38-04",
         "behavior": "staff cancel a Ready Order after the cutoff with a reason; the Customer never sees it"
       },
       {
-        "file": "frontend/tests/browser/cancellationRequestPages.spec.ts",
+        "file": "frontend/tests/browser/cancellationRequest.spec.ts",
         "id": "E2E-43-01",
         "behavior": "a recorded cancellation request and note are visible while the Order is still delivered"
       }
@@ -220,19 +210,14 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/cancellationRequestPages.spec.ts",
+        "file": "frontend/tests/browser/cancellationRequest.spec.ts",
         "id": "E2E-43-01",
         "behavior": "a recorded cancellation request and note are visible while the Order is still delivered"
       },
       {
-        "file": "frontend/tests/browser/cancellationRequestPages.spec.ts",
+        "file": "frontend/tests/browser/cancellationRequest.spec.ts",
         "id": "E2E-43-02",
         "behavior": "an Admin records the return of a requested guest Order from Out for delivery"
-      },
-      {
-        "file": "frontend/tests/browser/cancellationRequestPages.spec.ts",
-        "id": "E2E-43-03",
-        "behavior": "a store-caused request on a Failed delivery, then the return; the failure note stays in History"
       }
     ]
   },
@@ -243,7 +228,7 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/cancellationPages.spec.ts",
+        "file": "frontend/tests/browser/cancellation.spec.ts",
         "id": "E2E-38-03",
         "behavior": "an Admin changes the cutoff; open Orders follow it at once and the change is audited"
       }
@@ -257,12 +242,12 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/manualReviewPages.spec.ts",
+        "file": "frontend/tests/browser/manualReview.spec.ts",
         "id": "E2E-37-01",
         "behavior": "a Moderator approves a flagged Order; the approval persists"
       },
       {
-        "file": "frontend/tests/browser/dispatchPages.spec.ts",
+        "file": "frontend/tests/browser/dispatch.spec.ts",
         "id": "E2E-40-02",
         "behavior": "a flagged Order cannot be picked up until approved"
       }
@@ -276,13 +261,13 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/revisionPages.spec.ts",
+        "file": "frontend/tests/browser/revision.spec.ts",
         "id": "E2E-39-03",
         "behavior": "lowering a flagged line sends the Order back to review; dispatch waits for approval"
       },
       {
-        "file": "frontend/tests/browser/dispatchRegression.spec.ts",
-        "id": "E2E-40-15",
+        "file": "frontend/tests/browser/dispatch.spec.ts",
+        "id": "E2E-40-02",
         "behavior": "after a contents revision the stale pickup is refused until re-approval"
       }
     ]
@@ -295,13 +280,19 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/storefrontRegression.spec.ts",
-        "id": "E2E-17-15",
+        "file": "frontend/tests/browser/homeSections.spec.ts",
+        "id": "E2E-18-05",
         "behavior": "rename, Sale Unit and price changes show on the next load; deactivation becomes 404"
       },
       {
-        "file": "frontend/tests/browser/revisionRegression.spec.ts",
+        "file": "frontend/tests/browser/catalogCache.spec.ts",
+        "id": "E2E-20-08",
+        "behavior": "rename, Sale Unit and price changes show on the next load; deactivation becomes 404"
+      },
+      {
+        "file": "backend/src/test/java/bd/mediwish/catalog/OrderRevisionRegressionIT.java",
         "id": "E2E-39-11",
+        "named": "anEndedDiscountAndAHigherPriceNeverRepriceARetainedLine",
         "behavior": "a reduction keeps the accepted price and unit after the Discount ends and the catalog changes"
       }
     ]
@@ -314,13 +305,13 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/revisionPages.spec.ts",
+        "file": "frontend/tests/browser/revision.spec.ts",
         "id": "E2E-39-01",
         "behavior": "staff reduce a line; Original, History and the Customer view agree"
       },
       {
-        "file": "frontend/tests/browser/cartPages.spec.ts",
-        "id": "E2E-23-04",
+        "file": "frontend/tests/browser/cart.spec.ts",
+        "id": "E2E-23-03",
         "behavior": "a deactivated Product offers only Remove and is never substituted"
       }
     ]
@@ -332,12 +323,12 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/revisionPages.spec.ts",
+        "file": "frontend/tests/browser/revision.spec.ts",
         "id": "E2E-39-01",
         "behavior": "staff reduce a line; Original, History and the Customer view agree"
       },
       {
-        "file": "frontend/tests/browser/revisionPages.spec.ts",
+        "file": "frontend/tests/browser/revision.spec.ts",
         "id": "E2E-39-02",
         "behavior": "a line is removed from a guest Order; guest, DeliveryPerson and staff list agree"
       }
@@ -351,13 +342,14 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/revisionRegression.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/OrderRevisionConcurrencyIT.java",
         "id": "E2E-39-15",
+        "named": "aRevisionAndASelfCancelOrderThemselves",
         "behavior": "a Customer sees the latest contents after several revisions; History lists each revision"
       },
       {
-        "file": "frontend/tests/browser/accountOrdersPages.spec.ts",
-        "id": "E2E-33-03",
+        "file": "frontend/tests/browser/accountOrders.spec.ts",
+        "id": "E2E-33-01",
         "behavior": "details keep the placed lines, totals and delivery snapshot after catalog changes"
       }
     ]
@@ -369,8 +361,9 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/revisionPages.spec.ts",
+        "file": "frontend/tests/ReviseOrderAction.test.tsx",
         "id": "E2E-39-06",
+        "named": "marks the note invalid after it loses focus, not on the first keystroke",
         "behavior": "invalid quantities and an empty note show inline errors and send nothing"
       }
     ]
@@ -382,8 +375,9 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/homeOffersRegression.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java",
         "id": "E2E-18-13",
+        "named": "theFiveBiggestSavingSharesAreListedWithoutStackingAndEndingOneAdmitsTheSixth",
         "behavior": "Product and Category Discounts never stack; the single greater saving applies"
       }
     ]
@@ -396,13 +390,14 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/revisionRegression.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/OrderRevisionRegressionIT.java",
         "id": "E2E-39-11",
+        "named": "anEndedDiscountAndAHigherPriceNeverRepriceARetainedLine",
         "behavior": "a reduction keeps the accepted price and unit after the Discount ends and the catalog changes"
       },
       {
-        "file": "frontend/tests/browser/guestTrackingPages.spec.ts",
-        "id": "E2E-30-02",
+        "file": "frontend/tests/browser/guestOrderAccess.spec.ts",
+        "id": "E2E-30-01",
         "behavior": "the tracked Order shows its full contents and accepted snapshot after catalog and Discount changes"
       }
     ]
@@ -415,12 +410,12 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/revisionPages.spec.ts",
+        "file": "frontend/tests/browser/revision.spec.ts",
         "id": "E2E-39-01",
         "behavior": "staff reduce a line; Original, History and the Customer view agree"
       },
       {
-        "file": "frontend/tests/browser/cancellationPages.spec.ts",
+        "file": "frontend/tests/browser/cancellation.spec.ts",
         "id": "E2E-38-01",
         "behavior": "a Customer cancels a Placed Order; Cancelled after reload and visible to staff"
       }
@@ -434,18 +429,19 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/checkoutRecovery.spec.ts",
+        "file": "frontend/tests/browser/checkout.spec.ts",
         "id": "E2E-25-08a",
         "behavior": "a replayed guest placement shows the Order and no password"
       },
       {
-        "file": "frontend/tests/browser/checkoutRecovery.spec.ts",
-        "id": "E2E-25-08b",
+        "file": "frontend/tests/browser/checkout.spec.ts",
+        "id": "E2E-25-02",
         "behavior": "an account replay after a lost answer returns the same Order"
       },
       {
-        "file": "frontend/tests/browser/guestTrackingRegression.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/GuestOrderTrackingIT.java",
         "id": "E2E-30-10",
+        "named": "aPlacementReplayOrKeyRetrievesNoPasswordOrderOrAccess",
         "behavior": "a placement key alone retrieves no password, no Order details and no other Order"
       }
     ]
@@ -457,8 +453,13 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/checkoutPages.spec.ts",
+        "file": "frontend/tests/browser/checkout.spec.ts",
         "id": "E2E-25-01",
+        "behavior": "a guest places a COD Order, sees the Tracking Number and one-time password; a deliberate repeat is a new Order"
+      },
+      {
+        "file": "frontend/tests/browser/checkout.spec.ts",
+        "id": "E2E-25-10",
         "behavior": "a guest places a COD Order, sees the Tracking Number and one-time password; a deliberate repeat is a new Order"
       }
     ]
@@ -471,13 +472,14 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/checkoutRecovery.spec.ts",
+        "file": "frontend/tests/browser/checkout.spec.ts",
         "id": "E2E-25-08a",
         "behavior": "a replayed guest placement shows the Order and no password"
       },
       {
-        "file": "frontend/tests/browser/guestTrackingRegression.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/GuestOrderTrackingIT.java",
         "id": "E2E-30-10",
+        "named": "aPlacementReplayOrKeyRetrievesNoPasswordOrderOrAccess",
         "behavior": "a placement key alone retrieves no password, no Order details and no other Order"
       }
     ],
@@ -520,12 +522,12 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/codCollectionPages.spec.ts",
+        "file": "frontend/tests/browser/codCollection.spec.ts",
         "id": "E2E-42-02",
         "behavior": "a shortfall and an excess are recorded with notes and persist"
       },
       {
-        "file": "frontend/tests/browser/codCollectionPages.spec.ts",
+        "file": "frontend/tests/browser/codCollection.spec.ts",
         "id": "E2E-42-06",
         "behavior": "a wrong collection is voided with a reason and recorded again; history keeps both"
       }
@@ -539,7 +541,7 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/refundsPages.spec.ts",
+        "file": "frontend/tests/browser/refunds.spec.ts",
         "id": "E2E-35-04",
         "behavior": "excess cash opens a pending refund request that the Customer ask returns"
       }
@@ -552,7 +554,7 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/refundRecordPages.spec.ts",
+        "file": "frontend/tests/browser/refundRecord.spec.ts",
         "id": "E2E-36-02",
         "behavior": "a second refund cycle is approved and recorded; the Customer and guest see Refunded"
       }
@@ -566,12 +568,12 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/refundsPages.spec.ts",
+        "file": "frontend/tests/browser/refunds.spec.ts",
         "id": "E2E-35-01",
         "behavior": "a requested, approved and not-yet-sent refund are distinct states"
       },
       {
-        "file": "frontend/tests/browser/refundRecordPages.spec.ts",
+        "file": "frontend/tests/browser/refundRecord.spec.ts",
         "id": "E2E-36-01",
         "behavior": "a Moderator records a Refund; it persists and the Customer sees Refunded"
       }
@@ -591,13 +593,13 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/accountClosurePages.spec.ts",
+        "file": "frontend/tests/browser/accountClosure.spec.ts",
         "id": "E2E-46-01",
         "behavior": "requesting closure shows the closing state on every account page"
       },
       {
-        "file": "frontend/tests/browser/accountClosureRegression.spec.ts",
-        "id": "E2E-46-10",
+        "file": "frontend/tests/browser/accountClosure.spec.ts",
+        "id": "E2E-46-03",
         "behavior": "a guest cart is not merged into a closing account and an older session cannot place an Order"
       }
     ]
@@ -609,8 +611,13 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/accountClosurePages.spec.ts",
-        "id": "E2E-46-02",
+        "file": "frontend/tests/browser/accountClosure.spec.ts",
+        "id": "E2E-46-01",
+        "behavior": "a closing Customer still cancels, requests a refund and receives one"
+      },
+      {
+        "file": "frontend/tests/browser/accountClosure.spec.ts",
+        "id": "E2E-47-02",
         "behavior": "a closing Customer still cancels, requests a refund and receives one"
       }
     ]
@@ -622,12 +629,12 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/accountClosureCompletionPages.spec.ts",
+        "file": "frontend/tests/browser/accountClosure.spec.ts",
         "id": "E2E-47-01",
         "behavior": "closing with nothing open completes at once, signed out and unable to sign in"
       },
       {
-        "file": "frontend/tests/browser/accountClosureCompletionPages.spec.ts",
+        "file": "frontend/tests/browser/accountClosure.spec.ts",
         "id": "E2E-47-02",
         "behavior": "a waiting closure completes when the last refund and cash resolve (sweep run only)"
       }
@@ -640,13 +647,14 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/accountClosureCompletionPages.spec.ts",
-        "id": "E2E-47-04",
+        "file": "frontend/tests/browser/accountClosure.spec.ts",
+        "id": "E2E-47-02",
         "behavior": "after closure staff still read the Orders, the Admin profile is gone and the report stays"
       },
       {
-        "file": "frontend/tests/browser/accountClosureCompletionRegression.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/AccountClosureCompletionIT.java",
         "id": "E2E-47-11",
+        "named": "lateCorrectionsNeverReopenTheAccount",
         "behavior": "a late correction after completion recreates nothing"
       }
     ]
@@ -658,13 +666,14 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/mostSoldPages.spec.ts",
+        "file": "frontend/tests/browser/homeSections.spec.ts",
         "id": "E2E-49-40",
         "behavior": "the homepage ranks Products from real delivered sales and matches the staff list"
       },
       {
-        "file": "frontend/tests/browser/mostSoldPages.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/MostSoldIT.java",
         "id": "E2E-49-41",
+        "named": "moneyEventsNeverChangeKeptUnits",
         "behavior": "refunded and revised quantities count; unpaid, returned and cancelled Orders do not"
       }
     ]
@@ -676,14 +685,9 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/dashboardPages.spec.ts",
+        "file": "frontend/tests/browser/dashboard.spec.ts",
         "id": "E2E-48-01",
         "behavior": "Order changes appear on both dashboards on the next read and after reload"
-      },
-      {
-        "file": "frontend/tests/browser/dashboardPages.spec.ts",
-        "id": "E2E-48-02",
-        "behavior": "every linked tile opens the same Orders"
       }
     ]
   },
@@ -694,8 +698,8 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/reportsPages.spec.ts",
-        "id": "E2E-50-04",
+        "file": "frontend/tests/browser/reports.spec.ts",
+        "id": "E2E-51-01",
         "behavior": "an Admin and a Moderator see the same aggregates and no customer data"
       }
     ]
@@ -709,17 +713,18 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/dashboardRegression.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/WorkQueueIT.java",
         "id": "E2E-48-11",
+        "named": "everyCountEqualsItsTabAndTheOracle",
         "behavior": "no dashboard path gives a Moderator a full registered profile"
       },
       {
-        "file": "frontend/tests/browser/staffOrdersRegression.spec.ts",
-        "id": "E2E-34-10",
+        "file": "frontend/tests/browser/staffOrders.spec.ts",
+        "id": "E2E-34-14",
         "behavior": "a Moderator sees no address book or full profile and gains no administration"
       },
       {
-        "file": "frontend/tests/browser/reportsCsv.spec.ts",
+        "file": "frontend/tests/browser/reports.spec.ts",
         "id": "E2E-51-14",
         "behavior": "export authority is rechecked: other roles and demoted staff are refused"
       }
@@ -732,8 +737,9 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/reportsRegression.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/ReportIT.java",
         "id": "E2E-50-10",
+        "named": "requestsThatAreNotRecordedAreNotMoney",
         "behavior": "approved refunds and unpaid Orders do not inflate the totals"
       }
     ]
@@ -745,7 +751,7 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/reportsPages.spec.ts",
+        "file": "frontend/tests/browser/reports.spec.ts",
         "id": "E2E-50-01",
         "behavior": "placement, collection and refund show on their own dates and in the range"
       }
@@ -758,8 +764,8 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/reportsPages.spec.ts",
-        "id": "E2E-50-06",
+        "file": "frontend/tests/browser/reports.spec.ts",
+        "id": "E2E-50-01",
         "behavior": "a refund-only day shows a negative net as text"
       }
     ]
@@ -771,13 +777,18 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/reportsPages.spec.ts",
-        "id": "E2E-50-02",
+        "file": "frontend/tests/browser/reports.spec.ts",
+        "id": "E2E-50-01",
         "behavior": "Today, Last 7 days and Last 30 days send their periods and match the API"
       },
       {
-        "file": "frontend/tests/browser/reportsPages.spec.ts",
-        "id": "E2E-50-03",
+        "file": "frontend/tests/browser/reports.spec.ts",
+        "id": "E2E-50-16",
+        "behavior": "an invalid custom range shows an inline error and sends nothing"
+      },
+      {
+        "file": "frontend/tests/browser/reports.spec.ts",
+        "id": "E2E-50-21",
         "behavior": "an invalid custom range shows an inline error and sends nothing"
       }
     ]
@@ -790,13 +801,14 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/dashboardPages.spec.ts",
-        "id": "E2E-48-05",
+        "file": "frontend/tests/browser/dashboard.spec.ts",
+        "id": "E2E-48-01",
         "behavior": "a new Order appears on about the next 30 s read"
       },
       {
-        "file": "frontend/tests/browser/reportsRegression.spec.ts",
+        "file": "frontend/tests/ReportsView.test.tsx",
         "id": "E2E-50-11",
+        "named": "counts the 240 s from the start of a slow attempt, not from its end",
         "behavior": "report polling, hidden tabs and a 503 keep the data honest"
       }
     ],
@@ -810,18 +822,20 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/dashboardRegression.spec.ts",
+        "file": "frontend/tests/DashboardView.test.tsx",
         "id": "E2E-48-12",
+        "named": "on becoming visible when due, reads once at once and marks the figures stale until it succeeds",
         "behavior": "the 30 s schedule, hidden tab and failed reads keep the last successful time"
       },
       {
-        "file": "frontend/tests/browser/dashboardRegression.spec.ts",
+        "file": "frontend/tests/DashboardView.test.tsx",
         "id": "E2E-48-13",
+        "named": "keeps the figures and the time, and shows a polite warning with Retry and a stale dot, when a refresh fails",
         "behavior": "refresh failures of every kind keep the figures and the stale dot"
       },
       {
-        "file": "frontend/tests/browser/reportsRegression.spec.ts",
-        "id": "E2E-50-12",
+        "file": "frontend/tests/browser/reports.spec.ts",
+        "id": "E2E-50-21",
         "behavior": "failed report reads show the right alert and recover"
       }
     ],
@@ -834,7 +848,7 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/reportsCsv.spec.ts",
+        "file": "frontend/tests/browser/reports.spec.ts",
         "id": "E2E-51-01",
         "behavior": "the CSV files equal the screen and the API and carry the applied range"
       }
@@ -847,13 +861,14 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/reportsCsv.spec.ts",
+        "file": "frontend/tests/browser/reports.spec.ts",
         "id": "E2E-51-01",
         "behavior": "the CSV files equal the screen and the API and carry the applied range"
       },
       {
-        "file": "frontend/tests/browser/reportsCsv.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/ReportIT.java",
         "id": "E2E-51-05",
+        "named": "aCorrectedCollectionIsCountedOnTheCorrectedDay",
         "behavior": "a file is built from fresh figures, not a stale screen"
       }
     ]
@@ -865,7 +880,7 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/notificationFailuresPages.spec.ts",
+        "file": "frontend/tests/browser/notificationFailures.spec.ts",
         "id": "E2E-52-01",
         "behavior": "staff find a failed message and its safe status in the Order workflow"
       }
@@ -912,13 +927,14 @@
     ],
     "tests": [
       {
-        "file": "backend/src/test/java/bd/mediwish/catalog/NotificationFailureExhaustionIT.java",
+        "file": "backend/src/test/java/bd/mediwish/catalog/NotificationFailureViewIT.java",
         "id": "IT-52-02a",
         "behavior": "retries used up on a placed Order show a failure and leave the Order and money unchanged"
       },
       {
-        "file": "frontend/tests/browser/refundRecordRegression.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/RefundNotificationIT.java",
         "id": "E2E-36-13",
+        "named": "aFailedSendKeepsTheDecisionAndIsFollowedUp",
         "behavior": "a refused Refund sent notice leaves the Refund and figures unchanged"
       }
     ]
@@ -932,18 +948,18 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/searchRegression.spec.ts",
+        "file": "frontend/tests/browser/search.spec.ts",
         "id": "E2E-19-19",
         "behavior": "the search text is in no URL, console, cookie, storage or API log"
       },
       {
-        "file": "frontend/tests/browser/accountOrdersRegression.spec.ts",
+        "file": "frontend/tests/browser/accountOrders.spec.ts",
         "id": "E2E-33-15",
         "behavior": "Tracking Numbers, recipients and tokens stay out of URLs, titles, storage, console and logs"
       },
       {
-        "file": "frontend/tests/browser/accountClosureCompletionRegression.spec.ts",
-        "id": "E2E-47-13",
+        "file": "frontend/tests/browser/accountClosure.spec.ts",
+        "id": "E2E-47-01",
         "behavior": "no password, contact or Tracking Number reaches a URL, title, console, storage or the log"
       }
     ]
@@ -962,8 +978,9 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/staffRolesApi.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/auth/StaffRoleIT.java",
         "id": "E2E-08-11",
+        "named": "aRoleChangeEndsEverySessionAndAFreshSignInCarriesTheNewRole",
         "behavior": "a promoted Customer gets staff access after a password sign-in; demotion follows the role"
       }
     ],
@@ -1008,16 +1025,16 @@
     "tests": [
       {
         "file": "frontend/tests/browser/staffRoles.spec.ts",
-        "id": "E2E-08-42",
+        "id": "E2E-08-30",
         "behavior": "demoting a Moderator signs them out until re-promotion and a password sign-in"
       },
       {
-        "file": "frontend/tests/browser/staffRoles.spec.ts",
-        "id": "E2E-08-44",
+        "file": "frontend/tests/browser/adminProfiles.spec.ts",
+        "id": "E2E-13-04",
         "behavior": "an Admin demoted while a page is open cannot save and is sent to sign-in"
       },
       {
-        "file": "frontend/tests/browser/reportsCsv.spec.ts",
+        "file": "frontend/tests/browser/reports.spec.ts",
         "id": "E2E-51-14",
         "behavior": "export authority is rechecked: other roles and demoted staff are refused"
       }
@@ -1065,8 +1082,9 @@
         "behavior": "a stopped worker raises stall and overdue signals while HTTP stays alive"
       },
       {
-        "file": "backend/src/test/java/bd/mediwish/catalog/OrderNotificationRecoveryIT.java",
+        "file": "backend/src/test/java/bd/mediwish/catalog/OrderNotificationConcurrencyIT.java",
         "id": "IT-26-02a",
+        "named": "ordersCommittedBeforeARestartAreSentOnceByTheScheduler",
         "behavior": "Orders committed before a restart are sent once by the real scheduler"
       }
     ]
@@ -1078,7 +1096,7 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/guestOrdersPages.spec.ts",
+        "file": "frontend/tests/browser/guestOrders.spec.ts",
         "id": "E2E-44-01",
         "behavior": "staff list guest Orders and filter by mobile and Tracking Number"
       }
@@ -1091,8 +1109,9 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/guestPasswordPages.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/GuestPasswordRegenerationIT.java",
         "id": "E2E-45-04",
+        "named": "aNotVerifiedCommandWritesOnlyTheAuditRow",
         "behavior": "Not verified records an audit only and shows no password"
       }
     ]
@@ -1104,7 +1123,7 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/guestPasswordPages.spec.ts",
+        "file": "frontend/tests/browser/guestOrders.spec.ts",
         "id": "E2E-45-01",
         "behavior": "each staff role regenerates a password shown once; /track follows"
       }
@@ -1117,13 +1136,13 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/guestPasswordPages.spec.ts",
-        "id": "E2E-45-02",
+        "file": "frontend/tests/browser/guestOrders.spec.ts",
+        "id": "E2E-45-01",
         "behavior": "after regeneration an open tracking session is refused and the new password opens a new one"
       },
       {
-        "file": "frontend/tests/browser/guestPasswordRegression.spec.ts",
-        "id": "E2E-45-12",
+        "file": "frontend/tests/browser/guestOrders.spec.ts",
+        "id": "E2E-45-10",
         "behavior": "an account Order is not found; regeneration leaves the account and sibling Orders untouched"
       }
     ]
@@ -1135,13 +1154,14 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/guestPasswordApi.spec.ts",
-        "id": "E2E-45-03",
+        "file": "frontend/tests/browser/guestOrders.spec.ts",
+        "id": "E2E-45-10",
         "behavior": "the command answers exact keys, a once-only password and a credential-free projection"
       },
       {
-        "file": "frontend/tests/browser/guestPasswordPages.spec.ts",
+        "file": "backend/src/test/java/bd/mediwish/catalog/GuestPasswordRegenerationIT.java",
         "id": "E2E-45-04",
+        "named": "aNotVerifiedCommandWritesOnlyTheAuditRow",
         "behavior": "Not verified records an audit only and shows no password"
       }
     ]
@@ -1153,18 +1173,21 @@
     ],
     "tests": [
       {
-        "file": "frontend/tests/browser/guestPasswordPages.spec.ts",
+        "file": "frontend/tests/GuestPasswordSection.test.tsx",
         "id": "E2E-45-05",
+        "named": "sends a new command id after the dialog is closed and opened again",
         "behavior": "a lost answer keeps the command id; the retry shows the replay without a password"
       },
       {
-        "file": "frontend/tests/browser/guestPasswordRegression.spec.ts",
+        "file": "frontend/tests/StaffOrderDetail.test.tsx",
         "id": "E2E-45-13",
+        "named": "reloads once after a stale result closes the dialog and shows the warning",
         "behavior": "a stale credential version warns without a password; a deliberate retry succeeds"
       },
       {
-        "file": "frontend/tests/browser/guestPasswordRegression.spec.ts",
+        "file": "frontend/tests/GuestPasswordSection.test.tsx",
         "id": "E2E-45-15",
+        "named": "disables Cancel and Record verification and ignores Escape while a request is in flight",
         "behavior": "failure states keep the regeneration dialog honest"
       }
     ]

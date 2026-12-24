@@ -10,8 +10,8 @@ Ticket 56 release baseline (R1): one row per spec story, 1 to 72, naming the exi
 
 An array of rows, one of three shapes:
 
-- covered: `{ "story", "tickets", "tests": [{ "file", "id", "behavior" }] }` with one to three tests (52 stories);
+- covered: `{ "story", "tickets", "tests": [{ "file", "id", "behavior", "named"? }] }` with one to three tests (52 stories);
 - partial: the same plus `"note": "<what is not covered> - <owner ticket or gate>"` (stories 6, 8, 27, 32, 49, 50, 54, 55, 59);
 - excluded: `{ "story", "tickets", "excluded": "<reason>" }` (stories 5, 28 to 31, 36, 58, 60 to 63: guest OTP, online payment, staff MFA and recovery, offline Admin recovery).
 
-`file` is repository-relative (`frontend/tests/browser/...spec.ts` or `backend/src/test/java/...IT.java`) and never a `*Demo.spec.ts`. `tickets` are the owning tickets of the tests, or the ticket that will deliver an excluded story. `behavior` is a short statement of what the test proves, so Tickets 67 to 72 can re-map a renamed or merged test. E2E-47-02 is a `@t47-sweep` case: a row citing it is proven only by the sweep run.
+`file` is repository-relative (`frontend/tests/browser/...spec.ts` or `backend/src/test/java/...IT.java`) and never a `*Demo.spec.ts`. `tickets` are the owning tickets of the tests, or the ticket that will deliver an excluded story. `behavior` is a short statement of what the test proves, so a renamed or merged test can be re-mapped. `named` marks a case that Tickets 67 to 72 moved into a lower suite: a Java test method or a phrase inside a Vitest case title; `id` then stays the old case id. E2E-47-02 is a `@t47-sweep` case: a row citing it is proven only by the sweep run.

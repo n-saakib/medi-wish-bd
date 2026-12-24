@@ -11,7 +11,7 @@ import baseline from './fixtures/releaseBaseline.json';
 type Row = {
   story: number;
   tickets: string[];
-  tests?: { file: string; id: string; behavior: string }[];
+  tests?: { file: string; id: string; behavior: string; named?: string }[];
   note?: string;
   excluded?: string;
 };
@@ -19,13 +19,25 @@ type Row = {
 const rows = baseline as Row[];
 const repositoryRoot = path.join(import.meta.dirname, '../..');
 
-/** A line that opens a case: `test(`, `test.describe(`, `it(`, `describe(` or Java `@DisplayName(` followed by its title string. */
-const titleLine = /^\s*(?:(?:test|it|describe)(?:\.\w+)*\(|@DisplayName\()\s*(["'`])((?:\\.|(?!\1).)*)\1/;
+/**
+ * A line that opens a case: `test(`, `test.describe(`, `it(`, `describe(`, a fixture-bound opener such as `emailTest(` or
+ * `cartTest(`, or Java `@DisplayName(`, followed by its title string.
+ */
+const titleLine = /^\s*(?:(?:test|it|describe|\w+Test)(?:\.\w+)*\(|@DisplayName\()\s*(["'`])((?:\\.|(?!\1).)*)\1/;
 
 /** Some case title in `source` names `id` as a whole token: `E2E-25-08` is not found in `E2E-25-08a`, nor in a comment or body line. */
 function namesCase(source: string, id: string): boolean {
   const token = new RegExp(`(^|[^A-Za-z0-9])${id}($|[^A-Za-z0-9])`);
   return source.split(/\r?\n/).some((line) => token.test(titleLine.exec(line)?.[2] ?? ''));
+}
+
+/**
+ * A case that Tickets 67 to 72 moved into a lower suite carries `named`: a Java test method, or a phrase inside a Vitest
+ * case title, in `file`. `id` then stays the old case id, for the story map.
+ */
+function namesMethodOrTitle(file: string, source: string, named: string): boolean {
+  if (file.endsWith('.java')) return new RegExp(`\\bvoid\\s+${named}\\s*\\(`).test(source);
+  return source.split(/\r?\n/).some((line) => (titleLine.exec(line)?.[2] ?? '').includes(named));
 }
 
 /** Accepted at the owner decision of 2026-12-22 (Ticket 56 plans): staff MFA, OTP, online payment and offline recovery. */
@@ -52,7 +64,7 @@ describe('U-56-01 the release baseline names the tests behind every spec story',
       expect(row.tests, `story ${row.story} lists tests`).toBeDefined();
       expect(row.tests!.length, `story ${row.story} lists 1 to 3 tests`).toBeGreaterThanOrEqual(1);
       expect(row.tests!.length, `story ${row.story} lists 1 to 3 tests`).toBeLessThanOrEqual(3);
-      expect(new Set(row.tests!.map((test) => test.id)).size, `story ${row.story} repeats no id`).toBe(row.tests!.length);
+      expect(new Set(row.tests!.map((test) => `${test.file}|${test.named ?? test.id}`)).size, `story ${row.story} repeats no test`).toBe(row.tests!.length);
       for (const test of row.tests!) {
         expect(test.id, `story ${row.story} id shape`).toMatch(/^(E2E|IT)-\d{2}-\d{2}[a-z]?$/);
         expect(test.behavior.trim().length, `${test.id} states its behavior`).toBeGreaterThan(0);
@@ -73,7 +85,9 @@ describe('U-56-01 the release baseline names the tests behind every spec story',
         const file = path.join(repositoryRoot, test.file);
         expect(existsSync(file), `${test.id} file exists (${test.file})`).toBe(true);
         expect(path.basename(test.file), `${test.id} is not a demo`).not.toMatch(/demo/i);
-        expect(namesCase(readFileSync(file, 'utf8'), test.id), `${test.id} appears in ${test.file}`).toBe(true);
+        const source = readFileSync(file, 'utf8');
+        if (test.named === undefined) expect(namesCase(source, test.id), `${test.id} appears in ${test.file}`).toBe(true);
+        else expect(namesMethodOrTitle(test.file, source, test.named), `${test.id}: ${test.named} appears in ${test.file}`).toBe(true);
       }
     }
   });
@@ -82,6 +96,11 @@ describe('U-56-01 the release baseline names the tests behind every spec story',
     expect(namesCase("test('E2E-25-08 the case', async () => {", 'E2E-25-08')).toBe(true);
     expect(namesCase("  test.describe('E2E-25-08', () => {", 'E2E-25-08')).toBe(true);
     expect(namesCase('@DisplayName("IT-54-01 the case")', 'IT-54-01')).toBe(true);
+    expect(namesCase("emailTest('E2E-32-01 the case', {", 'E2E-32-01')).toBe(true);
+    expect(namesMethodOrTitle('A.java', '  void aMethod() {', 'aMethod')).toBe(true);
+    expect(namesMethodOrTitle('A.java', '  // aMethod', 'aMethod')).toBe(false);
+    expect(namesMethodOrTitle('a.test.tsx', "it('keeps the figures when it fails', () => {", 'keeps the figures')).toBe(true);
+    expect(namesMethodOrTitle('a.test.tsx', "  // keeps the figures", 'keeps the figures')).toBe(false);
     expect(namesCase("test('E2E-25-08a the case', ...)", 'E2E-25-08')).toBe(false);
     expect(namesCase("test('E2E-25-080 x')", 'E2E-25-08')).toBe(false);
     expect(namesCase("test('XE2E-25-08 x')", 'E2E-25-08')).toBe(false);
