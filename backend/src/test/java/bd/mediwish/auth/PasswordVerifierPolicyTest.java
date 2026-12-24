@@ -38,6 +38,19 @@ class PasswordVerifierPolicyTest {
         assertThat(encoder.matches("synthetic-wrong-password", stored)).isFalse();
     }
 
+    /** Ticket 76: Bouncy Castle 1.87 throws here; a sign-in or password confirmation must only fail. */
+    @Test
+    @Tag("regression")
+    void answersAPasswordThatIsNotValidUtf16AsAMismatch() {
+        var encoder = new AuthCoreConfiguration().passwordEncoder();
+        String stored = encoder.encode("synthetic-password");
+
+        assertThat(encoder.matches("\ud800synthetic-password", stored)).isFalse();
+        assertThat(encoder.matches("synthetic-password\udc00", stored)).isFalse();
+        assertThat(encoder.matches(null, stored)).isFalse();
+        assertThat(encoder.matches("synthetic-password", stored)).isTrue();
+    }
+
     static Stream<String> rejected() {
         String hash = "A".repeat(43);
         var shapes = Stream.of("", " ", "not-an-argon2-verifier", "$argon2id$v=19$m=16384,t=2,p=1$bad$bad",

@@ -14,3 +14,5 @@ Protects the shared persisted-password verifier policy without using real user c
 ## Ticket 76 stored hashes
 
 `stillMatchesAHashStoredBeforeTheUpgrade` (tag `regression`) holds two literal hashes of a synthetic password, `m=16384` and `m=19456`, written by the libraries in use before the upgrade (Spring Security 7.1.1, Bouncy Castle 1.81). `AuthCoreConfiguration.passwordEncoder()` must match each and refuse a wrong password, so an upgrade that changed Argon2 verification fails here.
+
+`answersAPasswordThatIsNotValidUtf16AsAMismatch` (tag `regression`): Bouncy Castle 1.87 throws on half a surrogate pair where 1.81 did not, so the production encoder answers it as a mismatch, keeps refusing a null password and still matches the right one.
