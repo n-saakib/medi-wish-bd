@@ -505,10 +505,11 @@ function commandIdOf(postData: string | null): string | undefined {
 /**
  * Records the page's `/api/` calls, every console message and its main-frame URLs into growing arrays. Call
  * `settled()` before asserting: it awaits the pending response-body reads (reading the `text` of an answer whose
- * body could not be read throws, see `bodyReads`).
+ * body could not be read, or of a request that got none, throws, see `bodyReads`). A test that leaves a request without
+ * an answer on purpose names it with `unanswered('POST /api/…')`, ids masked as `{…}`.
  */
 export function recordPage(page: Page): {
-  calls: RecordedCall[]; console: string[]; urls: string[]; settled: () => Promise<void>;
+  calls: RecordedCall[]; console: string[]; urls: string[]; settled: () => Promise<void>; unanswered: (label: string) => void;
 } {
   const calls: RecordedCall[] = [];
   const messages: string[] = [];
@@ -527,6 +528,7 @@ export function recordPage(page: Page): {
     }
     entries.set(request, call);
     calls.push(call);
+    reads.sent(call, 'text', call);
   });
   page.on('response', (response) => {
     const call = entries.get(response.request());
@@ -543,6 +545,7 @@ export function recordPage(page: Page): {
     console: messages,
     urls,
     settled: reads.settled,
+    unanswered: reads.unanswered,
   };
 }
 

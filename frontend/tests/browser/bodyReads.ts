@@ -16,10 +16,20 @@ export function routeLabel(method: string, path: string): string {
   return `${method} ${masked}`;
 }
 
-/** Puts an unread body in the run output and in the test's annotations. */
-function reportUnread(label: string): void {
-  console.log(`Response body not read: ${label}`);
-  test.info().annotations.push({ type: 'response body not read', description: label });
+/** Puts an unread body, or a request without an answer, in the run output and in the test's annotations. */
+function reportUnread(label: string, what = 'Response body not read'): void {
+  console.log(`${what}: ${label}`);
+  test.info().annotations.push({ type: what.toLowerCase(), description: label });
+}
+
+/** Makes reading `entry[key]` throw `why`, so no scan can pass over it. */
+function refuse(entry: object, key: string, why: string): void {
+  Object.defineProperty(entry, key, { configurable: true, enumerable: true, get() { throw new Error(why); } });
+}
+
+/** Gives `entry[key]` its value again after `refuse`. */
+function fill(entry: object, key: string, value: unknown): void {
+  Object.defineProperty(entry, key, { configurable: true, enumerable: true, writable: true, value });
 }
 
 /**
@@ -58,8 +68,12 @@ type Leaving = 'goto' | 'reload' | 'goBack' | 'goForward';
  *
  * A body that was given up on, or whose read failed, is unread: it is reported by method and masked path, and reading
  * `entry[key]` throws from then on. A scan for private data therefore fails instead of passing over it.
+ *
+ * The same holds for a request a recorder announces with `sent`: until its answer arrives, reading `entry[key]` throws.
+ * `settled()` gives the requests under way two seconds to be answered and reports those that were not. A test that
+ * leaves a request unanswered on purpose names it with `unanswered`.
  */
-export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 'addInitScript'>>, report: (label: string) => void = reportUnread, graceMs = leftBehindMs) {
+export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 'addInitScript'>>, report: (label: string, what?: string) => void = reportUnread, graceMs = leftBehindMs) {
   let navigations = 0;
   const pending: { read: Promise<boolean>; startedAt: number; giveUp: () => void }[] = [];
   page.on('framenavigated', (frame) => { if (frame.parentFrame() === null) navigations += 1; });
@@ -73,7 +87,9 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 
   const copying = page.addInitScript?.(readAnswerCopies);
   copying?.catch(() => undefined); // awaited, and so reported, before the page is left
 
-  const settled = async (): Promise<void> => {
+  const waiting = new Map<object, { key: string; empty: unknown; label: string; reported: boolean }>();
+
+  const settledReads = async (): Promise<void> => {
     while (pending.length > 0) {
       await Promise.all(pending.splice(0).map(async ({ read, startedAt, giveUp }) => {
         let timer: NodeJS.Timeout | undefined;
@@ -85,12 +101,24 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 
     }
   };
 
+  const settled = async (): Promise<void> => {
+    await settledReads();
+    for (let waited = 0; inFlight.size > 0 && waited < busyMs; waited += 25) {
+      await new Promise((resolve) => { setTimeout(resolve, 25); });
+      await settledReads();
+    }
+    for (const request of waiting.values()) {
+      if (!request.reported) report(request.label, 'Request not answered');
+      request.reported = true;
+    }
+  };
+
   const readFirst = <A extends unknown[], R>(leave: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
     for (let waited = 0, quiet = 0; quiet < quietMs && waited < busyMs; waited += 25) {
       quiet = inFlight.size + reading === 0 ? quiet + 25 : 0;
       await new Promise((resolve) => { setTimeout(resolve, 25); });
     }
-    await settled();
+    await settledReads();
     await copying;
     return leave(...args);
   };
@@ -100,16 +128,31 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 
   if (page.goForward) page.goForward = readFirst(page.goForward.bind(page));
 
   return {
+    /** Announces a request; its `entry[key]` cannot be read before `add` has brought the answer. */
+    sent<K extends string>(entry: { [key in K]: unknown }, key: K, call: { method: string; path: string }): void {
+      const label = routeLabel(call.method, call.path);
+      waiting.set(entry, { key, empty: entry[key], label, reported: false });
+      refuse(entry, key, `${label} was not answered; wait for its answer, or name it with unanswered() if that is the case's purpose`);
+    },
+    /** Names the requests to `label` that this test left without an answer on purpose; fails when there is none. */
+    unanswered(label: string): void {
+      const named = [...waiting].filter(([, request]) => request.label === label);
+      if (named.length === 0) throw new Error(`No request to ${label} was left without an answer`);
+      for (const [entry, { key, empty }] of named) {
+        waiting.delete(entry);
+        fill(entry, key, empty);
+      }
+    },
     add<K extends string, V>(entry: { [key in K]: V }, key: K, body: Promise<V>, call: { method: string; path: string; status?: number | null }): void {
+      const request = waiting.get(entry);
+      if (request) fill(entry, key, request.empty);
+      waiting.delete(entry);
       let unread = false;
       const giveUp = () => {
         if (unread) return;
         unread = true;
         const label = `${routeLabel(call.method, call.path)}${call.status ? ` (${call.status})` : ''}`;
-        Object.defineProperty(entry, key, {
-          configurable: true, enumerable: true,
-          get() { throw new Error(`The response body of ${label} was not read; settle the recorder before leaving the page`); },
-        });
+        refuse(entry, key, `The response body of ${label} was not read; settle the recorder before leaving the page`);
         report(label);
       };
       const read = body.then((value) => { if (!unread) entry[key] = value; return true; }, () => false);

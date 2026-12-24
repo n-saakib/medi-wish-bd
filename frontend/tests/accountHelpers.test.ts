@@ -228,6 +228,7 @@ describe('accountRecoverySupport', () => {
       page.emit('framenavigated', mainFrame);
       page.emit('framenavigated', { url: () => 'http://127.0.0.1:3115/child', parentFrame: () => mainFrame });
 
+      page.emit('requestfailed', aborted);
       const settling = recorder.settled();
       page.emit('response', stubResponse(completion, 204, async () => ''));
       finish('{"recoveryCode":"7KQ2-M9XD-4HTR"}');
@@ -238,8 +239,20 @@ describe('accountRecoverySupport', () => {
       expect({ status: unread.status, path: unread.path }).toEqual({ status: 200, path: checkPath });
       expect(() => unread.text).toThrow('The response body of GET /api/admin/users/{…}/account-recovery (200) was not read');
       expect(annotations).toEqual([
-        { type: 'response body not read', description: 'GET /api/admin/users/{…}/account-recovery (200)' }]);
-      expect(printed.mock.calls).toEqual([['Response body not read: GET /api/admin/users/{…}/account-recovery (200)']]);
+        { type: 'response body not read', description: 'GET /api/admin/users/{…}/account-recovery (200)' },
+        { type: 'request not answered', description: 'POST /api/admin/users/{…}/account-recovery' },
+        { type: 'request not answered', description: 'GET /api/products' }]);
+      expect(printed.mock.calls).toEqual([['Response body not read: GET /api/admin/users/{…}/account-recovery (200)'],
+        ['Request not answered: POST /api/admin/users/{…}/account-recovery'], ['Request not answered: GET /api/products']]);
+
+      // A request without an answer fails a scan by name, until the test says that it left it unanswered on purpose.
+      const scan = () => recorder.calls.map((call) => call.text).join();
+      expect(scan).toThrow('POST /api/admin/users/{…}/account-recovery was not answered');
+      recorder.unanswered('POST /api/admin/users/{…}/account-recovery');
+      expect(scan).toThrow('GET /api/products was not answered');
+      recorder.unanswered('GET /api/products');
+      expect(scan).not.toThrow();
+      expect(() => recorder.unanswered('GET /api/products')).toThrow('No request to GET /api/products was left without an answer');
 
       expect(recorder.calls).toEqual([
         { method: 'POST', path: checkPath, query: '', status: 200, requestId: 'check-request', requestBody: { commandId: id },
