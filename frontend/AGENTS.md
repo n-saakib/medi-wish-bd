@@ -7,7 +7,7 @@ This guide applies to `frontend/`. Read [../AGENTS.md](../AGENTS.md) first for r
 - Confirm `git status --short --branch` and the latest commit before editing. Edit and commit only on a descriptive ticket branch created from `dev`, per the root guide, never directly on `dev` or `test`; preserve unrelated changes and stage only task files.
 - Use a bounded sub-agent for non-trivial frontend work when available. Assign non-overlapping paths and review its result before integration.
 - Choose names deliberately: use clear domain, component and responsibility names; avoid generic buckets and ambiguous abbreviations. Keep the implementation minimal and be careful with over-engineering: follow the existing Next.js, React and TypeScript patterns, organize growing features by feature, and add a layer, abstraction or dependency only when the current story needs it.
-- Follow the versions and scripts in [`package.json`](package.json) and [`package-lock.json`](package-lock.json). The supported runtime is Node.js `>=24.15.0 <25` with npm 12; install with `npm ci`.
+- Follow the versions and scripts in [`package.json`](package.json) and [`package-lock.json`](package-lock.json). The supported runtime is Node.js `>=26.15.1 <27` with npm 12; install with `npm ci`.
 - Keep English user-facing text in [`messages/`](messages/) through `next-intl`. Components should not add hard-coded translatable strings.
 - Native Windows is the normal workflow. Docker is optional and must not be required for frontend development.
 

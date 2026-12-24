@@ -24,7 +24,7 @@ API rules, authorization, limits and schema checks (E2E-12-09 to 13, 21 to 49 an
 
 ## Run
 
-Use the supported native Windows Node 24/JDK 25, installed stable Chrome and Edge and PostgreSQL 18 UTF8. Install `npm ci` in `frontend`; package the backend with `.\mvnw.cmd -o -q package -DskipTests` first. Set `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55433` and the test-cluster administrator settings from `testApi.ts`. The harness creates and cleans a unique role/schema on `medi_wish_test`; never use development data. Browser runs serialize across worktrees on 18115/3115.
+Use the supported native Windows Node 26/JDK 25, installed stable Chrome and Edge and PostgreSQL 18 UTF8. Install `npm ci` in `frontend`; package the backend with `.\mvnw.cmd -o -q package -DskipTests` first. Set `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55433` and the test-cluster administrator settings from `testApi.ts`. The harness creates and cleans a unique role/schema on `medi_wish_test`; never use development data. Browser runs serialize across worktrees on 18115/3115.
 
 - `npm run verify`: lint, strict types, cumulative units, production build.
 - `npm run test:browser -- --grep "@t12" --list`: inspect acceptance discovery without starting servers.
