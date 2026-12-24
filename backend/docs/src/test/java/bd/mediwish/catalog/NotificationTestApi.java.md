@@ -38,3 +38,5 @@ Ticket 39 (tests first): `openWork()` counts `ORDER_REVISED` among the event typ
 Ticket 35 (W21): `openWork()` waits on every event type, listed from `NotificationEventType.values()` through [`NotificationEventTypes`](../notification/NotificationEventTypes.java.md) instead of a hard-coded list, so the refund types are drained too.
 
 Ticket 47 (T5): `withFailingUpdateTrigger(table, UUID rowId)` is the row-scoped sibling of the table-wide update fault: a deferred constraint trigger that fails at COMMIT only for the row whose `id` is `rowId` (a `users` row), so a sweep pass over several accounts fails on one account only (IT-47-05 g, p). The id is a `UUID`, and only the table name is checked by `checkedTable`.
+
+Ticket 56 (IT-56-01): `openWork()` is package-private so [`LaunchRestartIT`](LaunchRestartIT.java.md) can run its own worker loop (and keep the provider record that `drain()` resets).
