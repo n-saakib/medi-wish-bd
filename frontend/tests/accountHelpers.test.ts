@@ -252,7 +252,7 @@ describe('accountRecoverySupport', () => {
       expect(scan).toThrow('GET /api/products was not answered');
       recorder.unanswered('GET /api/products');
       expect(scan).not.toThrow();
-      expect(() => recorder.unanswered('GET /api/products')).toThrow('No request to GET /api/products was left without an answer');
+      expect(() => recorder.unanswered('GET /api/products')).toThrow('0 requests to GET /api/products were left without an answer, not 1');
 
       expect(recorder.calls).toEqual([
         { method: 'POST', path: checkPath, query: '', status: 200, requestId: 'check-request', requestBody: { commandId: id },
@@ -517,6 +517,34 @@ describe('bodyReads', () => {
     expect(scan).toThrow(`The response body of ${label} was not read`);
     expect(() => JSON.stringify(entry)).toThrow('was not read');
     expect(reported).toEqual([label]);
+  });
+
+  it('waits for a request under way, two seconds at most, and refuses its entry until the body is read', async () => {
+    const { page, reported, entry, reads } = recorder();
+    const lost = { text: '' };
+    const [answered, unanswered] = [{ url: () => `http://api.test${call.path}` }, { url: () => `http://api.test${call.path}` }];
+    const scan = () => entry.text.includes('private');
+    page.emit('request', answered);
+    reads.sent(entry, 'text', call);
+    const settled = reads.settled();
+    expect(await isSettled(settled, 1_000), 'the answer is still to come').toBe(false);
+    let finish: (text: string) => void = () => undefined;
+    page.emit('response', { request: () => answered });
+    reads.add(entry, 'text', new Promise<string>((resolve) => { finish = resolve; }), call);
+    expect(await isSettled(settled, 1_000), 'the body is still to come').toBe(false);
+    expect(scan).toThrow(`${label} was not answered, or its body is not read yet`);
+    finish('private');
+    expect(await isSettled(settled, 25)).toBe(true);
+    expect(scan()).toBe(true);
+
+    page.emit('request', unanswered);
+    reads.sent(lost, 'text', call);
+    const givenUp = reads.settled();
+    expect(await isSettled(givenUp, 1_950)).toBe(false);
+    expect(reported).toEqual([]);
+    expect(await isSettled(givenUp, 75)).toBe(true);
+    expect(reported).toEqual([label]);
+    expect(() => lost.text).toThrow('was not answered');
   });
 
   it.each(['goto', 'reload', 'goBack', 'goForward'] as const)('reads the answers before %s leaves the page', async (leave) => {

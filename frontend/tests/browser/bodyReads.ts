@@ -60,7 +60,7 @@ type Leaving = 'goto' | 'reload' | 'goBack' | 'goForward';
  * the navigation cancelled.
  *
  * The page's own `goto`, `reload`, `goBack` and `goForward` first wait for the page's API requests (at most two
- * seconds) and then for `settled()`, so the answers are read before the document that received them is gone.
+ * seconds) and then for the body reads under way, so the answers are read before the document that received them is gone.
  *
  * Every document opened from now on runs `readAnswerCopies`, so an answer the app ignores is finished and read too. An
  * already open one does not, because its session client has kept the browser's own `fetch`; `signIn` and
@@ -69,7 +69,7 @@ type Leaving = 'goto' | 'reload' | 'goBack' | 'goForward';
  * A body that was given up on, or whose read failed, is unread: it is reported by method and masked path, and reading
  * `entry[key]` throws from then on. A scan for private data therefore fails instead of passing over it.
  *
- * The same holds for a request a recorder announces with `sent`: until its answer arrives, reading `entry[key]` throws.
+ * The same holds for a request a recorder announces with `sent`: until its body has been read, reading `entry[key]` throws.
  * `settled()` gives the requests under way two seconds to be answered and reports those that were not. A test that
  * leaves a request unanswered on purpose names it with `unanswered`.
  */
@@ -128,24 +128,22 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 
   if (page.goForward) page.goForward = readFirst(page.goForward.bind(page));
 
   return {
-    /** Announces a request; its `entry[key]` cannot be read before `add` has brought the answer. */
+    /** Announces a request; its `entry[key]` cannot be read before `add` has read the answer's body. */
     sent<K extends string>(entry: { [key in K]: unknown }, key: K, call: { method: string; path: string }): void {
       const label = routeLabel(call.method, call.path);
       waiting.set(entry, { key, empty: entry[key], label, reported: false });
-      refuse(entry, key, `${label} was not answered; wait for its answer, or name it with unanswered() if that is the case's purpose`);
+      refuse(entry, key, `${label} was not answered, or its body is not read yet; await settled(), or name it with unanswered() if that is the case's purpose`);
     },
-    /** Names the requests to `label` that this test left without an answer on purpose; fails when there is none. */
-    unanswered(label: string): void {
+    /** Names the `count` requests to `label` that this test left without an answer on purpose; fails for another number. */
+    unanswered(label: string, count = 1): void {
       const named = [...waiting].filter(([, request]) => request.label === label);
-      if (named.length === 0) throw new Error(`No request to ${label} was left without an answer`);
+      if (named.length !== count) throw new Error(`${named.length} requests to ${label} were left without an answer, not ${count}`);
       for (const [entry, { key, empty }] of named) {
         waiting.delete(entry);
         fill(entry, key, empty);
       }
     },
     add<K extends string, V>(entry: { [key in K]: V }, key: K, body: Promise<V>, call: { method: string; path: string; status?: number | null }): void {
-      const request = waiting.get(entry);
-      if (request) fill(entry, key, request.empty);
       waiting.delete(entry);
       let unread = false;
       const giveUp = () => {
@@ -155,7 +153,7 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 
         refuse(entry, key, `The response body of ${label} was not read; settle the recorder before leaving the page`);
         report(label);
       };
-      const read = body.then((value) => { if (!unread) entry[key] = value; return true; }, () => false);
+      const read = body.then((value) => { if (!unread) fill(entry, key, value); return true; }, () => false);
       reading += 1;
       void read.then(() => { reading -= 1; });
       pending.push({ read, startedAt: navigations, giveUp });

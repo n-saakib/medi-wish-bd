@@ -509,7 +509,7 @@ function commandIdOf(postData: string | null): string | undefined {
  * an answer on purpose names it with `unanswered('POST /api/…')`, ids masked as `{…}`.
  */
 export function recordPage(page: Page): {
-  calls: RecordedCall[]; console: string[]; urls: string[]; settled: () => Promise<void>; unanswered: (label: string) => void;
+  calls: RecordedCall[]; console: string[]; urls: string[]; settled: () => Promise<void>; unanswered: (label: string, count?: number) => void;
 } {
   const calls: RecordedCall[] = [];
   const messages: string[] = [];
