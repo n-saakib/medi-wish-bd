@@ -95,7 +95,7 @@ class CiWorkflowPolicyTest {
                     "  frontend:\n", "  frontend:\n    permissions: read-all\n", "job permissions"),
             arguments("unpinned action", ACTION_PINS, WORKFLOW,
                     "actions/setup-node@", "actions/setup-node@v7 # ", "action pin SHA"),
-            arguments("moving runner image", RUNNERS, WORKFLOW, "ubuntu-24.04", "ubuntu-latest", "runner ubuntu"),
+            arguments("moving runner image", RUNNERS, WORKFLOW, "ubuntu-26.04", "ubuntu-latest", "runner ubuntu"),
             arguments("image without a digest", IMAGES, WORKFLOW, "@sha256:", " # sha256:", "postgres image digest"),
             arguments("service images differ between jobs", IMAGES, WORKFLOW,
                     "  frontend:\n",
@@ -138,8 +138,8 @@ class CiWorkflowPolicyTest {
             arguments("snapshot behind a property", VERSIONS, POM,
                     "</jobrunr.version>", "-SNAPSHOT</jobrunr.version>", "pom dependency version range or SNAPSHOT"),
             arguments("exact client pin on the live archive", VERSIONS, ACTION,
-                    "apt-archive.postgresql.org/pub/repos/apt noble-pgdg-archive",
-                    "apt.postgresql.org/pub/repos/apt noble-pgdg",
+                    "apt-archive.postgresql.org/pub/repos/apt resolute-pgdg-archive",
+                    "apt.postgresql.org/pub/repos/apt resolute-pgdg",
                     "exact PostgreSQL client versions require the historical PGDG archive"),
             arguments("inexact Java version", VERSIONS, WORKFLOW,
                     "JAVA_VERSION: '25.", "JAVA_VERSION: '25' # ", "JAVA_VERSION is not an exact Java 25 release"),
@@ -197,7 +197,7 @@ class CiWorkflowPolicyTest {
                     "node -e \"const r", "true # node -e \"const r", "api-smoke skip guard differs or is missing after the harness"),
             arguments("API log uploaded", API_SMOKE, WORKFLOW,
                     "      - name: Fail on skipped integration tests\n",
-                    "      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a\n"
+                    "      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n"
                             + "        with: {name: api-log, path: frontend/playwright-output.log, retention-days: 7}\n"
                             + "      - name: Fail on skipped integration tests\n",
                     "api-smoke uploads a log"),

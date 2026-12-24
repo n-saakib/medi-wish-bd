@@ -119,7 +119,7 @@ final class CiWorkflowPolicy {
             }
             case RUNNERS -> {
                 for (var job : jobs.values()) {
-                    if (!"ubuntu-24.04".equals(map(job).get("runs-on"))) problems.add("runner ubuntu");
+                    if (!"ubuntu-26.04".equals(map(job).get("runs-on"))) problems.add("runner ubuntu");
                 }
             }
             case IMAGES -> {
@@ -355,7 +355,7 @@ final class CiWorkflowPolicy {
             }
             String run = text(step.get("run"));
             if (run.contains("postgresql-client-18=") && (!run.contains("https://apt-archive.postgresql.org/pub/repos/apt")
-                    || !run.contains("noble-pgdg-archive"))) {
+                    || !run.contains("resolute-pgdg-archive"))) {
                 problems.add("exact PostgreSQL client versions require the historical PGDG archive");
             }
         }

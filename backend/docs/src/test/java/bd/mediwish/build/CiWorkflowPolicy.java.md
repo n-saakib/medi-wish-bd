@@ -11,7 +11,7 @@ Test-only policy for the accepted GitHub Actions contract. `Inputs` holds the pa
 - `TRIGGERS`: exactly `pull_request`, `workflow_dispatch` and `push` to `dev`, `test` and `main`, with no other event or filter.
 - `PERMISSIONS`: `contents: read` at the top level and no job `permissions`.
 - `ACTION_PINS`: the listed `actions/*` actions by full SHA; `test-db` is the only local action.
-- `RUNNERS`, `TIMEOUTS`: `ubuntu-24.04`, and a job limit between 1 and 360 minutes (GitHub's ceiling).
+- `RUNNERS`, `TIMEOUTS`: `ubuntu-26.04`, and a job limit between 1 and 360 minutes (GitHub's ceiling).
 - `IMAGES`: every job but `frontend` has the same digest-pinned PostgreSQL 18 service image, equal to `PG_IMAGE`; no job `container`.
 - `JOBS`: the five jobs, the exact pull-request condition on `migration-upgrade` (also refused when missing, which `CONDITIONS` cannot see), `needs` of exactly `backend` on `api-smoke` and `browser`, and no `needs` on the other three.
 - `COMMANDS`: the Maven and `npm run verify` commands of `backend` and `frontend` in order, followed by the upload of the jar the package command built; both classes that the [compatibility command](../../../../../../ci.md#compatibility-step) names, declared in the files at their exact paths, because Maven stays green while one of them exists; the seven `package.json` scripts CI runs; the selection and retry settings of `vitest.config.ts`; no offline Maven, `npm install`, `continue-on-error`, `||` outside the skip guard, unsupplied `pipefail` or shell other than Bash; workflow, job and step `env` keys and the names written to `GITHUB_ENV` with `echo` come from allow-lists, and the message lists the ones that do not.
