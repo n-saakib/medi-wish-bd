@@ -20,7 +20,7 @@ These are the shared browser-spec helpers; this file is not a spec.
   `expectSeen(expected)` polls until exactly the expected entries were recorded, then clears them. Each step therefore asserts its own complete console and network outcome.
 
   Responses whose path satisfies `apart` are kept in a separate list and compared with `expected.apart` (none when omitted). Ticket 24 uses it for the account-cart read, which runs beside the profile request, so its position among the other responses is not fixed.
-- `signIn(page, identifier, password)` fills and submits `/sign-in`; the caller checks where the session lands.
+- `signIn(page, identifier, password)` fills and submits `/sign-in`; the caller checks where the session lands. It first installs `readAnswerCopies` ([`bodyReads.ts`](bodyReads.ts.md)), so a recorder that starts after sign-in can read every answer.
 
 ## Staff helpers (shared with Ticket 08)
 
