@@ -449,7 +449,7 @@ function checkedUserSchema(helper: string, userId: string): string {
 type StoredClosureById = StoredClosure & { closedAt: string | null };
 
 /** The id of a synthetic User (read while the username is still the registered one), as the id-keyed readers need it. */
-function userIdOf(username: string): string {
+export function userIdOf(username: string): string {
   const { id } = storedProfile(username);
   if (!uuidPattern.test(id)) throw new Error('userIdOf found no UUID id');
   return id;
@@ -463,6 +463,15 @@ export function closureStateById(userId: string): StoredClosureById {
     + ` FROM ${schema}.users u WHERE u.id = '${userId}'::uuid;`);
   if (!row) throw new Error('closureStateById found no User');
   return JSON.parse(row) as StoredClosureById;
+}
+
+/** `activeSessionCount` keyed by id. */
+export function activeSessionCountById(userId: string): number {
+  const schema = checkedUserSchema('activeSessionCountById', userId);
+  const value = psql(`SELECT count(*) FROM ${schema}.user_sessions s WHERE s.user_id = '${userId}'::uuid`
+    + ' AND s.revoked_at IS NULL;');
+  if (!/^[0-9]+$/.test(value)) throw new Error('activeSessionCountById found no count');
+  return Number(value);
 }
 
 /** `sessionStates` keyed by id: each session's `revoked_reason` (`active` when not revoked), oldest first. */

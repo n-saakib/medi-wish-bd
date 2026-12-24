@@ -220,7 +220,7 @@ final class NotificationTestApi {
         ControlledNotificationProviders.reset();
     }
 
-    private long openWork() throws SQLException {
+    long openWork() throws SQLException {
         return api.database().single("SELECT (SELECT count(*) FROM notification_deliveries "
                 + "WHERE state IN ('PENDING', 'SENDING')) + (SELECT count(*) FROM outbox_events e "
                 + "WHERE e.event_type IN (" + NotificationEventTypes.sqlList() + ") "

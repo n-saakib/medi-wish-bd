@@ -179,7 +179,7 @@ type ReviewBody = { version: number; outcome: RefundOutcome; amount?: string; re
 type RefundRecordBody = { version: number; amount: string; refundedOn: string; reference: string; note: string | null };
 
 /** The submit body: exactly `{"reason"}` (Q1, Q3: the customer names no amount). The only place that shape lives. */
-function submitBody(fields: { reason: string }): SubmitBody {
+export function submitBody(fields: { reason: string }): SubmitBody {
   return { reason: fields.reason };
 }
 
@@ -306,7 +306,7 @@ export function refundApi(session: ApiSession) {
  * The guest submit over `http`, whose cookie jar holds the `MW_GUEST_ORDER` cookie a lookup set (Ticket 30) and whose
  * CSRF token it sends in `X-XSRF-TOKEN`, as `trackingApi`; `csrf: false` leaves the header out.
  */
-function guestRefundApi(http: APIRequestContext) {
+export function guestRefundApi(http: APIRequestContext) {
   return {
     submit: async (body: unknown, { csrf = true, contentType = 'application/json' } = {}): Promise<APIResponse> =>
       http.fetch(`${apiUrl}${refundRoutes.guestSubmit}`, {

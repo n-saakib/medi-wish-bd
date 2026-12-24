@@ -1227,6 +1227,16 @@ Written before the implementation (test-first); **T4 has landed and these pass**
 | Bengali digits in typed numeric fields | [`BengaliDigits.java.md`](src/main/java/bd/mediwish/user/BengaliDigits.java.md) and its sites: [`UserIdentifierNormalizer`](src/main/java/bd/mediwish/user/UserIdentifierNormalizer.java.md), [`AddressRules`](src/main/java/bd/mediwish/address/AddressRules.java.md), [`GuestOrderSearchRequests`](src/main/java/bd/mediwish/order/GuestOrderSearchRequests.java.md), [`TrackingNumbers`](src/main/java/bd/mediwish/order/TrackingNumbers.java.md), [`Money`](src/main/java/bd/mediwish/catalog/Money.java.md), [`DiscountRequests`](src/main/java/bd/mediwish/catalog/DiscountRequests.java.md), [`StaffOrderRequests`](src/main/java/bd/mediwish/order/StaffOrderRequests.java.md). Search text, passwords, recovery codes, usernames and emails are not mapped. |
 | English test pins | [`TestDatabase.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) (`app.i18n.default-locale=en`), [`WebTestFixtures.java.md`](src/test/java/bd/mediwish/web/WebTestFixtures.java.md) (`apiErrors()` is English, `apiErrors(Locale)`), [`ApiAssertions.java.md`](src/test/java/bd/mediwish/testsupport/ApiAssertions.java.md) and the pages of the seven classes that read the bundle with `Locale.ROOT` ([`AccountCartControllerTest`](src/test/java/bd/mediwish/cart/AccountCartControllerTest.java.md), [`CheckoutControllerTest`](src/test/java/bd/mediwish/order/CheckoutControllerTest.java.md), [`AlertMessagesTest`](src/test/java/bd/mediwish/monitoring/AlertMessagesTest.java.md), [`CheckoutIT`](src/test/java/bd/mediwish/catalog/CheckoutIT.java.md), [`GuestPasswordEmailIT`](src/test/java/bd/mediwish/catalog/GuestPasswordEmailIT.java.md), [`OperationalAlertIT`](src/test/java/bd/mediwish/catalog/OperationalAlertIT.java.md), [`OrderRevisionIT`](src/test/java/bd/mediwish/catalog/OrderRevisionIT.java.md)). A hand-started API for the frontend `npm run test:integration` needs `APP_I18N_DEFAULT_LOCALE=en` (see the frontend `testApi.ts` page). |
 
+## Ticket 56: launch journeys and failure recovery (backend tests)
+
+| Area | Mirror |
+| --- | --- |
+| IT-56-01 one restart with an Order at every stage | [`LaunchRestartIT.java.md`](src/test/java/bd/mediwish/catalog/LaunchRestartIT.java.md) |
+| IT-56-02 route inventory, access levels and body limit | [`ReleaseRouteInventoryIT.java.md`](src/test/java/bd/mediwish/catalog/ReleaseRouteInventoryIT.java.md) |
+| Test support | [`NotificationTestApi.java.md`](src/test/java/bd/mediwish/catalog/NotificationTestApi.java.md) (`openWork()` is package-private) |
+
+No product code, route, error code or log statement changed. Each of the two ITs was shown able to fail by one temporary test-side mutation on 2026-12-23 (see the "Broken-rule proof" section of each mirror and the [frontend Ticket 56 page](../../frontend/docs/ticket-56-e2e.md)).
+
 ## Ticket 68: consolidated backend integration tests
 
 | Area | Pages |
