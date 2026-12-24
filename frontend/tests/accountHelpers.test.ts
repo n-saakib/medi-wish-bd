@@ -545,6 +545,13 @@ describe('bodyReads', () => {
     expect(await isSettled(givenUp, 75)).toBe(true);
     expect(reported).toEqual([label]);
     expect(() => lost.text).toThrow('was not answered');
+
+    reads.unanswered(label);
+    expect(lost.text).toBe('');
+    reads.add(lost, 'text', Promise.resolve('late'), call);
+    expect(() => lost.text, 'answered after all').toThrow('its body is not read yet');
+    expect(await isSettled(reads.settled(), 2_000)).toBe(true);
+    expect(lost.text).toBe('late');
   });
 
   it.each(['goto', 'reload', 'goBack', 'goForward'] as const)('reads the answers before %s leaves the page', async (leave) => {

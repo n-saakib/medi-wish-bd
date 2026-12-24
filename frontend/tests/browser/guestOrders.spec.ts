@@ -695,12 +695,13 @@ test('E2E-45-10 Done, Escape, reload and Back lose the new password; it is in no
     expect(keys, 'guestAccess has exactly credentialVersion').toEqual(['credentialVersion']);
   });
 
-  await test.step('the audit holds four VERIFIED rows and no password; no table holds the last password', async () => {
+  await test.step('the audit holds four VERIFIED rows and no password; no table holds the last password and only the audit table holds the note', async () => {
     const audit = regenerationAudit(g.orderId, seen);
     expect(audit.rows, 'four audit rows').toBe(4);
     expect(audit.holdsSecret, 'no audit row holds a password or a hash').toBe(false);
     expect(tablesContaining([g.trackingNumber]), 'positive control: the Tracking Number is in orders').toContain('orders');
     expect(tablesContaining(secretForms(seen.at(-1)!)), 'no table holds the last password').toEqual([]);
+    expect(tablesContaining([marker]), 'the note is stored in the audit table only').toEqual(['guest_password_regenerations']);
     expect(credentialVersion(g.trackingNumber), 'four regenerations').toBe(5);
   });
 

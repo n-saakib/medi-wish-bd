@@ -89,6 +89,9 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 
 
   const waiting = new Map<object, { key: string; empty: unknown; label: string; reported: boolean }>();
 
+  const announced = new WeakSet<object>();
+  const notRead = (label: string) => `${label} was not answered, or its body is not read yet; await settled(), or name it with unanswered() if that is the case's purpose`;
+
   const settledReads = async (): Promise<void> => {
     while (pending.length > 0) {
       await Promise.all(pending.splice(0).map(async ({ read, startedAt, giveUp }) => {
@@ -132,7 +135,8 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 
     sent<K extends string>(entry: { [key in K]: unknown }, key: K, call: { method: string; path: string }): void {
       const label = routeLabel(call.method, call.path);
       waiting.set(entry, { key, empty: entry[key], label, reported: false });
-      refuse(entry, key, `${label} was not answered, or its body is not read yet; await settled(), or name it with unanswered() if that is the case's purpose`);
+      announced.add(entry);
+      refuse(entry, key, notRead(label));
     },
     /** Names the `count` requests to `label` that this test left without an answer on purpose; fails for another number. */
     unanswered(label: string, count = 1): void {
@@ -144,6 +148,7 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 
       }
     },
     add<K extends string, V>(entry: { [key in K]: V }, key: K, body: Promise<V>, call: { method: string; path: string; status?: number | null }): void {
+      if (announced.has(entry)) refuse(entry, key, notRead(routeLabel(call.method, call.path)));
       waiting.delete(entry);
       let unread = false;
       const giveUp = () => {
