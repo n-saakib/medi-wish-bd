@@ -16,6 +16,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import java.net.http.HttpResponse;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -146,6 +147,27 @@ class SessionIT {
         var refresh = api.refresh(session.refreshToken());
         assertError(refresh, 401, "AUTHENTICATION_REQUIRED");
         assertRefreshCookieCleared(refresh);
+    }
+
+    @Test
+    void anExpiredAccessTokenIsRejectedWhileItsSessionStillRefreshes() throws Exception {
+        User user = api.registered();
+        Session session = api.signIn(user);
+        var properties = api.app().bean(AuthProperties.class);
+        var userId = api.userId(user);
+        var sessionId = api.sessionId(user);
+        Function<Duration, String> issuedBefore = age -> new JwtAccessTokenCodec(properties,
+                Clock.offset(Clock.systemUTC(), age.negated())).issue(userId, sessionId).token();
+        String live = api.track(issuedBefore.apply(properties.accessTokenLifetime().minusMinutes(1)));
+        String expired = api.track(issuedBefore.apply(properties.accessTokenLifetime().plusSeconds(1)));
+
+        // The control differs from the expired token only in its age.
+        assertThat(api.profile(live).statusCode()).isEqualTo(200);
+        var refused = api.profile(expired);
+        assertError(refused, 401, "AUTHENTICATION_REQUIRED");
+        assertThat(refused.headers().allValues("WWW-Authenticate")).containsExactly("Bearer");
+
+        assertThat(api.profile(api.session(api.refresh(session.refreshToken())).accessToken()).statusCode()).isEqualTo(200);
     }
 
     @Test

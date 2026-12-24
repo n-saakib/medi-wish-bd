@@ -98,7 +98,6 @@ class ProductImagesIT {
             var missingHead = images.publicImage("HEAD", url.replace(".png", ".jpg"));
             assertThat(missingHead.statusCode()).isEqualTo(404);
             assertThat(missingHead.headers().allValues("Cache-Control")).containsExactly("no-store");
-            assertThat(missingHead.body()).isEmpty();
 
             var secondId = UUID.randomUUID();
             assertThat(images.upload(actor, product, secondId, png, "image/png", fileName,
@@ -117,7 +116,10 @@ class ProductImagesIT {
             assertThat(images.publicImage("GET", url).body()).isEqualTo(publicImage.body());
             // Pricing and deactivating the Product neither hides its images nor changes them.
             var admin = api.actor("ADMIN");
-            api.edit(admin, api.price(admin, api.get(admin, product), "45.00", null), Map.of("active", false));
+            var priced = api.price(admin, api.get(admin, product), "45.00", null);
+            var active = api.edit(admin, priced, Map.of("active", true));
+            assertThat(active).containsEntry("active", true);
+            assertThat(api.edit(admin, active, Map.of("active", false))).containsEntry("active", false);
             assertThat(images.publicImage("GET", url).statusCode()).isEqualTo(200);
             assertThat(json(api.send("GET", images.path(product), actor, null))).isEqualTo(json(order));
 

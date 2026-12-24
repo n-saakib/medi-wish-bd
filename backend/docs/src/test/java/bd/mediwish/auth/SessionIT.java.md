@@ -11,6 +11,7 @@ Refresh and logout:
 - refresh rotates both tokens and consumes the presented generation; a missing Origin is accepted with a valid CSRF token;
 - an empty, oversized, guessed, altered, truncated or duplicated cookie gets one generic 401 that clears it without consuming the session; no cookie at all is a quiet 204 that sets nothing (A1);
 - replaying a consumed generation revokes the family, including the new access and refresh tokens; this also covers a retry after a lost refresh response, which the server cannot tell from a replay;
+- an access token past its lifetime is rejected while its session still refreshes (Ticket 71);
 - an expired session, and a User who can no longer sign in, are rejected;
 - a rotation that fails at commit leaves the presented cookie usable;
 - logout revokes every session that duplicated cookies name, once; repeated and without a cookie it still answers 204 and clears the cookie; after a commit failure every session stays active and the retry revokes all;
