@@ -11,7 +11,6 @@ import org.junit.jupiter.api.TestInstance;
 import org.springframework.boot.actuate.endpoint.web.WebEndpointsSupplier;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.PathContainer;
-import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.springframework.web.util.pattern.PathPatternParser;
 
@@ -307,8 +306,7 @@ class RouteAccessIT {
         var mapped = new ArrayList<String>();
         var everyMethod = new ArrayList<String>();
         var uploads = new ArrayList<String>();
-        api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
-                .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
+        api.application().beans(RequestMappingHandlerMapping.class).stream()
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
                 .forEach(info -> info.getPatternValues().forEach(pattern -> {
                     var methods = info.getMethodsCondition().getMethods();

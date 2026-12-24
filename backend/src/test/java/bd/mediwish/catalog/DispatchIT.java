@@ -11,7 +11,6 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.net.http.HttpResponse;
@@ -235,8 +234,7 @@ class DispatchIT {
         assertThat(dispatch.assignmentRows(id)).hasSize(2);
 
         // No unassign, back-to-Confirmed or staff pickup route exists (the full inventory is IT-34-04's).
-        Set<String> routes = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
-                .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
+        Set<String> routes = api.application().beans(RequestMappingHandlerMapping.class).stream()
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
                 .flatMap(info -> info.getPatternValues().stream()).collect(Collectors.toSet());
         assertThat(routes).noneMatch(path -> path.contains("unassign") || path.contains("unready")
