@@ -84,6 +84,14 @@ jobs:
           node-version: '${{ env.NODE_VERSION }}'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Install pinned npm
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location -o "$RUNNER_TEMP/npm.tgz" https://registry.npmjs.org/npm/-/npm-12.2.3.tgz
+          echo "a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5  $RUNNER_TEMP/npm.tgz" | sha512sum -c -
+          dir="$(npm root -g)/npm"
+          rm -rf "$dir" && mkdir "$dir"
+          tar -xzf "$RUNNER_TEMP/npm.tgz" -C "$dir" --strip-components=1
       - name: Resolved versions
         working-directory: frontend
         run: |
@@ -131,6 +139,14 @@ jobs:
           node-version: '${{ env.NODE_VERSION }}'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Install pinned npm
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location -o "$RUNNER_TEMP/npm.tgz" https://registry.npmjs.org/npm/-/npm-12.2.3.tgz
+          echo "a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5  $RUNNER_TEMP/npm.tgz" | sha512sum -c -
+          dir="$(npm root -g)/npm"
+          rm -rf "$dir" && mkdir "$dir"
+          tar -xzf "$RUNNER_TEMP/npm.tgz" -C "$dir" --strip-components=1
       - name: Resolved versions
         working-directory: frontend
         run: |
@@ -191,6 +207,14 @@ jobs:
           node-version: '${{ env.NODE_VERSION }}'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Install pinned npm
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location -o "$RUNNER_TEMP/npm.tgz" https://registry.npmjs.org/npm/-/npm-12.2.3.tgz
+          echo "a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5  $RUNNER_TEMP/npm.tgz" | sha512sum -c -
+          dir="$(npm root -g)/npm"
+          rm -rf "$dir" && mkdir "$dir"
+          tar -xzf "$RUNNER_TEMP/npm.tgz" -C "$dir" --strip-components=1
       - name: Resolved versions
         working-directory: frontend
         run: |

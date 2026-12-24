@@ -216,6 +216,8 @@ final class CiWorkflowPolicy {
                 var docker = Pattern.compile("node:(\\d+\\.\\d+\\.\\d+)").matcher(input.docker());
                 int found = 0;
                 while (docker.find()) { found++; if (!node.equals(docker.group(1))) problems.add("node frontend.Dockerfile"); }
+                if (!Pattern.compile("ADD --checksum=sha256:[0-9a-f]{64} " + Pattern.quote(npmTarball(input)) + " ")
+                        .matcher(input.docker()).find()) problems.add("npm frontend.Dockerfile");
                 var engines = Pattern.compile("^>=(\\d+\\.\\d+\\.\\d+)\\s+<(\\d+)$")
                         .matcher(text(map(input.packageJson().get("engines")).get("node")));
                 if (found == 0 || !node.matches("24\\.\\d+\\.\\d+") || !engines.matches()
@@ -361,12 +363,21 @@ final class CiWorkflowPolicy {
         }
         for (var job : map(input.workflow().get("jobs")).entrySet()) {
             var jobSteps = list(map(job.getValue()).get("steps")).stream().map(CiWorkflowPolicy::map).toList();
-            if (jobSteps.stream().anyMatch(step -> text(step.get("uses")).startsWith("actions/setup-node@"))
-                    && jobSteps.stream().flatMap(step -> Arrays.stream(text(step.get("run")).split("\\R")))
-                            .map(String::trim).noneMatch(NPM_ASSERTION::equals)) {
-                problems.add(job.getKey() + " does not assert the npm version");
+            if (jobSteps.stream().noneMatch(step -> text(step.get("uses")).startsWith("actions/setup-node@"))) continue;
+            var lines = jobSteps.stream().flatMap(step -> Arrays.stream(text(step.get("run")).split("\\R")))
+                    .map(String::trim).toList();
+            if (!lines.contains(NPM_ASSERTION)) problems.add(job.getKey() + " does not assert the npm version");
+            if (lines.stream().noneMatch(line -> line.contains(" " + npmTarball(input)))
+                    || lines.stream().noneMatch(line -> line.matches("echo \"[0-9a-f]{128} .*\\| sha512sum -c -"))) {
+                problems.add(job.getKey() + " does not install the pinned npm");
             }
         }
+    }
+
+    /** The registry tarball of the npm that packageManager names; the Node runner and image bundle an older one. */
+    private static String npmTarball(Inputs input) {
+        return "https://registry.npmjs.org/npm/-/npm-"
+                + text(input.packageJson().get("packageManager")).replaceFirst("^npm@", "") + ".tgz";
     }
 
     /** Every service maps the cluster port, test-db and the job variables use it, and no other port appears. */
