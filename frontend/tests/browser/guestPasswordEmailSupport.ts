@@ -253,6 +253,15 @@ export function expectPasswordEmail(file: CapturedFile,
   expect(message.text.includes(expected.trackingNumber), 'the text holds the Tracking Number').toBe(true);
 }
 
+/** The `EMAIL` capture files of this run with a recipient other than `allowed` (any case): must stay empty. */
+export function emailsToOthers(directory: string, baseline: Set<string>, allowed: string[]): string[] {
+  const lower = allowed.map((value) => value.toLowerCase());
+  return capturedMessages(directory).filter((file) => !baseline.has(file.file)).filter((file) => {
+    const message = parseCapturedMessage(file);
+    return message.channel === 'EMAIL' && !lower.includes(message.recipient.toLowerCase());
+  }).map((file) => file.file);
+}
+
 const lowerUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The `guest_password_emails` rows of `orderId` (plan D9): the count and the states, oldest first. Never a secret. */
