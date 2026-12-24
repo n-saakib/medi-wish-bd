@@ -68,6 +68,8 @@ class AdminUserControllerTest {
     @Test
     void aValidCommandDelegatesTheSingleRoleAndExactVersion() {
         var controller = new AdminUserController(roles);
+        controller.changeRole(null, ID, json.readTree("{\"role\":\"MODERATOR\",\"rolesVersion\":0}"));
+        verify(roles).changeRole(null, java.util.UUID.fromString(ID), UserRole.MODERATOR, 0);
         controller.changeRole(null, ID, json.readTree("{\"role\":\"DELIVERY_PERSON\",\"rolesVersion\":9223372036854775807}"));
         verify(roles).changeRole(null, java.util.UUID.fromString(ID), UserRole.DELIVERY_PERSON, Long.MAX_VALUE);
     }

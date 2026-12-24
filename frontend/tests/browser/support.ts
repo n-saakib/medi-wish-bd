@@ -16,8 +16,9 @@ export function syntheticCustomer(username?: string): Customer {
   };
 }
 
-/** Registers through the form; registration signs the Customer in and opens `/account`. */
+/** Registers through the form, with `readAnswerCopies` as in `signIn`; this signs the Customer in and opens `/account`. */
 export async function register(page: Page, customer: Customer): Promise<void> {
+  await page.addInitScript(readAnswerCopies);
   await page.goto('/register');
   await page.getByLabel('Username').fill(customer.username);
   await page.getByLabel('Mobile').fill(customer.mobile);

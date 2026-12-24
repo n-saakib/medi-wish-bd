@@ -11,7 +11,7 @@ These are the shared browser-spec helpers; this file is not a spec.
   - an 11-digit mobile starting `017`;
   - an `example.test` email;
   - a random 26-character password, within the 6–30 rule.
-- `register(page, customer)` fills and submits `/register` and waits for `/account`; registration signs the Customer in.
+- `register(page, customer)` installs `readAnswerCopies` as `signIn` does, fills and submits `/register` and waits for `/account`; registration signs the Customer in.
 - `unauthorizedLine(path)` is the console line Chromium writes for a request the API answered with 401.
 - `watchPage(page, apart?)` records two things:
   - console errors, as `path text`;

@@ -53,8 +53,8 @@ type Leaving = 'goto' | 'reload' | 'goBack' | 'goForward';
  * seconds) and then for `settled()`, so the answers are read before the document that received them is gone.
  *
  * Every document opened from now on runs `readAnswerCopies`, so an answer the app ignores is finished and read too. An
- * already open one does not, because its session client has kept the browser's own `fetch`; `signIn` therefore installs
- * it too, before it opens the sign-in page.
+ * already open one does not, because its session client has kept the browser's own `fetch`; `signIn` and
+ * `register` therefore install it too. A page signed in another way needs a new document after its recorder starts.
  *
  * A body that was given up on, or whose read failed, is unread: it is reported by method and masked path, and reading
  * `entry[key]` throws from then on. A scan for private data therefore fails instead of passing over it.
@@ -71,6 +71,7 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving | 
   page.on('requestfailed', (request) => { inFlight.delete(request); });
 
   const copying = page.addInitScript?.(readAnswerCopies);
+  copying?.catch(() => undefined); // awaited, and so reported, before the page is left
 
   const settled = async (): Promise<void> => {
     while (pending.length > 0) {
