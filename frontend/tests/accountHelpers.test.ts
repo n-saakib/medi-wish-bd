@@ -521,22 +521,24 @@ describe('bodyReads', () => {
     let finish: (text: string) => void = () => undefined;
     page.emit('response', { request: () => request });
     reads.add(entry, 'text', new Promise<string>((resolve) => { finish = resolve; }), call);
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(steps, 'the body is still to come').toEqual([]);
     finish('body');
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(steps, 'the next request of the page may still start').toEqual([]);
+    await vi.advanceTimersByTimeAsync(100);
     expect(await left).toBe('answer');
     expect(steps).toEqual(['left /next']);
     expect(entry.text).toBe('body');
   });
 
-  it('leaves the page after a second when a request is never answered', async () => {
+  it('leaves the page after two seconds when a request is never answered', async () => {
     let left = false;
     const page = Object.assign(new EventEmitter(), { reload: async () => { left = true; return null; } });
     bodyReads(page as unknown as Page);
     page.emit('request', { url: () => `http://api.test${call.path}` });
     void page.reload();
-    await vi.advanceTimersByTimeAsync(975);
+    await vi.advanceTimersByTimeAsync(1_975);
     expect(left).toBe(false);
     await vi.advanceTimersByTimeAsync(50);
     expect(left).toBe(true);

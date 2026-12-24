@@ -3,8 +3,12 @@ import { test, type Page, type Request } from '@playwright/test';
 /** How long `settled()` still waits for a body whose page has moved on. A complete body arrives at once. */
 const leftBehindMs = 5_000;
 
-/** How long leaving a page waits for the answer to an API request still in flight; a test may hold one back on purpose. */
-const inFlightMs = 1_000;
+/**
+ * Leaving a page waits until no API request or body read has been under way for `quietMs`, since a page starts its reads
+ * one after another (session, then cart), and for `busyMs` at most, since a test may hold an answer back on purpose.
+ */
+const quietMs = 250;
+const busyMs = 2_000;
 
 /** `GET /api/orders/{…}`: the method and the path, with ids and tracking numbers masked and no query. */
 export function routeLabel(method: string, path: string): string {
@@ -26,8 +30,8 @@ type Leaving = 'goto' | 'reload' | 'goBack' | 'goForward';
  * before the main frame last navigated is awaited for at most five seconds: Chrome may never finish the body of a request
  * the navigation cancelled.
  *
- * The page's own `goto`, `reload`, `goBack` and `goForward` first wait for the API requests in flight (at most a second)
- * and then for `settled()`, so the answers are read before the document that received them is gone.
+ * The page's own `goto`, `reload`, `goBack` and `goForward` first wait for the page's API requests (at most two
+ * seconds) and then for `settled()`, so the answers are read before the document that received them is gone.
  *
  * A body that was given up on, or whose read failed, is unread: it is reported by method and masked path, and reading
  * `entry[key]` throws from then on. A scan for private data therefore fails instead of passing over it.
@@ -38,6 +42,7 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving>>,
   page.on('framenavigated', (frame) => { if (frame.parentFrame() === null) navigations += 1; });
 
   const inFlight = new Set<Request>();
+  let reading = 0;
   page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/api/')) inFlight.add(request); });
   page.on('response', (response) => { inFlight.delete(response.request()); });
   page.on('requestfailed', (request) => { inFlight.delete(request); });
@@ -55,7 +60,8 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving>>,
   };
 
   const readFirst = <A extends unknown[], R>(leave: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
-    for (let waited = 0; inFlight.size > 0 && waited < inFlightMs; waited += 25) {
+    for (let waited = 0, quiet = 0; quiet < quietMs && waited < busyMs; waited += 25) {
+      quiet = inFlight.size + reading === 0 ? quiet + 25 : 0;
       await new Promise((resolve) => { setTimeout(resolve, 25); });
     }
     await settled();
@@ -80,6 +86,8 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving>>,
         report(label);
       };
       const read = body.then((value) => { if (!unread) entry[key] = value; return true; }, () => false);
+      reading += 1;
+      void read.then(() => { reading -= 1; });
       pending.push({ read, startedAt: navigations, giveUp });
     },
     settled,
