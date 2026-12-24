@@ -73,12 +73,12 @@ export function bodyReads(page: Pick<Page, 'on'> & Partial<Pick<Page, Leaving>>,
   if (page.goForward) page.goForward = readFirst(page.goForward.bind(page));
 
   return {
-    add<K extends string, V>(entry: { [key in K]: V }, key: K, body: Promise<V>, call: { method: string; path: string }): void {
+    add<K extends string, V>(entry: { [key in K]: V }, key: K, body: Promise<V>, call: { method: string; path: string; status?: number | null }): void {
       let unread = false;
       const giveUp = () => {
         if (unread) return;
         unread = true;
-        const label = routeLabel(call.method, call.path);
+        const label = `${routeLabel(call.method, call.path)}${call.status ? ` (${call.status})` : ''}`;
         Object.defineProperty(entry, key, {
           configurable: true, enumerable: true,
           get() { throw new Error(`The response body of ${label} was not read; settle the recorder before leaving the page`); },
