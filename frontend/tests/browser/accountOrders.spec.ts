@@ -304,7 +304,9 @@ test.describe('in a browser outside Asia/Dhaka', () => {
     await test.step('no guest Order reached K or N; the guest rows are unchanged and K owns exactly A1 and A2', async () => {
       await recorded.settled();
       const surfaces = (calls: typeof recorded.calls, urls: string[]) => [
-        ...calls.map((call) => call.text),
+        // The page discards the registration answer unread, so it cannot be recorded; RegistrationIT proves that it holds
+        // the username, mobile and email only.
+        ...calls.filter((call) => call.path !== '/api/auth/register').map((call) => call.text),
         ...calls.map((call) => urlScanText(`${apiUrl}${call.path}${call.query}`)),
         ...urls.map(urlScanText),
       ];

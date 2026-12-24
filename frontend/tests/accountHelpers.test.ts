@@ -506,6 +506,42 @@ describe('bodyReads', () => {
     expect(reported).toEqual([label]);
   });
 
+  it.each(['goto', 'reload', 'goBack', 'goForward'] as const)('reads the answers before %s leaves the page', async (leave) => {
+    const steps: string[] = [];
+    const page = Object.assign(new EventEmitter(), {
+      [leave]: async (...args: unknown[]) => { steps.push(`left ${args.join()}`); navigate(page); return 'answer'; },
+    });
+    const reads = bodyReads(page as unknown as Page, (line) => { steps.push(line); });
+    const request = { url: () => `http://api.test${call.path}` };
+    const entry = { text: '' };
+    page.emit('request', request);
+    const left = (page as unknown as Record<string, (path: string) => Promise<string>>)[leave]('/next');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(steps, 'an answer is still to come').toEqual([]);
+    let finish: (text: string) => void = () => undefined;
+    page.emit('response', { request: () => request });
+    reads.add(entry, 'text', new Promise<string>((resolve) => { finish = resolve; }), call);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(steps, 'the body is still to come').toEqual([]);
+    finish('body');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await left).toBe('answer');
+    expect(steps).toEqual(['left /next']);
+    expect(entry.text).toBe('body');
+  });
+
+  it('leaves the page after a second when a request is never answered', async () => {
+    let left = false;
+    const page = Object.assign(new EventEmitter(), { reload: async () => { left = true; return null; } });
+    bodyReads(page as unknown as Page);
+    page.emit('request', { url: () => `http://api.test${call.path}` });
+    void page.reload();
+    await vi.advanceTimersByTimeAsync(975);
+    expect(left).toBe(false);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(left).toBe(true);
+  });
+
   it('masks ids and tracking numbers in a route and drops the query', () => {
     expect(routeLabel('POST', '/api/guest/orders/MW-ABCD-EFGH/cancel?token=x')).toBe('POST /api/guest/orders/{…}/cancel');
     expect(routeLabel('GET', '/api/staff/orders')).toBe('GET /api/staff/orders');

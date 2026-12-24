@@ -465,10 +465,9 @@ test('E2E-07-11 the code is gone after Done, Escape, reload and Back, and codes 
         expect(carriers.length, `code ${index + 1} is in exactly one response`).toBe(1);
         expect(checkResult(carriers[0]).recoveryCode === value, `code ${index + 1} is in its own issuing POST`).toBe(true);
       }
-      // No overview GET carries a code or a hash. A reload or Back can abort a body read mid-flight; the recorder then
-      // keeps an empty text, which proves nothing.
+      // No overview GET carries a code or a hash.
       const overviews = adminRecord.calls.filter((call) => call.method === 'GET' && isRecoveryRoute(call.path)
-        && call.status === 200 && call.text !== '');
+        && call.status === 200);
       expect(overviews.length, 'the card loaded overviews').toBeGreaterThan(0);
       for (const overview of overviews) {
         const body = JSON.parse(overview.text) as { checks: Record<string, unknown>[] };
