@@ -547,6 +547,7 @@ test('E2E-07-08 the recovery form keeps or clears the right fields and a native 
     await expect(form.password).toHaveValue('');
     expect(passwordFingerprint(c.user.username) === fingerprint, 'the lost request changed nothing').toBe(true);
     expect(liveCode(c.user.username)?.wrongCodes, 'the code is still live').toBe(1);
+    recorder.unanswered(`POST ${completionPath}`); // lost on purpose above
   });
 
   await test.step('retyping only the password recovers and leaves no typed value behind', async () => {
