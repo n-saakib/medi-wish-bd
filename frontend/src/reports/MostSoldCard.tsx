@@ -14,8 +14,8 @@ type Failure = 'failed' | 'denied';
 /**
  * The Most Sold card of `/staff/reports` (Ticket 49): the nightly ranking the homepage shows, with units. It is read once
  * when the card appears and again only by Retry; the Reports refresh never calls it. Its alerts stay inside the card and
- * take no focus, which stays with the Report's own alerts; Retry stays mounted (disabled, `aria-busy`) while its read is
- * open, so the focus the user gave it is not lost.
+ * take no focus, which stays with the Report's own alerts; Retry stays mounted while its read is open, unavailable through
+ * `aria-disabled` and `aria-busy`, because a browser would drop the focus of a `disabled` button.
  */
 export function MostSoldCard() {
   const t = useTranslations('staffReports.mostSold');
@@ -63,8 +63,8 @@ export function MostSoldCard() {
       </div>
       {failure && <div className="cart-error">
         {!retrying && <Alert tone="danger">{failure === 'denied' ? errors('accessDenied') : t('loadFailed')}</Alert>}
-        {failure === 'failed' && <button type="button" className="btn btn-secondary" disabled={retrying} aria-busy={retrying || undefined}
-          onClick={() => { setRetrying(true); setAttempt((count) => count + 1); }}>{t('retry')}</button>}
+        {failure === 'failed' && <button type="button" className="btn btn-secondary" aria-disabled={retrying || undefined} aria-busy={retrying || undefined}
+          onClick={() => { if (retrying) return; setRetrying(true); setAttempt((count) => count + 1); }}>{t('retry')}</button>}
       </div>}
       {ranking ? (ranking.items.length > 0
         ? <div className="table-wrap"><table className="table">
