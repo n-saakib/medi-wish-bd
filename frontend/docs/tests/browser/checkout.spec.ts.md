@@ -18,6 +18,7 @@ Guest and account COD checkout on `/checkout` against the built Next server, the
 | E2E-25-09 | Chrome | A failed fee read blocks checkout; a double click sends one request; Try again resends the same Order. |
 | E2E-25-04b | Chrome | A reprice during checkout is refused; placing again uses the same id and the new price. |
 | E2E-25-03, 25-06 | Chrome | An Order to a new address offers Save address; Bengali and HTML-looking text is stored as typed and shown as text. |
+| E2E-78-01, `@t78` | Chrome | After three guest Orders placed through the page's own request context (one browser binding, three mobiles), the fourth is refused with `429 TOO_MANY_ATTEMPTS`: the too-many-attempts message shows (no "couldn't confirm" line), the fields, cart and **Place order** stay usable, nothing is stored, and after the language switch the message is Bangla with the values kept. |
 
 ## Data and limits
 
@@ -25,4 +26,5 @@ Guest and account COD checkout on `/checkout` against the built Next server, the
 - No Tracking Number, password, recipient or request body goes to a title or log; a lost answer is read only by the test.
 - Field rules, the full address book and address limits are component and backend tests.
 - The account-order case waits out one access token.
+- The run raises the per-mobile and per-address guest placement limits; the per-browser limit keeps its real 3, which E2E-78-01 reaches. Every other case places at most two new guest Orders in one browser.
 - Helpers: [`checkoutSupport.ts`](checkoutSupport.ts.md), [`cartSupport.ts`](cartSupport.ts.md), [`addressSupport.ts`](addressSupport.ts.md).

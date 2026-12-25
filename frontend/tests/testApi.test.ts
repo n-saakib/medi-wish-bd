@@ -296,6 +296,12 @@ describe('startTestApi', () => {
       APP_AUTH_RECOVERY_PER_CLIENT: '1000',
     });
     expect(env?.APP_AUTH_SIGN_IN_PER_IDENTIFIER_AND_CLIENT).toBeUndefined();
+    // Ticket 78: and the guest placement limits per address and per mobile; the per-browser limit keeps its default.
+    expect(env).toMatchObject({
+      APP_CHECKOUT_GUEST_PLACEMENT_PER_CLIENT: '1000',
+      APP_CHECKOUT_GUEST_PLACEMENT_PER_MOBILE: '1000',
+    });
+    expect(env?.APP_CHECKOUT_GUEST_PLACEMENT_PER_BROWSER).toBeUndefined();
     // Ticket 49: the Most Sold run is due at midnight and checked every second, so a back-dated run is seen at once.
     expect(env?.APP_MOST_SOLD_RUN_AT).toBe('00:00');
     expect(env?.APP_MOST_SOLD_CHECK_INTERVAL).toBe('PT1S');

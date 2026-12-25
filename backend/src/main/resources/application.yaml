@@ -98,6 +98,13 @@ app:
   checkout:
     # Fixed Delivery Fee in BDT; an operational input with no default (a web start refuses a missing value).
     delivery-fee: ${APP_CHECKOUT_DELIVERY_FEE:}
+    # Ticket 78. In memory, per process. A new guest placement takes one slot for its mobile, browser and address, or
+    # none; replays and refused carts take none.
+    guest-placement-limits:
+      window: ${APP_CHECKOUT_GUEST_PLACEMENT_WINDOW:PT1H}
+      per-mobile: ${APP_CHECKOUT_GUEST_PLACEMENT_PER_MOBILE:3}
+      per-browser: ${APP_CHECKOUT_GUEST_PLACEMENT_PER_BROWSER:3}
+      per-client: ${APP_CHECKOUT_GUEST_PLACEMENT_PER_CLIENT:10}
   notifications:
     # Required for a web start. Only capture exists (local and test profiles only); hosted adapters are deferred.
     provider: ${APP_NOTIFICATIONS_PROVIDER:}

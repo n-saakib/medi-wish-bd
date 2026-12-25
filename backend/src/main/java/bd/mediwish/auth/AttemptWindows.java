@@ -11,9 +11,9 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 
 /**
- * Fixed attempt windows in process memory, for the guest lookup limit (Ticket 30) and the public auth limits
- * (Ticket 77). An attempt takes one slot in every bucket it names or in none. Keys are held only here: never logged or
- * persisted. Counts reset on restart and are not shared between instances.
+ * Fixed attempt windows in process memory, for the guest lookup limit (Ticket 30), the public auth limits (Ticket 77)
+ * and the guest placement limit (Ticket 78). An attempt takes one slot in every bucket it names or in none. Keys are
+ * held only here: never logged or persisted. Counts reset on restart and are not shared between instances.
  */
 public final class AttemptWindows {
     public static final int MAX_ENTRIES = 100_000;

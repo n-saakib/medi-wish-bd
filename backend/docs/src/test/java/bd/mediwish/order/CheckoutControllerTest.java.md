@@ -7,3 +7,5 @@ Ticket 25 U-B20 and U-B21 for [`CheckoutController`](../../../../../main/java/bd
 Ticket 32: the options read and the send route. The created guest key set includes `passwordEmail`; the send answers `SENT` and replays, maps unavailable, `401`, `429` and `ID_CONFLICT`, refuses extra `email`/`to` keys and bad bodies with `400`, and needs the binding (`403`) and JSON (`415`).
 
 Messages are read from the `Locale.ROOT` bundle, so the result does not depend on the JVM's default language. 6 tests.
+
+Ticket 78: the guest placement passes the request's remote address to the service.

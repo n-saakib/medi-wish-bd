@@ -2,7 +2,7 @@
 
 Source: [`src/main/java/bd/mediwish/auth/AttemptWindows.java`](../../../../../../../src/main/java/bd/mediwish/auth/AttemptWindows.java)
 
-Ticket 77: the fixed attempt windows in process memory, taken from the Ticket 30 lookup limiter so that [`PublicAuthLimiter`](PublicAuthLimiter.java.md) and [`GuestLookupLimiter`](../order/GuestLookupLimiter.java.md) share one set of rules. Public because `order` uses it; it is not a bean, and each limiter owns one instance.
+Ticket 77: the fixed attempt windows in process memory, taken from the Ticket 30 lookup limiter so that [`PublicAuthLimiter`](PublicAuthLimiter.java.md), [`GuestLookupLimiter`](../order/GuestLookupLimiter.java.md) and (Ticket 78) [`GuestPlacementLimiter`](../order/GuestPlacementLimiter.java.md) share one set of rules. Public because `order` uses it; it is not a bean, and each limiter owns one instance.
 
 | Member | Behavior |
 | --- | --- |

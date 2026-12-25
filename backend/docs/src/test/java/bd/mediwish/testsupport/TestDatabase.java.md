@@ -50,6 +50,10 @@ Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functio
 
 `applicationProperties()` also sets `app.auth.attempt-limits.sign-in-per-identifier-and-client`, `sign-in-per-client`, `registration-per-client` and `recovery-per-client` to `1000`: the auth suites share one application and register and sign in many times from `127.0.0.1`. Only `PublicAuthLimitIT` lowers them.
 
+## Ticket 78 guest placement limits
+
+`applicationProperties()` also sets `app.checkout.guest-placement-limits.per-mobile`, `per-browser` and `per-client` to `1000`: every request comes from `127.0.0.1`, and some suites place many guest Orders through one binding. Only `GuestOrderLookupLimitIT` lowers them; the window keeps its default.
+
 ## Ticket 53 monitoring off
 
 `applicationProperties()` sets `app.monitoring.enabled=false`, so no scheduled monitor check runs in tests; ITs call `OperationalMonitor.runOnce(now)` with explicit instants (R-53-06 enables it explicitly).

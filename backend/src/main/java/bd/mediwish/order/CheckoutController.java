@@ -75,7 +75,7 @@ class CheckoutController {
                                                    @RequestBody(required = false) byte[] body) {
         String scope = guestCookie.requireScope(request);
         var placement = CheckoutRequests.parse(CheckoutRequest.Mode.GUEST, json(body));
-        return answer(checkout.placeForGuest(scope, placement));
+        return answer(checkout.placeForGuest(scope, placement, request.getRemoteAddr()));
     }
 
     /**

@@ -48,6 +48,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class CheckoutControllerTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String BINDING = "AbC_-0123456789abcdefghijklmnopqrstuvwxyzAB";
+    private static final String CLIENT = "192.0.2.7";
     private static final PlacementOutcome.OrderSummary ORDER = new PlacementOutcome.OrderSummary("MW-7K3Q-92XD",
             "PLACED", "COD", Instant.parse("2026-12-06T09:15:30.123456Z"), new BigDecimal("189.00"), new BigDecimal("6.00"),
             new BigDecimal("17.25"), new BigDecimal("206.25"));
@@ -77,7 +78,7 @@ class CheckoutControllerTest {
     // U-B20
     @Test
     void newOrdersAnswer201ReplaysAnswer200AndOnlyANewGuestOrderShowsThePassword() throws Exception {
-        when(checkout.placeForGuest(eq(GuestCheckoutCookie.hash(BINDING)), any()))
+        when(checkout.placeForGuest(eq(GuestCheckoutCookie.hash(BINDING)), any(), eq(CLIENT)))
                 .thenReturn(PlacementOutcome.createdForGuest(ORDER, "H4F7-PQ2M-X9QZ", true),
                         PlacementOutcome.replayed(ORDER), PlacementOutcome.createdForGuest(ORDER, "H4F7-PQ2M-X9QZ", false));
         var cancelled = new PlacementOutcome.OrderSummary(ORDER.trackingNumber(), "CANCELLED", "COD", ORDER.placedAt(),
@@ -238,7 +239,7 @@ class CheckoutControllerTest {
 
     private static RequestBuilder guest(String body) {
         return post("/api/checkout/guest-orders").cookie(new Cookie(GuestCheckoutCookie.NAME, BINDING))
-                .contentType(MediaType.APPLICATION_JSON).content(body);
+                .remoteAddress(CLIENT).contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
     private static RequestBuilder account(String body) {

@@ -5,6 +5,7 @@ import bd.mediwish.address.AddressNotFoundException;
 import bd.mediwish.address.SavedAddress;
 import bd.mediwish.address.SavedAddressRepository;
 import bd.mediwish.auth.AuthenticationRequiredException;
+import bd.mediwish.auth.TooManyAttemptsException;
 import bd.mediwish.cart.CheckoutCart;
 import bd.mediwish.catalog.CurrentPrices;
 import bd.mediwish.catalog.ProductRepository;
@@ -31,9 +32,10 @@ import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
 
 /**
- * Places one COD Order per placement identity (scope, placement id) in five steps: the controller parses; a read-only
+ * Places one COD Order per placement identity (scope, placement id) in these steps: the controller parses; a read-only
  * replay lookup answers a known placement before anything else; pricing runs in one {@code REPEATABLE_READ} read-only
- * snapshot; a guest password is generated and Argon2-hashed outside any transaction (the pool has 4 connections); one
+ * snapshot; a guest placement takes a slot from {@link GuestPlacementLimiter} (Ticket 78; when refused, the lookup runs
+ * once more); a guest password is generated and Argon2-hashed outside any transaction (the pool has 4 connections); one
  * {@code READ_COMMITTED} write inserts the Order, its lines and its outbox row and, for an account, empties the cart.
  * A new guest Order with a checkout email also reads the Ticket 32 option in that write, for the answer's
  * {@code passwordEmail}.
@@ -54,6 +56,7 @@ class CheckoutService {
     private final StoreSettingsService settings;
     private final Clock clock;
     private final RandomGenerator random;
+    private final GuestPlacementLimiter limits;
     private final TransactionTemplate lookup;
     private final TransactionTemplate pricing;
     private final TransactionTemplate write;
@@ -61,7 +64,7 @@ class CheckoutService {
     CheckoutService(OrderRepository orders, UserRepository users, CheckoutCart carts, SavedAddressRepository addresses,
                     ProductRepository products, CurrentPrices prices, DeliveryFee deliveryFee, PasswordEncoder passwords,
                     StoreSettingsService settings, PlatformTransactionManager transactions, Clock clock,
-                    SecureRandom random) {
+                    SecureRandom random, GuestPlacementLimiter limits) {
         this.orders = orders;
         this.users = users;
         this.carts = carts;
@@ -73,6 +76,7 @@ class CheckoutService {
         this.settings = settings;
         this.clock = clock;
         this.random = random;
+        this.limits = limits;
         this.lookup = new TransactionTemplate(transactions);
         this.lookup.setReadOnly(true);
         this.pricing = new TransactionTemplate(transactions);
@@ -105,13 +109,21 @@ class CheckoutService {
         });
     }
 
-    PlacementOutcome placeForGuest(String bindingHash, CheckoutRequest request) {
+    PlacementOutcome placeForGuest(String bindingHash, CheckoutRequest request, String client) {
         String fingerprint = PlacementFingerprint.of(CheckoutRequest.Mode.GUEST, request);
         Supplier<Optional<OrderRepository.Placement>> placement =
                 () -> orders.findPlacementByGuest(bindingHash, request.placementId());
         var known = lookup.execute(status -> placement.get());
         if (known.isPresent()) return answer(known.get(), fingerprint);
         var priced = price(request);
+        try {
+            limits.acquire(request.address().mobile(), bindingHash, client);
+        } catch (TooManyAttemptsException refused) {
+            // A first attempt of this placement may have taken the last slot and committed since the lookup above.
+            var winner = lookup.execute(status -> placement.get());
+            if (winner.isPresent()) return answer(winner.get(), fingerprint);
+            throw refused;
+        }
         String password = GuestPasswords.generate(random);
         String verifier = passwords.encode(GuestPasswords.canonical(password));
         var order = newOrder(null, bindingHash, verifier, request, fingerprint, request.address(), priced);

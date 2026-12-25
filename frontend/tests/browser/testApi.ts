@@ -368,6 +368,10 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
         APP_AUTH_SIGN_IN_PER_CLIENT: '1000',
         APP_AUTH_REGISTRATION_PER_CLIENT: '1000',
         APP_AUTH_RECOVERY_PER_CLIENT: '1000',
+        // Ticket 78: and the guest placement limits per address and per mobile (10, 3); some specs reuse one mobile. The
+        // per-browser limit keeps its 3.
+        APP_CHECKOUT_GUEST_PLACEMENT_PER_CLIENT: '1000',
+        APP_CHECKOUT_GUEST_PLACEMENT_PER_MOBILE: '1000',
         // Ticket 47: the closure sweep is off unless the opt-in names a positive interval (`closureSweepSettings`).
         ...closureSweep,
         // Ticket 65: API error text stays English unless a run opts into the Bangla default (`apiLocaleSettings`).

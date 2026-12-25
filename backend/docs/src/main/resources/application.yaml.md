@@ -63,3 +63,7 @@ Ticket 49: `app.most-sold` configures the nightly ranking ([`MostSoldProperties`
 ## Ticket 77: auth attempt limits
 
 `app.auth.attempt-limits.*` configures [`PublicAuthLimiter`](../java/bd/mediwish/auth/PublicAuthLimiter.java.md): `window` (`${APP_AUTH_ATTEMPT_WINDOW:PT10M}`, at least 1 second), `sign-in-per-identifier-and-client` (`${APP_AUTH_SIGN_IN_PER_IDENTIFIER_AND_CLIENT:5}`), `sign-in-per-client` (`${APP_AUTH_SIGN_IN_PER_CLIENT:50}`), `registration-per-client` (`${APP_AUTH_REGISTRATION_PER_CLIENT:20}`) and `recovery-per-client` (`${APP_AUTH_RECOVERY_PER_CLIENT:20}`), each limit at least 1; invalid values stop startup. Sign-in counts failures, registration and recovery count every attempt. `AuthProperties` ignores these keys. `TestDatabase` raises the four limits to 1000 for ITs.
+
+## Ticket 78: guest placement limits
+
+`app.checkout.guest-placement-limits.*` configures [`GuestPlacementLimiter`](../java/bd/mediwish/order/GuestPlacementLimiter.java.md): `window` (`${APP_CHECKOUT_GUEST_PLACEMENT_WINDOW:PT1H}`, at least 1 second), `per-mobile` (`${APP_CHECKOUT_GUEST_PLACEMENT_PER_MOBILE:3}`), `per-browser` (`${APP_CHECKOUT_GUEST_PLACEMENT_PER_BROWSER:3}`) and `per-client` (`${APP_CHECKOUT_GUEST_PLACEMENT_PER_CLIENT:10}`), each limit at least 1; invalid values stop startup. `TestDatabase` raises the three limits to 1000 for ITs. A proxied deployment must set `SERVER_FORWARD_HEADERS_STRATEGY=native`, or all guests share the one address limit.

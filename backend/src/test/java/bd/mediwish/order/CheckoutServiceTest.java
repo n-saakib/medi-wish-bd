@@ -4,6 +4,7 @@ import bd.mediwish.address.AddressFields;
 import bd.mediwish.address.AddressNotFoundException;
 import bd.mediwish.address.SavedAddress;
 import bd.mediwish.address.SavedAddressRepository;
+import bd.mediwish.auth.TooManyAttemptsException;
 import bd.mediwish.cart.CheckoutCart;
 import bd.mediwish.catalog.CurrentPrices;
 import bd.mediwish.catalog.EffectivePrice;
@@ -48,6 +49,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -61,6 +63,7 @@ class CheckoutServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-06T09:15:30.123456789Z");
     private static final Instant STORED = Instant.parse("2026-12-06T09:15:30.123456Z");
     private static final String BINDING = "b".repeat(64);
+    private static final String CLIENT = "192.0.2.7";
     private static final PlacementOutcome.OrderSummary STORED_ORDER = new PlacementOutcome.OrderSummary("MW-7K3Q-92XD",
             "PLACED", "COD", STORED, new BigDecimal("60.00"), new BigDecimal("0.00"), new BigDecimal("17.25"), new BigDecimal("77.25"));
 
@@ -73,9 +76,10 @@ class CheckoutServiceTest {
     private final PasswordEncoder passwords = mock(PasswordEncoder.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final StoreSettingsService settings = mock(StoreSettingsService.class);
+    private final GuestPlacementLimiter limits = mock(GuestPlacementLimiter.class);
     private final CheckoutService checkout = new CheckoutService(orders, users, carts, addresses, products, prices,
             new DeliveryFee("17.25"), passwords, settings, transactions, Clock.fixed(NOW, ZoneOffset.UTC),
-            new SecureRandom());
+            new SecureRandom(), limits);
     private final User user = new User("synthetic", "01700000000", null, "encoded");
     private final UUID owner = user.id();
     private final UUID a = UUID.randomUUID();
@@ -111,11 +115,11 @@ class CheckoutServiceTest {
         assertThat(replay).isEqualTo(PlacementOutcome.replayed(STORED_ORDER));
 
         when(orders.findPlacementByGuest(BINDING, placementId)).thenReturn(Optional.of(stored(Mode.GUEST, manual)));
-        var guestReplay = checkout.placeForGuest(BINDING, manual);
+        var guestReplay = checkout.placeForGuest(BINDING, manual, CLIENT);
         assertThat(guestReplay.replayed()).isTrue();
         assertThat(guestReplay.guestPassword()).isNull();
 
-        verifyNoInteractions(products, prices, passwords, carts, users, addresses);
+        verifyNoInteractions(products, prices, passwords, carts, users, addresses, limits);
         verify(orders, never()).insertOrder(any(), anyString());
         verify(transactions, times(2)).getTransaction(argThat(TransactionDefinition::isReadOnly));
     }
@@ -124,11 +128,38 @@ class CheckoutServiceTest {
     void aKnownPlacementWithOtherDetailsConflictsWithItsTrackingNumberAndWritesNothing() {
         var other = new CheckoutRequest(placementId, List.of(new Line(a, 3)), null, address, new BigDecimal("107.25"));
         when(orders.findPlacementByGuest(BINDING, placementId)).thenReturn(Optional.of(stored(Mode.GUEST, other)));
-        assertThatThrownBy(() -> checkout.placeForGuest(BINDING, manual)).isInstanceOf(PlacementConflictException.class)
+        assertThatThrownBy(() -> checkout.placeForGuest(BINDING, manual, CLIENT)).isInstanceOf(PlacementConflictException.class)
                 .extracting(failure -> ((PlacementConflictException) failure).trackingNumber()).isEqualTo("MW-7K3Q-92XD");
         when(orders.findPlacementByAccount(owner, placementId)).thenReturn(Optional.of(stored(Mode.ACCOUNT, other)));
         assertThatThrownBy(() -> checkout.placeForAccount(owner, manual)).isInstanceOf(PlacementConflictException.class);
-        verifyNoInteractions(products, prices, passwords, carts, users);
+        verifyNoInteractions(products, prices, passwords, carts, users, limits);
+        verify(orders, never()).insertOrder(any(), anyString());
+    }
+
+    // Ticket 78: AC2, AC3
+    @Test
+    void aRefusedGuestPlacementHashesAndWritesNothingAndARefusedCartTakesNoSlot() {
+        var stale = new CheckoutRequest(placementId, List.of(new Line(a, 2)), null, address, new BigDecimal("1.00"));
+        assertThatThrownBy(() -> checkout.placeForGuest(BINDING, stale, CLIENT))
+                .isInstanceOf(CheckoutChangedException.class);
+        verifyNoInteractions(limits);
+
+        var refused = new TooManyAttemptsException();
+        doThrow(refused).when(limits).acquire(address.mobile(), BINDING, CLIENT);
+        assertThatThrownBy(() -> checkout.placeForGuest(BINDING, manual, CLIENT)).isSameAs(refused);
+        verifyNoInteractions(passwords);
+        verify(transactions, never()).getTransaction(argThat(definition -> !definition.isReadOnly()));
+        verify(orders, never()).insertOrder(any(), anyString());
+    }
+
+    // Ticket 78: a first attempt took the last slot and committed between the retry's lookup and the limiter
+    @Test
+    void aRefusedPlacementThatHasSinceCommittedIsReplayed() {
+        doThrow(new TooManyAttemptsException()).when(limits).acquire(any(), any(), any());
+        when(orders.findPlacementByGuest(BINDING, placementId))
+                .thenReturn(Optional.empty(), Optional.of(stored(Mode.GUEST, manual)));
+        assertThat(checkout.placeForGuest(BINDING, manual, CLIENT)).isEqualTo(PlacementOutcome.replayed(STORED_ORDER));
+        verifyNoInteractions(passwords);
         verify(orders, never()).insertOrder(any(), anyString());
     }
 
@@ -170,7 +201,7 @@ class CheckoutServiceTest {
         when(orders.insertOrder(any(), anyString())).thenReturn(0);
         when(orders.findPlacementByGuest(BINDING, placementId))
                 .thenReturn(Optional.empty(), Optional.of(stored(Mode.GUEST, manual)));
-        var replay = checkout.placeForGuest(BINDING, manual);
+        var replay = checkout.placeForGuest(BINDING, manual, CLIENT);
         assertThat(replay).isEqualTo(PlacementOutcome.replayed(STORED_ORDER));
         verify(passwords).encode(anyString());
         verify(orders, never()).insertLines(any(), any());
@@ -182,7 +213,7 @@ class CheckoutServiceTest {
                         new PlacementOutcome.OrderSummary("MW-AAAA-BBBB", "PLACED", "COD", STORED, BigDecimal.ONE, BigDecimal.ZERO,
                                 BigDecimal.ZERO, BigDecimal.ONE))));
         var canonical = ArgumentCaptor.forClass(String.class);
-        assertThatThrownBy(() -> checkout.placeForGuest(BINDING, manual))
+        assertThatThrownBy(() -> checkout.placeForGuest(BINDING, manual, CLIENT))
                 .isInstanceOf(PlacementConflictException.class)
                 .satisfies(failure -> {
                     assertThat(((PlacementConflictException) failure).trackingNumber()).isEqualTo("MW-AAAA-BBBB");
@@ -199,7 +230,7 @@ class CheckoutServiceTest {
     void aTakenTrackingNumberIsRetriedUpToFiveTimes() {
         when(orders.insertOrder(any(), anyString())).thenReturn(0, 0, 0, 0, 1);
         var numbers = ArgumentCaptor.forClass(String.class);
-        var outcome = checkout.placeForGuest(BINDING, manual);
+        var outcome = checkout.placeForGuest(BINDING, manual, CLIENT);
         verify(orders, times(5)).insertOrder(any(), numbers.capture());
         assertThat(numbers.getAllValues()).allMatch(number -> TrackingNumbers.FORMAT.matcher(number).matches());
         assertThat(outcome.order().trackingNumber()).isEqualTo(numbers.getAllValues().get(4));
@@ -209,7 +240,7 @@ class CheckoutServiceTest {
         // All five taken: the placement fails and nothing else is written.
         clearInvocations(orders);
         when(orders.insertOrder(any(), anyString())).thenReturn(0);
-        assertThatThrownBy(() -> checkout.placeForGuest(BINDING, manual)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> checkout.placeForGuest(BINDING, manual, CLIENT)).isInstanceOf(IllegalStateException.class);
         verify(orders, times(5)).insertOrder(any(), anyString());
         verify(orders, never()).insertLines(any(), any());
         verify(orders, never()).insertOutbox(any(), any(), any());
@@ -257,7 +288,7 @@ class CheckoutServiceTest {
         assertThat(outcome).isEqualTo(PlacementOutcome.created(new PlacementOutcome.OrderSummary(
                 outcome.order().trackingNumber(), "PLACED", "COD", STORED, new BigDecimal("60.00"), new BigDecimal("0.00"),
                 new BigDecimal("17.25"), new BigDecimal("77.25"))));
-        verifyNoInteractions(passwords);
+        verifyNoInteractions(passwords, limits);
     }
 
     @Test
@@ -265,11 +296,11 @@ class CheckoutServiceTest {
         var status = mock(TransactionStatus.class);
         when(transactions.getTransaction(any())).thenReturn(status);
 
-        var outcome = checkout.placeForGuest(BINDING, manual);
+        var outcome = checkout.placeForGuest(BINDING, manual, CLIENT);
 
-        // Lookup, then a REPEATABLE_READ read-only pricing snapshot, then Argon2 with no transaction open, then the
-        // READ_COMMITTED write (plan E6, 2.2).
-        var steps = inOrder(transactions, passwords, orders, products, prices);
+        // Lookup, then a REPEATABLE_READ read-only pricing snapshot, then the limiter (Ticket 78) and Argon2 with no
+        // transaction open, then the READ_COMMITTED write (plan E6, 2.2).
+        var steps = inOrder(transactions, passwords, orders, products, prices, limits);
         steps.verify(transactions).getTransaction(argThat(definition -> definition.isReadOnly()
                 && definition.getIsolationLevel() == TransactionDefinition.ISOLATION_DEFAULT));
         steps.verify(orders).findPlacementByGuest(BINDING, placementId);
@@ -279,6 +310,7 @@ class CheckoutServiceTest {
         steps.verify(products).findWithCategoryByIdIn(List.of(a));
         steps.verify(prices).forProducts(any());
         steps.verify(transactions).commit(status);
+        steps.verify(limits).acquire(address.mobile(), BINDING, CLIENT);
         steps.verify(passwords).encode(anyString());
         steps.verify(transactions).getTransaction(argThat(definition -> !definition.isReadOnly()
                 && definition.getIsolationLevel() == TransactionDefinition.ISOLATION_READ_COMMITTED));
@@ -308,8 +340,8 @@ class CheckoutServiceTest {
                 new BigDecimal("77.25"), "guest@example.com");
         when(settings.guestPasswordEmailEnabled()).thenReturn(true, false);
 
-        var on = checkout.placeForGuest(BINDING, withEmail);
-        var off = checkout.placeForGuest(BINDING, withEmail);
+        var on = checkout.placeForGuest(BINDING, withEmail, CLIENT);
+        var off = checkout.placeForGuest(BINDING, withEmail, CLIENT);
 
         assertThat(on.passwordEmail()).isTrue();
         assertThat(off.passwordEmail()).as("stored even when the option is off (Q2)").isFalse();

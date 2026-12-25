@@ -743,11 +743,12 @@ export async function csrfToken(http: APIRequestContext): Promise<string> {
  * Places a guest Order through the real API in `http`, whose CSRF `token` it sends: the public quote for
  * `expectedTotal`, the guest binding (re-set unchanged when the context already holds one), then the guest placement
  * with the four `address` fields of `recipient` and, when given, Ticket 32's top-level `email`, checked as a guest
- * `201`. Returns the answer; the caller keeps the context.
+ * `201`. Returns the answer; the caller keeps the context, which may be `page.context().request` (every URL is the
+ * API's own).
  */
-async function placeGuestOrderInContext(http: APIRequestContext, token: string, lines: QuoteRequestLine[],
+export async function placeGuestOrderInContext(http: APIRequestContext, token: string, lines: QuoteRequestLine[],
   recipient: Recipient, email?: string): Promise<PlacementAnswer> {
-  const quote = await cartApi(http).quote(lines);
+  const quote = await cartApi(http, apiUrl).quote(lines);
   const binding = await http.post(`${apiUrl}${checkoutRoutes.guestBinding}`, { headers: { 'X-XSRF-TOKEN': token } });
   expect(binding.status(), 'the guest binding').toBe(204);
   const response = await http.post(`${apiUrl}${checkoutRoutes.guestOrders}`, {

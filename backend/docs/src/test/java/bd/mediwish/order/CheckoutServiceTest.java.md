@@ -12,4 +12,6 @@ Ticket 25 U-B13 to U-B17 for [`CheckoutService`](../../../../../main/java/bd/med
 | U-B16 | A taken Tracking Number is retried; after five, `IllegalStateException` with no lines or outbox. |
 | U-B17 | An account Order, with a saved or a typed address, inserts the Order, lines and one outbox row, then empties the cart; a guest Order stores the verifier of the shown password and touches no cart, and its steps run in order (`InOrder`): read-only lookup, read-only `REPEATABLE_READ` pricing (the Product and price reads fall inside that transaction), Argon2 with no transaction open, then the `READ_COMMITTED` write. |
 
-Ticket 32: a guest without an email stores none, answers `passwordEmail:false` and never reads the option; with an email it is stored, fingerprinted and offered only while the option is on; `toString` stays redacted. 9 tests.
+Ticket 32: a guest without an email stores none, answers `passwordEmail:false` and never reads the option; with an email it is stored, fingerprinted and offered only while the option is on; `toString` stays redacted.
+
+Ticket 78, with a mocked [`GuestPlacementLimiter`](../../../../../main/java/bd/mediwish/order/GuestPlacementLimiter.java.md): the limiter is called after pricing and before Argon2; a refusal means no password encoding, write transaction or insert; a refusal whose second lookup finds the Order answers the replay; replay, conflict, `CHECKOUT_CHANGED` and account placements never call it. 11 tests.
