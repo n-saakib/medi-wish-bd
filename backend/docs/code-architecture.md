@@ -170,7 +170,8 @@ flowchart LR
   state, access tokens, the Argon2 encoder bean, `AuthProperties`, first-Admin
   provisioning, the `staff_bootstrap` singleton, the security audit log and the
   current-password confirmation used by profile contact changes and Admin
-  account-recovery commands, and support-assisted account recovery. Only
+  account-recovery commands, support-assisted account recovery and the attempt
+  limits (`AttemptWindows`, which `order` also uses, and `PublicAuthLimiter`). Only
   `AuthController` uses `RefreshCookieAdapter`; session services never see
   cookie policy.
 - `StaffAccessPolicy` grants `ROLE_<role>` for the User's one current role and
@@ -385,7 +386,7 @@ Public catalog API (plan E14): to reuse the guest rules without copying them, `c
 `bd.mediwish.auth` owns the recovery: pure `AccountRecoveryRules` (who may recover whom, the 12-symbol Crockford code, 30-minute expiry, five wrong codes), the `AccountRecoveryCheck` mapping and repository, and `AccountRecoveryService`. HTTP is split by audience: `admin.AdminAccountRecoveryController` serves `GET` and `POST /api/admin/users/{userId}/account-recovery` (current `ADMIN` role, Bearer, CSRF-exempt, 16 KiB before authorization); `auth.AccountRecoveryController` serves the public `POST /api/auth/account-recovery/complete` (a `CREDENTIAL_ROUTES` member: CSRF-exempt, 16 KiB, Bearer ignored). Both parse a strict `JsonNode` body.
 
 - **Command:** lock actor and target Users in UUID order, recheck the actor's session and current `ADMIN` role and the target (`CUSTOMER`, not self) on the locked rows, then confirm the Admin's own password with the shared `CurrentPasswordConfirmation` counter. A repeated `commandId` replays the metadata without the code; a changed one is `409 ID_CONFLICT`. `VERIFIED` ends the target's live code and stores only the SHA-256 verifier of a new one, returned once (`no-store`). `NOT_VERIFIED` only records the check.
-- **Completion:** Argon2 runs before any lock. One transaction locks the User by username, then the live code. A wrong code is counted (the fifth ends it) and audited; an expired code is ended. A right code replaces only the password hash, completes the code, revokes every session (`account-recovery`) and is audited. Every failure is the same `400 RECOVERY_CODE_INVALID`, thrown after the outcome commits.
+- **Completion:** A well-formed request first takes one of the address's recovery slots (Ticket 77). Argon2 runs before any lock. One transaction locks the User by username, then the live code. A wrong code is counted (the fifth ends it) and audited; an expired code is ended. A right code replaces only the password hash, completes the code, revokes every session (`account-recovery`) and is audited. Every failure is the same `400 RECOVERY_CODE_INVALID`, thrown after the outcome commits.
 - **Lock order:** `users`, then `current_password_attempt_limits`, then `account_recovery_checks`, then `user_sessions`.
 - **Privacy:** no code, password or contact is logged, audited or returned outside the one command response. Role, contacts, profile version and account state (closure included) are unchanged.
 
@@ -659,3 +660,15 @@ Inside `bd.mediwish.order`: `WorkQueueController` (`GET /api/staff/work-queues`,
 ## Ticket 49 Most Sold
 
 The write side lives in `bd.mediwish.order` because it reads order tables through `RevisionSql`: `MostSoldJob` (a public, servlet-only `@Component`; `@Scheduled` poll -> `runIfDue(Instant)`), `MostSoldWindow` (pure date rules), `MostSoldProperties` and `MostSoldConfiguration` (`app.most-sold.*`). It is public so the integration tests in `catalog` can call `runIfDue`. The read side lives in `bd.mediwish.catalog` because it needs the package-private card builders and reads only `most_sold_products`, `most_sold_runs` and `products`: `MostSoldRanking` (the shared `TOP` statement and the run record), `PublicCatalogService.mostSoldProducts()` (cards for `GET /api/most-sold-products`) and `StaffMostSoldController` -> `StaffMostSoldService` (`GET /api/staff/most-sold`, with `MostSoldViews`). This adds a `order -> catalog` dependency (`CatalogVersion`, `DiscountCalendar.ZONE`), which already exists elsewhere, and no `catalog -> order` import, so there is no cycle. The job replaces the ranking in one transaction and calls `CatalogVersion.markChanged()` in it, so the cached public read changes with the commit. Durability comes from the persisted business date plus an idempotent replace, not from a job library (Ticket 26 D1); the scheduler pool is 3 so a Most Sold run cannot starve the monitor.
+
+## Ticket 77 auth attempt limits
+
+The three public routes that can run Argon2 are limited in memory, per instance, in fixed windows (`PT10M`). `auth.AttemptWindows` holds the window rules, extracted from the Ticket 30 lookup limiter; `auth.PublicAuthLimiter` owns one instance for the auth routes, and `order.GuestLookupLimiter` another for guest lookup and the password email. No schema, route, error code or message was added.
+
+| Route | Counted | Limit per window | Where the slot is taken |
+| --- | --- | --- | --- |
+| `POST /api/auth/login` | failed attempts | 5 per identifier and address, 50 per address | `AuthenticationService.signIn`, before any lookup; given back on success |
+| `POST /api/auth/register` | every attempt | 20 per address | `AuthController`, before `UserService.register` |
+| `POST /api/auth/account-recovery/complete` | every well-formed attempt | 20 per address | `AccountRecoveryController`, after the body checks |
+
+A full limit is `429 TOO_MANY_ATTEMPTS` before any password hashing, the same for known and unknown identifiers. The address is `getRemoteAddr()` (IPv6 by `/64`), so a proxied deployment needs `SERVER_FORWARD_HEADERS_STRATEGY=native`. Identifiers and addresses stay in memory and are never logged or stored. There is no account-wide lock.

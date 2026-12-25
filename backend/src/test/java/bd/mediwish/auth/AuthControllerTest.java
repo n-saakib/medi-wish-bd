@@ -16,6 +16,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.web.csrf.DefaultCsrfToken;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.Clock;
@@ -29,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -46,6 +48,7 @@ class AuthControllerTest {
 
     @Mock UserService users;
     @Mock AuthenticationService authentication;
+    @Mock PublicAuthLimiter limits;
     private AuthController controller;
     private MockMvc mvc;
 
@@ -54,7 +57,7 @@ class AuthControllerTest {
         var properties = new AuthProperties(Duration.ofMinutes(15), Duration.ofDays(30), "medi-wish",
                 "medi-wish-api", "unused", new AuthProperties.Cookie(true), TestAuthSettings.currentPassword());
         controller = new AuthController(users, authentication,
-                new RefreshCookieAdapter(properties, Clock.fixed(NOW, ZoneOffset.UTC)));
+                new RefreshCookieAdapter(properties, Clock.fixed(NOW, ZoneOffset.UTC)), limits);
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
@@ -63,20 +66,33 @@ class AuthControllerTest {
         when(users.register("alice_1", "01700000000", "alice@example.com", "a-very-long-password"))
                 .thenReturn(new User("alice_1", "01700000000", "alice@example.com", "encoded-verifier"));
 
-        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/api/auth/register").with(from("192.0.2.7")).contentType(MediaType.APPLICATION_JSON).content("""
                         {"username":"alice_1","mobile":"01700000000","email":"alice@example.com","password":"a-very-long-password"}
                         """))
                 .andExpect(status().isCreated())
                 .andExpect(content().json("""
                         {"username":"alice_1","mobile":"01700000000","email":"alice@example.com"}
                         """, STRICT));
+        verify(limits).registration("192.0.2.7");
+    }
+
+    @Test
+    void aRefusedRegistrationNeverReachesTheUserService() {
+        var request = new MockHttpServletRequest();
+        request.setRemoteAddr("192.0.2.7");
+        doThrow(new TooManyAttemptsException()).when(limits).registration("192.0.2.7");
+
+        assertThatThrownBy(() -> controller.register(new AuthController.Registration("alice_1", "01700000000", null,
+                "a-very-long-password"), request)).isInstanceOf(TooManyAttemptsException.class);
+        verifyNoInteractions(users);
     }
 
     @Test
     void loginReturnsTheSessionAndAScopedHttpOnlySecureRefreshCookie() throws Exception {
-        when(authentication.signIn("alice@example.com", "a-very-long-password")).thenReturn(session(Duration.ofDays(30)));
+        when(authentication.signIn("alice@example.com", "a-very-long-password", "192.0.2.7"))
+                .thenReturn(session(Duration.ofDays(30)));
 
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/auth/login").with(from("192.0.2.7")).contentType(MediaType.APPLICATION_JSON)
                         .content(login("alice@example.com", "a-very-long-password")))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
@@ -98,15 +114,16 @@ class AuthControllerTest {
                 new AuthController.LoginRequest("alice_1", null),
                 new AuthController.LoginRequest("i".repeat(321), "a-very-long-password"),
                 new AuthController.LoginRequest("alice_1", "p".repeat(129)))) {
-            assertThatThrownBy(() -> controller.login(request, response)).as(request.toString())
-                    .isInstanceOf(InvalidRequestException.class);
+            assertThatThrownBy(() -> controller.login(request, new MockHttpServletRequest(), response))
+                    .as(request.toString()).isInstanceOf(InvalidRequestException.class);
         }
-        verifyNoInteractions(authentication);
+        // Malformed fields never reach the service, so they take no sign-in slot.
+        verifyNoInteractions(authentication, limits);
 
         // The longest allowed fields reach the service.
         String identifier = "i".repeat(320);
         String password = "p".repeat(128);
-        when(authentication.signIn(identifier, password)).thenReturn(session(Duration.ofDays(30)));
+        when(authentication.signIn(identifier, password, "127.0.0.1")).thenReturn(session(Duration.ofDays(30)));
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(login(identifier, password)))
                 .andExpect(status().isOk());
     }
@@ -186,6 +203,13 @@ class AuthControllerTest {
     private static AuthenticationService.AuthenticatedSession session(Duration remaining) {
         return new AuthenticationService.AuthenticatedSession("signed-access-token", 900, "rotated-refresh",
                 NOW.plus(remaining), PROFILE);
+    }
+
+    private static RequestPostProcessor from(String address) {
+        return request -> {
+            request.setRemoteAddr(address);
+            return request;
+        };
     }
 
     private static MockHttpServletRequest requestWith(Cookie... cookies) {

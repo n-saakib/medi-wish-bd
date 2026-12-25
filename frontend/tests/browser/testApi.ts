@@ -363,6 +363,11 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
         // Ticket 30 (plan D9, 8.4): every spec's lookups come from 127.0.0.1 into one in-memory limiter for the whole
         // run, so the per-client bucket is raised from 100; the per-(Tracking Number, client) bucket keeps its 5.
         APP_GUEST_ORDERS_LOOKUP_PER_CLIENT: '1000',
+        // Ticket 77: the same for the per-address sign-in, registration and recovery limits (50, 20, 20); the
+        // per-(identifier, client) sign-in limit keeps its 5.
+        APP_AUTH_SIGN_IN_PER_CLIENT: '1000',
+        APP_AUTH_REGISTRATION_PER_CLIENT: '1000',
+        APP_AUTH_RECOVERY_PER_CLIENT: '1000',
         // Ticket 47: the closure sweep is off unless the opt-in names a positive interval (`closureSweepSettings`).
         ...closureSweep,
         // Ticket 65: API error text stays English unless a run opts into the Bangla default (`apiLocaleSettings`).

@@ -10,6 +10,7 @@ The one identifier-normalization policy shared by registration (`UserService`), 
 | `mobile(value)` | Trims only; `null` becomes an empty string. `IdentifierFormats` then requires 11 digits. |
 | `email(value)` | `null` or blank becomes `null`; otherwise trims and lowercases with `Locale.ROOT`. |
 | `normalize(rawIdentifier)` | Applies all three to one sign-in identifier and returns `NormalizedIdentifier(username, mobile, email)`. |
+| `signInKey(rawIdentifier)` | Ticket 77 counting key for the sign-in limit, never used for lookup: `mobile()`, then upper-case and lower-case with `Locale.ROOT`, cut to 320 characters. Case, outer spaces and Bengali digits share a key, and so do letters such as `ſ` and `s` that PostgreSQL's `upper(email)` may treat as equal. |
 
 Keeping the seam in `bd.mediwish.user` stops the User feature from depending on the auth package for normalization. Covered by `UserIdentifierNormalizerTest` and `UserServiceTest`.
 

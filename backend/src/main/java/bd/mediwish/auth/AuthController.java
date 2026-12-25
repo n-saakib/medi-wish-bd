@@ -32,11 +32,14 @@ class AuthController {
     private final UserService users;
     private final AuthenticationService authentication;
     private final RefreshCookieAdapter refreshCookies;
+    private final PublicAuthLimiter limits;
 
-    AuthController(UserService users, AuthenticationService authentication, RefreshCookieAdapter refreshCookies) {
+    AuthController(UserService users, AuthenticationService authentication, RefreshCookieAdapter refreshCookies,
+                   PublicAuthLimiter limits) {
         this.users = users;
         this.authentication = authentication;
         this.refreshCookies = refreshCookies;
+        this.limits = limits;
     }
 
     record Registration(String username, String mobile, String email, String password) {}
@@ -55,18 +58,22 @@ class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    Registered register(@RequestBody Registration request) {
+    Registered register(@RequestBody Registration request, HttpServletRequest servletRequest) {
+        // Every attempt that reaches here counts (Ticket 77), invalid fields and taken identifiers included.
+        limits.registration(servletRequest.getRemoteAddr());
         User user = users.register(request.username(), request.mobile(), request.email(), request.password());
         return new Registered(user.username(), user.mobile(), user.email());
     }
 
     @PostMapping("/login")
-    SessionResponse login(@RequestBody LoginRequest request, HttpServletResponse response) {
+    SessionResponse login(@RequestBody LoginRequest request, HttpServletRequest servletRequest,
+                          HttpServletResponse response) {
         if (isBlankOrLongerThan(request.identifier(), MAX_IDENTIFIER_LENGTH)
                 || isBlankOrLongerThan(request.password(), MAX_SIGN_IN_PASSWORD_LENGTH)) {
             throw new InvalidRequestException();
         }
-        return issue(authentication.signIn(request.identifier(), request.password()), response);
+        return issue(authentication.signIn(request.identifier(), request.password(), servletRequest.getRemoteAddr()),
+                response);
     }
 
     @GetMapping("/csrf")

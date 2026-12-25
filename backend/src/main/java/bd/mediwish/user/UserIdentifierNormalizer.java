@@ -27,5 +27,15 @@ public final class UserIdentifierNormalizer {
         return value == null || value.isBlank() ? null : value.trim().toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * The attempt-limit key of a sign-in identifier (Ticket 77): case, outer spaces and Bengali digits share it, as do
+     * letters that only upper-case alike ({@code ſ} and {@code s}), which PostgreSQL may match as one email. For
+     * counting only, never for lookup; cut to 320 characters.
+     */
+    public String signInKey(String rawIdentifier) {
+        String key = mobile(rawIdentifier).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
+        return key.substring(0, Math.min(key.length(), 320));
+    }
+
     public record NormalizedIdentifier(String username, String mobile, String email) {}
 }
