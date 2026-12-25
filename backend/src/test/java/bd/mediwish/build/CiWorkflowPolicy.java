@@ -28,7 +28,7 @@ final class CiWorkflowPolicy {
     }
     record Inputs(Map<?, ?> workflow, Map<?, ?> action, String pom, String wrapper, String docker,
                   Map<?, ?> packageJson, String browserConfig, String vitestConfig,
-                  Map<String, String> compatibilityTests) {}
+                  Map<String, String> compatibilityTests, String backendDocker, Map<?, ?> compose) {}
 
     /** GitHub's per-job ceiling; the accepted suites are too long for a tighter fixed cap. */
     private static final int TIMEOUT_CAP_MINUTES = 360;
@@ -138,6 +138,8 @@ final class CiWorkflowPolicy {
                 }
                 if (workflow.containsKey("env") && map(workflow.get("env")).containsKey("PG_IMAGE")
                         && !text(map(workflow.get("env")).get("PG_IMAGE")).equals(first)) problems.add("postgres image differs");
+                var composed = map(map(input.compose().get("services")).get("postgres")).get("image");
+                if (!text(composed).equals(first)) problems.add("compose postgres image differs");
             }
             case JOBS -> {
                 var required = List.of("backend", "frontend", "api-smoke", "browser", "migration-upgrade");
@@ -343,10 +345,13 @@ final class CiWorkflowPolicy {
                 if (!text(version).matches("\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?")) problems.add("package.json dependency range");
             }
         }
-        if (!text(map(input.workflow().get("env")).get("JAVA_VERSION"))
-                .matches("25\\.\\d+\\.\\d+(?:\\.\\d+)?(?:\\+\\d+(?:\\.\\d+)?(?:\\.[A-Z]+)?)?")) {
+        String java = text(map(input.workflow().get("env")).get("JAVA_VERSION"));
+        if (!java.matches("25\\.\\d+\\.\\d+(?:\\.\\d+)?(?:\\+\\d+(?:\\.\\d+)?(?:\\.[A-Z]+)?)?")) {
             problems.add("JAVA_VERSION is not an exact Java 25 release");
         }
+        // The image tag writes the build number after an underscore.
+        if (!Pattern.compile("(?m)^FROM eclipse-temurin:" + Pattern.quote(java.replace('+', '_')) + "-jre@sha256:[0-9a-f]{64}$")
+                .matcher(input.backendDocker()).find()) problems.add("java backend.Dockerfile");
         for (var step : steps) {
             String uses = text(step.get("uses"));
             var with = map(step.get("with"));

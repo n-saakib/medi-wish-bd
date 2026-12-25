@@ -34,6 +34,8 @@ class CiWorkflowPolicyTest {
     private static final String POM = "backend/pom.xml";
     private static final String WRAPPER_PROPERTIES = "backend/.mvn/wrapper/maven-wrapper.properties";
     private static final String DOCKERFILE = "docker/frontend.Dockerfile";
+    private static final String BACKEND_DOCKERFILE = "docker/backend.Dockerfile";
+    private static final String COMPOSE = "docker/compose.yaml";
     private static final String PACKAGE_JSON = "frontend/package.json";
     private static final String BROWSER_CONFIG = "frontend/playwright.config.ts";
     private static final String VITEST_CONFIG = "frontend/vitest.config.ts";
@@ -155,6 +157,10 @@ class CiWorkflowPolicyTest {
                     "\"node\": \">=", "\"node\": \">=9", "node engines version"),
             arguments("service images differ from the reference copy", IMAGES, WORKFLOW,
                     "PG_IMAGE: postgres:18", "PG_IMAGE: postgres:18.0", "postgres image differs"),
+            arguments("backend image differs from CI Java", VERSIONS, BACKEND_DOCKERFILE,
+                    "eclipse-temurin:", "eclipse-temurin:9", "java backend.Dockerfile"),
+            arguments("compose database differs from CI", IMAGES, COMPOSE,
+                    "image: postgres:18.", "image: postgres:18.0.", "compose postgres image differs"),
             arguments("container npm differs from packageManager", NODE, DOCKERFILE,
                     "/npm/-/npm-", "/npm/-/npm-0", "npm frontend.Dockerfile"),
             arguments("container npm download without its checksum", NODE, DOCKERFILE,
@@ -318,7 +324,7 @@ class CiWorkflowPolicyTest {
     private static Map<String, String> realFiles() throws IOException {
         var files = new HashMap<String, String>();
         for (String file : List.of(WORKFLOW, ACTION, POM, WRAPPER_PROPERTIES, DOCKERFILE, PACKAGE_JSON,
-                BROWSER_CONFIG, VITEST_CONFIG)) {
+                BROWSER_CONFIG, VITEST_CONFIG, BACKEND_DOCKERFILE, COMPOSE)) {
             files.put(file, Files.readString(ROOT.resolve(file)));
         }
         for (String file : CiWorkflowPolicy.COMPATIBILITY_TESTS) {
@@ -330,7 +336,8 @@ class CiWorkflowPolicyTest {
     private static CiWorkflowPolicy.Inputs inputs(Map<String, String> files) {
         return new CiWorkflowPolicy.Inputs(yaml(files.get(WORKFLOW)), yaml(files.get(ACTION)), files.get(POM),
                 files.get(WRAPPER_PROPERTIES), files.get(DOCKERFILE), yaml(files.get(PACKAGE_JSON)),
-                files.get(BROWSER_CONFIG), files.get(VITEST_CONFIG), files);
+                files.get(BROWSER_CONFIG), files.get(VITEST_CONFIG), files, files.get(BACKEND_DOCKERFILE),
+                yaml(files.get(COMPOSE)));
     }
 
     private static Map<?, ?> yaml(String text) {
