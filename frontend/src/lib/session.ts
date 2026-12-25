@@ -221,8 +221,12 @@ export function createSessionClient(options: ApiClientOptions = {}): SessionClie
       if (sessionEpoch !== requestEpoch || token === null) throw authenticationRequired();
       const headers = new Headers(init.headers);
       headers.set('Authorization', `Bearer ${token}`);
-      const result = await apiRequest(fetcher, url, { ...init, headers }, async (response) =>
-        response.status === 401 ? undefined : { value: await readResponse(response) });
+      const result = await apiRequest(fetcher, url, { ...init, headers }, async (response) => {
+        if (response.status !== 401) return { value: await readResponse(response) };
+        // Close the unread body, or the browser keeps the request open. Never wait for the close or fail on it.
+        void response.body?.cancel().catch(() => undefined);
+        return undefined;
+      });
       if (sessionEpoch !== requestEpoch) throw authenticationRequired();
       if (result) return result.value;
       if (refreshed) {

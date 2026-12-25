@@ -57,6 +57,11 @@ function blockedJsonResponse(value: unknown, release: Promise<void>): Response {
   return new Response(body, { headers: { 'Content-Type': 'application/json' } });
 }
 
+/** A `401` whose body never ends; closing it runs `cancel`. */
+function openUnauthorized(cancel: () => void | Promise<void>): Response {
+  return new Response(new ReadableStream({ cancel }), { status: 401 });
+}
+
 describe('sign-in', () => {
   it('posts the identifier payload with refresh-cookie credentials and keeps only the token and user', async () => {
     const api = apiRoutes({ '/api/auth/login': () => Response.json(sessionBody()) });
@@ -365,17 +370,31 @@ describe('authenticated requests', () => {
     expect(api.paths()).toEqual(['/api/auth/csrf', '/api/auth/refresh', '/api/user/me']);
   });
 
-  it('retries an expired request once with the refreshed token', async () => {
+  it.each([
+    ['finishes', () => undefined],
+    ['fails', () => Promise.reject(new Error('close failed'))],
+    ['never settles', () => new Promise<void>(() => undefined)],
+  ])('retries an expired request once with the refreshed token when closing the 401 %s', async (_, close) => {
+    let closed = false;
+    let closedBeforeRefresh = false;
     const { api, client } = await signedInClient({
+      '/api/auth/csrf': () => {
+        closedBeforeRefresh = closed;
+        return Response.json({ csrfToken: 'csrf' });
+      },
       '/api/auth/refresh': () => Response.json(sessionBody('access-new')),
       '/api/user/me': (request) => request.headers.get('Authorization') === 'Bearer access-new'
         ? Response.json(signedInUser)
-        : unauthorized(),
+        : openUnauthorized(() => {
+          closed = true;
+          return close();
+        }),
     });
 
     const command = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"label":"Home"}' };
 
     await expect(client.authenticatedFetch('/api/user/me', command, readJson)).resolves.toEqual(signedInUser);
+    expect(closedBeforeRefresh).toBe(true);
     expect(profileAuthorizations(api)).toEqual(['Bearer access-old', 'Bearer access-new']);
     const sent = api.requests.filter((request) => new URL(request.url).pathname === '/api/user/me');
     await expect(Promise.all(sent.map(async (request) => [request.method, await request.text()])))
@@ -392,18 +411,20 @@ describe('authenticated requests', () => {
 
   it('ends the session when the retried request is still unauthorized, until the next sign-in', async () => {
     let logins = 0;
+    let closes = 0;
     const { api, client } = await signedInClient({
       '/api/auth/login': () => Response.json(sessionBody((logins += 1) === 1 ? 'access-old' : 'access-later')),
       '/api/auth/refresh': () => Response.json(sessionBody('access-rejected')),
       '/api/user/me': (request) => request.headers.get('Authorization') === 'Bearer access-later'
         ? Response.json(signedInUser)
-        : unauthorized(),
+        : openUnauthorized(() => { closes += 1; }),
     });
     const readResponse = vi.fn(readJson);
 
     await expect(client.authenticatedFetch('/api/user/me', { method: 'GET' }, readResponse))
       .rejects.toMatchObject(authenticationRequired);
     expect(readResponse).not.toHaveBeenCalled();
+    expect(closes).toBe(2);
     await client.signIn('sana', 'password');
     await expect(loadProfile(client)).resolves.toEqual(signedInUser);
     expect(profileAuthorizations(api)).toEqual(['Bearer access-old', 'Bearer access-rejected', 'Bearer access-later']);
