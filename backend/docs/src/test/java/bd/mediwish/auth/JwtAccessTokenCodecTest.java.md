@@ -16,3 +16,8 @@ Ticket 05 supplies the required synthetic Recovery settings to direct AuthProper
 ## Ticket 54 R-54-01
 
 `anUnusableSecretFailsStartupWithoutQuotingIt` is tagged `regression` (no fallback key) and gains a blank `""` row.
+
+
+## Ticket 76 token from the earlier build
+
+`stillVerifiesATokenIssuedBeforeTheUpgrade` (tag `regression`) verifies one literal access token that `JwtAccessTokenCodec` of the pre-upgrade build (commit `cc68ebe7`, Spring Boot 4.1.1) issued for synthetic ids under the all-zero test key at the fixed test time, so sessions open at the upgrade keep working.

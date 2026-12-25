@@ -28,7 +28,7 @@ final class CiWorkflowPolicy {
     }
     record Inputs(Map<?, ?> workflow, Map<?, ?> action, String pom, String wrapper, String docker,
                   Map<?, ?> packageJson, String browserConfig, String vitestConfig,
-                  Map<String, String> compatibilityTests) {}
+                  Map<String, String> compatibilityTests, String backendDocker, Map<?, ?> compose) {}
 
     /** GitHub's per-job ceiling; the accepted suites are too long for a tighter fixed cap. */
     private static final int TIMEOUT_CAP_MINUTES = 360;
@@ -119,7 +119,7 @@ final class CiWorkflowPolicy {
             }
             case RUNNERS -> {
                 for (var job : jobs.values()) {
-                    if (!"ubuntu-24.04".equals(map(job).get("runs-on"))) problems.add("runner ubuntu");
+                    if (!"ubuntu-26.04".equals(map(job).get("runs-on"))) problems.add("runner ubuntu");
                 }
             }
             case IMAGES -> {
@@ -138,6 +138,8 @@ final class CiWorkflowPolicy {
                 }
                 if (workflow.containsKey("env") && map(workflow.get("env")).containsKey("PG_IMAGE")
                         && !text(map(workflow.get("env")).get("PG_IMAGE")).equals(first)) problems.add("postgres image differs");
+                var composed = map(map(input.compose().get("services")).get("postgres")).get("image");
+                if (!text(composed).equals(first)) problems.add("compose postgres image differs");
             }
             case JOBS -> {
                 var required = List.of("backend", "frontend", "api-smoke", "browser", "migration-upgrade");
@@ -216,9 +218,11 @@ final class CiWorkflowPolicy {
                 var docker = Pattern.compile("node:(\\d+\\.\\d+\\.\\d+)").matcher(input.docker());
                 int found = 0;
                 while (docker.find()) { found++; if (!node.equals(docker.group(1))) problems.add("node frontend.Dockerfile"); }
+                if (!Pattern.compile("ADD --checksum=sha256:[0-9a-f]{64} " + Pattern.quote(npmTarball(input)) + " ")
+                        .matcher(input.docker()).find()) problems.add("npm frontend.Dockerfile");
                 var engines = Pattern.compile("^>=(\\d+\\.\\d+\\.\\d+)\\s+<(\\d+)$")
                         .matcher(text(map(input.packageJson().get("engines")).get("node")));
-                if (found == 0 || !node.matches("24\\.\\d+\\.\\d+") || !engines.matches()
+                if (found == 0 || !node.matches("26\\.\\d+\\.\\d+") || !engines.matches()
                         || compare(node, engines.group(1)) < 0 || Integer.parseInt(node.split("\\.")[0]) >= Integer.parseInt(engines.group(2))) {
                     problems.add("node engines version");
                 }
@@ -341,10 +345,13 @@ final class CiWorkflowPolicy {
                 if (!text(version).matches("\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?")) problems.add("package.json dependency range");
             }
         }
-        if (!text(map(input.workflow().get("env")).get("JAVA_VERSION"))
-                .matches("25\\.\\d+\\.\\d+(?:\\.\\d+)?(?:\\+\\d+(?:\\.\\d+)?(?:\\.[A-Z]+)?)?")) {
+        String java = text(map(input.workflow().get("env")).get("JAVA_VERSION"));
+        if (!java.matches("25\\.\\d+\\.\\d+(?:\\.\\d+)?(?:\\+\\d+(?:\\.\\d+)?(?:\\.[A-Z]+)?)?")) {
             problems.add("JAVA_VERSION is not an exact Java 25 release");
         }
+        // The image tag writes the build number after an underscore and has no ".0.LTS".
+        if (!Pattern.compile("(?m)^FROM eclipse-temurin:" + Pattern.quote(java.replaceFirst("\\.0\\.LTS$", "").replace('+', '_')) + "-jre@sha256:[0-9a-f]{64}$")
+                .matcher(input.backendDocker()).find()) problems.add("java backend.Dockerfile");
         for (var step : steps) {
             String uses = text(step.get("uses"));
             var with = map(step.get("with"));
@@ -355,18 +362,27 @@ final class CiWorkflowPolicy {
             }
             String run = text(step.get("run"));
             if (run.contains("postgresql-client-18=") && (!run.contains("https://apt-archive.postgresql.org/pub/repos/apt")
-                    || !run.contains("noble-pgdg-archive"))) {
+                    || !run.contains("resolute-pgdg-archive"))) {
                 problems.add("exact PostgreSQL client versions require the historical PGDG archive");
             }
         }
         for (var job : map(input.workflow().get("jobs")).entrySet()) {
             var jobSteps = list(map(job.getValue()).get("steps")).stream().map(CiWorkflowPolicy::map).toList();
-            if (jobSteps.stream().anyMatch(step -> text(step.get("uses")).startsWith("actions/setup-node@"))
-                    && jobSteps.stream().flatMap(step -> Arrays.stream(text(step.get("run")).split("\\R")))
-                            .map(String::trim).noneMatch(NPM_ASSERTION::equals)) {
-                problems.add(job.getKey() + " does not assert the npm version");
+            if (jobSteps.stream().noneMatch(step -> text(step.get("uses")).startsWith("actions/setup-node@"))) continue;
+            var lines = jobSteps.stream().flatMap(step -> Arrays.stream(text(step.get("run")).split("\\R")))
+                    .map(String::trim).toList();
+            if (!lines.contains(NPM_ASSERTION)) problems.add(job.getKey() + " does not assert the npm version");
+            if (lines.stream().noneMatch(line -> line.contains(" " + npmTarball(input)))
+                    || lines.stream().noneMatch(line -> line.matches("echo \"[0-9a-f]{128} .*\\| sha512sum -c -"))) {
+                problems.add(job.getKey() + " does not install the pinned npm");
             }
         }
+    }
+
+    /** The registry tarball of the npm that packageManager names; the Node runner and image bundle an older one. */
+    private static String npmTarball(Inputs input) {
+        return "https://registry.npmjs.org/npm/-/npm-"
+                + text(input.packageJson().get("packageManager")).replaceFirst("^npm@", "") + ".tgz";
     }
 
     /** Every service maps the cluster port, test-db and the job variables use it, and no other port appears. */

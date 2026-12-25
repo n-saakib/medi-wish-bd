@@ -49,7 +49,7 @@ AC1/AC2 cover CRUD/cap/defaults; AC3/AC4 use the accepted A4 boundary: no incomi
 
 ## Reproduce and evidence
 
-Use native Windows Node 24/npm 11, Java 25 and the PostgreSQL 18 UTF8 test cluster on 55433. Repackage with `.\mvnw.cmd -o -q package -DskipTests`; do not clean. The existing Playwright harness owns a unique role/schema on `medi_wish_test` and cleans it; serialize runs on ports 18080/3100.
+Use native Windows Node 26/npm 12, Java 25 and the PostgreSQL 18 UTF8 test cluster on 55433. Repackage with `.\mvnw.cmd -o -q package -DskipTests`; do not clean. The existing Playwright harness owns a unique role/schema on `medi_wish_test` and cleans it; serialize runs on ports 18080/3100.
 
 - `npm run verify` with `VITEST_MAX_WORKERS=1` checks lint, types, cumulative units and production build.
 - `node.exe node_modules/@playwright/test/cli.js test --grep @t12 --list --reporter=json` discovers all Ticket 12 cases.

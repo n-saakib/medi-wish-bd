@@ -106,6 +106,22 @@ class JwtAccessTokenCodecTest {
                 .hasNoCause();
     }
 
+    /** Ticket 76: sessions open at the upgrade keep working. */
+    @Test
+    @Tag("regression")
+    void stillVerifiesATokenIssuedBeforeTheUpgrade() {
+        String token = "eyJhbGciOiJIUzI1NiJ9."
+                + "eyJpc3MiOiJtZWRpLXdpc2giLCJhdWQiOlsibWVkaS13aXNoLWFwaSJdLCJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAt"
+                + "ODAwMC0wMDAwMDAwMDAwNzYiLCJqdGkiOiIwMTllYzQxOS1jOTc4LTQ2N2ItYjEyMS05YWM2NGI2MWE4OTAiLCJzaWQi"
+                + "OiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxNzYiLCJ0eXAiOiJhY2Nlc3Mrand0IiwiaWF0IjoxNzg5"
+                + "ODEyMDAwLCJleHAiOjE3ODk4MTI5MDB9."
+                + "GDi9EBdlzpMUQRZ_miG3UkYgCeGQyURMuu1ZOQz0CtI";
+
+        assertThat(codec.verify(token)).isEqualTo(new AccessTokenCodec.AccessTokenClaims(
+                UUID.fromString("00000000-0000-4000-8000-000000000076"),
+                UUID.fromString("00000000-0000-4000-8000-000000000176")));
+    }
+
     private static JwtAccessTokenCodec codecAt(Instant now, String secret) {
         var properties = new AuthProperties(Duration.ofMinutes(15), Duration.ofDays(30), "medi-wish", "medi-wish-api",
                 secret, new AuthProperties.Cookie(true), TestAuthSettings.currentPassword());

@@ -289,7 +289,12 @@ test('E2E-48-01 Orders change, both dashboards follow on the next 30 s read, a t
       await test.step('11 M reloads; its figures equal A\'s last read; nothing is restored from storage', async () => {
         const reads = countWorkQueuesReads(m.page);
         await settledGoto(m.page, dashboardPath);
-        await m.page.clock.runFor(100);
+        // The clock is paused and the reloaded page schedules its first read as a timer only once the session is restored,
+        // which can be after the load event: tick until the read is sent.
+        await expect.poll(async () => {
+          await m.page.clock.runFor(100);
+          return workQueuesRequestCount(m.page);
+        }, 'the reloaded page sends its read').toBeGreaterThan(0);
         await awaitDashboardSettled(m.page, reads);
         const body = await lastBodyOf(m.page);
         expect(body.queues.map((entry) => [entry.count, entry.aging]), 'counts and Waiting time cells equal A\'s').toEqual(

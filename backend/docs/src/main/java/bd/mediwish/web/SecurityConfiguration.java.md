@@ -4,7 +4,7 @@ Source: [SecurityConfiguration.java](../../../../../../../src/main/java/bd/mediw
 
 Stateless servlet security boundary. Hosted cookies must be Secure, and hosted credentialed CORS must list explicit origins. Only exclusively local/test profiles allow insecure cookies and loopback fallback origins. Allowed CORS methods are GET, POST, PUT, DELETE, HEAD and OPTIONS; allowed headers are Authorization, Content-Type and X-XSRF-TOKEN.
 
-The static RoleHierarchy bean declares ADMIN > MODERATOR > DELIVERY_PERSON > CUSTOMER. Spring Security 7.1.1 automatically supplies it to its authorization-manager factory. Staff and profile routes use their minimum role.
+The static RoleHierarchy bean declares ADMIN > MODERATOR > DELIVERY_PERSON > CUSTOMER. Spring Security 7.2.1 automatically supplies it to its authorization-manager factory. Staff and profile routes use their minimum role.
 
 ## Route matchers
 

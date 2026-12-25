@@ -34,6 +34,8 @@ class CiWorkflowPolicyTest {
     private static final String POM = "backend/pom.xml";
     private static final String WRAPPER_PROPERTIES = "backend/.mvn/wrapper/maven-wrapper.properties";
     private static final String DOCKERFILE = "docker/frontend.Dockerfile";
+    private static final String BACKEND_DOCKERFILE = "docker/backend.Dockerfile";
+    private static final String COMPOSE = "docker/compose.yaml";
     private static final String PACKAGE_JSON = "frontend/package.json";
     private static final String BROWSER_CONFIG = "frontend/playwright.config.ts";
     private static final String VITEST_CONFIG = "frontend/vitest.config.ts";
@@ -95,7 +97,7 @@ class CiWorkflowPolicyTest {
                     "  frontend:\n", "  frontend:\n    permissions: read-all\n", "job permissions"),
             arguments("unpinned action", ACTION_PINS, WORKFLOW,
                     "actions/setup-node@", "actions/setup-node@v7 # ", "action pin SHA"),
-            arguments("moving runner image", RUNNERS, WORKFLOW, "ubuntu-24.04", "ubuntu-latest", "runner ubuntu"),
+            arguments("moving runner image", RUNNERS, WORKFLOW, "ubuntu-26.04", "ubuntu-latest", "runner ubuntu"),
             arguments("image without a digest", IMAGES, WORKFLOW, "@sha256:", " # sha256:", "postgres image digest"),
             arguments("service images differ between jobs", IMAGES, WORKFLOW,
                     "  frontend:\n",
@@ -138,8 +140,8 @@ class CiWorkflowPolicyTest {
             arguments("snapshot behind a property", VERSIONS, POM,
                     "</jobrunr.version>", "-SNAPSHOT</jobrunr.version>", "pom dependency version range or SNAPSHOT"),
             arguments("exact client pin on the live archive", VERSIONS, ACTION,
-                    "apt-archive.postgresql.org/pub/repos/apt noble-pgdg-archive",
-                    "apt.postgresql.org/pub/repos/apt noble-pgdg",
+                    "apt-archive.postgresql.org/pub/repos/apt resolute-pgdg-archive",
+                    "apt.postgresql.org/pub/repos/apt resolute-pgdg",
                     "exact PostgreSQL client versions require the historical PGDG archive"),
             arguments("inexact Java version", VERSIONS, WORKFLOW,
                     "JAVA_VERSION: '25.", "JAVA_VERSION: '25' # ", "JAVA_VERSION is not an exact Java 25 release"),
@@ -148,7 +150,25 @@ class CiWorkflowPolicyTest {
             arguments("Maven wrapper without a checksum", WRAPPER, WRAPPER_PROPERTIES,
                     "distributionSha256Sum=", "checksum=", "wrapper SHA256 checksum"),
             arguments("Node differs from Docker", NODE, WORKFLOW,
-                    "NODE_VERSION: '24.", "NODE_VERSION: '24.0.", "node frontend.Dockerfile"),
+                    "NODE_VERSION: '26.", "NODE_VERSION: '26.0.", "node frontend.Dockerfile"),
+            arguments("Node back on an earlier major", NODE, WORKFLOW,
+                    "NODE_VERSION: '26.", "NODE_VERSION: '24.", "node engines version"),
+            arguments("Node below the engines range", NODE, PACKAGE_JSON,
+                    "\"node\": \">=", "\"node\": \">=9", "node engines version"),
+            arguments("service images differ from the reference copy", IMAGES, WORKFLOW,
+                    "PG_IMAGE: postgres:18", "PG_IMAGE: postgres:18.0", "postgres image differs"),
+            arguments("backend image differs from CI Java", VERSIONS, BACKEND_DOCKERFILE,
+                    "eclipse-temurin:", "eclipse-temurin:9", "java backend.Dockerfile"),
+            arguments("compose database differs from CI", IMAGES, COMPOSE,
+                    "image: postgres:18.", "image: postgres:18.0.", "compose postgres image differs"),
+            arguments("container npm differs from packageManager", NODE, DOCKERFILE,
+                    "/npm/-/npm-", "/npm/-/npm-0", "npm frontend.Dockerfile"),
+            arguments("container npm download without its checksum", NODE, DOCKERFILE,
+                    "ADD --checksum=sha256:", "ADD --chmod=600 ", "npm frontend.Dockerfile"),
+            arguments("CI npm differs from packageManager", VERSIONS, WORKFLOW,
+                    "/npm/-/npm-", "/npm/-/npm-0", "frontend does not install the pinned npm"),
+            arguments("CI npm download not checked", VERSIONS, WORKFLOW,
+                    "| sha512sum -c -", "| cat", "frontend does not install the pinned npm"),
             arguments("unmasked secret", MASKING, ACTION, "        echo \"::add-mask::$password\"\n", "", "secret mask missing"),
             arguments("mask after export", MASKING, WORKFLOW,
                     "          echo \"::add-mask::$jwt\"\n          echo \"APP_AUTH_JWT_SECRET=$jwt\" >> \"$GITHUB_ENV\"\n",
@@ -197,7 +217,7 @@ class CiWorkflowPolicyTest {
                     "node -e \"const r", "true # node -e \"const r", "api-smoke skip guard differs or is missing after the harness"),
             arguments("API log uploaded", API_SMOKE, WORKFLOW,
                     "      - name: Fail on skipped integration tests\n",
-                    "      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a\n"
+                    "      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n"
                             + "        with: {name: api-log, path: frontend/playwright-output.log, retention-days: 7}\n"
                             + "      - name: Fail on skipped integration tests\n",
                     "api-smoke uploads a log"),
@@ -304,7 +324,7 @@ class CiWorkflowPolicyTest {
     private static Map<String, String> realFiles() throws IOException {
         var files = new HashMap<String, String>();
         for (String file : List.of(WORKFLOW, ACTION, POM, WRAPPER_PROPERTIES, DOCKERFILE, PACKAGE_JSON,
-                BROWSER_CONFIG, VITEST_CONFIG)) {
+                BROWSER_CONFIG, VITEST_CONFIG, BACKEND_DOCKERFILE, COMPOSE)) {
             files.put(file, Files.readString(ROOT.resolve(file)));
         }
         for (String file : CiWorkflowPolicy.COMPATIBILITY_TESTS) {
@@ -316,7 +336,8 @@ class CiWorkflowPolicyTest {
     private static CiWorkflowPolicy.Inputs inputs(Map<String, String> files) {
         return new CiWorkflowPolicy.Inputs(yaml(files.get(WORKFLOW)), yaml(files.get(ACTION)), files.get(POM),
                 files.get(WRAPPER_PROPERTIES), files.get(DOCKERFILE), yaml(files.get(PACKAGE_JSON)),
-                files.get(BROWSER_CONFIG), files.get(VITEST_CONFIG), files);
+                files.get(BROWSER_CONFIG), files.get(VITEST_CONFIG), files, files.get(BACKEND_DOCKERFILE),
+                yaml(files.get(COMPOSE)));
     }
 
     private static Map<?, ?> yaml(String text) {

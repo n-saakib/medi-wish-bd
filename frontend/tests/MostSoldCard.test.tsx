@@ -79,11 +79,15 @@ describe('E2E-49-04 MostSoldCard', () => {
     const retry = requiredElement<HTMLButtonElement>(view, 'button');
     retry.focus();
     await act(async () => retry.click());
-    // the pressed button stays mounted, focused and disabled (aria-busy) while its read is open, so focus is not dropped
+    // the pressed button stays mounted, focused and unavailable (aria-busy) while its read is open, so focus is not dropped.
+    // A browser, and jsdom, move focus off a `disabled` element at the next rendered frame, so wait for one.
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     expect(requiredElement<HTMLButtonElement>(view, 'button')).toBe(retry);
     expect(document.activeElement).toBe(retry);
-    expect(retry.disabled).toBe(true);
+    expect(retry.getAttribute('aria-disabled')).toBe('true');
     expect(retry.getAttribute('aria-busy')).toBe('true');
+    // a second press while the read is open does nothing
+    await act(async () => retry.click());
     expect(view.querySelector('[role="alert"]')).toBeNull();
     expect(spoken(requiredElement(view, '[role="status"]'))).toBe('Loading Most Sold…');
     expect(paths).toHaveLength(2);
@@ -92,6 +96,7 @@ describe('E2E-49-04 MostSoldCard', () => {
     expect(spoken(requiredElement(view, '[role="alert"]'))).toContain("Couldn't load Most Sold.");
     expect(requiredElement<HTMLButtonElement>(view, 'button')).toBe(retry);
     expect(retry.disabled).toBe(false);
+    expect(retry.hasAttribute('aria-disabled')).toBe(false);
     expect(retry.hasAttribute('aria-busy')).toBe(false);
     answer = () => Response.json(body);
     await act(async () => requiredElement<HTMLButtonElement>(view, 'button').click());

@@ -121,3 +121,7 @@ Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky bran
 ## Ticket 65
 
 `:root:lang(bn)` appends the Bengali-capable system fonts (Noto Sans Bengali, Nirmala UI, Shonar Bangla, Vrinda, Kalpurush, Siyam Rupali, Bangla Sangam MN) after the unchanged Latin stack, so English pages and Latin text on a Bangla page are unchanged; no web font is downloaded. `:root:lang(bn) body` has line height 1.6, `:lang(bn)` headings 1.4 and chips 1.6, so conjuncts and vowel signs are not clipped. `.delivery-top .btn-ghost` is white so the language switch reads on the brand header. The switch never shrinks there (`flex-shrink: 0`, with 12 px side padding at 480 px and below), so a long username is the only thing that gives way; before 2026-12-22 a long name squeezed the button until its text left its padding, and in a wide system font its box.
+
+## Ticket 76
+
+`.btn[aria-disabled="true"]` joins the closing-account rule for focusable controls that look disabled; the busy **Retry** of the Most Sold card uses it, and `.btn[aria-busy="true"]` still gives it the progress cursor.

@@ -4,21 +4,21 @@ Source: [`src/test/java/bd/mediwish/build/CiWorkflowPolicy.java`](../../../../..
 
 ## Purpose
 
-Test-only policy for the accepted GitHub Actions contract. `Inputs` holds the parsed workflow, composite action and `frontend/package.json` maps, and the text of `pom.xml`, the wrapper properties, the frontend Dockerfile, `playwright.config.ts` and `vitest.config.ts`, and the source of the two compatibility classes. `violations(Rule, Inputs)` returns bounded rule descriptions; it never executes a workflow, connects to a database or writes a file.
+Test-only policy for the accepted GitHub Actions contract. `Inputs` holds the parsed workflow, composite action and `frontend/package.json` maps, and the parsed `docker/compose.yaml`, the text of `pom.xml`, the wrapper properties, both Dockerfiles, `playwright.config.ts` and `vitest.config.ts`, and the source of the two compatibility classes. `violations(Rule, Inputs)` returns bounded rule descriptions; it never executes a workflow, connects to a database or writes a file.
 
 ## Pipeline rules
 
 - `TRIGGERS`: exactly `pull_request`, `workflow_dispatch` and `push` to `dev`, `test` and `main`, with no other event or filter.
 - `PERMISSIONS`: `contents: read` at the top level and no job `permissions`.
 - `ACTION_PINS`: the listed `actions/*` actions by full SHA; `test-db` is the only local action.
-- `RUNNERS`, `TIMEOUTS`: `ubuntu-24.04`, and a job limit between 1 and 360 minutes (GitHub's ceiling).
-- `IMAGES`: every job but `frontend` has the same digest-pinned PostgreSQL 18 service image, equal to `PG_IMAGE`; no job `container`.
+- `RUNNERS`, `TIMEOUTS`: `ubuntu-26.04`, and a job limit between 1 and 360 minutes (GitHub's ceiling).
+- `IMAGES`: every job but `frontend` has the same digest-pinned PostgreSQL 18 service image, equal to `PG_IMAGE`; the `postgres` service of `docker/compose.yaml` uses that image too; no job `container`.
 - `JOBS`: the five jobs, the exact pull-request condition on `migration-upgrade` (also refused when missing, which `CONDITIONS` cannot see), `needs` of exactly `backend` on `api-smoke` and `browser`, and no `needs` on the other three.
 - `COMMANDS`: the Maven and `npm run verify` commands of `backend` and `frontend` in order, followed by the upload of the jar the package command built; both classes that the [compatibility command](../../../../../../ci.md#compatibility-step) names, declared in the files at their exact paths, because Maven stays green while one of them exists; the seven `package.json` scripts CI runs; the selection and retry settings of `vitest.config.ts`; no offline Maven, `npm install`, `continue-on-error`, `||` outside the skip guard, unsupplied `pipefail` or shell other than Bash; workflow, job and step `env` keys and the names written to `GITHUB_ENV` with `echo` come from allow-lists, and the message lists the ones that do not.
 - `PATHS`, `RETENTION`: no build output or private capture in a cache or artifact, and no cache or artifact path that leaves the checkout (`..`, a leading `/` or `~`, a drive letter); artifacts are failure-only (except the jar, kept one day) and at most seven days; `backend` uploads both report folders and `browser` its output logs on failure.
 - `CHECKOUT`, `CREDENTIALS`: no persisted checkout credentials and no password literal other than the disposable `ci-local-only`.
-- `VERSIONS`: exact Java 25 release, Temurin and the shared `JAVA_VERSION`/`NODE_VERSION` in every setup step; each `setup-node` job asserts the `packageManager` npm version; exact `package.json` dependencies; no `pom.xml` range or snapshot; the failsafe plugin and the compatibility profile's two libraries; exact PostgreSQL client pins only with the historical PGDG archive.
-- `WRAPPER`, `NODE`: a wrapper SHA-256, and one Node version for CI, the Dockerfile and `engines`.
+- `VERSIONS`: exact Java 25 release, Temurin, a digest-pinned `eclipse-temurin` image of that release (`+` written `_`) in `docker/backend.Dockerfile` and the shared `JAVA_VERSION`/`NODE_VERSION` in every setup step; each `setup-node` job installs the `packageManager` npm from its registry tarball, checked with `sha512sum`, and asserts that version; exact `package.json` dependencies; no `pom.xml` range or snapshot; the failsafe plugin and the compatibility profile's two libraries; exact PostgreSQL client pins only with the historical PGDG archive.
+- `WRAPPER`, `NODE`: a wrapper SHA-256; one Node version for CI, the Dockerfile and `engines`; and the Dockerfile downloads the `packageManager` npm tarball with a SHA-256.
 - `MASKING`: every step that generates a value masks it before any use or export.
 - `SECRET_REFERENCES`, `EVENT_INJECTION`, `LOCAL_HOSTS`: no expression naming `secrets`, no `${{` in a run script and only loopback database hosts.
 

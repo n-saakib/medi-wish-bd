@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>4.1.1</version><relativePath/></parent>
+  <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>4.2.1</version><relativePath/></parent>
   <groupId>bd.mediwish</groupId><artifactId>medi-wish</artifactId><version>0.1.0-SNAPSHOT</version>
   <name>Medi Wish</name>
   <description>Backend application for the Medi Wish online medical store</description>
   <packaging>jar</packaging>
   <properties>
     <java.version>25</java.version>
-    <jobrunr.version>8.8.2</jobrunr.version>
-    <springdoc.version>3.1.1</springdoc.version>
-    <bouncycastle.version>1.81</bouncycastle.version>
+    <jobrunr.version>9.1.1</jobrunr.version>
+    <springdoc.version>3.3.1</springdoc.version>
+    <bouncycastle.version>1.87</bouncycastle.version>
     <jjwt.version>0.13.0</jjwt.version>
     <fastcsv.version>4.4.1</fastcsv.version>
-    <fastexcel.version>0.20.3</fastexcel.version>
+    <fastexcel.version>0.20.4</fastexcel.version>
   </properties>
   <dependencies>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>

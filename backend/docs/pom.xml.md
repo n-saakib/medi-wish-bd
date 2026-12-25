@@ -19,7 +19,7 @@ This Maven build describes the backend application, its runtime dependencies, th
 | --- | --- |
 | `spring-boot-starter-webmvc` | Spring MVC and the embedded HTTP server. |
 | `spring-boot-starter-security` | Deny-by-default HTTP security and future authentication extension. |
-| `bcprov-jdk18on` `1.81` | Bouncy Castle provider required by Spring Security's Argon2 password encoder. |
+| `bcprov-jdk18on` `1.87` | Bouncy Castle provider required by Spring Security's Argon2 password encoder. |
 | `spring-boot-starter-actuator` | Restricted liveness/readiness endpoints. |
 | `spring-boot-starter-data-jpa` | JPA and Hibernate persistence support. |
 | `spring-boot-starter-liquibase` | Runs versioned database migrations at startup. |
@@ -28,11 +28,11 @@ This Maven build describes the backend application, its runtime dependencies, th
 | `jjwt-impl` `${jjwt.version}` (runtime) | Runtime JJWT implementation; kept out of compile scope. |
 | `jjwt-jackson` `${jjwt.version}` (runtime) | Runtime Jackson serializer/parser adapter for JJWT. |
 | `fastcsv` `${fastcsv.version}` (`4.4.1`) | Streaming CSV reader for catalog import files (Ticket 21; strict field counts, unclosed quotes refused and a bounded field buffer) and the CSV export writer (Ticket 22); no transitive dependencies. |
-| `fastexcel` `${fastexcel.version}` (`0.20.3`) | Ticket 22 streaming XLSX export writer; brings `opczip`. |
-| `fastexcel-reader` `${fastexcel.version}` (`0.20.3`) | StAX XLSX reader for catalog import files (Ticket 21); reports formula and error cells without evaluating them. Its `commons-io` is excluded so the newer version Liquibase needs is not downgraded; the dependency tree otherwise matches `dev`. |
+| `fastexcel` `${fastexcel.version}` (`0.20.4`) | Ticket 22 streaming XLSX export writer; brings `opczip`. |
+| `fastexcel-reader` `${fastexcel.version}` (`0.20.4`) | StAX XLSX reader for catalog import files (Ticket 21); reports formula and error cells without evaluating them. Its `commons-io` is excluded so the newer version Liquibase needs is not downgraded; the dependency tree otherwise matches `dev`. |
 | `spring-boot-starter-webmvc-test` (test) | MVC-focused test support; it brings the common Spring Boot test foundation transitively. |
 
-Keeping the application on Boot-managed versions avoids independent framework drift. The focused WebMVC test starter is sufficient for the current tests; a second generic test starter would duplicate its transitive dependencies. `fastexcel-reader` `${fastexcel.version}` (test) reads exported workbooks back in tests; it brings `aalto-xml` and `commons-compress` (with `commons-io` and `commons-codec`) to the test classpath only. Apache POI was rejected for its larger dependency set.
+Keeping the application on Boot-managed versions avoids independent framework drift: a library the parent manages stays on the parent's version, even when a newer one exists, unless a public advisory affects it (Ticket 76 default). The focused WebMVC test starter is sufficient for the current tests; a second generic test starter would duplicate its transitive dependencies. `fastexcel-reader` `${fastexcel.version}` (test) reads exported workbooks back in tests; it brings `aalto-xml` and `commons-compress` (with `commons-io` and `commons-codec`) to the test classpath only. Apache POI was rejected for its larger dependency set.
 
 ## Build plugins and lifecycle
 
@@ -42,4 +42,4 @@ Keeping the application on Boot-managed versions avoids independent framework dr
 
 ## Compatibility profile
 
-The default runtime also includes Bouncy Castle `bcprov-jdk18on` `1.81`, required by Spring Security's Argon2 password encoder. The `compatibility` profile adds JobRunr Spring Boot 4 starter `8.8.2` and springdoc WebMVC API `3.1.1`. They are profile-only because the initial runtime does not need background workers, a dashboard or a public API-description endpoint. [`DependencyCompatibilityIT`](src/test/java/bd/mediwish/compatibility/DependencyCompatibilityIT.java.md) starts these integrations against an isolated PostgreSQL schema and verifies their restricted behavior. Normal builds therefore use the default dependency set, while `-Pcompatibility` checks the optional boundary explicitly; CI runs [two classes](ci.md#compatibility-step) under it.
+The default runtime also includes Bouncy Castle `bcprov-jdk18on` `1.87`, required by Spring Security's Argon2 password encoder. The `compatibility` profile adds JobRunr Spring Boot 4 starter `9.1.1` and springdoc WebMVC API `3.3.1`. They are profile-only because the initial runtime does not need background workers, a dashboard or a public API-description endpoint. [`DependencyCompatibilityIT`](src/test/java/bd/mediwish/compatibility/DependencyCompatibilityIT.java.md) starts these integrations against an isolated PostgreSQL schema and verifies their restricted behavior. Normal builds therefore use the default dependency set, while `-Pcompatibility` checks the optional boundary explicitly; CI runs [two classes](ci.md#compatibility-step) under it.

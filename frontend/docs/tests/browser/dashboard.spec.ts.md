@@ -17,3 +17,5 @@ Ticket 48's staff **Dashboard** (`/staff/dashboard`) in the real browser against
 ## Data and limits
 
 Helpers: [`dashboardSupport.ts`](dashboardSupport.ts.md). Figures of the journey are compared as changes from a first reading, because the schema is shared. Schedule, hidden tab, out-of-order answers, server time and age formats are covered by `tests/DashboardView.test.tsx` and the backend tests.
+
+Step 11 (M reloads on the paused clock) ticks until the reloaded page has sent its read: the read is a 0 ms timer that exists only once the session is restored, which can be after the load event. A single 100 ms tick right after the navigation could pass before the timer was set, and the step then failed with "The dashboard read did not settle", on the dependency versions before Ticket 76 as well as after.

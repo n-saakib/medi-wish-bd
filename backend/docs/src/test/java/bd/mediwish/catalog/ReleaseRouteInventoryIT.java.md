@@ -6,7 +6,7 @@ Ticket 56 IT-56-02 (AC2, AC3; tags `integration`, `security`, `contract`, `regre
 
 | Test | Checks |
 | --- | --- |
-| IT-56-02a | The table equals the methods and paths of every `RequestMappingInfoHandlerMapping` read from `HandlerMappingIntrospector` (Actuator included; a mapping with no method is `ANY`): no route without a row, no row without a route, no duplicate row, no limited row on a `GET` or `DELETE`. |
+| IT-56-02a | The table equals the methods and paths of every `RequestMappingInfoHandlerMapping` read from the application's beans (Actuator included; a mapping with no method is `ANY`): no route without a row, no row without a route, no duplicate row, no limited row on a `GET` or `DELETE`. |
 | IT-56-02b | One representative read for each level (`/api/user/me/orders`, `/api/delivery/orders`, `/api/staff/orders`, `/api/admin/settings/cancellation-cutoff`) for the five actor classes: `401 AUTHENTICATION_REQUIRED` anonymous, `403 ACCESS_DENIED` below the level, `200` at or above it. Then every non-public row: anonymous (with a valid CSRF pair) is `401`, and the actor one level below is `403`, so a row cannot name a higher level than the server enforces (a stricter server than the row is checked only by the representative reads at the level). Bounded envelopes only; the table hashes are unchanged. |
 | IT-56-02c | A JSON body over 16 KiB (with planted text) on every limited row: `BEFORE_AUTH` rows answer `400 INVALID_REQUEST` even anonymously; `AFTER_AUTH` rows answer `401` anonymously and `400` to the Admin. The planted text is in no answer and not in the log (positive control: the log holds the `HTTP response status=400` refusals), and no table changed. |
 

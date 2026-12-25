@@ -5,6 +5,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 
 @Service
@@ -24,7 +25,9 @@ public class UserService {
 
     public static boolean isAcceptablePassword(String password) {
         return password != null && !password.isBlank()
-                && password.length() >= MIN_PASSWORD_LENGTH && password.length() <= MAX_PASSWORD_LENGTH;
+                && password.length() >= MIN_PASSWORD_LENGTH && password.length() <= MAX_PASSWORD_LENGTH
+                // Half a surrogate pair cannot be hashed.
+                && StandardCharsets.UTF_8.newEncoder().canEncode(password);
     }
 
     @Transactional

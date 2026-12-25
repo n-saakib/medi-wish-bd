@@ -10,7 +10,6 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
 
 import java.net.http.HttpResponse;
@@ -343,9 +342,7 @@ class ReleaseRouteInventoryIT {
     /** {@code METHOD path} of every mapping of every request-mapping handler mapping (Actuator's included); {@code ANY} when no method. */
     private Set<String> mappedRoutes() {
         var found = new LinkedHashSet<String>();
-        var mappings = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
-                .filter(RequestMappingInfoHandlerMapping.class::isInstance)
-                .map(RequestMappingInfoHandlerMapping.class::cast).toList();
+        var mappings = api.application().beans(RequestMappingInfoHandlerMapping.class);
         assertThat(mappings).as("request-mapping handler mappings").isNotEmpty();
         for (var mapping : mappings) {
             for (var info : mapping.getHandlerMethods().keySet()) {
