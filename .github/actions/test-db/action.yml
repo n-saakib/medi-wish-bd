@@ -11,7 +11,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        # Ubuntu's own package: 26.04 stays on major 18, and an unpinned install never asks for a superseded build.
+        # Unpinned: keeps the runner image's client or takes Ubuntu's, both major 18, and never asks for a superseded build.
         installed=false
         for attempt in 1 2 3 4; do
           if sudo apt-get update && sudo apt-get install --no-install-recommends -y postgresql-client-18; then installed=true; break; fi
