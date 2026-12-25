@@ -330,14 +330,20 @@ describe('placement attempts (U-F8)', () => {
     expect(count('/api/checkout/guest-binding')).toBe(2);
   });
 
-  it('keeps the id, lock and notice when Try again is answered 403', async () => {
+  it.each([
+    ['403', () => apiErrorResponse(403, 'FORBIDDEN')],
+    // Only the API's code proves that no Order exists.
+    ['429 without the code, as from a proxy', () => new Response('Too Many Requests', { status: 429 })],
+  ])('keeps the id, lock and notice when Try again is answered %s', async (_, answer) => {
     guestAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
     await mountGuest();
     fill();
     await click(placeButton());
     const id = stored()?.placementId;
-    guestAnswer = () => apiErrorResponse(403, 'FORBIDDEN');
+    guestAnswer = answer;
     await click(tryAgain());
+    expect(guestBodies).toHaveLength(2);
+    expect(tryAgain()).toBeTruthy();
     expect(stored()?.placementId).toBe(id);
     expect(requiredElement<HTMLInputElement>(container, '#checkout-city').disabled).toBe(true);
     expect(text()).toContain("We couldn't confirm your order.");
