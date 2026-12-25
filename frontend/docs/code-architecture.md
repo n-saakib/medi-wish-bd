@@ -332,7 +332,7 @@ Epochs discard results that a sign-out or a dropped token made stale.
 
 A refresh `204` means no refresh cookie (signed out) and a `401` means an
 expired or revoked one. `authenticatedFetch` refreshes first when no token is
-in memory, and refreshes and retries once after a `401`; a `401` after that
+in memory, and refreshes and retries once after a `401`, closing the unread reply first; a `401` after that
 single refresh ends the session. The provider wraps it, so that final `401`
 also clears the profile and shows the session-expired notice.
 
