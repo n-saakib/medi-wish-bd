@@ -349,8 +349,8 @@ final class CiWorkflowPolicy {
         if (!java.matches("25\\.\\d+\\.\\d+(?:\\.\\d+)?(?:\\+\\d+(?:\\.\\d+)?(?:\\.[A-Z]+)?)?")) {
             problems.add("JAVA_VERSION is not an exact Java 25 release");
         }
-        // The image tag writes the build number after an underscore.
-        if (!Pattern.compile("(?m)^FROM eclipse-temurin:" + Pattern.quote(java.replace('+', '_')) + "-jre@sha256:[0-9a-f]{64}$")
+        // The image tag writes the build number after an underscore and has no ".0.LTS".
+        if (!Pattern.compile("(?m)^FROM eclipse-temurin:" + Pattern.quote(java.replaceFirst("\\.0\\.LTS$", "").replace('+', '_')) + "-jre@sha256:[0-9a-f]{64}$")
                 .matcher(input.backendDocker()).find()) problems.add("java backend.Dockerfile");
         for (var step : steps) {
             String uses = text(step.get("uses"));
