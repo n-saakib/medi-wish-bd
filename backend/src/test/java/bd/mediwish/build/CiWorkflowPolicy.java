@@ -361,9 +361,8 @@ final class CiWorkflowPolicy {
                 problems.add("setup-node does not use NODE_VERSION");
             }
             String run = text(step.get("run"));
-            if (run.contains("postgresql-client-18=") && (!run.contains("https://apt-archive.postgresql.org/pub/repos/apt")
-                    || !run.contains("resolute-pgdg-archive"))) {
-                problems.add("exact PostgreSQL client versions require the historical PGDG archive");
+            if (run.contains("postgresql-client-18=") || run.contains("libpq5=") || run.contains("apt-archive.postgresql.org")) {
+                problems.add("PostgreSQL client is pinned to a build or uses the PGDG archive");
             }
         }
         for (var job : map(input.workflow().get("jobs")).entrySet()) {
