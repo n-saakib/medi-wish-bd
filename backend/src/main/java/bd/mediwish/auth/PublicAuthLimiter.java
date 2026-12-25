@@ -37,10 +37,7 @@ class PublicAuthLimiter {
         this.recoveryPerClient = recoveryPerClient;
     }
 
-    /**
-     * Takes the sign-in slot before the password check; {@link #release} gives it back. The address bucket is first, so
-     * a full address never creates an identifier entry.
-     */
+    /** Takes the sign-in slot before the password check; {@link #release} gives it back. */
     Slot signIn(String identifierKey, String client) {
         String clientKey = AttemptWindows.clientKey(client);
         return acquire(new Bucket("s|" + clientKey, signInPerClient),

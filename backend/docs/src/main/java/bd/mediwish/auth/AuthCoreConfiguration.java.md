@@ -14,7 +14,7 @@ Auth-owned Spring configuration. It enables binding of `AuthProperties` and prov
 
 The web package does not own password hashing.
 
-Limitation (Ticket 76): Bouncy Castle 1.81 silently encoded a high surrogate followed by a character that is not a low surrogate. A hash that the earlier build stored for such a password (in practice only a hand-made request sends one) no longer verifies: sign-in and current-password confirmation answer as for a wrong password, and account recovery replaces the password. Guest Order Passwords are generated ASCII, so their verifiers are not affected.
+Limitation (Ticket 76): Bouncy Castle 1.81 silently encoded a high surrogate followed by a character that is not a low surrogate. A hash that the earlier build stored for such a password (in practice only a hand-made request sends one) no longer verifies: current-password confirmation answers as for a wrong password, sign-in refuses the request as `INVALID_REQUEST` when the typed password holds half a surrogate pair (Ticket 77), and account recovery replaces the password. Guest Order Passwords are generated ASCII, so their verifiers are not affected.
 
 ## Verification
 

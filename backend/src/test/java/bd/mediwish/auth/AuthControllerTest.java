@@ -113,16 +113,17 @@ class AuthControllerTest {
                 new AuthController.LoginRequest(null, "a-very-long-password"),
                 new AuthController.LoginRequest("alice_1", null),
                 new AuthController.LoginRequest("i".repeat(321), "a-very-long-password"),
-                new AuthController.LoginRequest("alice_1", "p".repeat(129)))) {
+                new AuthController.LoginRequest("alice_1", "p".repeat(129)),
+                new AuthController.LoginRequest("alice_1", "half-a-pair\uD800"))) {
             assertThatThrownBy(() -> controller.login(request, new MockHttpServletRequest(), response))
                     .as(request.toString()).isInstanceOf(InvalidRequestException.class);
         }
         // Malformed fields never reach the service, so they take no sign-in slot.
         verifyNoInteractions(authentication, limits);
 
-        // The longest allowed fields reach the service.
+        // The longest allowed fields, a whole surrogate pair included, reach the service.
         String identifier = "i".repeat(320);
-        String password = "p".repeat(128);
+        String password = "p".repeat(126) + "\uD83D\uDD11";
         when(authentication.signIn(identifier, password, "127.0.0.1")).thenReturn(session(Duration.ofDays(30)));
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(login(identifier, password)))
                 .andExpect(status().isOk());

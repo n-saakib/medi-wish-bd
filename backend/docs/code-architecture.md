@@ -663,7 +663,7 @@ The write side lives in `bd.mediwish.order` because it reads order tables throug
 
 ## Ticket 77 auth attempt limits
 
-The three public routes that can run Argon2 are limited in memory, per instance, in fixed windows (`PT10M`). `auth.AttemptWindows` holds the window rules, extracted from the Ticket 30 lookup limiter; `auth.PublicAuthLimiter` owns one instance for the auth routes, and `order.GuestLookupLimiter` another for guest lookup and the password email. No schema, route, error code or message was added.
+The three public account routes, which can run Argon2, are limited in memory, per instance, in fixed windows (`PT10M`). `auth.AttemptWindows` holds the window rules, extracted from the Ticket 30 lookup limiter; `auth.PublicAuthLimiter` owns one instance for the auth routes, and `order.GuestLookupLimiter` another for guest lookup and the password email. Guest checkout also runs Argon2 (`CheckoutService`, `passwords.encode`) and is not limited. No schema, route, error code or message was added.
 
 | Route | Counted | Limit per window | Where the slot is taken |
 | --- | --- | --- | --- |

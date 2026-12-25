@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 /**
@@ -69,7 +70,9 @@ class AuthController {
     SessionResponse login(@RequestBody LoginRequest request, HttpServletRequest servletRequest,
                           HttpServletResponse response) {
         if (isBlankOrLongerThan(request.identifier(), MAX_IDENTIFIER_LENGTH)
-                || isBlankOrLongerThan(request.password(), MAX_SIGN_IN_PASSWORD_LENGTH)) {
+                || isBlankOrLongerThan(request.password(), MAX_SIGN_IN_PASSWORD_LENGTH)
+                // Half a surrogate pair is answered without Argon2, so it must not take a sign-in slot.
+                || !StandardCharsets.UTF_8.newEncoder().canEncode(request.password())) {
             throw new InvalidRequestException();
         }
         return issue(authentication.signIn(request.identifier(), request.password(), servletRequest.getRemoteAddr()),

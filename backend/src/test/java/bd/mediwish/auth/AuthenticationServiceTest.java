@@ -179,7 +179,7 @@ class AuthenticationServiceTest {
 
     @Test
     void aRefusedSignInReadsAndHashesNothingEvenWithTheRightPassword() {
-        limits.signIn("alice_1", CLIENT);
+        takeSlot("alice_1");
 
         assertThatThrownBy(() -> service.signIn(" Alice_1 ", "correct-password", CLIENT))
                 .isInstanceOf(TooManyAttemptsException.class);
