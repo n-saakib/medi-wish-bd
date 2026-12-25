@@ -194,7 +194,7 @@ export function trackingApi(http: APIRequestContext) {
 
 /** The `MW_GUEST_ORDER` cookie of a browser context or a request context, with its attributes, or `null`. */
 export async function accessCookie(context: BrowserContext | APIRequestContext): Promise<Cookie | null> {
-  const cookies: Cookie[] = 'cookies' in context ? await context.cookies() : (await context.storageState()).cookies;
+  const cookies: Cookie[] = await context.cookies();
   return cookies.find((cookie) => cookie.name === guestAccessCookieName) ?? null;
 }
 

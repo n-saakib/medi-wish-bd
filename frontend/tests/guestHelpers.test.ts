@@ -500,10 +500,10 @@ describe('guestTrackingSupport', () => {
     it('picks only the access cookie of a browser context or a request context', async () => {
       const browser = { cookies: async () => [cookie('XSRF-TOKEN'), cookie(guestAccessCookieName)] } as unknown as BrowserContext;
       expect((await accessCookie(browser))?.name).toBe(guestAccessCookieName);
-      const request = { storageState: async () => ({ cookies: [cookie('MW_GUEST_CHECKOUT')], origins: [] }) } as unknown as
+      const request = { cookies: async () => [cookie('MW_GUEST_CHECKOUT')] } as unknown as
         APIRequestContext;
       expect(await accessCookie(request)).toBeNull();
-      const withAccess = { storageState: async () => ({ cookies: [cookie(guestAccessCookieName)], origins: [] }) } as unknown as
+      const withAccess = { cookies: async () => [cookie(guestAccessCookieName)] } as unknown as
         APIRequestContext;
       expect((await accessCookie(withAccess))?.name).toBe(guestAccessCookieName);
     });
