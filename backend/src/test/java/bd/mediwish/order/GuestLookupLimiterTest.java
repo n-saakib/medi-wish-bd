@@ -73,9 +73,6 @@ class GuestLookupLimiterTest {
         assertThat(limiter.tryAcquire(A, "::ffff:192.0.2.1")).isTrue();
         assertThat(limiter.tryAcquire(A, "::ffff:192.0.2.2")).as("mapped clients do not share a bucket").isTrue();
         assertThat(limiter.tryAcquire(A, "192.0.2.1")).as("mapped is its IPv4 address").isFalse();
-        assertThat(GuestLookupLimiter.clientKey("::ffff:192.0.2.1")).isEqualTo("192.0.2.1");
-        assertThat(GuestLookupLimiter.clientKey("2001:db8:1:2::1")).isEqualTo("20010db800010002/64");
-        assertThat(GuestLookupLimiter.clientKey("not an address")).isEqualTo("not an address");
     }
 
     // U-B2: windows

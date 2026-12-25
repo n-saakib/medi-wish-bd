@@ -4,6 +4,7 @@ import bd.mediwish.user.UserIdentifierNormalizer;
 import bd.mediwish.web.WebTestFixtures;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,7 +16,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AccountRecoveryControllerTest {
     private static final String VALID = "{\"username\":\"recover_demo\",\"recoveryCode\":\"7KQ2-M9XD-4HTR\",\"newPassword\":\"new-secret\"}";
     private final AccountRecoveryService service = mock(AccountRecoveryService.class);
-    private final AccountRecoveryController controller = new AccountRecoveryController(service, new UserIdentifierNormalizer());
+    private final PublicAuthLimiter limits = mock(PublicAuthLimiter.class);
+    private final AccountRecoveryController controller =
+            new AccountRecoveryController(service, new UserIdentifierNormalizer(), limits);
     private final JsonMapper json = JsonMapper.builder().build();
 
     @Test
@@ -33,20 +36,32 @@ class AccountRecoveryControllerTest {
                 VALID.replace("new-secret", "p".repeat(31)), VALID.replace("new-secret", "      "),
                 // T65 U-B8: a Bengali digit (U+09E8) in the code is never mapped to the Latin 2.
                 VALID.replace("7KQ2-M9XD-4HTR", "7KQ\u09E8-M9XD-4HTR")}) {
-            assertThatThrownBy(() -> controller.complete(json.readTree(body))).as(body).isInstanceOf(InvalidRequestException.class);
+            assertThatThrownBy(() -> complete(body)).as(body).isInstanceOf(InvalidRequestException.class);
         }
+        // A malformed request takes no attempt slot.
+        verifyNoInteractions(service, limits);
+    }
+
+    @Test
+    void aRefusedAddressNeverReachesTheService() {
+        var request = new MockHttpServletRequest();
+        request.setRemoteAddr("192.0.2.7");
+        doThrow(new TooManyAttemptsException()).when(limits).recovery("192.0.2.7");
+
+        assertThatThrownBy(() -> controller.complete(json.readTree(VALID), request))
+                .isInstanceOf(TooManyAttemptsException.class);
         verifyNoInteractions(service);
     }
 
     @Test
     void theNormalizedUsernameAndCodeAreForwarded() {
-        controller.complete(json.readTree(VALID.replace("recover_demo", "  Recover_Demo ").replace("7KQ2-M9XD-4HTR", "7kq2 m9xd 4htr")
-                .replace("new-secret", "p".repeat(30))));
+        complete(VALID.replace("recover_demo", "  Recover_Demo ").replace("7KQ2-M9XD-4HTR", "7kq2 m9xd 4htr")
+                .replace("new-secret", "p".repeat(30)));
         verify(service).complete("recover_demo", "7KQ2M9XD4HTR", "p".repeat(30));
 
         // T65 U-B8: Bengali digits in the username and password are kept as typed.
-        controller.complete(json.readTree(VALID.replace("recover_demo", "Napa\u09E7\u09E8")
-                .replace("new-secret", "secret\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC")));
+        complete(VALID.replace("recover_demo", "Napa\u09E7\u09E8")
+                .replace("new-secret", "secret\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC"));
         verify(service).complete("napa\u09E7\u09E8", "7KQ2M9XD4HTR", "secret\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC");
     }
 
@@ -63,5 +78,9 @@ class AccountRecoveryControllerTest {
         result.andExpect(jsonPath("$.requestId").value(result.andReturn().getResponse().getHeader("X-Request-ID")));
         mvc.perform(post("/api/auth/account-recovery/complete").contentType(MediaType.TEXT_PLAIN).content(VALID))
                 .andExpect(status().isUnsupportedMediaType()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    private void complete(String body) {
+        controller.complete(json.readTree(body), new MockHttpServletRequest());
     }
 }

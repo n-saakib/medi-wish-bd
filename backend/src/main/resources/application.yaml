@@ -162,6 +162,13 @@ app:
     current-password:
       attempts-per-window: 5
       window: PT1H
+    # Ticket 77. In memory, per process. Sign-in counts failures only; registration and recovery count every attempt.
+    attempt-limits:
+      window: ${APP_AUTH_ATTEMPT_WINDOW:PT10M}
+      sign-in-per-identifier-and-client: ${APP_AUTH_SIGN_IN_PER_IDENTIFIER_AND_CLIENT:5}
+      sign-in-per-client: ${APP_AUTH_SIGN_IN_PER_CLIENT:50}
+      registration-per-client: ${APP_AUTH_REGISTRATION_PER_CLIENT:20}
+      recovery-per-client: ${APP_AUTH_RECOVERY_PER_CLIENT:20}
   provisioning:
     # Set only on the one-off operator command (web-application-type=none); never on a serving process.
     first-admin-username:

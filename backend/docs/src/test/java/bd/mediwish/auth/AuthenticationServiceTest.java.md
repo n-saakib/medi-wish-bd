@@ -11,4 +11,6 @@ Unit coverage, with mocked repositories, encoder, session service, access-token 
 - **Refresh:** an access token is issued for the rotated session; when the User can no longer sign in (blank or unusable verifier), the rotated session is revoked with `USER_UNAVAILABLE` and authentication is required.
 - **Logout:** every presented cookie is passed to `SessionService.revokeByRefreshTokens` with `LOGOUT`.
 
+- **Attempt limit (Ticket 77):** with a real `PublicAuthLimiter` of one slot per identifier and address: a refused sign-in reads and hashes nothing, even with the right password; a success gives the slot back; a wrong password, an unknown or unusable account, a comparison that throws and a verifier changed before the session keep it; a database failure before the comparison or after a right password gives it back.
+
 Tests use synthetic users and never print passwords, verifiers or refresh values.

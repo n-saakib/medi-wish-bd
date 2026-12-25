@@ -30,6 +30,18 @@ class PackagedDefaultsTest {
         assertThat(PACKAGED.getProperty(property)).isEqualTo("${" + variable + ":}");
     }
 
+    /** Ticket 77: the accepted limits. Tests override them, so only the packaged file shows them. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "app.auth.attempt-limits.window, ${APP_AUTH_ATTEMPT_WINDOW:PT10M}",
+            "app.auth.attempt-limits.sign-in-per-identifier-and-client, ${APP_AUTH_SIGN_IN_PER_IDENTIFIER_AND_CLIENT:5}",
+            "app.auth.attempt-limits.sign-in-per-client, ${APP_AUTH_SIGN_IN_PER_CLIENT:50}",
+            "app.auth.attempt-limits.registration-per-client, ${APP_AUTH_REGISTRATION_PER_CLIENT:20}",
+            "app.auth.attempt-limits.recovery-per-client, ${APP_AUTH_RECOVERY_PER_CLIENT:20}"})
+    void anAuthAttemptSettingHasItsAcceptedDefault(String property, String placeholder) {
+        assertThat(PACKAGED.getProperty(property)).isEqualTo(placeholder);
+    }
+
     @Test
     void theRetiredMonitoringLabelIsGone() {
         assertThat(PACKAGED).doesNotContainKey("app.monitoring.environment");

@@ -300,6 +300,11 @@ public final class TestDatabase implements AutoCloseable {
         // GuestOrderLookupLimitIT and ApiLocaleIT lower these.
         properties.put("app.guest-orders.lookup-limits.per-client", "1000");
         properties.put("app.guest-orders.lookup-limits.per-tracking-number-and-client", "1000");
+        // Ticket 77: likewise for sign-in, registration and recovery; only PublicAuthLimitIT lowers these.
+        properties.put("app.auth.attempt-limits.sign-in-per-identifier-and-client", "1000");
+        properties.put("app.auth.attempt-limits.sign-in-per-client", "1000");
+        properties.put("app.auth.attempt-limits.registration-per-client", "1000");
+        properties.put("app.auth.attempt-limits.recovery-per-client", "1000");
         return properties;
     }
 

@@ -289,6 +289,13 @@ describe('startTestApi', () => {
     expect(env?.APP_CHECKOUT_DELIVERY_FEE).toBe(illustrativeDeliveryFee);
     // Ticket 30: the run's one client address shares the guest lookup limiter, so its per-client bucket is raised.
     expect(env?.APP_GUEST_ORDERS_LOOKUP_PER_CLIENT).toBe('1000');
+    // Ticket 77: so are the per-address auth limits; the per-identifier sign-in limit keeps its default.
+    expect(env).toMatchObject({
+      APP_AUTH_SIGN_IN_PER_CLIENT: '1000',
+      APP_AUTH_REGISTRATION_PER_CLIENT: '1000',
+      APP_AUTH_RECOVERY_PER_CLIENT: '1000',
+    });
+    expect(env?.APP_AUTH_SIGN_IN_PER_IDENTIFIER_AND_CLIENT).toBeUndefined();
     // Ticket 49: the Most Sold run is due at midnight and checked every second, so a back-dated run is seen at once.
     expect(env?.APP_MOST_SOLD_RUN_AT).toBe('00:00');
     expect(env?.APP_MOST_SOLD_CHECK_INTERVAL).toBe('PT1S');

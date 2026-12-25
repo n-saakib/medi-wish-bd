@@ -24,11 +24,14 @@ class AuthenticationService {
     private final SessionService sessions;
     private final AccessTokenCodec accessTokens;
     private final Clock clock;
+    private final PublicAuthLimiter limits;
     // Unknown, ambiguous and unusable accounts are compared against this, so they fail as slowly as a wrong password.
     private final String dummyVerifier;
 
     AuthenticationService(UserRepository users, PasswordEncoder passwords, UserIdentifierNormalizer identifiers,
-                          SessionService sessions, AccessTokenCodec accessTokens, Clock clock) {
+                          SessionService sessions, AccessTokenCodec accessTokens, Clock clock,
+                          PublicAuthLimiter limits) {
+        this.limits = limits;
         this.users = users;
         this.passwords = passwords;
         this.identifiers = identifiers;
@@ -39,14 +42,27 @@ class AuthenticationService {
     }
 
     // Not transactional: Argon2 verification must not hold a pooled connection; SessionService.create owns its transaction.
-    AuthenticatedSession signIn(String identifier, String password) {
-        User user = resolve(identifier).filter(candidate -> PasswordVerifierPolicy.isUsable(candidate.passwordHash()))
-                .orElse(null);
-        String verifiedPasswordHash = user == null ? dummyVerifier : user.passwordHash();
-        boolean matches = passwords.matches(password, verifiedPasswordHash);
-        if (user == null || !matches) throw new AuthenticationFailedException();
-        var created = sessions.create(user.id(), verifiedPasswordHash);
-        return issue(created.user(), created.credential());
+    AuthenticatedSession signIn(String identifier, String password, String client) {
+        // Ticket 77: taken before any lookup or hashing, so a refusal is the same for known and unknown identifiers.
+        var slot = limits.signIn(identifiers.signInKey(identifier), client);
+        // Only a failed credential, or a comparison that did not finish, keeps the slot.
+        boolean keep = false;
+        try {
+            User user = resolve(identifier)
+                    .filter(candidate -> PasswordVerifierPolicy.isUsable(candidate.passwordHash())).orElse(null);
+            String verifiedPasswordHash = user == null ? dummyVerifier : user.passwordHash();
+            keep = true;
+            boolean matches = passwords.matches(password, verifiedPasswordHash);
+            keep = !matches;
+            if (user == null || !matches) throw new AuthenticationFailedException();
+            var created = sessions.create(user.id(), verifiedPasswordHash);
+            return issue(created.user(), created.credential());
+        } catch (AuthenticationFailedException failed) {
+            keep = true;
+            throw failed;
+        } finally {
+            if (!keep) limits.release(slot);
+        }
     }
 
     AuthenticatedSession refresh(String refreshToken) {

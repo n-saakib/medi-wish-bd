@@ -46,6 +46,10 @@ Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functio
 
 `applicationProperties()` sets `app.guest-orders.lookup-limits.per-client` and `per-tracking-number-and-client` to `1000`, so suites that open many guest Orders from one address are not throttled; `GuestOrderLookupLimitIT` and `ApiLocaleIT` restart with lowered limits.
 
+## Ticket 77 auth attempt limits
+
+`applicationProperties()` also sets `app.auth.attempt-limits.sign-in-per-identifier-and-client`, `sign-in-per-client`, `registration-per-client` and `recovery-per-client` to `1000`: the auth suites share one application and register and sign in many times from `127.0.0.1`. Only `PublicAuthLimitIT` lowers them.
+
 ## Ticket 53 monitoring off
 
 `applicationProperties()` sets `app.monitoring.enabled=false`, so no scheduled monitor check runs in tests; ITs call `OperationalMonitor.runOnce(now)` with explicit instants (R-53-06 enables it explicitly).

@@ -41,4 +41,20 @@ class UserIdentifierNormalizerTest {
         // Other Bengali characters are not touched.
         assertThat(normalizer.mobile("\u09E7\u0985")).isEqualTo("1\u0985");
     }
+
+    /** Ticket 77: spellings that may name one account share one attempt-limit key. */
+    @Test
+    void theSignInKeyFoldsCaseSpacesBengaliDigitsAndLettersThatEmailLookupMayMatch() {
+        assertThat(normalizer.signInKey("  Alice@Example.COM ")).isEqualTo("ALICE@EXAMPLE.COM");
+        assertThat(normalizer.signInKey(" \u09E6\u09E7\u09ED\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE"))
+                .isEqualTo("01712345678");
+        // The long s and the dotless i upper-case to S and I; the Kelvin sign lower-cases to k.
+        assertThat(normalizer.signInKey("\u017Fam\u0131\u212A")).isEqualTo("SAMIK");
+        // Both sharp s letters: the capital one reaches SS only when it is lower-cased first.
+        assertThat(normalizer.signInKey("bo\u00DF")).isEqualTo("BOSS");
+        assertThat(normalizer.signInKey("bo\u1E9E")).isEqualTo("BOSS");
+        assertThat(normalizer.signInKey("x".repeat(321))).isEqualTo("X".repeat(320));
+        // Upper-casing lengthens a sharp s; the cut comes after it.
+        assertThat(normalizer.signInKey("\u00DF".repeat(320))).isEqualTo("S".repeat(320));
+    }
 }

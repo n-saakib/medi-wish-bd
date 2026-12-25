@@ -20,6 +20,7 @@ The ports above are the defaults. `MEDI_WISH_TEST_PORT_SHIFT` (exported parser `
    - non-Secure cookies, which the `test` profile allows;
    - `APP_AUTH_ACCESS_TOKEN_LIFETIME=PT10S`;
    - for Ticket 30, `APP_GUEST_ORDERS_LOOKUP_PER_CLIENT=1000`, so the many lookups of one run from `127.0.0.1` never reach the per-client bucket; the per-Tracking-Number limit (5) stays at its default;
+   - for Ticket 77, `APP_AUTH_SIGN_IN_PER_CLIENT`, `APP_AUTH_REGISTRATION_PER_CLIENT` and `APP_AUTH_RECOVERY_PER_CLIENT`, each `1000`, because every spec signs in and registers from the same address; the sign-in limit per identifier and address (5) stays at its default;
    - `APP_CHECKOUT_DELIVERY_FEE` set to `illustrativeDeliveryFee` (17.25), the fixed COD Delivery Fee the Ticket 25 specs expect (a value unlike any default, so a hard-coded fee fails);
    - CORS allowed only for `frontendUrl` (`http://127.0.0.1:3115` unshifted) and, for Ticket 20, the cached second site `cachedSiteUrl` (its pages sign in from that origin); `catalogCacheSupport.ts` imports the port from here, and this file imports no test helper, so there is no import cycle;
    - `APP_STORAGE_PROVIDER=local`, an absolute `backend/target/test-object-storage` root, and a unique `test-browser-<12 hex>` namespace tied to the run role. It creates only that namespace, which is available to worker-side image assertions through `MEDI_WISH_TEST_STORAGE_DIR`. Inherited storage settings are filtered out.
