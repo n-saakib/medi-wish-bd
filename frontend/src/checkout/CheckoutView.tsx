@@ -52,7 +52,7 @@ type Prepared = { request: Omit<PlacementBody, 'placementId'>; totals: Totals; t
 type Phase = 'idle' | 'sending' | 'unknown';
 type Notice =
   | { kind: 'changed'; from: CartQuote | null }
-  | { kind: 'checkDetails' | 'failed' | 'closing' };
+  | { kind: 'checkDetails' | 'failed' | 'closing' | 'tooManyAttempts' };
 type Placed = { result: PlacementResult; cartBefore?: CartQuote | null; typed: CheckoutAddress | null };
 
 /**
@@ -295,8 +295,11 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
         setPhase('idle');
         return;
       }
-      // Only an answer that proves whether an Order exists ends an unknown outcome; a guest 403 on Try again does not.
-      if (isUnknownOutcome(reason) || (retry && ![400, 404, 409].includes(status))) {
+      // An unknown outcome ends on an answer that proves whether an Order exists, or on the guest limit's code, which the
+      // API sends only when it found none (the kept id makes a later commit a replay). A guest 403 does not end it.
+      const code = reason instanceof ApiError ? reason.code : '';
+      const limited = code === 'TOO_MANY_ATTEMPTS';
+      if (isUnknownOutcome(reason) || (retry && !limited && ![400, 404, 409].includes(status))) {
         setPhase('unknown');
         return;
       }
@@ -304,7 +307,6 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
       sent.current = null;
       setFrozen(null);
       setPhase('idle');
-      const code = reason instanceof ApiError ? reason.code : '';
       if (!account && status === 403) {
         clearPlacementId(answered);
         setNotice({ kind: 'failed' });
@@ -313,6 +315,8 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
         if (account) reloadAccountCart();
         else setQuoteAttempt((value) => value + 1);
         fee.reload();
+      } else if (limited) {
+        setNotice({ kind: 'tooManyAttempts' });
       } else if (code === 'ACCOUNT_CLOSING') {
         setNotice({ kind: 'closing' });
       } else if (account && status === 404) {
@@ -370,7 +374,9 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
   }
   if (!locked) {
     if (closing) alerts.push(<Alert key="closing" tone="danger">{t('closing')}</Alert>);
-    if (notice?.kind === 'checkDetails') alerts.push(<Alert key="details" tone="danger">{tErrors('checkDetails')}</Alert>);
+    if (notice?.kind === 'checkDetails' || notice?.kind === 'tooManyAttempts') {
+      alerts.push(<Alert key="details" tone="danger">{tErrors(notice.kind)}</Alert>);
+    }
     if (notice?.kind === 'changed' && !refreshing && quote !== notice.from && live) {
       alerts.push(<Alert key="changed" tone="warn">{t('changed', { total: taka(live.total) })}</Alert>);
     }

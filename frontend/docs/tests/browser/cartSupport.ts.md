@@ -6,7 +6,7 @@ Shared Ticket 23 guest-cart and Ticket 24 account-cart browser-test contract, bu
 
 - **Constants and copy:** `cartRoute` (`/api/cart/quote`), `cartPath`, `cartStorageKey` (`mediwish.cart`), `reservationWords`; `cartCopy` mirrors the English `cart` messages of plan §4.7 (match `quoteFailed` with `copyText`).
 - **Quote contract:** the `QuoteRequestLine` and `StoredCart` types; a validated quote is checked against plan §4.2 for keys, request order, lower-case ids, explicit nulls, wide money and `Σ` totals with `bigint`; `expectCartRejected` checks the bounded 400/415 envelope, `no-store`, no cookie and no echo.
-- **API and data:** `cartApi(http)` sends raw or validated anonymous quotes; `requestLines`; `seedCartProduct`, `repriceProduct`, `deactivateProduct` use the staff routes.
+- **API and data:** `cartApi(http, origin = '')` sends raw or validated anonymous quotes (`origin` is the API's, for a context whose base URL is the site); `requestLines`; `seedCartProduct`, `repriceProduct`, `deactivateProduct` use the staff routes.
 - **Requests and storage:** `quoteBody`, `quoteResponseWhere`, `hasQuantities`, `recordQuotes`, `holdQuote` and `failQuote`; `storedCart`, `storedQuantities`, `writeStoredCart`; `blockSessionStorage` and `returnToTab` (hidden then visible `visibilitychange`).
 - **Test fixture:** `test` extends the catalog `test` with an automatic `hydrationGuard` that runs `watchHydration` on the test's `page` and fails the test after it ends; every cart page spec imports this `test`.
 - **Watchers:** `watchHydration` fails only on minified React errors #418/#423/#425 or "hydrat…" text (the production build prints no development warning); `watchPageErrors` keeps error names only.

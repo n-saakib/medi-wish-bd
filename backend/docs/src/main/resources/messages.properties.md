@@ -19,7 +19,7 @@ This Java message bundle contains the public English text for each `ApiError` co
 | `error.INTERNAL_ERROR` | A generic safe message for `5xx` failures (`500` for persistence and transaction errors). |
 | `error.DUPLICATE_USER` | The username, mobile number or email is already in use (`409`). |
 | `error.CURRENT_PASSWORD_INVALID` | "Enter your current password to change your email or mobile number." A profile save that changes email or mobile lacked the correct current password (`400`). |
-| `error.TOO_MANY_ATTEMPTS` | Too many attempts in the window (`429`): wrong current passwords, guest Order lookups, or sign-in, registration and recovery (Ticket 77). |
+| `error.TOO_MANY_ATTEMPTS` | Too many attempts in the window (`429`): wrong current passwords, guest Order lookups, sign-in, registration and recovery (Ticket 77), or new guest placements (Ticket 78). |
 | `error.STALE_UPDATE` | The record changed after the caller loaded it; reload and try again (`409`). Shared by Tickets 08, 11 and 14. |
 | `error.ROLE_CHANGE_REFUSED` | The requested role change is not allowed (`409`). |
 | `error.ACCOUNT_CLOSING` | A closing account cannot change its profile (`409`). |

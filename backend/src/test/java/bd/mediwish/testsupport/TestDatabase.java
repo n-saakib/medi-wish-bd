@@ -305,6 +305,10 @@ public final class TestDatabase implements AutoCloseable {
         properties.put("app.auth.attempt-limits.sign-in-per-client", "1000");
         properties.put("app.auth.attempt-limits.registration-per-client", "1000");
         properties.put("app.auth.attempt-limits.recovery-per-client", "1000");
+        // Ticket 78: likewise for guest placement (mobile, browser, address); only GuestOrderLookupLimitIT lowers these.
+        properties.put("app.checkout.guest-placement-limits.per-mobile", "1000");
+        properties.put("app.checkout.guest-placement-limits.per-browser", "1000");
+        properties.put("app.checkout.guest-placement-limits.per-client", "1000");
         return properties;
     }
 

@@ -12,14 +12,17 @@ import {
 } from './cartSupport';
 import {
   bindingCookieName, cartCheckout, cartCheckoutCopy, checkoutCopy, checkoutPath, checkoutRoutes, checkoutTotal, checkoutUi,
-  expectCartCheckout, expectCheckoutError, expectPlacementResponse, failCheckout, fillRecipient, guestPasswordPattern,
-  holdCheckout, illustrativeDeliveryFee, isDeliveryFeeRequest, isPlacementRequest, loseCheckoutAnswer, lostBody,
-  openCheckoutByLink, orderRowFingerprint, placementBodyOf, placementResponseWhere, placementStorageKey, pressSaveAddress,
-  ready, recipientOf, recordCheckout, secretForms, seedDiscountedProduct, storedOrders, storedPlacement, stubClipboard,
-  syntheticRecipient, tablesContaining, type CheckoutUi, type Recipient,
+  csrfToken, expectCartCheckout, expectCheckoutError, expectPlacementResponse, failCheckout, fillRecipient,
+  guestPasswordPattern, holdCheckout, illustrativeDeliveryFee, isDeliveryFeeRequest, isPlacementRequest,
+  loseCheckoutAnswer, lostBody, openCheckoutByLink, orderRowFingerprint, placeGuestOrderInContext, placementBodyOf,
+  placementResponseWhere, placementStorageKey, pressSaveAddress, ready, recipientOf, recordCheckout, secretForms,
+  seedDiscountedProduct, storedOrders, storedPlacement, stubClipboard, syntheticRecipient, tablesContaining,
+  type CheckoutUi, type Recipient,
 } from './checkoutSupport';
+import { languageSwitch } from './banglaJourneySupport';
 import { pinGuestEmailOptionOff } from './guestPasswordEmailSupport';
 import { mainTrackingLinks } from './guestTrackingSupport';
+import { banglaCopy } from './localeSupport';
 import { escaped, hasFocusRing, word } from './searchSupport';
 import { lowerUuid, openStorefront, storefront, taka } from './storefrontSupport';
 import { accessTokenLifetimeMs, apiLogPath, apiUrl } from './testApi';
@@ -33,6 +36,9 @@ import { accessTokenLifetimeMs, apiLogPath, apiUrl } from './testApi';
  */
 const t5 = (...extra: string[]) => ({ tag: ['@t25', '@t25-T5', '@t25-ui', ...extra] });
 const t6 = (...extra: string[]) => ({ tag: ['@t25', '@t25-T6', '@t25-ui', ...extra] });
+
+/** The English `errors.tooManyAttempts` text (Ticket 78). */
+const tooManyAttempts = 'Too many attempts. Try again later.';
 
 // Ticket 32: these cases enumerate the guest checkout fields, so the guest email option is off for the whole file.
 pinGuestEmailOptionOff(test);
@@ -807,5 +813,53 @@ test('E2E-25-03 E2E-25-06 an Order to a new address offers Save address; Bengali
       }
       await expect(injected(), 'no element from the typed text').toHaveCount(0);
       expect(dialogs).toEqual([]);
+    });
+  });
+
+test('E2E-78-01 the fourth guest Order from one browser is refused in English and Bangla, and the details stay',
+  { tag: ['@t78', '@chrome-only', '@regression'] }, async ({ page, actors }) => {
+    const admin = await actors('admin');
+    const category = await createCategory(admin, `Limited ${token()}`);
+    const p1 = await seedCartProduct(admin, category.id, `${word()} limited`, '24.00');
+    const lines = [{ productId: p1.id, quantity: 1 }];
+    const calls = recordCheckout(page);
+    const ui = checkoutUi(page);
+    const recipient = syntheticRecipient();
+
+    await openStorefront(page, `/categories/${category.id}`);
+    await addFromCard(storefront(page).card(p1.name), p1.name);
+    await test.step('three guest Orders with three mobiles, sharing the cookies of this browser', async () => {
+      const http = page.context().request;
+      const csrf = await csrfToken(http);
+      for (let placed = 0; placed < 3; placed += 1) {
+        await placeGuestOrderInContext(http, csrf, lines, syntheticRecipient());
+      }
+    });
+    await openStorefront(page, checkoutPath);
+    await ready(ui, { items: '24.00' });
+
+    await test.step('the fourth is refused: the message shows, the typed details and the cart stay, nothing is stored', async () => {
+      await fillRecipient(ui, recipient);
+      const response = await placeOrder(page, ui);
+      await expectCheckoutError(response, 429, 'TOO_MANY_ATTEMPTS');
+      await expect(ui.alert(tooManyAttempts)).toBeVisible();
+      await expect(ui.alert(checkoutCopy.failed)).toHaveCount(0);
+      for (const field of ui.fields) await expect(field).toBeEnabled();
+      await expect(ui.name).toHaveValue(recipient.recipientName);
+      await expect(ui.mobile).toHaveValue(recipient.mobile);
+      await expect(ui.address).toHaveValue(recipient.addressLine);
+      await expect(ui.city).toHaveValue(recipient.city);
+      await expect.poll(() => storedQuantities(page)).toEqual({ [p1.id]: 1 });
+      await expect(ui.placeOrder).toBeEnabled();
+      expect(calls.placements(), 'one placement request from the page').toHaveLength(1);
+      expect(storedOrders({ placementIds: [placementBodyOf(response.request())!.placementId] })).toEqual([]);
+    });
+
+    await test.step('the message is Bangla after the language switch and the values are kept', async () => {
+      await languageSwitch(page, 'en').click();
+      await expect(ui.alert(banglaCopy('errors', 'tooManyAttempts'))).toBeVisible();
+      for (const [field, value] of Object.entries(recipient)) {
+        await expect(page.locator(`#checkout-${field}`)).toHaveValue(value);
+      }
     });
   });

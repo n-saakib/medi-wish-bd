@@ -171,9 +171,13 @@ export async function expectCartRejected(response: APIResponse, secrets: string[
   }
 }
 
-/** Raw and validated anonymous quotes; a string body is sent exactly as written (for malformed JSON). */
-export function cartApi(http: APIRequestContext) {
-  const raw = (body: unknown, headers: Record<string, string> = {}) => sendJson(http, 'POST', cartRoute, body, headers);
+/**
+ * Raw and validated anonymous quotes; a string body is sent exactly as written (for malformed JSON). `origin` is the
+ * API's, for a context whose base URL is not the API (`page.context().request`).
+ */
+export function cartApi(http: APIRequestContext, origin = '') {
+  const raw = (body: unknown, headers: Record<string, string> = {}) =>
+    sendJson(http, 'POST', `${origin}${cartRoute}`, body, headers);
   return {
     raw,
     async quote(lines: QuoteRequestLine[], headers: Record<string, string> = {}): Promise<CartQuote> {

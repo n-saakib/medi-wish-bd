@@ -399,7 +399,7 @@ The new `bd.mediwish.order` feature package places one durable COD Order per pla
 1. **Parse** (`CheckoutRequests`): strict keys, COD only, 1–50 lines, `expectedTotal` string, exactly one address source; `400` without echo.
 2. **Replay first:** a read of the placement; the same fingerprint (`PlacementFingerprint`) answers `200` with the stored summary, another is `409 PLACEMENT_CONFLICT` with its Tracking Number.
 3. **Price** in one read-only `REPEATABLE_READ` transaction (`CheckoutPricing`): line snapshots, items, saving, the configured `DeliveryFee`, total. A missing, inactive or unpriced Product or another total is `409 CHECKOUT_CHANGED`.
-4. **Guest password** (guest only): generated and Argon2id-hashed outside any transaction, so the four-connection pool is not held during hashing.
+4. **Guest password** (guest only): since Ticket 78, `GuestPlacementLimiter` first takes a slot for the order mobile, the binding and the client address (`429 TOO_MANY_ATTEMPTS` when full, after one more replay lookup). The password is then generated and Argon2id-hashed outside any transaction, so the four-connection pool is not held during hashing.
 5. **Write** in one `READ_COMMITTED` transaction: for an account, lock the User row, look the placement up again, require `ACTIVE`, require the stored cart to equal the requested lines, read the saved address by `(owner, id)`. Then insert the Order with a fresh Tracking Number (`ON CONFLICT DO NOTHING`; at most five attempts), the lines in one statement, one outbox row and, for an account, empty the cart.
 
 **Lock order:** `users` (account only), then `cart_lines`/`saved_addresses` reads, then the `orders` insert (unique-index waits), then `order_lines`, `outbox_events` and the `cart_lines` delete. A guest placement takes no row lock; the unique indexes settle concurrent requests and the loser answers the winner's Order as a replay without the password.
@@ -663,7 +663,7 @@ The write side lives in `bd.mediwish.order` because it reads order tables throug
 
 ## Ticket 77 auth attempt limits
 
-The three public account routes, which can run Argon2, are limited in memory, per instance, in fixed windows (`PT10M`). `auth.AttemptWindows` holds the window rules, extracted from the Ticket 30 lookup limiter; `auth.PublicAuthLimiter` owns one instance for the auth routes, and `order.GuestLookupLimiter` another for guest lookup and the password email. Guest checkout also runs Argon2 (`CheckoutService`, `passwords.encode`) and is not limited. No schema, route, error code or message was added.
+The three public account routes, which can run Argon2, are limited in memory, per instance, in fixed windows (`PT10M`). `auth.AttemptWindows` holds the window rules, extracted from the Ticket 30 lookup limiter; `auth.PublicAuthLimiter` owns one instance for the auth routes, and `order.GuestLookupLimiter` another for guest lookup and the password email. Guest checkout, which also runs Argon2, is limited separately (Ticket 78, below). No schema, route, error code or message was added.
 
 | Route | Counted | Limit per window | Where the slot is taken |
 | --- | --- | --- | --- |
@@ -672,3 +672,9 @@ The three public account routes, which can run Argon2, are limited in memory, pe
 | `POST /api/auth/account-recovery/complete` | every well-formed attempt | 20 per address | `AccountRecoveryController`, after the body checks |
 
 A full limit is `429 TOO_MANY_ATTEMPTS` before any password hashing, the same for known and unknown identifiers. The address is `getRemoteAddr()` (IPv6 by `/64`), so a proxied deployment needs `SERVER_FORWARD_HEADERS_STRATEGY=native`. Identifiers and addresses stay in memory and are never logged or stored. There is no account-wide lock.
+
+## Ticket 78 guest placement limit
+
+`POST /api/checkout/guest-orders` is public and a new placement runs Argon2 and inserts an Order, so `order.GuestPlacementLimiter` limits it in memory, per instance, in fixed windows (`PT1H`) over its own `auth.AttemptWindows`: 3 per order mobile number, 3 per browser (binding hash) and 10 per client address (IPv6 by `/64`). One call takes a slot in all three or in none. `CheckoutService.placeForGuest` calls it after the replay lookup and pricing and before password generation, so replays and refused carts take no slot, and on refusal looks the placement up once more. A refusal is `429 TOO_MANY_ATTEMPTS` with nothing hashed or written and no `Retry-After`. Account placement is unchanged. No schema, route, error code or message was added.
+
+Proxy note: the address is `getRemoteAddr()`. A proxied deployment without `SERVER_FORWARD_HEADERS_STRATEGY=native` gives every guest the proxy address, so the whole store would stop at 10 guest Orders an hour; hosting (Ticket 57) must set it.

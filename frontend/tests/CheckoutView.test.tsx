@@ -343,6 +343,42 @@ describe('placement attempts (U-F8)', () => {
     expect(text()).toContain("We couldn't confirm your order.");
   });
 
+  it('shows Too many attempts for a 429 on the first press, unlocked, keeping the typed fields and the id', async () => {
+    guestAnswer = () => apiErrorResponse(429, 'TOO_MANY_ATTEMPTS');
+    await mountGuest();
+    fill();
+    await click(placeButton());
+    const id = stored()?.placementId;
+    expect(id).toEqual(expect.any(String));
+    expect(requiredElement(container, '[role="alert"]').textContent).toBe('Too many attempts. Try again later.');
+    for (const [field, value] of Object.entries(typed)) {
+      const input = requiredElement<HTMLInputElement>(container, `#checkout-${field}`);
+      expect([input.value, input.disabled]).toEqual([value, false]);
+    }
+    expect(tryAgain()).toBeUndefined();
+    expect(placeButton()?.disabled).toBe(false);
+    await click(placeButton());
+    expect((guestBodies[1] as { placementId: string }).placementId).toBe(id);
+    expect(count('/api/checkout/guest-binding')).toBe(1);
+  });
+
+  it('ends the lock when Try again is answered 429, keeping the id for an edited resubmission', async () => {
+    guestAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
+    await mountGuest();
+    fill();
+    await click(placeButton());
+    const id = stored()?.placementId;
+    guestAnswer = () => apiErrorResponse(429, 'TOO_MANY_ATTEMPTS');
+    await click(tryAgain());
+    expect(requiredElement(container, '[role="alert"]').textContent).toBe('Too many attempts. Try again later.');
+    expect(text()).not.toContain("We couldn't confirm your order.");
+    expect(tryAgain()).toBeUndefined();
+    expect(stored()?.placementId).toBe(id);
+    fill({ city: 'Khulna' });
+    await click(placeButton());
+    expect(guestBodies[2]).toMatchObject({ placementId: id, address: { city: 'Khulna' } });
+  });
+
   it('keeps the lock and the frozen Summary while the account cart reloads to empty', async () => {
     const held = deferred<Response>();
     orderAnswer = () => held.promise;

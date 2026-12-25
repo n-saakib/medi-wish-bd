@@ -2,7 +2,7 @@
 
 Source: [`src/main/java/bd/mediwish/auth/PublicAuthLimiter.java`](../../../../../../../src/main/java/bd/mediwish/auth/PublicAuthLimiter.java)
 
-Ticket 77: the attempt limits of the three public account routes (sign-in, registration and recovery completion), which can run Argon2. Guest checkout also runs Argon2 (`CheckoutService`, `passwords.encode`) and is not limited. Package-private component over one [`AttemptWindows`](AttemptWindows.java.md); settings are `app.auth.attempt-limits.*` in [`application.yaml`](../../../../resources/application.yaml.md).
+Ticket 77: the attempt limits of the three public account routes (sign-in, registration and recovery completion), which can run Argon2. Guest checkout also runs Argon2 (`CheckoutService`, `passwords.encode`); since Ticket 78 [`GuestPlacementLimiter`](../order/GuestPlacementLimiter.java.md) limits it. Package-private component over one [`AttemptWindows`](AttemptWindows.java.md); settings are `app.auth.attempt-limits.*` in [`application.yaml`](../../../../resources/application.yaml.md).
 
 | Method | Caller | Limit per window (`PT10M`) |
 | --- | --- | --- |
