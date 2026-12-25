@@ -12,7 +12,7 @@ runs:
       run: |
         set -euo pipefail
         sudo install -d /usr/share/postgresql-common/pgdg
-        curl --fail --silent --show-error --retry 4 --retry-all-errors https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
+        sudo curl --fail --silent --show-error --retry 4 --retry-all-errors -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
         echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt-archive.postgresql.org/pub/repos/apt resolute-pgdg-archive main' | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
         # apt-get update only warns (exit 0) when an index download fails, and the exact pins are then "not found"; retry both.
         for attempt in 1 2 3 4; do
