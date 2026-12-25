@@ -12,10 +12,14 @@ runs:
       run: |
         set -euo pipefail
         sudo install -d /usr/share/postgresql-common/pgdg
-        curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
+        curl --fail --silent --show-error --retry 4 --retry-all-errors https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
         echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt-archive.postgresql.org/pub/repos/apt resolute-pgdg-archive main' | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
-        sudo apt-get update
-        sudo apt-get install --no-install-recommends --allow-downgrades -y postgresql-client-18=18.7-1.pgdg26.04+5 libpq5=18.7-1.pgdg26.04+5
+        # apt-get update only warns (exit 0) when an index download fails, and the exact pins are then "not found"; retry both.
+        for attempt in 1 2 3 4; do
+          sudo apt-get update && sudo apt-get install --no-install-recommends --allow-downgrades -y postgresql-client-18=18.7-1.pgdg26.04+5 libpq5=18.7-1.pgdg26.04+5 && break
+          test "$attempt" -lt 4
+          sleep $((attempt * 15))
+        done
         /usr/lib/postgresql/18/bin/psql --version
         echo '/usr/lib/postgresql/18/bin' >> "$GITHUB_PATH"
     - name: Install pg_trgm
