@@ -118,7 +118,7 @@ finish() {
   step='tidying up' hint='The site runs; nothing is needed.'
   local name
   for name in backend frontend; do
-    echo "$name $(docker image inspect -f '{{.Id}} {{join .RepoDigests " "}}' "$registry/$name:$MEDI_WISH_SHA")"
+    echo "$name $(docker image inspect -f '{{.Id}}{{range .RepoDigests}} {{.}}{{end}}' "$registry/$name:$MEDI_WISH_SHA")"
   done
   dumps | head -n -3 | while IFS= read -r name; do rm "$state/dumps/$name"; done
 }
