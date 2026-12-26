@@ -1268,4 +1268,5 @@ Launch journeys, the release-baseline list and one accessibility check; the plan
 | `tests/releaseBaseline.test.ts` | [tests/releaseBaseline.test.ts](tests/releaseBaseline.test.ts.md) — U-56-01, the frozen spec-story baseline |
 | `tests/fixtures/releaseBaseline.json` | [tests/fixtures/releaseBaseline.json](tests/fixtures/releaseBaseline.json.md) — the baseline rows |
 | `tests/browser/launchJourney.spec.ts` | [tests/browser/launchJourney.spec.ts](tests/browser/launchJourney.spec.ts.md) — E2E-56-01, 56-02 and 56-04 with the X-56-01 secret and log gate (`@t56-T2`) |
+| `tests/browser/launchCatalog.spec.ts` | [tests/browser/launchCatalog.spec.ts](tests/browser/launchCatalog.spec.ts.md) — E2E-56-03, from the catalog file to an accepted Order (`@t56-T3`) |
 | `tests/browser/launchA11y.spec.ts` | [tests/browser/launchA11y.spec.ts](tests/browser/launchA11y.spec.ts.md) — A-56-01, launched Order pages at 360 and 1280 px in `en` and `bn` (`@t56-T7`) |

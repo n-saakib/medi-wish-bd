@@ -26,13 +26,19 @@
   {
     "story": 2,
     "tickets": [
-      "30"
+      "30",
+      "56"
     ],
     "tests": [
       {
         "file": "frontend/tests/browser/guestOrderAccess.spec.ts",
         "id": "E2E-30-01",
-        "behavior": "the tracked Order shows its full contents and accepted snapshot after catalog and Discount changes"
+        "behavior": "the guest's own pair opens the Order with its status and full product list"
+      },
+      {
+        "file": "frontend/tests/browser/launchCatalog.spec.ts",
+        "id": "E2E-56-03",
+        "behavior": "the tracked Order keeps its accepted name, Sale Unit and price after catalog and Discount changes"
       }
     ]
   },
@@ -386,7 +392,7 @@
     "story": 23,
     "tickets": [
       "39",
-      "30"
+      "56"
     ],
     "tests": [
       {
@@ -396,9 +402,9 @@
         "behavior": "a reduction keeps the accepted price and unit after the Discount ends and the catalog changes"
       },
       {
-        "file": "frontend/tests/browser/guestOrderAccess.spec.ts",
-        "id": "E2E-30-01",
-        "behavior": "the tracked Order shows its full contents and accepted snapshot after catalog and Discount changes"
+        "file": "frontend/tests/browser/launchCatalog.spec.ts",
+        "id": "E2E-56-03",
+        "behavior": "the tracked Order keeps its accepted name, Sale Unit and price after catalog and Discount changes"
       }
     ]
   },

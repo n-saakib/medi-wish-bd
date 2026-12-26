@@ -10,6 +10,7 @@ Verify complete launch journeys and failure recovery. Worktree `worktrees\ticket
 | --- | --- | --- |
 | U-56-01 | [`releaseBaseline.test.ts`](tests/releaseBaseline.test.ts.md) with [`releaseBaseline.json`](tests/fixtures/releaseBaseline.json.md) | every spec story maps to existing tests that still exist, or to a recorded exclusion |
 | E2E-56-01, 56-02, 56-04 (with X-56-01) | [`launchJourney.spec.ts`](tests/browser/launchJourney.spec.ts.md) | the guest, account and Bangla launch journeys and the secret and log gate |
+| E2E-56-03 | [`launchCatalog.spec.ts`](tests/browser/launchCatalog.spec.ts.md) | an imported, priced, illustrated and discounted Product is ordered by a guest, and the Order keeps what was accepted after the catalog changes |
 | A-56-01 | [`launchA11y.spec.ts`](tests/browser/launchA11y.spec.ts.md) | the launched Order pages at 360 and 1280 px in `en` and `bn` |
 
 ## Commands
@@ -22,6 +23,18 @@ npx eslint tests/browser/launchJourney.spec.ts tests/browser/launchA11y.spec.ts 
 npx vitest run --project unit tests/releaseBaseline.test.ts
 node tools/browser-test.ts --project=chrome --grep "@t56"
 node tools/browser-test.ts --project=msedge --grep "E2E-56-01|E2E-56-02|A-56-01"
+```
+
+E2E-56-03 uses the private Node from `.tools` (PowerShell; `Get-Command node, npm` must point into `.tools`), never the installed npm, npx or Python. The browser runs need the same lock and the database setup of section 12 of the e2e test plan; on `msedge` the grep finds no test, as `@chrome-only` intends.
+
+```powershell
+. "D:\Web Dev\medi-wish-bd\scripts\Use-DevTools.ps1"
+node node_modules/typescript/bin/tsc --noEmit
+node node_modules/eslint/bin/eslint.js tests/browser/launchCatalog.spec.ts
+node node_modules/vitest/vitest.mjs run --project unit tests/releaseBaseline.test.ts
+node tools/browser-test.ts --project=chrome --grep "E2E-56-03"
+node tools/browser-test.ts --project=msedge --grep "E2E-56-03"
+node tools/browser-test.ts --project=chrome --grep "E2E-56-03|E2E-30-01|E2E-33-01|E2E-21-16"
 ```
 
 ## Deviations from the case text
@@ -42,8 +55,18 @@ node tools/browser-test.ts --project=msedge --grep "E2E-56-01|E2E-56-02|A-56-01"
 - The X-56-01 gate also records every `MW_REFRESH`, `MW_GUEST_ORDER` and `MW_GUEST_CHECKOUT` value from each API `Set-Cookie` answer, so replaced and cleared session cookies are scanned too; the cookies still alive are read again at the end.
 - E2E-56-01 step 14 counts captured SMS only (one per guest notice), so the password email cannot stand in for a missing notice.
 - The X-56-01 gate was shown able to fail by planting one value (see the verification record); the planted line was removed.
+- E2E-56-03: the importer is a Moderator, with `active` blank, because an Admin's price cell is applied.
+- E2E-56-03: an imported Product is inactive, so pricing is followed by a separate activation.
+- E2E-56-03: Discounts never add up; the case checks that the larger saving wins.
+- E2E-56-03: the Order holds no picture, so the picture is checked up to the cart line; the saving and Discount are checked in the placement answer and the stored line, not on the tracking page.
+- E2E-56-03: the spec's E2E-21-21 no longer exists (Ticket 71); `StaffCatalogImportIT#anImportedProductIsPublicAtOnceAndACategoryMoveChangesItsDiscount` replaces it.
+- E2E-56-03 runs on Chrome only through the `@chrome-only` tag, not `test.skip`.
+- E2E-56-03 does the Category, price, activation, picture, Discounts and later catalog changes through the API; those pages are proven by other cases.
+- E2E-56-03 compares the stored Order after the changes with the one read at placement, instead of a second `orderSnapshot`.
 
 ## Verification record
+
+E2E-56-03, 2026-12-26, branch `ticket-56-catalog-to-order` on base `473472c7` (before its commit), cluster 55433, machine lock held per run, run-owned database role dropped afterwards, private Node from `.tools`: Chrome `--grep "E2E-56-03"` 1 passed; Chrome `--grep "E2E-56-03|E2E-30-01|E2E-33-01|E2E-21-16"` 4 passed, 0 failed, 0 skipped, 0 flaky; Edge selects no test, as intended; `tsc` and ESLint exit 0; U-56-01 7 of 7. After two tags and two more absent values (the Moderator email and mobile) were added, the case passed again on Chrome. No product defect found.
 
 Round-5 re-run, 2026-12-23, branch `ticket-56-launch-verify` on base `c7d1ad53` (uncommitted), cluster 55433, machine lock held and removed afterwards, run-owned database role dropped afterwards. `npx tsc --noEmit` and `npx eslint` on the three files exit 0; `npx vitest run --project unit tests/releaseBaseline.test.ts` passes 7 of 7 (its id check now reads case titles only; all 113 file/id pairs still have a title line).
 
@@ -64,5 +87,12 @@ Round-5 re-run, 2026-12-23, branch `ticket-56-launch-verify` on base `c7d1ad53` 
 | E2E-56-02 | `launchJourney.spec.ts:640` "no code field on registration" `toHaveCount(0)` -> `toHaveCount(1)` | failed at line 640 (inside the step opening at line 632); 0 passed, 1 failed | yes |
 | E2E-56-04 | `launchJourney.spec.ts:876` expected Bangla dialog title built with `tn + 'X'` | failed at the dialog-title assertion (line 877, inside the step opening at line 864); 0 passed, 1 failed | yes |
 | A-56-01 | `launchA11y.spec.ts` guest tracking page (`en`): a 20 x 20 px `button` injected into `main` through `page.evaluate` before `expectTargetSizes` | `expectTargets` failed on the target height (`cartSupport.ts:575`, below 44 px); 0 passed, 1 failed | yes |
+| E2E-56-03 (M1) | the 35.00 Category Discount starts tomorrow | failed at the search card price (line 91) | yes |
+| E2E-56-03 (M2) | the picture is compared with one uploaded to a second Product | failed at the picture URL (`expectPicture`, line 32) on the search card | yes |
+| E2E-56-03 (M3) | the tracked line is looked up by the new name | failed at the tracked line (line 152) | yes |
+| E2E-56-03 (M4) | the Product is not deactivated (and the 404 check is left out) | failed at the exported row (line 175) | yes |
+| E2E-56-03 (M5) | the MRP changes between opening checkout and placing | failed at the stored Order line (line 129) | yes |
+
+The five E2E-56-03 rows were run on 2026-12-26 on Chrome (`--grep "E2E-56-03"`), each 0 passed, 1 failed, and the spec was restored from the index afterwards.
 
 Chrome runs: `node tools/browser-test.ts --project=chrome <file> --grep <id>` (for A-56-01 `--grep "guest tracking page \(en\)"`); the unit run: `npx vitest run --project unit tests/releaseBaseline.test.ts`. The backend proofs are recorded in the [backend index](../../backend/docs/index.md#ticket-56-launch-journeys-and-failure-recovery-backend-tests). The X-56-01 proof is in the verification record above.
