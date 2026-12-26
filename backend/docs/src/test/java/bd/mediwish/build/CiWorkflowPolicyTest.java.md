@@ -6,7 +6,7 @@ Source: [`src/test/java/bd/mediwish/build/CiWorkflowPolicyTest.java`](../../../.
 
 Regression and security tests for the CI contract ([`CiWorkflowPolicy`](CiWorkflowPolicy.java.md)). They read the committed files relative to Maven's backend module; no database or application startup is needed.
 
-- `realFilesSatisfyEveryRule` is what stops a bad change: no rule reports a violation on the real files, `.github/workflows` holds only `ci.yml`, and `frontend/.npmrc` holds exactly `save-exact=true` and `engine-strict=true`.
+- `realFilesSatisfyEveryRule` is what stops a bad change: no rule reports a violation on the real files, `.github/workflows` holds only `ci.yml` and `release-images.yml`, and `frontend/.npmrc` holds exactly `save-exact=true` and `engine-strict=true`.
 - `brokenWorkflowIsRejected` breaks one real file in memory and expects the rule to report that exact message.
 - `aMissingCompatibilityClassIsRejected` leaves out each of the two compatibility class files in turn and expects exactly that violation.
 - `noTestIsSwitchedOff` reads `backend/src/test/java/**/*.java` and `frontend/tests/**/*.{ts,tsx}` and fails with `path:line: text` on a disabled, skipped, focused, todo, fixme, expected-to-fail or retried test.
@@ -14,6 +14,8 @@ Regression and security tests for the CI contract ([`CiWorkflowPolicy`](CiWorkfl
 ## Rows
 
 A row is: behavior (the case name), rule, file, from-text, to-text and the expected violation. Every occurrence of the from-text is replaced, and a from-text that is gone fails the case, so an edit can never silently do nothing. To add one, append an `arguments(...)` entry to `brokenWorkflows`. Keep versions, digests and action SHAs out of the from-text, so that a routine bump does not fail the row. Keep a from-text for `pom.xml`, the wrapper properties or a frontend file within one line, because those are CRLF on Windows. Surefire's XML report numbers the cases; the behavior text appears in the failure message.
+
+The `RELEASE` and `HOSTED` rows are Ticket 57 U-57-02 to U-57-10, U-57-14 and U-57-15. They rely on a release step named `Publish`, on the CI check calling `gh run list`, and on `127.0.0.1:18080:8080`, `image: postgres:18.` and `POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}` in the hosted compose file.
 
 ## Switched-off tests
 

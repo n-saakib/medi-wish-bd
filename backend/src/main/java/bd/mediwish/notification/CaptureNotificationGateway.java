@@ -12,7 +12,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The local/test {@code capture} provider for both channels (E12, D2): each send writes one UTF-8 JSON file
+ * The {@code capture} provider of local, test and hosted testing starts, for both channels (E12, D2): each send writes
+ * one UTF-8 JSON file
  * {@code <CHANNEL>-<dedupeKey>-<uuid>.json} into the capture directory with exactly {@code channel}, {@code dedupeKey},
  * {@code recipient}, {@code subject} (email only) and {@code text} (SMS text or email body), and answers
  * {@code Accepted}. The file is written as {@code <name>.json.tmp} and atomically renamed, so readers listing

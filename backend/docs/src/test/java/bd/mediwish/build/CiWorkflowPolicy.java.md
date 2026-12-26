@@ -4,7 +4,7 @@ Source: [`src/test/java/bd/mediwish/build/CiWorkflowPolicy.java`](../../../../..
 
 ## Purpose
 
-Test-only policy for the accepted GitHub Actions contract. `Inputs` holds the parsed workflow, composite action and `frontend/package.json` maps, and the parsed `docker/compose.yaml`, the text of `pom.xml`, the wrapper properties, both Dockerfiles, `playwright.config.ts` and `vitest.config.ts`, and the source of the two compatibility classes. `violations(Rule, Inputs)` returns bounded rule descriptions; it never executes a workflow, connects to a database or writes a file.
+Test-only policy for the accepted GitHub Actions contract and the hosted stack. `Inputs` holds the parsed workflow, composite action and `frontend/package.json` maps, and the parsed `docker/compose.yaml`, the text of `pom.xml`, the wrapper properties, both Dockerfiles, `playwright.config.ts` and `vitest.config.ts`, and the source of the two compatibility classes; for Ticket 57 also the parsed `.github/workflows/release-images.yml` and `docker/compose.hosted.yaml`, and the text of `docker/Caddyfile`, `docker/hosted.env.example` and `docker/hosted.sh`. `violations(Rule, Inputs)` returns bounded rule descriptions; it never executes a workflow, connects to a database or writes a file.
 
 ## Pipeline rules
 
@@ -34,5 +34,10 @@ Both workflow steps and composite-action steps are checked, with job and workflo
 - `BROWSER_COMMAND`: no step calls Playwright or `test:browser`; `node tools/browser-test.ts` runs once plain and once with only `MEDI_WISH_TEST_CLOSURE_SWEEP: PT1S`; `playwright.config.ts` keeps Chrome and Edge, `./tests/browser`, `forbidOnly`, no retries and no trace, video or screenshot, and selects no specs beyond the sweep and Edge's `@chrome-only` exclusion.
 
 The `vitest.config.ts` and `playwright.config.ts` checks read comments too and refuse an explicit `retries: 0` or a coverage `include`. In a run step, write `cmd || { …; exit 1; }` as `if ! cmd; then …; exit 1; fi`.
+
+## Release and hosted rules (Ticket 57)
+
+- `RELEASE`: the release workflow passes `ACTION_PINS`, `RUNNERS`, `CHECKOUT`, `TIMEOUTS`, `SECRET_REFERENCES`, `EVENT_INJECTION`, `CREDENTIALS` and `VERSIONS`. Its only trigger is `workflow_dispatch`; its permissions are exactly `contents: read`, `actions: read` and `packages: write`, none on a job; no `continue-on-error`; no `if` except `failure()`, and none on the push step. A step that asks `gh run list` for a passed `ci.yml` push run of `$GITHUB_SHA` comes before the first `mvnw` or `docker build`; `docker push` is in one step only, after the step that runs `hosted.sh deploy`, every push line names `:$GITHUB_SHA` and nothing is tagged `latest`.
+- `HOSTED`: third-party images carry a digest and PostgreSQL is CI's image; our own images end in `:${MEDI_WISH_SHA:?}`; only Caddy publishes on all addresses (80 and 443), the backend only on `127.0.0.1` and the others nothing; no service has `network_mode`; every service has `mem_limit`; only the two Caddy ports have a default (`:-`); the credential scan finds no literal password (each exact `${NAME:?}` is read as `$NAME` for this scan only). The names the compose file (`${NAME:?}`) and the Caddyfile (`{$NAME}`) require, without the script's own `MEDI_WISH_SHA` and `MEDI_WISH_STATE`, equal the names in `hosted.env.example`, all blank there. `hosted.sh` has the line `set -Eeuo pipefail` and nowhere `set -x`, `curl` or `NODE_TLS_REJECT_UNAUTHORIZED`.
 
 SnakeYAML's YAML 1.1 interpretation of the unquoted `on` key is handled explicitly. These checks validate the accepted policy, not all GitHub expressions, runner behavior or Actions syntax. Only a real GitHub Actions run verifies execution; actionlint remains deferred.

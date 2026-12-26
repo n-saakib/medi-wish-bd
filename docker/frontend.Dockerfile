@@ -8,8 +8,10 @@ RUN dir="$(npm root -g)/npm" && rm -rf "$dir" && mkdir "$dir" && tar -xzf /tmp/n
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
-ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8081
-ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
+# Built into the pages, so there is no default: a forgotten address fails the build.
+ARG NEXT_PUBLIC_MEDI_WISH_API_URL
+ENV NEXT_PUBLIC_MEDI_WISH_API_URL=${NEXT_PUBLIC_MEDI_WISH_API_URL}
+RUN test -n "$NEXT_PUBLIC_MEDI_WISH_API_URL"
 RUN mkdir -p public && npm run build && test -f .next/standalone/server.js
 
 FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runtime
@@ -20,6 +22,9 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 # The server runs with node alone, so the bundled npm is left out of the running image.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# hosted.sh refuses to deploy an image built for another address.
+ARG NEXT_PUBLIC_MEDI_WISH_API_URL
+LABEL medi-wish.api-url=${NEXT_PUBLIC_MEDI_WISH_API_URL}
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

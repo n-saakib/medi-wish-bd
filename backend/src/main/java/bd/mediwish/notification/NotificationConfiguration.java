@@ -1,5 +1,6 @@
 package bd.mediwish.notification;
 
+import bd.mediwish.environment.DeploymentEnvironment;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
@@ -29,7 +30,8 @@ import java.util.List;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class NotificationConfiguration {
     public static final String PROVIDER_RULE = "app.notifications.provider must be capture";
-    public static final String CAPTURE_PROFILE_RULE = "capture notifications require only local or test active profiles";
+    public static final String CAPTURE_PROFILE_RULE =
+            "capture notifications require the testing environment or only local or test active profiles";
     public static final String CAPTURE_DIRECTORY_RULE =
             "app.notifications.capture-directory must be an existing writable absolute directory";
     public static final String POSITIVE_RULE =
@@ -45,14 +47,16 @@ public class NotificationConfiguration {
     }
 
     @Bean
-    StartCheck notificationStartCheck(NotificationProperties properties, Environment environment) {
-        return new StartCheck(properties, environment.getActiveProfiles());
+    StartCheck notificationStartCheck(NotificationProperties properties, DeploymentEnvironment identity,
+                                     Environment environment) {
+        return new StartCheck(properties, identity, environment.getActiveProfiles());
     }
 
     /** Throws {@link IllegalStateException} with the first broken rule: provider, profile, directory, positive timing, then lease. */
-    static void validate(NotificationProperties properties, String... profiles) {
+    static void validate(NotificationProperties properties, DeploymentEnvironment identity, String... profiles) {
         if (!"capture".equals(properties.provider())) throw new IllegalStateException(PROVIDER_RULE);
-        if (profiles.length == 0 || !LOCAL_PROFILES.containsAll(Arrays.asList(profiles))) {
+        if (identity != DeploymentEnvironment.TESTING
+                && (profiles.length == 0 || !LOCAL_PROFILES.containsAll(Arrays.asList(profiles)))) {
             throw new IllegalStateException(CAPTURE_PROFILE_RULE);
         }
         String configured = properties.captureDirectory();
@@ -86,17 +90,19 @@ public class NotificationConfiguration {
     /** Runs {@link #validate} when the context starts; holds no resource. */
     static final class StartCheck implements SmartLifecycle {
         private final NotificationProperties properties;
+        private final DeploymentEnvironment identity;
         private final String[] profiles;
         private volatile boolean running;
 
-        StartCheck(NotificationProperties properties, String[] profiles) {
+        StartCheck(NotificationProperties properties, DeploymentEnvironment identity, String[] profiles) {
             this.properties = properties;
+            this.identity = identity;
             this.profiles = profiles.clone();
         }
 
         @Override
         public void start() {
-            validate(properties, profiles);
+            validate(properties, identity, profiles);
             running = true;
         }
 

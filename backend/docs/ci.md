@@ -71,6 +71,17 @@ The jar is a successful job handoff with a retention of one day; its absence fai
 
 The suites no longer fit 30 minutes: the backend job runs its whole suite and then the two compatibility classes (it has not been measured on GitHub since the compatibility step was shortened), and the browser job runs the whole spec suite on one worker in two invocations. The per-job `job-minutes:` are recorded in the Ticket 55 evidence; the `timeout-minutes` values in `ci.yml` follow that measurement.
 
+## Release workflow
+
+`.github/workflows/release-images.yml` (Ticket 57) stores the images that the [testing server](hosted-testing.md) runs. It starts only by hand, with one input, the testing hostname. It is not one of the five checks.
+
+1. It stops unless the ref is `dev`, the hostname is a plain lower-case DNS name that does not end in `.localhost`, and a push run of `ci.yml` has passed for this commit.
+2. It builds the jar and both images, tagged with the full commit SHA; the frontend is built for the hostname.
+3. It starts those images with [`docker/hosted.sh`](../../docker/hosted.sh) under `mediwish.localhost` on the runner, as a rehearsal of a deployment.
+4. Only then does it push them to the private registry. A published SHA is never replaced, so another hostname needs a newer commit.
+
+It cannot run on `dev` before the file is on the default branch. No image is pushed by `ci.yml`, and the workflow reaches no server.
+
 ## Owner setup and deferred work
 
 After authorized red/green runs, the owner configures protection on `dev`, `test` and `main`: require PRs, up-to-date branches and checks `backend`, `frontend`, `api-smoke`, `browser`, `migration-upgrade`. The agent never changes settings. Final local verification must use the exact checked-out PR merge SHA and immutable base.
@@ -81,11 +92,16 @@ Production releases/deployment, providers/hosting and the manual production migr
 
 `CiWorkflowPolicyTest`, part of the `backend` job, applies every [policy rule](src/test/java/bd/mediwish/build/CiWorkflowPolicy.java.md) to the committed files. Besides the boundaries above it pins:
 
-- one workflow file, `ci.yml`, with exactly the three triggers and no filters; no job permissions, job `container` or local action other than `test-db`;
+- two workflow files, `ci.yml` and `release-images.yml`; in `ci.yml` exactly the three triggers and no filters, and no job permissions, job `container` or local action other than `test-db`;
 - the five jobs, with `needs` of `backend` on `api-smoke` and `browser` only;
 - the Maven and `verify` commands of `backend` and `frontend` in order, with the jar uploaded after the package build; the two classes the compatibility command names; the `package.json` scripts CI runs; the two `.npmrc` lines; vitest and Playwright test selection, retries and browser recording;
 - no `continue-on-error`, `||` outside the skipped-test guard or custom shell; `env` keys and names written to `GITHUB_ENV` with `echo` from allow-lists; no `${{` in a run script and no `secrets` expression;
 - exact Java, Node, npm and dependency versions; the failsafe plugin and the compatibility libraries in `pom.xml`; the failure uploads; the three migration start lines, the harness line and the skipped-test guard line.
+
+Two rules cover Ticket 57:
+
+- `RELEASE`: the release workflow passes the same checks as `ci.yml` for action pins, runners, checkout, timeouts, secrets, event injection, credentials and versions. It has only `workflow_dispatch`; the permissions `contents: read`, `actions: read` and `packages: write`, none on a job; no `continue-on-error` and no `if` other than `failure()`, none at all on the publishing step; the CI check before the first build; and one publishing step, after the `hosted.sh deploy` step, tagged with the commit SHA, never `latest`.
+- `HOSTED`: in the hosted stack, third-party images have a digest and PostgreSQL is CI's; own images are chosen by commit SHA; only Caddy is published on all addresses (80 and 443) and the backend only on `127.0.0.1`; no service uses the host network; every service has a memory limit; no password and no default value is written in the files; the required setting names equal those of `hosted.env.example`, all blank; `hosted.sh` has strict mode and no `set -x`, `curl` or switched-off certificate check.
 
 The same test fails on a switched-off test in the backend or frontend test sources (disabled, skipped outright, focused, expected to fail or retried). [`frontend/tests/backendTestsStayOn.test.ts`](../../frontend/docs/tests/backendTestsStayOn.test.ts.md) runs in the `frontend` job, outside Maven, and fails on a setting that would stop Maven from running the backend tests or from failing the build.
 

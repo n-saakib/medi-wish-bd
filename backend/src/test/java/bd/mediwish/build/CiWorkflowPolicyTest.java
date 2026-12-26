@@ -40,6 +40,11 @@ class CiWorkflowPolicyTest {
     private static final String BROWSER_CONFIG = "frontend/playwright.config.ts";
     private static final String VITEST_CONFIG = "frontend/vitest.config.ts";
     private static final String SIGNALS_TEST = "backend/src/test/java/bd/mediwish/catalog/OperationalSignalsIT.java";
+    private static final String RELEASE_WORKFLOW = ".github/workflows/release-images.yml";
+    private static final String HOSTED_COMPOSE = "docker/compose.hosted.yaml";
+    private static final String CADDYFILE = "docker/Caddyfile";
+    private static final String HOSTED_ENV = "docker/hosted.env.example";
+    private static final String HOSTED_SCRIPT = "docker/hosted.sh";
 
     /**
      * The Disabled annotation, short or qualified; DisabledIf and the other conditional forms and EnabledIf stay allowed.
@@ -74,7 +79,8 @@ class CiWorkflowPolicyTest {
         var npmrc = Files.readAllLines(ROOT.resolve("frontend/.npmrc"));
         assertSoftly(softly -> {
             softly.assertThat(broken).as("rules broken by the committed files").isEmpty();
-            softly.assertThat(ROOT.resolve(".github/workflows").toFile().list()).as("workflow files").containsExactly("ci.yml");
+            softly.assertThat(ROOT.resolve(".github/workflows").toFile().list()).as("workflow files")
+                    .containsExactlyInAnyOrder("ci.yml", "release-images.yml");
             softly.assertThat(npmrc).as("frontend/.npmrc").containsExactly("save-exact=true", "engine-strict=true");
         });
     }
@@ -270,7 +276,37 @@ class CiWorkflowPolicyTest {
             arguments("job waits for the pull-request job", JOBS, WORKFLOW,
                     "  frontend:\n", "  frontend:\n    needs: [migration-upgrade]\n", "frontend job dependency"),
             arguments("upload from outside the checkout", PATHS, WORKFLOW,
-                    "path: frontend/playwright-output*.log", "path: ~/.m2/settings.xml", "cache/artifact target path"));
+                    "path: frontend/playwright-output*.log", "path: ~/.m2/settings.xml", "cache/artifact target path"),
+            // Ticket 57 U-57-02 to U-57-06 and U-57-14: the release workflow.
+            arguments("release also runs on a push", RELEASE, RELEASE_WORKFLOW,
+                    "  workflow_dispatch:\n", "  push:\n  workflow_dispatch:\n", "release trigger"),
+            arguments("release may write the repository", RELEASE, RELEASE_WORKFLOW,
+                    "contents: read", "contents: write", "release permissions"),
+            arguments("unpinned action in the release", RELEASE, RELEASE_WORKFLOW,
+                    "actions/setup-java@", "actions/setup-java@v6 # ", "action pin SHA"),
+            arguments("publish even after a failed check", RELEASE, RELEASE_WORKFLOW,
+                    "- name: Publish\n", "- name: Publish\n        if: failure()\n", "release step condition"),
+            arguments("push before the proof", RELEASE, RELEASE_WORKFLOW,
+                    "gh run list", "docker push \"$IMAGES/backend:$GITHUB_SHA\"; gh run list", "push before the proof"),
+            arguments("images tagged latest", RELEASE, RELEASE_WORKFLOW,
+                    ":$GITHUB_SHA", ":latest", "image tag is not the commit SHA"),
+            arguments("release without the CI check", RELEASE, RELEASE_WORKFLOW,
+                    "gh run list", "gh run view", "CI check before the first build"),
+            // Ticket 57 U-57-07 to U-57-10 and U-57-15: the hosted stack and its script.
+            arguments("backend published on every address", HOSTED, HOSTED_COMPOSE,
+                    "127.0.0.1:18080:8080", "18080:8080", "hosted published ports"),
+            arguments("hosted database differs from CI", HOSTED, HOSTED_COMPOSE,
+                    "image: postgres:18.", "image: postgres:18.0.", "hosted postgres image differs"),
+            arguments("literal password in the hosted stack", HOSTED, HOSTED_COMPOSE,
+                    "POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}", "POSTGRES_PASSWORD: synthetic-disallowed-password",
+                    "literal password credential"),
+            arguments("password with a default in the hosted stack", HOSTED, HOSTED_COMPOSE,
+                    " DB_PASSWORD: ${DB_PASSWORD:?}", " DB_PASSWORD: ${DB_PASSWORD:-synthetic}",
+                    "hosted default value"),
+            arguments("required setting missing from the example", HOSTED, HOSTED_ENV,
+                    "APP_AUTH_JWT_SECRET=", "# ", "hosted.env.example names differ from the required ones"),
+            arguments("hosted script traces its commands", HOSTED, HOSTED_SCRIPT,
+                    "set -Eeuo pipefail", "set -Eeuo pipefail\nset -x", "hosted.sh uses set -x"));
     }
 
     /** A renamed or deleted class would drop out of the compatibility run without failing it; a move must be noticed too. */
@@ -323,7 +359,8 @@ class CiWorkflowPolicyTest {
     private static Map<String, String> realFiles() throws IOException {
         var files = new HashMap<String, String>();
         for (String file : List.of(WORKFLOW, ACTION, POM, WRAPPER_PROPERTIES, DOCKERFILE, PACKAGE_JSON,
-                BROWSER_CONFIG, VITEST_CONFIG, BACKEND_DOCKERFILE, COMPOSE)) {
+                BROWSER_CONFIG, VITEST_CONFIG, BACKEND_DOCKERFILE, COMPOSE, RELEASE_WORKFLOW, HOSTED_COMPOSE, CADDYFILE,
+                HOSTED_ENV, HOSTED_SCRIPT)) {
             files.put(file, Files.readString(ROOT.resolve(file)));
         }
         for (String file : CiWorkflowPolicy.COMPATIBILITY_TESTS) {
@@ -336,7 +373,8 @@ class CiWorkflowPolicyTest {
         return new CiWorkflowPolicy.Inputs(yaml(files.get(WORKFLOW)), yaml(files.get(ACTION)), files.get(POM),
                 files.get(WRAPPER_PROPERTIES), files.get(DOCKERFILE), yaml(files.get(PACKAGE_JSON)),
                 files.get(BROWSER_CONFIG), files.get(VITEST_CONFIG), files, files.get(BACKEND_DOCKERFILE),
-                yaml(files.get(COMPOSE)));
+                yaml(files.get(COMPOSE)), yaml(files.get(RELEASE_WORKFLOW)), yaml(files.get(HOSTED_COMPOSE)),
+                files.get(CADDYFILE), files.get(HOSTED_ENV), files.get(HOSTED_SCRIPT));
     }
 
     private static Map<?, ?> yaml(String text) {

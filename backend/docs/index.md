@@ -19,6 +19,7 @@ Catalog checks cover control characters before trimming, stable persisted timest
 | Database architecture | [`db-architecture.md`](db-architecture.md) |
 | Backend code architecture | [`code-architecture.md`](code-architecture.md) |
 | Continuous integration and its acceptance checks (`ci/Test-CiAcceptance.ps1`) | [`ci.md`](ci.md) |
+| Testing deployment: the owner's steps (Ticket 57) | [`hosted-testing.md`](hosted-testing.md) |
 
 ## Runtime map
 
@@ -1264,3 +1265,10 @@ No product code, route, error code or log statement changed. Each of the two ITs
 | Unit tests | [`S3ObjectStorageTest.java.md`](src/test/java/bd/mediwish/storage/S3ObjectStorageTest.java.md), [`StorageConfigurationTest.java.md`](src/test/java/bd/mediwish/storage/StorageConfigurationTest.java.md), [`PackagedDefaultsTest.java.md`](src/test/java/bd/mediwish/environment/PackagedDefaultsTest.java.md) |
 | The image journey, failures and provider switch with `s3` | [`ProductImageS3IT.java.md`](src/test/java/bd/mediwish/catalog/ProductImageS3IT.java.md) |
 | Start refusals and the hosted row | [`ConfigurationIT.java.md`](src/test/java/bd/mediwish/health/ConfigurationIT.java.md) |
+
+## Ticket 57: testing deployment
+
+| Area | Pages |
+| --- | --- |
+| Capture is allowed in the testing environment | [`NotificationConfiguration.java.md`](src/main/java/bd/mediwish/notification/NotificationConfiguration.java.md), [`application.yaml.md`](src/main/resources/application.yaml.md), [`.env.example.md`](.env.example.md) |
+| Operator steps (the hosted stack in `docker/` and the release workflow) | [`hosted-testing.md`](hosted-testing.md) |

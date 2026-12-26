@@ -110,7 +110,7 @@ app:
       per-browser: ${APP_CHECKOUT_GUEST_PLACEMENT_PER_BROWSER:3}
       per-client: ${APP_CHECKOUT_GUEST_PLACEMENT_PER_CLIENT:10}
   notifications:
-    # Required for a web start. Only capture exists (local and test profiles only); hosted adapters are deferred.
+    # Only capture exists: local and test profiles, and the testing environment; real SMS and email are Ticket 66.
     provider: ${APP_NOTIFICATIONS_PROVIDER:}
     # capture writes one JSON file per send into this existing, writable, absolute directory.
     capture-directory: ${APP_NOTIFICATIONS_CAPTURE_DIRECTORY:}

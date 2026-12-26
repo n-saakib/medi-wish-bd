@@ -12,3 +12,4 @@ agent-docs
 **/playwright-report
 **/*.pem
 **/*.key
+**/hosted.env

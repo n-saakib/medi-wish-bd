@@ -1,5 +1,6 @@
 package bd.mediwish.notification;
 
+import bd.mediwish.environment.DeploymentEnvironment;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
@@ -19,6 +20,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
+import static bd.mediwish.environment.DeploymentEnvironment.PRODUCTION;
+import static bd.mediwish.environment.DeploymentEnvironment.TESTING;
 import static bd.mediwish.notification.NotificationConfiguration.CAPTURE_DIRECTORY_RULE;
 import static bd.mediwish.notification.NotificationConfiguration.CAPTURE_PROFILE_RULE;
 import static bd.mediwish.notification.NotificationConfiguration.LEASE_RULE;
@@ -98,32 +101,38 @@ class NotificationConfigurationTest {
         }
     }
 
+    // Ticket 57 U-57-01
     @Test
-    void captureRunsOnlyUnderLocalOrTestProfiles() {
+    void captureNeedsTheTestingIdentityOrOnlyLocalOrTestProfiles() {
         var settings = settings("capture", directory.toString(), Duration.ofMinutes(2), 10);
-        assertThatCode(() -> NotificationConfiguration.validate(settings, "test")).doesNotThrowAnyException();
-        assertThatCode(() -> NotificationConfiguration.validate(settings, "local", "test")).doesNotThrowAnyException();
-        refused("no profile", settings, CAPTURE_PROFILE_RULE, new String[0]);
-        refused("prod", settings, CAPTURE_PROFILE_RULE, "prod");
-        refused("test with prod", settings, CAPTURE_PROFILE_RULE, "test", "prod");
+        for (String[] profiles : new String[][] {{}, {"prod"}, {"test", "prod"}}) {
+            String row = Arrays.toString(profiles);
+            accepted("testing " + row, settings, TESTING, profiles);
+            refused("production " + row, settings, CAPTURE_PROFILE_RULE, PRODUCTION, profiles);
+        }
+        for (String[] profiles : new String[][] {{"test"}, {"local", "test"}}) {
+            accepted("production " + Arrays.toString(profiles), settings, PRODUCTION, profiles);
+        }
     }
 
     @Test
     void theRulesAreCheckedInOrder() {
-        refused("provider first", settings("", "relative", Duration.ZERO, 10), PROVIDER_RULE, "prod");
-        refused("then profile", settings("capture", "relative", Duration.ZERO, 10), CAPTURE_PROFILE_RULE, "prod");
-        refused("then directory", settings("capture", "relative", Duration.ZERO, 10), CAPTURE_DIRECTORY_RULE, "test");
+        var relative = settings("capture", "relative", Duration.ZERO, 10);
+        refused("provider first", settings("", "relative", Duration.ZERO, 10), PROVIDER_RULE, PRODUCTION, "prod");
+        refused("then profile", relative, CAPTURE_PROFILE_RULE, PRODUCTION, "prod");
+        refused("then directory", relative, CAPTURE_DIRECTORY_RULE, PRODUCTION, "test");
+        refused("testing keeps the other rules", relative, CAPTURE_DIRECTORY_RULE, TESTING);
     }
 
     @Test
     void theCheckRunsBeforeTheWebServerStartsAndOnStart() {
         var invalid = new NotificationConfiguration.StartCheck(settings("", directory.toString(),
-                Duration.ofMinutes(2), 10), new String[] {"test"});
+                Duration.ofMinutes(2), 10), PRODUCTION, new String[] {"test"});
         assertThat(invalid.getPhase()).isLessThan(WebServerApplicationContext.START_STOP_LIFECYCLE_PHASE);
         assertThatThrownBy(invalid::start).hasMessage(PROVIDER_RULE);
         assertThat(invalid.isRunning()).isFalse();
         var valid = new NotificationConfiguration.StartCheck(settings("capture", directory.toString(),
-                Duration.ofMinutes(2), 10), new String[] {"test"});
+                Duration.ofMinutes(2), 10), PRODUCTION, new String[] {"test"});
         valid.start();
         assertThat(valid.isRunning()).isTrue();
     }
@@ -137,17 +146,24 @@ class NotificationConfigurationTest {
         }
     }
 
-    private static void refused(String row, NotificationProperties settings, String rule, String... profiles) {
-        assertThat(catchThrowable(() -> NotificationConfiguration.validate(settings, profiles))).as(row)
+    private static void refused(String row, NotificationProperties settings, String rule,
+                                DeploymentEnvironment identity, String... profiles) {
+        assertThat(catchThrowable(() -> NotificationConfiguration.validate(settings, identity, profiles))).as(row)
                 .isInstanceOf(IllegalStateException.class).hasMessage(rule);
     }
 
     private static void refusedUnderTest(String row, NotificationProperties settings, String rule) {
-        refused(row, settings, rule, "test");
+        refused(row, settings, rule, PRODUCTION, "test");
     }
 
     private static void accepted(String row, NotificationProperties settings) {
-        assertThatCode(() -> NotificationConfiguration.validate(settings, "test")).as(row).doesNotThrowAnyException();
+        accepted(row, settings, PRODUCTION, "test");
+    }
+
+    private static void accepted(String row, NotificationProperties settings, DeploymentEnvironment identity,
+                                 String... profiles) {
+        assertThatCode(() -> NotificationConfiguration.validate(settings, identity, profiles)).as(row)
+                .doesNotThrowAnyException();
     }
 
     private static NotificationProperties settings(String provider, String directory, Duration lease, int batchSize) {
