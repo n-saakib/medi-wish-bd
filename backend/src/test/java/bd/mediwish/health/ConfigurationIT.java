@@ -158,6 +158,41 @@ class ConfigurationIT {
     }
 
     /**
+     * Ticket 79: an unknown provider and a blank bucket or region refuse the start. The hosted row, {@code s3} in
+     * production with no profile, passes storage and is refused only by the notification check.
+     */
+    @Tag("contract")
+    @ParameterizedTest(name = "{0} {1} bucket ''{2}'' region ''{3}''")
+    @CsvSource({
+            "TESTING, t79-unknown-marker, t79-bucket-marker, zz-mark-1, " + StorageConfiguration.PROVIDER_RULE,
+            "TESTING, s3, '', zz-mark-1, " + StorageConfiguration.BUCKET_RULE,
+            "TESTING, s3, t79-bucket-marker, '', " + StorageConfiguration.REGION_RULE,
+            "PRODUCTION, s3, t79-bucket-marker, zz-mark-1, " + NotificationConfiguration.CAPTURE_PROFILE_RULE})
+    void theStorageProviderAndItsSettingsDecideTheStart(DeploymentEnvironment identity, String provider, String bucket,
+            String region, String rule, CapturedOutput output) throws Exception {
+        boolean hosted = identity == DeploymentEnvironment.PRODUCTION;
+        // A production start needs a schema of its own; the testing rows share the class's.
+        try (var own = hosted ? TestDatabase.create() : null) {
+            var properties = new HashMap<>((hosted ? own : settingsDatabase).applicationProperties(identity));
+            properties.put("app.storage.provider", provider);
+            properties.put("app.storage.s3.bucket", bucket);
+            properties.put("app.storage.s3.region", region);
+            if (hosted) {
+                properties.put("app.auth.cookie.secure", "true");
+                properties.put("app.cors.allowed-origins", "https://shop.example.test");
+            }
+            String[] profiles = hosted ? new String[0] : new String[] {"test"};
+
+            assertThat(refusal(() -> run(properties, profiles))).hasMessage(rule);
+            assertNoFiles(properties);
+            assertOmits("captured output", output.getAll(), Stream.concat(secrets(properties).stream(),
+                    Stream.of(bucket, region, String.valueOf(properties.get("app.storage.namespace")),
+                                    provider.equals("s3") ? "" : provider)
+                            .filter(value -> !value.isBlank())).toList());
+        }
+    }
+
+    /**
      * The one-off operator command starts no web server and needs no web, notification or monitoring setting.
      * E11, CFG-26-01, CT-53-04, R-53-05, R-54-01.
      */

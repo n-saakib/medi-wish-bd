@@ -25,6 +25,8 @@ class PackagedDefaultsTest {
             "app.auth.jwt-secret, APP_AUTH_JWT_SECRET",
             "app.monitoring.alert-recipients, APP_MONITORING_ALERT_RECIPIENTS",
             "app.storage.local-root, APP_STORAGE_LOCAL_ROOT",
+            "app.storage.s3.bucket, APP_STORAGE_S3_BUCKET",
+            "app.storage.s3.region, APP_STORAGE_S3_REGION",
             "app.environment, APP_ENVIRONMENT"})
     void aSensitiveSettingHasAnEmptyPackagedDefault(String property, String variable) {
         assertThat(PACKAGED.getProperty(property)).isEqualTo("${" + variable + ":}");

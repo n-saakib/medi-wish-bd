@@ -9,17 +9,14 @@ import java.nio.file.NoSuchFileException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 public final class LocalObjectStorage implements ObjectStorage {
-    private static final String UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-    private static final Pattern KEY = Pattern.compile("products/" + UUID_PATTERN + "/" + UUID_PATTERN + "\\.(jpg|png)");
     private final Path root;
     private final String namespace;
 
     public LocalObjectStorage(Path root, String namespace) { this.root = root; this.namespace = namespace; }
     private Path path(String key) {
-        if (key == null || !KEY.matcher(key).matches()) throw new IllegalArgumentException("Invalid object key");
+        ObjectKeys.check(key);
         Path base = root.resolve(namespace).toAbsolutePath().normalize();
         Path target = base.resolve(key).normalize();
         if (!target.startsWith(base)) throw new IllegalArgumentException("Invalid object key");
