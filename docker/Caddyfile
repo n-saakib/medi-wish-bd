@@ -1,0 +1,19 @@
+{
+	admin off
+}
+{$MEDI_WISH_HOST} {
+	# ">" sets the header after the proxied answer, so the backend's own HSTS header is replaced, not doubled.
+	header >Strict-Transport-Security "max-age=31536000"
+	header >X-Robots-Tag "noindex, nofollow"
+	@backend path /api/* /actuator/health/liveness /actuator/health/readiness
+	# Keep this above "handle /actuator*": a matcher with several paths stays in file order.
+	handle @backend {
+		reverse_proxy backend:8080
+	}
+	handle /actuator* {
+		respond 404
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

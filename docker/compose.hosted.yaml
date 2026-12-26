@@ -1,0 +1,85 @@
+# The hosted testing stack, run only by hosted.sh: visitor -> Caddy -> backend or frontend -> PostgreSQL.
+name: medi-wish-hosted
+x-service: &service
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+services:
+  postgres:
+    <<: *service
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579  # equal to CI
+    command: [postgres, -c, shared_buffers=128MB, -c, max_connections=20, -c, work_mem=4MB]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      DB_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql  # PostgreSQL 18 image: not .../data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/postgres-init.sh:ro
+    healthcheck: { test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, medi_wish], interval: 5s, timeout: 3s, retries: 20, start_period: 30s }
+    mem_limit: 300m
+  backend:
+    <<: *service
+    image: ghcr.io/n-saakib/medi-wish-bd/backend:${MEDI_WISH_SHA:?}
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx560m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError
+      APP_ENVIRONMENT: testing
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: medi_wish
+      DB_USERNAME: medi_wish_app
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      APP_AUTH_JWT_SECRET: ${APP_AUTH_JWT_SECRET:?}
+      APP_CORS_ALLOWED_ORIGINS: https://${MEDI_WISH_HOST:?}
+      APP_CHECKOUT_DELIVERY_FEE: "60.00"
+      APP_STORAGE_PROVIDER: s3
+      APP_STORAGE_NAMESPACE: test-hosted
+      APP_STORAGE_S3_BUCKET: ${APP_STORAGE_S3_BUCKET:?}
+      APP_STORAGE_S3_REGION: ap-south-1
+      APP_NOTIFICATIONS_PROVIDER: capture
+      APP_NOTIFICATIONS_CAPTURE_DIRECTORY: /data/messages
+      SERVER_FORWARD_HEADERS_STRATEGY: native  # the rate limits see the visitor's address, not Caddy's
+      SERVER_TOMCAT_THREADS_MAX: "10"
+    volumes: ["${MEDI_WISH_STATE:?}/messages:/data/messages"]
+    ports: ["127.0.0.1:18080:8080"]  # operators only, on the server
+    healthcheck:  # the image has bash but no HTTP client
+      test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200'"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 240s
+      start_interval: 3s
+    depends_on: { postgres: { condition: service_healthy } }
+    mem_limit: 850m
+  frontend:
+    <<: *service
+    image: ghcr.io/n-saakib/medi-wish-bd/frontend:${MEDI_WISH_SHA:?}
+    environment:
+      NODE_OPTIONS: --max-old-space-size=192
+      MEDI_WISH_SITE_URL: https://${MEDI_WISH_HOST:?}
+      MEDI_WISH_SERVER_API_URL: http://backend:8080
+    healthcheck:  # a static file: does not call the backend
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/catalog-import-template.csv').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 3s
+    mem_limit: 350m
+  caddy:
+    <<: *service
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment: { MEDI_WISH_HOST: "${MEDI_WISH_HOST:?}" }
+    ports: ["${MEDI_WISH_HTTP_PORT:-80}:80", "${MEDI_WISH_HTTPS_PORT:-443}:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
+    # One-off containers reach Caddy under the public name on "journey". Not on the default network: there the frontend
+    # would resolve the name to a private address and refuse every picture.
+    networks: { default: {}, journey: { aliases: ["${MEDI_WISH_HOST:?}"] } }
+    mem_limit: 64m
+  journey:  # one-off runs, by "hosted.sh check" and "journey"
+    profiles: [journey]
+    image: ghcr.io/n-saakib/medi-wish-bd/frontend:${MEDI_WISH_SHA:?}
+    command: [node, /journey.ts, "https://${MEDI_WISH_HOST:?}", "60.00"]
+    volumes: ["./hosted-journey.ts:/journey.ts:ro", "${MEDI_WISH_STATE:?}/ca.crt:/ca.crt:ro"]
+    networks: [journey]
+    mem_limit: 128m
+networks: { journey: {} }
+volumes: { postgres-data: {}, caddy-data: {} }

@@ -4,3 +4,5 @@
 *.yml text eol=lf
 # The import template is served byte for byte; its tests require CRLF on every platform.
 frontend/public/catalog-import-template.csv text eol=crlf
+docker/Caddyfile text eol=lf
+*.env.example text eol=lf

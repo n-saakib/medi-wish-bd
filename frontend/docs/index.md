@@ -89,6 +89,7 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/browserDiagnostics.test.ts`](../tests/browserDiagnostics.test.ts) | [`tests/browserDiagnostics.test.ts.md`](tests/browserDiagnostics.test.ts.md) — CI browser-command diagnostic privacy regressions |
 | [`tests/backendTestsStayOn.test.ts`](../tests/backendTestsStayOn.test.ts) | [`tests/backendTestsStayOn.test.ts.md`](tests/backendTestsStayOn.test.ts.md) — CI: the backend tests stay switched on |
 | [`tests/testApi.test.ts`](../tests/testApi.test.ts) | [`tests/testApi.test.ts.md`](tests/testApi.test.ts.md) — browser-test API setup, cleanup and inherited PostgreSQL routing regressions |
+| [`tests/hostedJourney.test.ts`](../tests/hostedJourney.test.ts) | [`tests/hostedJourney.test.ts.md`](tests/hostedJourney.test.ts.md) — Ticket 57 U-57-11 to U-57-13, the hosted checks and journey |
 | [`tests/smoke.integration.test.ts`](../tests/smoke.integration.test.ts) | [`tests/smoke.integration.test.ts.md`](tests/smoke.integration.test.ts.md) |
 | [`tests/session.integration.test.ts`](../tests/session.integration.test.ts) | [`tests/session.integration.test.ts.md`](tests/session.integration.test.ts.md) |
 | [`tests/integrationSupport.ts`](../tests/integrationSupport.ts) | [`tests/integrationSupport.ts.md`](tests/integrationSupport.ts.md) — shared API integration helpers, not a test |
@@ -151,6 +152,7 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tools/browser-runner.ts`](../tools/browser-runner.ts) | [`tools/browser-runner.ts.md`](tools/browser-runner.ts.md) — the CI browser command's Playwright runner |
 | [`tools/browser-reporter.ts`](../tools/browser-reporter.ts) | [`tools/browser-reporter.ts.md`](tools/browser-reporter.ts.md) — the CI browser command's allowlisted diagnostics |
 | [`tools/health-probe.ts`](../tools/health-probe.ts) | [`tools/health-probe.ts.md`](tools/health-probe.ts.md) |
+| [`tools/hosted-journey.ts`](../tools/hosted-journey.ts) | [`tools/hosted-journey.ts.md`](tools/hosted-journey.ts.md) — Ticket 57 hosted checks and journey, run by `docker/hosted.sh` |
 | [`package.json`](../package.json) | [`package.json.md`](package.json.md) |
 | [`package-lock.json`](../package-lock.json) | [`package-lock.json.md`](package-lock.json.md) |
 | [`next.config.ts`](../next.config.ts) | [`next.config.ts.md`](next.config.ts.md) |

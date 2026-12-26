@@ -4,6 +4,7 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.xpath.XPathConstants;
@@ -24,11 +26,27 @@ final class CiWorkflowPolicy {
         TRIGGERS, PERMISSIONS, ACTION_PINS, RUNNERS, IMAGES, JOBS, COMMANDS, PATHS,
         RETENTION, CHECKOUT, CREDENTIALS, VERSIONS, WRAPPER, NODE, MASKING,
         TIMEOUTS, SECRET_REFERENCES, EVENT_INJECTION, LOCAL_HOSTS,
-        DATABASE_PORT, TEST_DB_ACTION, MIGRATION_START, API_SMOKE, BROWSER_COMMAND, CONDITIONS
+        DATABASE_PORT, TEST_DB_ACTION, MIGRATION_START, API_SMOKE, BROWSER_COMMAND, CONDITIONS, RELEASE, HOSTED
     }
     record Inputs(Map<?, ?> workflow, Map<?, ?> action, String pom, String wrapper, String docker,
                   Map<?, ?> packageJson, String browserConfig, String vitestConfig,
-                  Map<String, String> compatibilityTests, String backendDocker, Map<?, ?> compose) {}
+                  Map<String, String> compatibilityTests, String backendDocker, Map<?, ?> compose,
+                  Map<?, ?> release, Map<?, ?> hostedCompose, String caddyfile, String hostedEnv,
+                  String hostedScript) {}
+
+    /** The rules of {@code ci.yml} that the release workflow must pass too. */
+    private static final List<Rule> RELEASE_SHARED_RULES = List.of(Rule.ACTION_PINS, Rule.RUNNERS, Rule.CHECKOUT,
+            Rule.TIMEOUTS, Rule.SECRET_REFERENCES, Rule.EVENT_INJECTION, Rule.CREDENTIALS, Rule.VERSIONS);
+    /** What the step must hold that looks for a passed CI push run of the very commit being released. */
+    private static final List<String> RELEASE_CI_CHECK = List.of(
+            "gh run list", "--workflow ci.yml", "--event push", "--commit \"$GITHUB_SHA\"", "--status success");
+    private static final String OWN_IMAGES = "ghcr.io/n-saakib/medi-wish-bd/";
+    private static final List<String> CADDY_PORTS =
+            List.of("${MEDI_WISH_HTTP_PORT:-80}:80", "${MEDI_WISH_HTTPS_PORT:-443}:443");
+    /** A compose value that must be set; the names the script sets itself are not operator settings. */
+    private static final Pattern REQUIRED_IN_COMPOSE = Pattern.compile("\\$\\{(\\w+):\\?}");
+    private static final Pattern REQUIRED_IN_CADDYFILE = Pattern.compile("\\{\\$(\\w+)}");
+    private static final Set<String> SCRIPT_SET_NAMES = Set.of("MEDI_WISH_SHA", "MEDI_WISH_STATE");
 
     /** GitHub's per-job ceiling; the accepted suites are too long for a tighter fixed cap. */
     private static final int TIMEOUT_CAP_MINUTES = 360;
@@ -273,8 +291,114 @@ final class CiWorkflowPolicy {
             case API_SMOKE -> apiSmoke(input, problems);
             case BROWSER_COMMAND -> browserCommand(input, problems);
             case CONDITIONS -> conditions(input, problems);
+            case RELEASE -> release(input, problems);
+            case HOSTED -> hosted(input, problems);
         }
         return problems;
+    }
+
+    /** The manual release workflow: nothing is pushed unless CI passed for the commit and the images were proven. */
+    private static void release(Inputs input, List<String> problems) {
+        var workflow = input.release();
+        var asWorkflow = new Inputs(workflow, Map.of(), input.pom(), input.wrapper(), input.docker(),
+                input.packageJson(), input.browserConfig(), input.vitestConfig(), input.compatibilityTests(),
+                input.backendDocker(), input.compose(), workflow, input.hostedCompose(), input.caddyfile(),
+                input.hostedEnv(), input.hostedScript());
+        for (var rule : RELEASE_SHARED_RULES) problems.addAll(violations(rule, asWorkflow));
+        var on = map(workflow.containsKey("on") ? workflow.get("on") : workflow.get(true));
+        if (!on.keySet().equals(Set.of("workflow_dispatch"))) problems.add("release trigger");
+        if (!Map.of("contents", "read", "actions", "read", "packages", "write")
+                .equals(map(workflow.get("permissions")))) problems.add("release permissions");
+        var steps = steps(asWorkflow);
+        var scopes = new ArrayList<Map<?, ?>>(steps);
+        for (var job : map(workflow.get("jobs")).values()) {
+            if (map(job).containsKey("permissions")) problems.add("job permissions");
+            scopes.add(map(job));
+        }
+        for (var scope : scopes) {
+            if (scope.containsKey("continue-on-error")) problems.add("continue-on-error");
+            if (scope.containsKey("if") && !"failure()".equals(condition(scope.get("if")))) {
+                problems.add("release step condition");
+            }
+        }
+        int ciCheck = -1;
+        int build = -1;
+        int proof = -1;
+        var pushes = new ArrayList<Integer>();
+        for (int i = 0; i < steps.size(); i++) {
+            String run = text(steps.get(i).get("run"));
+            if (ciCheck < 0 && RELEASE_CI_CHECK.stream().allMatch(run::contains)) ciCheck = i;
+            if (build < 0 && (run.contains("mvnw") || run.contains("docker build"))) build = i;
+            if (proof < 0 && run.contains("hosted.sh deploy")) proof = i;
+            if (run.contains("docker push")) {
+                pushes.add(i);
+                if (steps.get(i).containsKey("if")) problems.add("release step condition");
+            }
+            if (run.matches("(?s).*:latest\\b.*")
+                    || run.lines().anyMatch(line -> line.contains("docker push") && !line.contains(":$GITHUB_SHA"))) {
+                problems.add("image tag is not the commit SHA");
+            }
+        }
+        if (ciCheck < 0 || ciCheck >= build) problems.add("CI check before the first build");
+        if (pushes.size() != 1) problems.add("one push step");
+        if (proof < 0 || !pushes.isEmpty() && pushes.getFirst() <= proof) problems.add("push before the proof");
+    }
+
+    /** The hosted stack: pinned images, one public service, memory limits, no secret and a quiet script. */
+    private static void hosted(Inputs input, List<String> problems) {
+        String database = text(map(input.workflow().get("env")).get("PG_IMAGE"));
+        for (var entry : map(input.hostedCompose().get("services")).entrySet()) {
+            var service = map(entry.getValue());
+            String name = text(entry.getKey());
+            String image = text(service.get("image"));
+            if (image.startsWith(OWN_IMAGES)) {
+                if (!image.endsWith(":${MEDI_WISH_SHA:?}")) problems.add("hosted image tag");
+            } else if (!image.matches("[^@]+@sha256:[0-9a-f]{64}")) {
+                problems.add("hosted image digest");
+            }
+            if (name.equals("postgres") && !image.equals(database)) problems.add("hosted postgres image differs");
+            var ports = list(service.get("ports")).stream().map(Object::toString).toList();
+            boolean allowed = switch (name) {
+                case "caddy" -> ports.equals(CADDY_PORTS);
+                case "backend" -> ports.stream().allMatch(port -> port.startsWith("127.0.0.1:"));
+                default -> ports.isEmpty();
+            };
+            if (!allowed || service.containsKey("network_mode")) problems.add("hosted published ports");
+            if (!service.containsKey("mem_limit")) problems.add("hosted memory limit");
+        }
+        credentials(withoutRequiredMarks(input.hostedCompose()), problems);
+        walkStrings(input.hostedCompose(), value -> {
+            if (value.contains(":-") && !CADDY_PORTS.contains(value)) problems.add("hosted default value");
+        });
+
+        var required = new HashSet<String>();
+        walkStrings(input.hostedCompose(), value -> REQUIRED_IN_COMPOSE.matcher(value).results()
+                .forEach(match -> required.add(match.group(1))));
+        REQUIRED_IN_CADDYFILE.matcher(input.caddyfile()).results().forEach(match -> required.add(match.group(1)));
+        required.removeAll(SCRIPT_SET_NAMES);
+        var settings = input.hostedEnv().lines().filter(line -> !line.isBlank() && !line.startsWith("#")).toList();
+        if (!settings.stream().map(line -> line.split("=", 2)[0]).collect(Collectors.toSet()).equals(required)) {
+            problems.add("hosted.env.example names differ from the required ones");
+        }
+        if (!settings.stream().allMatch(line -> line.endsWith("="))) problems.add("hosted.env.example holds a value");
+
+        var script = input.hostedScript();
+        if (script.lines().noneMatch("set -Eeuo pipefail"::equals)) problems.add("hosted.sh strict mode");
+        for (String forbidden : List.of("set -x", "curl", "NODE_TLS_REJECT_UNAUTHORIZED")) {
+            if (script.contains(forbidden)) problems.add("hosted.sh uses " + forbidden);
+        }
+    }
+
+    /** {@code ${NAME:?}} read as {@code $NAME}, so the credential scan does not take {@code ?} for a password. */
+    private static Object withoutRequiredMarks(Object value) {
+        if (value instanceof String text) return REQUIRED_IN_COMPOSE.matcher(text).replaceAll("\\$$1");
+        if (value instanceof Map<?, ?> map) {
+            var copy = new LinkedHashMap<Object, Object>();
+            map.forEach((key, entry) -> copy.put(key, withoutRequiredMarks(entry)));
+            return copy;
+        }
+        if (value instanceof List<?> list) return list.stream().map(CiWorkflowPolicy::withoutRequiredMarks).toList();
+        return value;
     }
 
     /** Failures cannot be ignored, and no command, script, env key or selection setting can quietly run less. */

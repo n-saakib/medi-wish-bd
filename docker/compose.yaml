@@ -35,9 +35,9 @@ services:
       context: ..
       dockerfile: docker/frontend.Dockerfile
       args:
-        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8081}
+        NEXT_PUBLIC_MEDI_WISH_API_URL: ${NEXT_PUBLIC_MEDI_WISH_API_URL:-http://localhost:8081}
     environment:
-      BACKEND_INTERNAL_URL: http://backend:8080
+      MEDI_WISH_SERVER_API_URL: http://backend:8080
     ports:
       - "127.0.0.1:${FRONTEND_HOST_PORT:-3001}:3000"
     depends_on:

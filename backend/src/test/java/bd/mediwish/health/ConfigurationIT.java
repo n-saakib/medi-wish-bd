@@ -192,6 +192,25 @@ class ConfigurationIT {
         }
     }
 
+    /** Ticket 57 E2E-57-01: the hosted testing start, so the notification check receives the identity. */
+    @Test
+    @Tag("contract")
+    @Tag("sanity")
+    void aTestingStartWithNoProfileAcceptsCapture(CapturedOutput output) {
+        var properties = new HashMap<>(settingsDatabase.applicationProperties(DeploymentEnvironment.TESTING));
+        String bucket = "t57-bucket-marker";
+        String region = "zz-mark-1";
+        properties.put("app.storage.provider", "s3");
+        properties.put("app.storage.s3.bucket", bucket);
+        properties.put("app.storage.s3.region", region);
+        properties.put("app.auth.cookie.secure", "true");
+        properties.put("app.cors.allowed-origins", "https://shop.example.test");
+
+        assertThatCode(() -> run(properties)).doesNotThrowAnyException();
+        assertOmits("captured output", output.getAll(), Stream.concat(secrets(properties).stream(),
+                Stream.of(bucket, region, String.valueOf(properties.get("app.storage.namespace")))).toList());
+    }
+
     /**
      * The one-off operator command starts no web server and needs no web, notification or monitoring setting.
      * E11, CFG-26-01, CT-53-04, R-53-05, R-54-01.

@@ -14,7 +14,7 @@ Operator steps for Ticket 79 (`APP_STORAGE_PROVIDER=s3`). Code: [`S3ObjectStorag
      "Condition": {"Bool": {"aws:SecureTransport": "false"}}}]}
    ```
 
-4. **Role.** Create an IAM role for EC2 with only this policy, and attach it to the instance:
+4. **Role.** Create an IAM role for EC2 with only this policy, so that it allows only the image bucket, and attach it to the instance (on the testing server: [step 4 of the hosted testing page](hosted-testing.md#4-server)):
 
    ```json
    {"Version": "2012-10-17", "Statement": [
