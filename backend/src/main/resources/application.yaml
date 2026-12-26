@@ -91,6 +91,10 @@ app:
     provider: ${APP_STORAGE_PROVIDER:}
     local-root: ${APP_STORAGE_LOCAL_ROOT:}
     namespace: ${APP_STORAGE_NAMESPACE:}
+    # Used only with provider s3. Access comes from the EC2 instance role; there is no key setting.
+    s3:
+      bucket: ${APP_STORAGE_S3_BUCKET:}
+      region: ${APP_STORAGE_S3_REGION:}
   addresses:
     change-limits:
       per-week: 5
@@ -190,6 +194,8 @@ logging:
     com.zaxxer.hikari: OFF
     org.hibernate: ERROR
     liquibase: ERROR
+    # The S3 client warns about failed credential refreshes, and that text can name the metadata address.
+    software.amazon.awssdk: ERROR
     # Ticket 65: Tomcat's one INFO line for a rejected request header quotes the header line, so a hostile
     # Accept-Language (or any header) value would reach the logs; the rejection itself is still answered 400.
     org.apache.coyote.http11.Http11Processor: WARN

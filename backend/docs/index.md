@@ -188,8 +188,10 @@ Authentication and role boundaries: [UserRepository](src/main/java/bd/mediwish/u
 | [`src/main/java/bd/mediwish/catalog/ProductImageViews.java`](../src/main/java/bd/mediwish/catalog/ProductImageViews.java) | [`src/main/java/bd/mediwish/catalog/ProductImageViews.java.md`](src/main/java/bd/mediwish/catalog/ProductImageViews.java.md) |
 | [`src/main/java/bd/mediwish/catalog/PublicProductImageController.java`](../src/main/java/bd/mediwish/catalog/PublicProductImageController.java) | [`src/main/java/bd/mediwish/catalog/PublicProductImageController.java.md`](src/main/java/bd/mediwish/catalog/PublicProductImageController.java.md) |
 | [`src/main/java/bd/mediwish/storage/LocalObjectStorage.java`](../src/main/java/bd/mediwish/storage/LocalObjectStorage.java) | [`src/main/java/bd/mediwish/storage/LocalObjectStorage.java.md`](src/main/java/bd/mediwish/storage/LocalObjectStorage.java.md) |
+| [`src/main/java/bd/mediwish/storage/ObjectKeys.java`](../src/main/java/bd/mediwish/storage/ObjectKeys.java) | [`src/main/java/bd/mediwish/storage/ObjectKeys.java.md`](src/main/java/bd/mediwish/storage/ObjectKeys.java.md) |
 | [`src/main/java/bd/mediwish/storage/ObjectConflictException.java`](../src/main/java/bd/mediwish/storage/ObjectConflictException.java) | [`src/main/java/bd/mediwish/storage/ObjectConflictException.java.md`](src/main/java/bd/mediwish/storage/ObjectConflictException.java.md) |
 | [`src/main/java/bd/mediwish/storage/ObjectStorage.java`](../src/main/java/bd/mediwish/storage/ObjectStorage.java) | [`src/main/java/bd/mediwish/storage/ObjectStorage.java.md`](src/main/java/bd/mediwish/storage/ObjectStorage.java.md) |
+| [`src/main/java/bd/mediwish/storage/S3ObjectStorage.java`](../src/main/java/bd/mediwish/storage/S3ObjectStorage.java) | [`src/main/java/bd/mediwish/storage/S3ObjectStorage.java.md`](src/main/java/bd/mediwish/storage/S3ObjectStorage.java.md) |
 | [`src/main/java/bd/mediwish/storage/StorageConfiguration.java`](../src/main/java/bd/mediwish/storage/StorageConfiguration.java) | [`src/main/java/bd/mediwish/storage/StorageConfiguration.java.md`](src/main/java/bd/mediwish/storage/StorageConfiguration.java.md) |
 | [`src/main/java/bd/mediwish/storage/StorageProperties.java`](../src/main/java/bd/mediwish/storage/StorageProperties.java) | [`src/main/java/bd/mediwish/storage/StorageProperties.java.md`](src/main/java/bd/mediwish/storage/StorageProperties.java.md) |
 | [`src/main/java/bd/mediwish/storage/StorageUnavailableException.java`](../src/main/java/bd/mediwish/storage/StorageUnavailableException.java) | [`src/main/java/bd/mediwish/storage/StorageUnavailableException.java.md`](src/main/java/bd/mediwish/storage/StorageUnavailableException.java.md) |
@@ -202,6 +204,7 @@ Authentication and role boundaries: [UserRepository](src/main/java/bd/mediwish/u
 | [`src/test/java/bd/mediwish/catalog/ProductImagesIT.java`](../src/test/java/bd/mediwish/catalog/ProductImagesIT.java) | [`src/test/java/bd/mediwish/catalog/ProductImagesIT.java.md`](src/test/java/bd/mediwish/catalog/ProductImagesIT.java.md) |
 | [`src/test/java/bd/mediwish/catalog/PublicProductImageControllerTest.java`](../src/test/java/bd/mediwish/catalog/PublicProductImageControllerTest.java) | [`src/test/java/bd/mediwish/catalog/PublicProductImageControllerTest.java.md`](src/test/java/bd/mediwish/catalog/PublicProductImageControllerTest.java.md) |
 | [`src/test/java/bd/mediwish/storage/LocalObjectStorageTest.java`](../src/test/java/bd/mediwish/storage/LocalObjectStorageTest.java) | [`src/test/java/bd/mediwish/storage/LocalObjectStorageTest.java.md`](src/test/java/bd/mediwish/storage/LocalObjectStorageTest.java.md) |
+| [`src/test/java/bd/mediwish/storage/S3ObjectStorageTest.java`](../src/test/java/bd/mediwish/storage/S3ObjectStorageTest.java) | [`src/test/java/bd/mediwish/storage/S3ObjectStorageTest.java.md`](src/test/java/bd/mediwish/storage/S3ObjectStorageTest.java.md) |
 | [`src/test/java/bd/mediwish/storage/StorageConfigurationTest.java`](../src/test/java/bd/mediwish/storage/StorageConfigurationTest.java) | [`src/test/java/bd/mediwish/storage/StorageConfigurationTest.java.md`](src/test/java/bd/mediwish/storage/StorageConfigurationTest.java.md) |
 | [`src/test/java/bd/mediwish/catalog/ConcurrentProductImageIT.java`](../src/test/java/bd/mediwish/catalog/ConcurrentProductImageIT.java) | [`src/test/java/bd/mediwish/catalog/ConcurrentProductImageIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentProductImageIT.java.md) |
 
@@ -1248,3 +1251,16 @@ No product code, route, error code or log statement changed. Each of the two ITs
 | Area | Pages |
 | --- | --- |
 | Route table: who may call every mapped route | [`RouteAccessIT.java.md`](src/test/java/bd/mediwish/catalog/RouteAccessIT.java.md); table hashing moved to [`CatalogTestApi.java.md`](src/test/java/bd/mediwish/catalog/CatalogTestApi.java.md), used by [`ReportTestApi.java.md`](src/test/java/bd/mediwish/catalog/ReportTestApi.java.md) |
+
+## Ticket 79: image storage by configuration
+
+`app.storage.provider` is `local` or `s3` and selects the storage for upload, display and removal. Backend tests were written before the S3 adapter (test-first). Boundary: [code-architecture](code-architecture.md#ticket-15-product-images).
+
+| Area | Pages |
+| --- | --- |
+| Operator steps: bucket, role policy, settings, cost | [`image-storage-s3.md`](image-storage-s3.md) |
+| Adapters and settings | [`S3ObjectStorage.java.md`](src/main/java/bd/mediwish/storage/S3ObjectStorage.java.md), [`ObjectKeys.java.md`](src/main/java/bd/mediwish/storage/ObjectKeys.java.md), [`LocalObjectStorage.java.md`](src/main/java/bd/mediwish/storage/LocalObjectStorage.java.md), [`StorageConfiguration.java.md`](src/main/java/bd/mediwish/storage/StorageConfiguration.java.md), [`StorageProperties.java.md`](src/main/java/bd/mediwish/storage/StorageProperties.java.md), [`application.yaml.md`](src/main/resources/application.yaml.md), [`.env.example.md`](.env.example.md), [`pom.xml.md`](pom.xml.md) |
+| Controlled S3 and instance metadata service | [`FakeAws.java.md`](src/test/java/bd/mediwish/testsupport/FakeAws.java.md) |
+| Unit tests | [`S3ObjectStorageTest.java.md`](src/test/java/bd/mediwish/storage/S3ObjectStorageTest.java.md), [`StorageConfigurationTest.java.md`](src/test/java/bd/mediwish/storage/StorageConfigurationTest.java.md), [`PackagedDefaultsTest.java.md`](src/test/java/bd/mediwish/environment/PackagedDefaultsTest.java.md) |
+| The image journey, failures and provider switch with `s3` | [`ProductImageS3IT.java.md`](src/test/java/bd/mediwish/catalog/ProductImageS3IT.java.md) |
+| Start refusals and the hosted row | [`ConfigurationIT.java.md`](src/test/java/bd/mediwish/health/ConfigurationIT.java.md) |
